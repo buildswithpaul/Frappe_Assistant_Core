@@ -43,7 +43,7 @@ SNAPSHOT_PATH = os.path.join(os.path.dirname(__file__), "fixtures", "mcp_handsha
 # Fixed names so the snapshot never depends on what else a site has installed.
 FIXTURE_ROLE = "System Manager"
 # System skills with no requires_app, so they are listed on every CI bench (a CRM skill is not).
-SNAPSHOT_SKILLS = ("add-custom-field", "list-documents-usage", "set-up-approval-workflow")
+SNAPSHOT_SKILLS = ("add-custom-field", "attach-chat-file-usage", "set-up-approval-workflow")
 # Of the fixture record, only what every supported Frappe version and site gives the same.
 STORED_CONTENT = "<the skill's stored content, exactly>"
 SNAPSHOT_RECORD_KEYS = ("doctype", "name", "role_name")

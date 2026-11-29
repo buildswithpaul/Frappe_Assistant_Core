@@ -27,10 +27,10 @@
           "uri": "fac://skills/add-custom-field"
         },
         {
-          "description": "Searching and listing Frappe documents with filters, field selection, ordering, and response format",
+          "description": "Attaching a file the user uploaded in chat to a document by its File ID, without moving another record's file",
           "mimeType": "text/markdown",
-          "name": "How to Use list_documents",
-          "uri": "fac://skills/list-documents-usage"
+          "name": "How to Use attach_chat_file",
+          "uri": "fac://skills/attach-chat-file-usage"
         },
         {
           "description": "Use when asked to require approval before a document is submitted, add an approval step or an amount threshold (\"approval needed above \u20b950,000\"), or change who approves what.",

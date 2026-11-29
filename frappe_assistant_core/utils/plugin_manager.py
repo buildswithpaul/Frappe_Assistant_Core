@@ -418,20 +418,6 @@ class PluginManager:
                 if getattr(self._discovered_plugins.get(tool_info.plugin_name), "fac_cloud_only", False)
             }
 
-    def get_declared_fac_cloud_only_tools(self) -> Set[str]:
-        """Names of the tools a FAC Cloud-only plugin declares, whether or not it is enabled.
-
-        For what documents those tools, such as their skills: a site that switched the plugin off
-        has not made its tools usable by other clients.
-        """
-        with self._lock:
-            return {
-                tool
-                for plugin_info in self._discovered_plugins.values()
-                if plugin_info.fac_cloud_only
-                for tool in plugin_info.tools
-            }
-
     def enable_plugin(self, plugin_name: str) -> bool:
         """Enable a plugin atomically using DocType-based persistence."""
         with self._lock:

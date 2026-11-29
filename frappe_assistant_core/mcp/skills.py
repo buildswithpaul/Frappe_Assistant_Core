@@ -29,7 +29,6 @@ from frappe import _
 
 from frappe_assistant_core.api.handlers.resources import SkillManager
 from frappe_assistant_core.mcp.protocol import ERR_INVALID_PARAMS, ProtocolError
-from frappe_assistant_core.mcp.skill_audience import visible_to_caller
 
 SKILL_URI = "skill://{skill_id}/SKILL.md"
 
@@ -112,7 +111,7 @@ def _accessible_skill(uri: str) -> dict:
     """The row behind a skill:// URI, or ProtocolError when the caller cannot know about it."""
     skill_id = _skill_id_of(uri)
     skill = SkillManager().get_accessible_skill(skill_id) if skill_id else None
-    if not skill or not is_listable(skill) or not visible_to_caller()(skill):
+    if not skill or not is_listable(skill):
         raise _unknown_skill(uri, skill_id or str(uri))
     return skill
 
@@ -120,11 +119,10 @@ def _accessible_skill(uri: str) -> dict:
 def handle_skills_list(params: dict) -> dict:
     """skills/list: the Published Workflow skills the caller can read, all of them, unpaginated."""
     manager = SkillManager()
-    visible = visible_to_caller()
     candidates = [
         skill
         for skill in manager.get_user_accessible_skills()
-        if skill.status == "Published" and skill.skill_type == _LISTED_SKILL_TYPE and visible(skill)
+        if skill.status == "Published" and skill.skill_type == _LISTED_SKILL_TYPE
     ]
     listable = []
     for skill in candidates:
