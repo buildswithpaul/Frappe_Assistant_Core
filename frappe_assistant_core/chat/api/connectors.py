@@ -4,8 +4,9 @@
 
 """Proxies for the AR connector catalog: what can be connected, and starting a sign-in.
 
-Degrades rather than errors against an older AR or SDK: a missing SDK method or a
-404 from AR reads as ``supported: False`` so the UI can hide the catalog.
+Degrades rather than errors against an older AR or SDK: a missing SDK method, or AR
+answering that it has no such endpoint, reads as ``supported: False`` so the UI can
+hide the catalog.
 """
 
 from urllib.parse import urlsplit
@@ -24,7 +25,7 @@ def list_connectors() -> dict:
     _assert_chat_access()
     user_id = _ar_user_id(frappe.session.user)
     client = _client()
-    payload = _call_or_none(lambda: client.list_connectors(user_id=user_id))
+    payload = _call_or_none(client, "list_connectors", user_id=user_id)
     if payload is None:
         return {"supported": False, "connectors": []}
     rows = payload.get("connectors") or []
@@ -75,9 +76,12 @@ def begin_connector_connect(connector: str, app_keys: list | str, api_key: str |
     client = _client()
     key = (api_key or "").strip() or None
     payload = _call_or_none(
-        lambda: client.begin_connector_connect(
-            user_id=user_id, connector=connector, app_keys=app_keys, api_key=key
-        )
+        client,
+        "begin_connector_connect",
+        user_id=user_id,
+        connector=connector,
+        app_keys=app_keys,
+        api_key=key,
     )
     if payload is None:
         return {"supported": False}

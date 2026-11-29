@@ -5,6 +5,7 @@ import frappe
 from assistant_runtime_sdk import ARAPIError, AssistantRuntimeClient
 
 from frappe_assistant_core.chat.api import connectors
+from frappe_assistant_core.chat.tests.test_connection_capabilities import missing_method
 from frappe_assistant_core.tests.base_test import BaseAssistantTest
 
 CONNECTIONS = "frappe_assistant_core.chat.api.connections"
@@ -58,6 +59,17 @@ class TestConnectorsApi(BaseAssistantTest):
     def test_an_ar_without_the_catalog_reads_unsupported(self):
         self.client.list_connectors.side_effect = ARAPIError("not found", status_code=404)
         self.assertEqual(connectors.list_connectors(), {"supported": False, "connectors": []})
+
+    def test_an_ar_that_predates_the_catalog_reads_unsupported(self):
+        # Frappe's real answer for an unknown method is 417, not 404.
+        self.client.list_connectors.side_effect = missing_method(
+            "assistant_runtime.api.connectors.list_connectors"
+        )
+        self.assertEqual(connectors.list_connectors(), {"supported": False, "connectors": []})
+        self.client.begin_connector_connect.side_effect = missing_method(
+            "assistant_runtime.api.connectors.begin_connector_connect", with_traceback=False
+        )
+        self.assertEqual(connectors.begin_connector_connect("notion", ["pages"]), {"supported": False})
 
     def test_begin_passes_app_keys_and_key(self):
         self.client.begin_connector_connect.return_value = {"authorize_url": "https://x", "handle": "h"}
