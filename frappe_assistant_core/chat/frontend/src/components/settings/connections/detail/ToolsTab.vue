@@ -104,6 +104,7 @@ watch(() => props.connection.status, refresh);
 const current = () => ({
 	state: access.value.state,
 	level: access.value.level,
+	managed: managed.value,
 	preferences: preferences.value,
 	blocked: blocked.value,
 });

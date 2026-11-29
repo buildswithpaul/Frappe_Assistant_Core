@@ -246,6 +246,21 @@ describe("ToolsTab", () => {
 		expect(api.tools.setPreference).toHaveBeenCalledWith("acme_send", "ask");
 	});
 
+	it("under Read only, a change tool switched on asks even with a stale always_allow", async () => {
+		// Full, then Read only: levelWrites blocks change tools by visibility and keeps
+		// their stored preference, so "always_allow" is still stored (accessLevel.js).
+		api.connections.test.mockResolvedValue(probe(MIXED));
+		api.tools.listPreferences.mockResolvedValue({
+			preferences: { acme_send: "always_allow", acme_post: "always_allow" },
+		});
+		const w = await mountTab({ ...CONNECTION, blocked_tools: ["send", "post"] });
+		expect(checkedLevel(w)).toBe("level-read_only");
+		await expand(w);
+		await flip(row(w, "post").find('[data-test="tool-switch"]'), true);
+		expect(api.connections.setToolVisibility).toHaveBeenCalledWith("Acme", ["send"]);
+		expect(api.tools.setPreference).toHaveBeenCalledWith("acme_post", "ask");
+	});
+
 	it("a failed switch save snaps the switch back to the stored state", async () => {
 		api.connections.test.mockResolvedValue(probe(MIXED));
 		api.connections.setToolVisibility.mockRejectedValueOnce(new Error("offline"));
@@ -297,6 +312,16 @@ describe("ToolsTab", () => {
 			);
 			expect(w.findAll('[data-test="tool-row"]')).toHaveLength(3);
 			expect(api.connections.setToolVisibility).not.toHaveBeenCalled();
+			expect(api.tools.setPreference).not.toHaveBeenCalled();
+		});
+
+		it("switching a hidden change tool back on writes no preference", async () => {
+			// Hidden from Fine-tune by visibility alone; a stored value would override
+			// FACO's own judgement of risky changes (AR approval_hook.py managed steps).
+			api.connections.test.mockResolvedValue(probe(MIXED));
+			const w = await mountTab({ ...MANAGED, blocked_tools: ["post"] });
+			await flip(row(w, "post").find('[data-test="tool-switch"]'), true);
+			expect(api.connections.setToolVisibility).toHaveBeenCalledWith("Main Frappe Site", []);
 			expect(api.tools.setPreference).not.toHaveBeenCalled();
 		});
 

@@ -33,9 +33,46 @@ describe("switchWrites", () => {
 		});
 	});
 
-	it("turning on a blocked tool with no stored block only removes it from the list", () => {
+	it("turning on a read tool with no stored block only removes it from the list", () => {
+		expect(switchWrites(["lookup"], true, ctx({ blocked: new Set(["lookup", "x"]) }))).toEqual({
+			blocked: ["x"],
+			preferences: {},
+		});
+	});
+
+	it("a change tool turned on takes the level's value even with nothing stored", () => {
 		expect(switchWrites(["post"], true, ctx({ blocked: new Set(["post", "x"]) }))).toEqual({
 			blocked: ["x"],
+			preferences: { post: "ask" },
+		});
+	});
+
+	// Full, then Read only: levelWrites blocks change tools by visibility and leaves
+	// their stored "always_allow" alone (accessLevel.js levelWrites), so this is the
+	// state production reaches before the user flips one tool back on.
+	it("under Read only a stale always_allow never comes back: the tool asks", () => {
+		const read_only = ctx({
+			level: "read_only",
+			preferences: { post: "always_allow" },
+			blocked: new Set(["post"]),
+		});
+		expect(switchWrites(["post"], true, read_only)).toEqual({
+			blocked: [],
+			preferences: { post: "ask" },
+		});
+	});
+
+	it("the managed connection only clears a stored block on a change tool", () => {
+		const managed = { managed: true, level: "full", blocked: new Set(["post"]) };
+		expect(switchWrites(["post"], true, ctx({ ...managed, preferences: {} })).preferences).toEqual({});
+		expect(
+			switchWrites(["post"], true, ctx({ ...managed, preferences: { post: "block" } })).preferences
+		).toEqual({ post: "always_allow" });
+	});
+
+	it("turning on a tool that is already on writes no preference", () => {
+		expect(switchWrites(["send"], true, ctx({ preferences: { send: "always_allow" } }))).toEqual({
+			blocked: null,
 			preferences: {},
 		});
 	});
@@ -75,13 +112,15 @@ describe("switchWrites", () => {
 	});
 
 	it("a group toggle is one list and the preferences it needs", () => {
-		const preferences = { post: "block", lookup: "block", search: "ask" };
+		// deriveAccess state for blocked {send, post} and the preferences below.
+		const state = { ...STATE, send: { kind: "change", on: false, asks: false } };
+		const preferences = { send: "ask", post: "block", lookup: "block", search: "ask" };
 		const blocked = new Set(["send", "post"]);
-		expect(switchWrites(["send", "post"], true, ctx({ preferences, blocked, level: "full" }))).toEqual({
+		expect(switchWrites(["send", "post"], true, ctx({ state, preferences, blocked, level: "full" }))).toEqual({
 			blocked: [],
-			preferences: { post: "always_allow" },
+			preferences: { send: "always_allow", post: "always_allow" },
 		});
-		expect(switchWrites(["search", "lookup"], false, ctx({ preferences, blocked }))).toEqual({
+		expect(switchWrites(["search", "lookup"], false, ctx({ state, preferences, blocked }))).toEqual({
 			blocked: ["send", "post", "search", "lookup"],
 			preferences: {},
 		});

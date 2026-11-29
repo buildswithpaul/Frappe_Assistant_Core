@@ -2,16 +2,28 @@
 // levelWrites: `blocked` is the full replacement list (null when it does not
 // change) and `preferences` maps bare tool names to their new value.
 
-// Turning a tool back on clears a stored "block" preference, which would keep it
-// off. A change tool takes the connection's level (asking when there is none to
-// follow); a read tool runs freely, as read tools do by default.
-function turnOnPreference(entry, level, stored) {
-	if (stored !== "block") return null;
-	if (entry.kind === "read") return "always_allow";
-	return level === "full" ? "always_allow" : "ask";
+// The level's value for a change tool; with no level to follow it asks.
+const levelPreference = (level) => (level === "full" ? "always_allow" : "ask");
+
+// Turning a change tool on writes the level's value whatever is stored, so a
+// stale "always_allow" kept under Read only cannot come back without asking.
+// The managed connection only clears a stored "block": any other stored value
+// would override FACO's own judgement of risky changes. A read tool only needs
+// a stored "block" cleared, and then runs freely, as read tools do by default.
+function turnOnPreference(entry, { level, managed, stored }) {
+	if (entry.on) return null;
+	if (entry.kind === "read" || managed) {
+		if (stored !== "block") return null;
+		return entry.kind === "read" ? "always_allow" : levelPreference(level);
+	}
+	return levelPreference(level);
 }
 
-export function switchWrites(names, on, { state, level, preferences = {}, blocked = new Set() }) {
+export function switchWrites(
+	names,
+	on,
+	{ state, level, managed = false, preferences = {}, blocked = new Set() }
+) {
 	const next = new Set(blocked);
 	const writes = { blocked: null, preferences: {} };
 	names.forEach((name) => {
@@ -20,7 +32,7 @@ export function switchWrites(names, on, { state, level, preferences = {}, blocke
 			return;
 		}
 		next.delete(name);
-		const value = turnOnPreference(state[name], level, preferences[name]);
+		const value = turnOnPreference(state[name], { level, managed, stored: preferences[name] });
 		if (value) writes.preferences[name] = value;
 	});
 	const changed = next.size !== blocked.size || [...next].some((name) => !blocked.has(name));
