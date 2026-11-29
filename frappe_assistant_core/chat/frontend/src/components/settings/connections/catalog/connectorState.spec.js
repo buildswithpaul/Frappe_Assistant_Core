@@ -7,6 +7,7 @@ import {
 	grantedToolCount,
 	hasAppsToAdd,
 	releaseBadge,
+	requiredPlan,
 } from "./connectorState";
 
 const app = (app_key, state = "available", extra = {}) => ({ app_key, app_name: app_key, state, ...extra });
@@ -85,5 +86,20 @@ describe("connectorState", () => {
 			{ granted: false, tool_count: 9 },
 		];
 		expect(grantedToolCount(apps)).toBe(4);
+	});
+});
+
+describe("requiredPlan", () => {
+	// RuntimeGate.check_marketplace_plan_tier's reason, as the marketplace hook builds it
+	// (assistant_runtime_marketplace/runtime_hooks.py): with and without a current plan.
+	it("reads the required plan from AR's key=value payload", () => {
+		expect(requiredPlan("required_plan=Enterprise,current_plan=Team Basic")).toBe("Enterprise");
+		expect(requiredPlan("required_plan=Team")).toBe("Team");
+	});
+
+	it("returns nothing for a payload without one", () => {
+		for (const reason of ["", null, undefined, "current_plan=Free", "something else"]) {
+			expect(requiredPlan(reason)).toBe("");
+		}
 	});
 });

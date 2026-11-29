@@ -28,7 +28,7 @@
 				{{ connectedLabel }}
 			</span>
 			<span v-else-if="state === 'locked'" class="connector-card__status" data-test="locked-reason">
-				{{ connector.plan_reason || __("Not on your plan") }}
+				{{ lockedReason }}
 			</span>
 			<button
 				v-if="actionLabel"
@@ -47,7 +47,7 @@
 <script setup>
 import { computed, ref } from "vue";
 import { __ } from "@/utils/i18n";
-import { cardState, connectedCount, hasAppsToAdd, releaseBadge } from "./connectorState";
+import { cardState, connectedCount, hasAppsToAdd, releaseBadge, requiredPlan } from "./connectorState";
 
 const props = defineProps({
 	connector: { type: Object, required: true },
@@ -64,6 +64,12 @@ const initial = computed(() => (props.connector.title || "?").trim().charAt(0).t
 const connectedLabel = computed(() => {
 	const count = connectedCount(props.connector);
 	return count === 1 ? __("Connected · 1 app") : __("Connected · {0} apps", [count]);
+});
+
+// AR's plan_reason is a machine payload, never shown as is.
+const lockedReason = computed(() => {
+	const plan = requiredPlan(props.connector.plan_reason);
+	return plan ? __("Available on {0}", [plan]) : __("Not on your plan");
 });
 
 // A connected card offers more only while some app is left to add.
@@ -160,7 +166,9 @@ const actionLabel = computed(() => {
 }
 
 .connector-card__status {
+	flex: 1;
 	min-width: 0;
+	overflow-wrap: anywhere;
 	font-size: 0.75rem;
 	color: var(--ql-text-muted);
 }

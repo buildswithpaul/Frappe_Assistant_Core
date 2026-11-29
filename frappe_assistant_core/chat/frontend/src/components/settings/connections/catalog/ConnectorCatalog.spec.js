@@ -59,7 +59,8 @@ describe("ConnectorCatalog", () => {
 				connector("fresh", { release_label: "Preview" }),
 				connector("partial", { apps: [app("gmail", "connected"), app("drive", "connected"), app("cal")] }),
 				connector("full", { apps: [app("gmail", "connected")] }),
-				connector("pro", { plan_allowed: false, plan_reason: "Available on Pro" }),
+				// AR's RuntimeGate payload (assistant_runtime_marketplace runtime_hooks.py, plan tier gate).
+				connector("pro", { plan_allowed: false, plan_reason: "required_plan=Pro,current_plan=Team Basic" }),
 			],
 		});
 		const w = mountCatalog();

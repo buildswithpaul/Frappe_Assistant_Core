@@ -27,6 +27,19 @@ export function cardState(connector) {
 	return connectedCount(connector) || !hasAppsToAdd(connector) ? "connected" : "connect";
 }
 
+/**
+ * The plan a locked connector needs, read from AR's machine `plan_reason`: the
+ * RuntimeGate payload of comma-joined key=value pairs, such as
+ * "required_plan=Enterprise,current_plan=Team Basic". "" when it names none.
+ */
+export function requiredPlan(planReason) {
+	for (const pair of String(planReason || "").split(",")) {
+		const [key, ...rest] = pair.split("=");
+		if (key.trim() === "required_plan") return rest.join("=").trim();
+	}
+	return "";
+}
+
 export function isKeyConnector(connector) {
 	return connector?.auth_mode === "user_key";
 }
