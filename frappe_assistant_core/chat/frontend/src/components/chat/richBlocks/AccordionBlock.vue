@@ -31,27 +31,17 @@
 import { reactive, computed } from "vue";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
+import { parseSections } from "./sectionsBody";
 
 const props = defineProps({
 	body: { type: String, default: "" },
 });
 
 const sections = computed(() => {
-	if (!props.body) return [];
-	// Split on ## headers
-	const parts = props.body.split(/^## /m).filter(Boolean);
-	return parts.map((part) => {
-		const newlineIdx = part.indexOf("\n");
-		if (newlineIdx === -1) {
-			return { title: part.trim(), html: "" };
-		}
-		const title = part.slice(0, newlineIdx).trim();
-		const content = part.slice(newlineIdx + 1).trim();
-		return {
-			title,
-			html: content ? DOMPurify.sanitize(marked.parse(content)) : "",
-		};
-	});
+	return parseSections(props.body).map(({ title, content }) => ({
+		title,
+		html: content ? DOMPurify.sanitize(marked.parse(content)) : "",
+	}));
 });
 
 // First section open by default
