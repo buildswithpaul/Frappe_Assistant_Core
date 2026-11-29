@@ -4,9 +4,9 @@ import DrawerShell from "./DrawerShell.vue";
 
 const mountShell = () =>
 	mount(DrawerShell, {
-		props: { label: "Google Workspace" },
+		props: { labelledby: "drawer-title" },
 		slots: {
-			header: "<h2>Google Workspace</h2>",
+			header: '<h2 id="drawer-title">Google Workspace</h2>',
 			default: '<button data-test="first">First</button><button data-test="last">Last</button>',
 		},
 		attachTo: document.body,
@@ -22,7 +22,8 @@ describe("DrawerShell", () => {
 		const w = mountShell();
 		const dialog = w.find('[role="dialog"]');
 		expect(dialog.attributes("aria-modal")).toBe("true");
-		expect(dialog.attributes("aria-label")).toBe("Google Workspace");
+		expect(dialog.attributes("aria-labelledby")).toBe("drawer-title");
+		expect(document.getElementById("drawer-title").textContent).toBe("Google Workspace");
 		expect(dialog.element.contains(document.activeElement)).toBe(true);
 	});
 
@@ -48,6 +49,32 @@ describe("DrawerShell", () => {
 		document.removeEventListener("keydown", pageEscape);
 		expect(w.emitted("close")).toHaveLength(1);
 		expect(pageEscape).not.toHaveBeenCalled();
+	});
+
+	it("still traps Tab and hears Escape once focus has fallen to the body", async () => {
+		// A step change unmounts the focused control (Test and add → review), and the
+		// browser drops focus to <body>; keys then arrive at the document, not the panel.
+		const w = mountShell();
+		document.activeElement.blur();
+		expect(document.activeElement).toBe(document.body);
+
+		document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+		expect(document.activeElement).toBe(w.find('[data-test="close"]').element);
+
+		document.activeElement.blur();
+		document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true }));
+		expect(document.activeElement).toBe(w.find('[data-test="last"]').element);
+
+		document.activeElement.blur();
+		document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		expect(w.emitted("close")).toHaveLength(1);
+	});
+
+	it("stops listening once closed", () => {
+		const w = mountShell();
+		w.unmount();
+		document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		expect(w.emitted("close")).toBeUndefined();
 	});
 
 	it("closes on the scrim, not on a click inside", async () => {

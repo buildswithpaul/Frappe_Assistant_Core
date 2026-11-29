@@ -1,10 +1,10 @@
 <template>
-	<DrawerShell :label="title" @close="requestClose">
+	<DrawerShell :labelledby="headingId" @close="requestClose">
 		<template #header>
 			<div class="connector-drawer__identity" data-test="drawer-header">
 				<ConnectorLogo :icon="connector.icon" :title="title" :size="44" />
 				<div class="connector-drawer__names">
-					<h2 class="connector-drawer__title" data-test="drawer-title">{{ title }}</h2>
+					<h2 :id="headingId" class="connector-drawer__title" data-test="drawer-title">{{ title }}</h2>
 					<p class="connector-drawer__meta">
 						<span v-if="connector.publisher" data-test="drawer-publisher">{{ connector.publisher }}</span>
 						<span v-if="badge" class="connector-drawer__badge" data-test="release-badge">{{ badge }}</span>
@@ -78,7 +78,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, useId } from "vue";
 import { api } from "@/api/client";
 import { __ } from "@/utils/i18n";
 import { renderConnectorDescription } from "@/utils/markdown";
@@ -107,6 +107,11 @@ const sessionApps = ref([]);
 const error = ref("");
 const busy = ref(false);
 const committed = ref(false);
+const committing = ref(false);
+// Set once the user dismisses the drawer: a sign-in still starting must not
+// carry them off to the vendor after they said no.
+let closed = false;
+const headingId = useId();
 
 const title = computed(() => props.connector.title || props.connector.slug);
 // Who the user signs in with, and who grants (or withholds) access.
@@ -125,10 +130,15 @@ function isSafeAuthorizeUrl(url) {
 }
 
 async function begin(apiKey) {
+	if (busy.value) return;
 	error.value = "";
 	busy.value = true;
 	try {
 		const payload = await api.connections.beginConnectorConnect(props.connector.slug, selected.value, apiKey);
+		if (closed) {
+			if (payload?.handle) api.connections.abandonConnect(payload.handle).catch(() => {});
+			return;
+		}
 		if (payload?.supported === false) {
 			state.value = "unsupported";
 			return;
@@ -191,6 +201,7 @@ async function resume() {
 
 async function commit() {
 	busy.value = true;
+	committing.value = true;
 	error.value = "";
 	try {
 		// A connector session ignores the name: AR names each row after its app.
@@ -202,11 +213,13 @@ async function commit() {
 		error.value = err?.message || __("Couldn't add those apps.");
 	} finally {
 		busy.value = false;
+		committing.value = false;
 	}
 }
 
 function abandon() {
-	if (sessionHandle.value && !committed.value) {
+	// A commit in flight may already have created the rows: leave it to finish.
+	if (sessionHandle.value && !committed.value && !committing.value) {
 		api.connections.abandonConnect(sessionHandle.value).catch(() => {});
 	}
 	sessionHandle.value = "";
@@ -221,6 +234,7 @@ function tryAgain() {
 }
 
 function requestClose() {
+	closed = true;
 	abandon();
 	emit("close");
 }

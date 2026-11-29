@@ -5,9 +5,8 @@
 			class="drawer-shell__panel"
 			role="dialog"
 			aria-modal="true"
-			:aria-label="label"
+			:aria-labelledby="labelledby"
 			tabindex="-1"
-			@keydown="onKeydown"
 		>
 			<header class="drawer-shell__header">
 				<div class="drawer-shell__heading"><slot name="header" /></div>
@@ -39,7 +38,8 @@ import { useIsMobile } from "@/composables/useIsMobile";
 // The drawer's furniture: scrim, panel, close control, focus trap, Escape and
 // the page scroll lock. A side panel on desktop, a bottom sheet up to 640 px.
 defineProps({
-	label: { type: String, default: "" },
+	// The id of the heading the header slot renders.
+	labelledby: { type: String, default: "" },
 });
 
 const emit = defineEmits(["close"]);
@@ -53,20 +53,32 @@ const layout = computed(() => (isMobile.value ? "sheet" : "side"));
 
 let pageOverflow = "";
 
+// Listened for on the document, not the panel: a step change can unmount the
+// focused control (Test and add → review, Try again), leaving focus on <body>,
+// where a panel listener would hear neither Escape nor Tab.
 function onKeydown(event) {
+	const panel = panelRef.value;
+	if (!panel) return;
 	if (event.key === "Escape") {
-		// The settings page under the drawer would otherwise act on the same key.
+		// Captured first, so the settings page under the drawer never sees it.
 		event.stopPropagation();
 		emit("close");
 		return;
 	}
 	if (event.key !== "Tab") return;
-	const focusables = panelRef.value.querySelectorAll(FOCUSABLE);
-	if (!focusables.length) return;
+	const focusables = panel.querySelectorAll(FOCUSABLE);
+	const active = document.activeElement;
+	if (!focusables.length) {
+		event.preventDefault();
+		panel.focus();
+		return;
+	}
 	const first = focusables[0];
 	const last = focusables[focusables.length - 1];
-	const active = document.activeElement;
-	if (event.shiftKey && (active === first || active === panelRef.value)) {
+	if (!panel.contains(active)) {
+		event.preventDefault();
+		(event.shiftKey ? last : first).focus();
+	} else if (event.shiftKey && (active === first || active === panel)) {
 		event.preventDefault();
 		last.focus();
 	} else if (!event.shiftKey && active === last) {
@@ -78,10 +90,12 @@ function onKeydown(event) {
 onMounted(() => {
 	pageOverflow = document.body.style.overflow;
 	document.body.style.overflow = "hidden";
+	document.addEventListener("keydown", onKeydown, true);
 	panelRef.value?.focus();
 });
 
 onBeforeUnmount(() => {
+	document.removeEventListener("keydown", onKeydown, true);
 	document.body.style.overflow = pageOverflow;
 });
 </script>

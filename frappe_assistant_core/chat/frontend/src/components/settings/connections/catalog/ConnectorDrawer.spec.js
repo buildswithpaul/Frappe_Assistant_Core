@@ -107,7 +107,8 @@ describe("ConnectorDrawer", () => {
 		expect(header.find('[data-test="drawer-title"]').text()).toBe("Google Workspace");
 		expect(header.find('[data-test="drawer-publisher"]').text()).toBe("Google");
 		expect(header.find('[data-test="release-badge"]').text()).toBe("Preview");
-		expect(w.find('[role="dialog"]').attributes("aria-label")).toBe("Google Workspace");
+		const labelledby = w.find('[role="dialog"]').attributes("aria-labelledby");
+		expect(document.getElementById(labelledby).textContent).toBe("Google Workspace");
 	});
 
 	it("shows the admin note", () => {
@@ -232,6 +233,100 @@ describe("ConnectorDrawer", () => {
 		expect(getConnectSession).toHaveBeenCalledWith("h-2");
 		expect(w.find('[data-test="context-cost"]').text()).toBe("Adds 7 tools to every conversation.");
 		expect(w.html()).not.toContain("secret");
+	});
+
+	it("keeps Escape and Tab working after the key step gives way to review", async () => {
+		beginConnectorConnect.mockResolvedValue({ handle: "h-2", authorize_url: null });
+		getConnectSession.mockResolvedValue({
+			status: "Authorized",
+			connector: "notion",
+			apps: [sessionApp("pages", "Pages", true, 7)],
+		});
+		const w = mountDrawer({ connector: notion });
+		await w.find('[data-test="api-key"]').setValue("secret");
+		w.find('[data-test="test-and-add"]').element.focus();
+		await w.find('[data-test="key-step"]').trigger("submit");
+		await flushPromises();
+		// The focused submit went with the key step: focus is on <body> now.
+		expect(w.find('[data-test="review-step"]').exists()).toBe(true);
+		expect(document.activeElement).toBe(document.body);
+
+		document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+		expect(w.find('[role="dialog"]').element.contains(document.activeElement)).toBe(true);
+
+		document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		expect(abandonConnect).toHaveBeenCalledWith("h-2");
+		expect(w.emitted("close")).toHaveLength(1);
+	});
+
+	it("keeps Escape working after Try again removes itself", async () => {
+		getConnectSession.mockResolvedValue({ status: "Failed", error_message: "Access was denied." });
+		const w = mountDrawer({ connector: google, handle: "h-4" });
+		await flushPromises();
+		const retry = w.find('[data-test="try-again"]');
+		retry.element.focus();
+		await retry.trigger("click");
+		expect(document.activeElement).toBe(document.body);
+		document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		expect(w.emitted("close")).toHaveLength(1);
+	});
+
+	it("shows a refused start in the alert, and Continue still works", async () => {
+		beginConnectorConnect.mockRejectedValueOnce(new Error("Connector is disabled."));
+		const w = mountDrawer({ connector: google });
+		await w.find('[data-test="continue"]').trigger("click");
+		await flushPromises();
+		expect(w.find('[role="alert"]').text()).toBe("Connector is disabled.");
+		expect(w.find('[data-test="try-again"]').exists()).toBe(true);
+		const button = w.find('[data-test="continue"]');
+		expect(button.attributes("disabled")).toBeUndefined();
+
+		beginConnectorConnect.mockResolvedValueOnce({ handle: "h-1", authorize_url: "https://accounts.google.com/a" });
+		await button.trigger("click");
+		await flushPromises();
+		expect(beginConnectorConnect).toHaveBeenCalledTimes(2);
+		expect(assign).toHaveBeenCalledWith("https://accounts.google.com/a");
+	});
+
+	it("starts one sign-in however fast the key is submitted", async () => {
+		beginConnectorConnect.mockReturnValue(new Promise(() => {}));
+		const w = mountDrawer({ connector: notion });
+		await w.find('[data-test="api-key"]').setValue("secret");
+		const form = w.find('[data-test="key-step"]');
+		form.trigger("submit");
+		form.trigger("submit");
+		await flushPromises();
+		expect(beginConnectorConnect).toHaveBeenCalledTimes(1);
+	});
+
+	it("closed while the sign-in is starting: no redirect, and the new session is dropped", async () => {
+		let resolveBegin;
+		beginConnectorConnect.mockReturnValue(new Promise((resolve) => (resolveBegin = resolve)));
+		const w = mountDrawer({ connector: google });
+		await w.find('[data-test="continue"]').trigger("click");
+		await w.find('[data-test="close"]').trigger("click");
+		expect(w.emitted("close")).toHaveLength(1);
+		resolveBegin({ handle: "h-late", authorize_url: "https://accounts.google.com/o/oauth2/auth" });
+		await flushPromises();
+		expect(assign).not.toHaveBeenCalled();
+		expect(abandonConnect).toHaveBeenCalledWith("h-late");
+	});
+
+	it("closed while adding: the session is not abandoned under the commit", async () => {
+		getConnectSession.mockResolvedValue({
+			status: "Authorized",
+			connector: "google-workspace",
+			apps: [sessionApp("gmail", "Gmail", true, 5)],
+		});
+		let resolveCommit;
+		commitConnect.mockReturnValue(new Promise((resolve) => (resolveCommit = resolve)));
+		const w = mountDrawer({ connector: google, handle: "h-10" });
+		await flushPromises();
+		await w.find('[data-test="add"]').trigger("click");
+		await w.find('[data-test="close"]').trigger("click");
+		resolveCommit({ mcp_server_names: ["Gmail"] });
+		await flushPromises();
+		expect(abandonConnect).not.toHaveBeenCalled();
 	});
 
 	it("says the catalog is not available on an older AR", async () => {
