@@ -65,6 +65,10 @@ export function useConnectionsPage() {
 		return names.filter((name) => name !== editingConnection.value.server_name);
 	});
 
+	// busy holds one server name, or every name of a group being removed.
+	const isBusy = (serverName) =>
+		Array.isArray(busy.value) ? busy.value.includes(serverName) : busy.value === serverName;
+
 	async function reload() {
 		await store.load({ force: true });
 		if (store.loadError) showError(store.loadError);
@@ -122,20 +126,33 @@ export function useConnectionsPage() {
 		removeGroup.value = null;
 	}
 
-	// AR deletes the grant when its last row goes.
+	// Every row is attempted even after one fails, so a single bad row does not
+	// strand the rest; AR deletes the grant when its last row goes.
 	async function confirmRemoveGroup() {
 		const { title, serverNames } = removeGroup.value;
 		removeGroup.value = null;
-		busy.value = serverNames[0];
+		busy.value = serverNames;
+		let removed = 0;
+		let firstError = "";
+		for (const name of serverNames) {
+			try {
+				await api.connections.remove(name);
+				removed += 1;
+			} catch (err) {
+				firstError ||= `${name}: ${err?.message || __("couldn't be removed")}`;
+			}
+		}
 		try {
-			for (const name of serverNames) await api.connections.remove(name);
-			showSuccess(__("Removed {0}.", [title]));
-			return true;
-		} catch (err) {
-			showError(err?.message || __("Couldn't remove {0}.", [title]));
-			return false;
+			if (removed === serverNames.length) {
+				showSuccess(__("Removed {0}.", [title]));
+			} else {
+				showError(
+					`${__("Removed {0} of {1} {2} apps.", [removed, serverNames.length, title])} ${firstError}`
+				);
+			}
+			return removed === serverNames.length;
 		} finally {
-			// Some rows may have gone before a failure, so the list is re-read either way.
+			// Some rows may have gone, so the list is re-read either way.
 			await reload();
 			busy.value = null;
 		}
@@ -273,6 +290,7 @@ export function useConnectionsPage() {
 		retrying,
 		summary,
 		busy,
+		isBusy,
 		connectedNames,
 		existingNames,
 		removeTarget,

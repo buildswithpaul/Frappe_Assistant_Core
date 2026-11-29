@@ -69,7 +69,7 @@
 							:title="entry.title"
 							:icon="entry.icon"
 							:rows="entry.rows"
-							:busy="entry.rows.some((row) => busy === row.server_name)"
+							:busy="entry.rows.some((row) => isBusy(row.server_name))"
 							@reconnect="openReconnect"
 							@remove="(names) => requestRemoveGroup(entry.title, names)"
 						>
@@ -104,7 +104,7 @@
 
 		<ConfirmModal
 			:open="Boolean(removeTarget || removeGroup)"
-			:title="removeGroup ? `Remove ${removeGroup.title}?` : 'Remove this connection?'"
+			:title="removeGroup ? __('Remove {0}?', [removeGroup.title]) : __('Remove this connection?')"
 			:message="removeMessage"
 			confirm-label="Remove"
 			destructive
@@ -116,6 +116,7 @@
 
 <script setup>
 import { computed } from "vue";
+import { __ } from "@/utils/i18n";
 import { useUserStore } from "@/stores/userStore";
 import ConnectionCard from "./connections/ConnectionCard.vue";
 import ConnectorGroup from "./connections/ConnectorGroup.vue";
@@ -135,7 +136,7 @@ const {
 	loading,
 	retrying,
 	summary,
-	busy,
+	isBusy,
 	connectedNames,
 	existingNames,
 	removeTarget,
@@ -182,16 +183,21 @@ const cardHandlers = {
 
 const cardBindings = (connection) => ({
 	connection,
-	busy: busy.value === connection.server_name,
+	busy: isBusy(connection.server_name),
 });
 
 const removeMessage = computed(() => {
 	if (removeGroup.value) {
 		const { title, serverNames } = removeGroup.value;
-		return `This removes ${title} and its ${serverNames.length} connected apps, with their stored credentials. You'll need to connect it again to use it.`;
+		return __(
+			"This removes {0} and its {1} connected apps, with their stored credentials. You'll need to connect it again to use it.",
+			[title, serverNames.length]
+		);
 	}
 	return removeTarget.value
-		? `This removes ${removeTarget.value} and its stored credentials. You'll need to add it again to reconnect.`
+		? __("This removes {0} and its stored credentials. You'll need to add it again to reconnect.", [
+				removeTarget.value,
+			])
 		: "";
 });
 </script>

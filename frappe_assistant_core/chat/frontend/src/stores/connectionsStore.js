@@ -14,6 +14,7 @@ export const useConnectionsStore = defineStore("connections", () => {
 	// so one page render costs one listConnectors call. Empty on an AR without it.
 	const connectors = ref([]);
 	let connectorsInflight = null;
+	let connectorsGeneration = 0;
 
 	// Bumped by force-loads and invalidate(); a request from an older generation
 	// never commits its result.
@@ -74,9 +75,11 @@ export const useConnectionsStore = defineStore("connections", () => {
 	// this; concurrent callers share the one request.
 	function loadConnectors() {
 		if (connectorsInflight) return connectorsInflight;
-		connectorsInflight = api.connections
+		const requestGeneration = connectorsGeneration;
+		const request = api.connections
 			.listConnectors()
 			.then((payload) => {
+				if (requestGeneration !== connectorsGeneration) return;
 				connectors.value = payload?.supported ? payload.connectors || [] : [];
 			})
 			.catch((err) => {
@@ -84,9 +87,10 @@ export const useConnectionsStore = defineStore("connections", () => {
 				logger.error("Failed to load connectors", err);
 			})
 			.finally(() => {
-				connectorsInflight = null;
+				if (connectorsInflight === request) connectorsInflight = null;
 			});
-		return connectorsInflight;
+		connectorsInflight = request;
+		return request;
 	}
 
 	function invalidate() {
@@ -95,6 +99,10 @@ export const useConnectionsStore = defineStore("connections", () => {
 		loading.value = false;
 		loaded.value = false;
 		loadError.value = null;
+		// A stale catalog must not outlive an invalidate, nor a request still in flight.
+		connectorsGeneration += 1;
+		connectorsInflight = null;
+		connectors.value = [];
 	}
 
 	return {

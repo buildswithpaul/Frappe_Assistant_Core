@@ -14,13 +14,14 @@
 			</span>
 			<h3 class="connector-group__title">{{ title }}</h3>
 			<div class="connector-group__actions">
-				<!-- AR reconnects the whole grant from any one of its rows. -->
+				<!-- Offered only when a row needs it; AR reconnects the whole grant from any one row. -->
 				<button
+					v-if="reconnectRow"
 					type="button"
 					class="connector-group__link"
 					data-test="group-reconnect"
 					:disabled="busy"
-					@click="$emit('reconnect', rows[0].server_name)"
+					@click="$emit('reconnect', reconnectRow.server_name)"
 				>
 					{{ __("Reconnect") }}
 				</button>
@@ -44,6 +45,7 @@
 <script setup>
 import { computed, ref } from "vue";
 import { __ } from "@/utils/i18n";
+import { needsReauth } from "./detail/connectionStatus";
 
 const props = defineProps({
 	title: { type: String, required: true },
@@ -55,6 +57,7 @@ const props = defineProps({
 defineEmits(["reconnect", "remove"]);
 
 const iconFailed = ref(false);
+const reconnectRow = computed(() => props.rows.find(needsReauth));
 const initial = computed(() => (props.title || "?").charAt(0).toUpperCase());
 </script>
 

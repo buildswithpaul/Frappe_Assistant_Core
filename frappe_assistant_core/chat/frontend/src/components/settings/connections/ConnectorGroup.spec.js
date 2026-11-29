@@ -5,6 +5,7 @@ import { createPinia, setActivePinia } from "pinia";
 const list = vi.fn();
 const listConnectors = vi.fn();
 const remove = vi.fn();
+const showError = vi.fn();
 const route = { query: {} };
 
 vi.mock("@/api/client", () => {
@@ -19,7 +20,7 @@ vi.mock("@/api/client", () => {
 	return { api, default: api };
 });
 vi.mock("@/composables/useToast", () => ({
-	useToast: () => ({ showError: vi.fn(), showSuccess: vi.fn() }),
+	useToast: () => ({ showError: (...a) => showError(...a), showSuccess: vi.fn() }),
 }));
 vi.mock("@/stores/userStore", () => ({ useUserStore: () => ({ mcpEndpointUrl: "" }) }));
 vi.mock("vue-router", () => ({
@@ -53,6 +54,7 @@ beforeEach(() => {
 	setActivePinia(createPinia());
 	route.query = {};
 	remove.mockReset().mockResolvedValue({});
+	showError.mockReset();
 	listConnectors.mockReset().mockResolvedValue({
 		supported: true,
 		connectors: [
@@ -93,12 +95,22 @@ describe("ConnectorGroup on the connections page", () => {
 		expect(w.find('[data-test="group-letter"]').exists()).toBe(true);
 	});
 
-	it("group Reconnect reconnects with the first row's name", async () => {
-		list.mockResolvedValue({ connections: [GMAIL, DRIVE] });
+	it("group Reconnect reconnects with the first row that needs it", async () => {
+		// Production: begin_mcp_reauth expiry marks rows "Token Expired"; Gmail is still healthy here.
+		const expired = (r) => ({ ...r, status: "Token Expired" });
+		list.mockResolvedValue({ connections: [GMAIL, expired(DRIVE), expired(row("Calendar", { connector: "google-workspace" }))] });
 		const w = mountSettings();
 		await flushPromises();
 		await w.find('[data-test="group-reconnect"]').trigger("click");
-		expect(w.findComponent({ name: "ConnectWizard" }).props("reauthServerName")).toBe("Gmail");
+		expect(w.findComponent({ name: "ConnectWizard" }).props("reauthServerName")).toBe("Drive");
+	});
+
+	it("a healthy group shows no Reconnect", async () => {
+		list.mockResolvedValue({ connections: [GMAIL, DRIVE] });
+		const w = mountSettings();
+		await flushPromises();
+		expect(w.find('[data-test="group-reconnect"]').exists()).toBe(false);
+		expect(w.find('[data-test="group-remove"]').exists()).toBe(true);
 	});
 
 	it("Remove asks once, then removes every row", async () => {
@@ -112,6 +124,37 @@ describe("ConnectorGroup on the connections page", () => {
 		modal.vm.$emit("confirm");
 		await flushPromises();
 		expect(remove.mock.calls.map((c) => c[0])).toEqual(["Gmail", "Drive"]);
+	});
+
+	it("a failed remove still tries the rest, reports the count and reloads", async () => {
+		const CAL = row("Calendar", { connector: "google-workspace" });
+		list.mockResolvedValue({ connections: [GMAIL, DRIVE, CAL] });
+		remove.mockImplementation((name) => (name === "Drive" ? Promise.reject(new Error("boom")) : Promise.resolve({})));
+		const w = mountSettings();
+		await flushPromises();
+		list.mockClear();
+		await w.find('[data-test="group-remove"]').trigger("click");
+		w.findComponent({ name: "ConfirmModal" }).vm.$emit("confirm");
+		await flushPromises();
+		expect(remove.mock.calls.map((c) => c[0])).toEqual(["Gmail", "Drive", "Calendar"]);
+		expect(showError).toHaveBeenCalledWith("Removed 2 of 3 Google Workspace apps. Drive: boom");
+		expect(list).toHaveBeenCalledTimes(1);
+		expect(w.findAll('[data-test="connection-card"]').every((c) => !c.find('[data-test="toggle"]').attributes("disabled"))).toBe(true);
+	});
+
+	it("marks every row of the group busy while removing", async () => {
+		list.mockResolvedValue({ connections: [GMAIL, DRIVE] });
+		let release;
+		remove.mockImplementation(() => new Promise((r) => (release = r)));
+		const w = mountSettings();
+		await flushPromises();
+		await w.find('[data-test="group-remove"]').trigger("click");
+		w.findComponent({ name: "ConfirmModal" }).vm.$emit("confirm");
+		await flushPromises();
+		const toggles = w.findAll('[data-test="toggle"]');
+		expect(toggles).toHaveLength(2);
+		expect(toggles.every((t) => t.attributes("disabled") !== undefined)).toBe(true);
+		release({});
 	});
 
 	it("fetches the catalog once for the page", async () => {

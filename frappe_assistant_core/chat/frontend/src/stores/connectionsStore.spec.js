@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setActivePinia, createPinia } from "pinia";
 
 vi.mock("@/api/client", () => ({
-	api: { connections: { list: vi.fn() } },
+	api: { connections: { list: vi.fn(), listConnectors: vi.fn() } },
 }));
 
 import { api } from "@/api/client";
@@ -23,6 +23,16 @@ describe("connectionsStore", () => {
 	beforeEach(() => {
 		setActivePinia(createPinia());
 		api.connections.list.mockReset();
+	});
+
+	it("invalidate() drops the cached connector catalog", async () => {
+		// Production: the catalog is loaded by ConnectorCatalog/ConnectionsSettings on mount.
+		api.connections.listConnectors.mockResolvedValue({ supported: true, connectors: [{ slug: "g" }] });
+		const store = useConnectionsStore();
+		await store.loadConnectors();
+		expect(store.connectors).toHaveLength(1);
+		store.invalidate();
+		expect(store.connectors).toEqual([]);
 	});
 
 	it("load() twice fetches once; force fetches again", async () => {
