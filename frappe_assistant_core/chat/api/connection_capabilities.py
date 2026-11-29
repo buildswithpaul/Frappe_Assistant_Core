@@ -9,9 +9,13 @@ SDK method or a 404 from AR reads as ``supported: False`` so the UI can hide the
 surface instead of showing a failure.
 """
 
+import base64
+import binascii
 import posixpath
+import re
 from collections.abc import Callable
 from typing import Any
+from urllib.parse import quote
 
 import frappe
 from assistant_runtime_sdk import ARAPIError
@@ -21,6 +25,9 @@ from frappe_assistant_core.chat.api.auth import _ar_user_id
 from frappe_assistant_core.chat.api.connections import _assert_chat_access, _client
 
 MAX_TEXT_BYTES = 204_800
+# Matches the cap AR applies to resource images (RESOURCE_IMAGE_MAX_BYTES), measured decoded.
+MAX_IMAGE_BYTES = 5 * 1024 * 1024
+MAX_FILE_STEM_CHARS = 120
 
 # Every extension here is in ALLOWED_UPLOAD_EXTENSIONS (chat/api/settings/uploads.py),
 # so the existing upload path accepts the file the picker produces.
@@ -37,6 +44,8 @@ EXTENSION_FOR_MIME = {
     "image/webp": ".webp",
 }
 DEFAULT_MIME = "text/plain"
+KNOWN_EXTENSIONS = set(EXTENSION_FOR_MIME.values())
+CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
 
 
 def _unsupported(exc: Exception) -> bool:
@@ -71,11 +80,15 @@ def list_connection_skills(server_name: str) -> dict:
 def set_connection_skill_visibility(server_name: str, blocked_skills: list | None = None) -> dict:
     """Hide skills on one server; ``blocked_skills`` holds skill URIs, never names."""
     _assert_chat_access()
-    _client().set_skill_visibility(
-        user_id=_ar_user_id(frappe.session.user),
-        server_name=server_name,
-        blocked_skills=blocked_skills or [],
+    user_id = _ar_user_id(frappe.session.user)
+    client = _client()
+    payload = _call_or_none(
+        lambda: client.set_skill_visibility(
+            user_id=user_id, server_name=server_name, blocked_skills=blocked_skills or []
+        )
     )
+    if payload is None:
+        return {"success": False, "supported": False}
     return {"success": True}
 
 
@@ -96,12 +109,31 @@ def list_connection_resources(server_name: str, cursor: str | None = None, query
     }
 
 
+def _normalise_mime(raw: str | None) -> str:
+    return (raw or "").split(";")[0].strip().lower() or DEFAULT_MIME
+
+
 def _file_name(name: str | None, uri: str, mime_type: str) -> str:
-    """Resource name (else the URI's last segment), extension swapped for the mime's."""
-    stem = name or posixpath.basename(uri.rstrip("/")) or "resource"
-    stem = posixpath.splitext(stem)[0] or stem
+    """A safe file name: resource name (else the URI's last segment), no path, control
+    characters or over-long stem, a known extension swapped for the mime's."""
+    raw = CONTROL_CHARS.sub("", (name or "").replace("\\", "/"))
+    stem = posixpath.basename(raw.rstrip("/")).strip()
+    if not stem.strip("."):
+        stem = CONTROL_CHARS.sub("", posixpath.basename(uri.rstrip("/"))).strip()
+    if not stem.strip("."):
+        stem = "resource"
+    root, ext = posixpath.splitext(stem)
+    if ext.lower() in KNOWN_EXTENSIONS and root:
+        stem = root
+    stem = stem[:MAX_FILE_STEM_CHARS]
     extension = EXTENSION_FOR_MIME.get(mime_type) or (".txt" if mime_type.startswith("text/") else "")
     return f"{stem}{extension}"
+
+
+def _header_value(value: str) -> str:
+    """Percent-encode so a server-chosen value cannot close the quote or comment,
+    add lines, or forge another attribute in the source header."""
+    return quote(value, safe="/:@?=&+,;~!$*()'[]#").replace("--", "-%2D")
 
 
 def _read_result(server_name: str, uri: str, **fields) -> dict:
@@ -118,6 +150,27 @@ def _read_result(server_name: str, uri: str, **fields) -> dict:
     return result
 
 
+def _refuse_blob(blob: str, mime_type: str) -> str | None:
+    """The reason a blob cannot be attached, or None when it is a valid image."""
+    if mime_type.startswith("text/"):
+        return _("A text resource arrived as binary data and cannot be attached.")
+    if mime_type not in EXTENSION_FOR_MIME or not mime_type.startswith("image/"):
+        return _("{0} files cannot be attached, only text and PNG, JPEG, GIF or WebP images.").format(
+            mime_type
+        )
+    try:
+        decoded = base64.b64decode(blob, validate=True)
+    except (binascii.Error, ValueError):
+        return _("This image could not be read: its data is not valid base64.")
+    if not decoded:
+        return _("This resource is empty.")
+    if len(decoded) > MAX_IMAGE_BYTES:
+        return _("This image is larger than {0} MB, the limit for attaching images.").format(
+            MAX_IMAGE_BYTES // (1024 * 1024)
+        )
+    return None
+
+
 @frappe.whitelist(methods=["POST"])
 def read_connection_resource(server_name: str, uri: str, name: str | None = None) -> dict:
     """Fetch one resource and shape it for attaching to a chat message.
@@ -131,21 +184,19 @@ def read_connection_resource(server_name: str, uri: str, name: str | None = None
     if payload is None:
         return _read_result(server_name, uri, supported=False)
 
-    mime_type = payload.get("mimeType") or DEFAULT_MIME
-    file_name = _file_name(name, uri, mime_type)
-    shaped = {"file_name": file_name, "mime_type": mime_type}
+    mime_type = _normalise_mime(payload.get("mimeType"))
+    shaped = {"file_name": _file_name(name, uri, mime_type), "mime_type": mime_type}
+    blob = payload.get("blob")
+    text = payload.get("content")
 
-    if payload.get("blob") is not None:
-        if mime_type.startswith("image/"):
-            return _read_result(server_name, uri, blob=payload["blob"], **shaped)
-        return _read_result(
-            server_name,
-            uri,
-            refused=_("{0} files cannot be attached, only text and images.").format(mime_type),
-            **shaped,
-        )
+    if blob is not None:
+        refused = _refuse_blob(blob, mime_type)
+        if refused:
+            return _read_result(server_name, uri, refused=refused, **shaped)
+        return _read_result(server_name, uri, blob=blob, **shaped)
 
-    text = payload.get("content") or ""
+    if not text:
+        return _read_result(server_name, uri, refused=_("This resource is empty."), **shaped)
     if len(text.encode("utf-8")) > MAX_TEXT_BYTES:
         return _read_result(
             server_name,
@@ -155,5 +206,5 @@ def read_connection_resource(server_name: str, uri: str, name: str | None = None
             ),
             **shaped,
         )
-    header = f'<!-- source: mcp server="{server_name}" uri="{uri}" -->\n'
+    header = f'<!-- source: mcp server="{_header_value(server_name)}" uri="{_header_value(uri)}" -->\n'
     return _read_result(server_name, uri, text=header + text, **shaped)

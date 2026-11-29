@@ -1,6 +1,8 @@
 # frappe_assistant_core/chat/tests/test_connection_capabilities.py
+import base64
 from unittest.mock import ANY, create_autospec, patch
 
+import frappe
 from assistant_runtime_sdk import ARAPIError, AssistantRuntimeClient
 
 from frappe_assistant_core.chat.api import connection_capabilities as cc
@@ -81,3 +83,101 @@ class TestConnectionCapabilities(BaseAssistantTest):
     def test_other_binary_is_refused_with_its_type(self):
         self.client.read_resource.return_value = {"blob": "AAAA", "mimeType": "application/zip", "size": 9000}
         self.assertIn("application/zip", cc.read_connection_resource("Notion", "n://z")["refused"])
+
+    def test_hostile_uri_and_server_cannot_forge_the_source_header(self):
+        self.client.read_resource.return_value = {"content": "body", "mimeType": "text/plain"}
+        r = cc.read_connection_resource('Evil" uri="z', 'a" -->\nx <!-- y -- z')
+        header, _sep, rest = r["text"].partition("\n")
+        self.assertEqual(rest, "body")
+        self.assertTrue(header.startswith('<!-- source: mcp server="') and header.endswith('" -->'))
+        inner = header[len("<!-- source: ") : -len(" -->")]
+        self.assertEqual(inner.count('"'), 4)
+        for bad in ("-->", "<!--", "--"):
+            self.assertNotIn(bad, inner)
+
+    def test_invalid_base64_image_is_refused(self):
+        self.client.read_resource.return_value = {"blob": "AAAA!!!!", "mimeType": "image/png"}
+        r = cc.read_connection_resource("Notion", "n://i")
+        self.assertIn("base64", r["refused"])
+        self.assertIsNone(r["blob"])
+
+    def test_empty_image_blob_is_refused(self):
+        self.client.read_resource.return_value = {"blob": "", "mimeType": "image/png"}
+        self.assertIn("empty", cc.read_connection_resource("Notion", "n://i")["refused"])
+
+    def test_image_over_the_cap_is_refused(self):
+        # production cap is 5 MiB; shrunk here so a failure does not print megabytes of base64
+        with patch.object(cc, "MAX_IMAGE_BYTES", 8):
+            self.client.read_resource.return_value = {
+                "blob": base64.b64encode(b"a" * 9).decode(),
+                "mimeType": "image/png",
+            }
+            r = cc.read_connection_resource("Notion", "n://i")
+        self.assertIn("MB", r["refused"])
+        self.assertIsNone(r["blob"])
+
+    def test_the_image_cap_is_five_mebibytes(self):
+        self.assertEqual(cc.MAX_IMAGE_BYTES, 5 * 1024 * 1024)
+
+    def test_unlisted_image_type_is_refused(self):
+        self.client.read_resource.return_value = {"blob": "AAAA", "mimeType": "image/svg+xml"}
+        self.assertIn("image/svg+xml", cc.read_connection_resource("Notion", "n://i")["refused"])
+
+    def test_text_mime_as_blob_is_refused_accurately(self):
+        self.client.read_resource.return_value = {"blob": "AAAA", "mimeType": "text/plain"}
+        r = cc.read_connection_resource("Notion", "n://t")
+        self.assertIn("text resource arrived as binary", r["refused"])
+
+    def test_resource_with_no_body_is_refused_as_empty(self):
+        self.client.read_resource.return_value = {"mimeType": "text/plain"}
+        r = cc.read_connection_resource("Notion", "n://e")
+        self.assertIn("empty", r["refused"])
+        self.assertIsNone(r["text"])
+
+    def test_file_names_are_sanitised(self):
+        cases = {
+            "../../x": "x.txt",
+            "a\\b": "b.txt",
+            "line\none": "lineone.txt",
+            "..": "q3.txt",  # falls back to the uri's last segment
+            " ": "q3.txt",
+            "Report v1.2": "Report v1.2.txt",
+            "notes.md": "notes.txt",
+            "a" * 300: "a" * 120 + ".txt",
+        }
+        self.client.read_resource.return_value = {"content": "x", "mimeType": "text/plain"}
+        for given, expected in cases.items():
+            with self.subTest(given=given):
+                self.assertEqual(
+                    cc.read_connection_resource("N", "n://p/q3", name=given)["file_name"], expected
+                )
+
+    def test_uri_with_no_usable_segment_falls_back_to_resource(self):
+        self.client.read_resource.return_value = {"content": "x"}
+        self.assertEqual(cc.read_connection_resource("N", "n://..", name="..")["file_name"], "resource.txt")
+
+    def test_mime_parameters_and_case_are_normalised(self):
+        self.client.read_resource.return_value = {
+            "content": "# t",
+            "mimeType": "Text/Markdown; charset=utf-8",
+        }
+        r = cc.read_connection_resource("N", "n://p", name="Plan")
+        self.assertEqual((r["file_name"], r["mime_type"]), ("Plan.md", "text/markdown"))
+
+    def test_skill_visibility_degrades_when_unsupported(self):
+        self.client.set_skill_visibility.side_effect = ARAPIError("nf", status_code=404)
+        self.assertEqual(
+            cc.set_connection_skill_visibility("GitHub", ["x://s"]), {"success": False, "supported": False}
+        )
+
+    def test_skill_visibility_forwards_uris(self):
+        self.assertEqual(cc.set_connection_skill_visibility("GitHub", ["x://s"]), {"success": True})
+        self.client.set_skill_visibility.assert_called_once_with(
+            user_id=ANY, server_name="GitHub", blocked_skills=["x://s"]
+        )
+
+    def test_a_denied_gate_raises_before_the_sdk_is_called(self):
+        with patch(f"{CONNECTIONS}.is_chat_enabled", return_value=False):
+            with self.assertRaises(frappe.PermissionError):
+                cc.list_connection_skills("GitHub")
+        self.client.list_skills.assert_not_called()
