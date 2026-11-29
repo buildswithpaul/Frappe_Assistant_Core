@@ -67,6 +67,16 @@ describe("deriveAccess", () => {
 		expect(result.level).toBe("read_only");
 	});
 
+	it("breaks an ask/read_only tie toward 'ask'", () => {
+		const result = derive([change("a"), change("b")], { a: "ask" }, ["b"]);
+		expect(result.level).toBe("ask");
+	});
+
+	it("breaks a 1/1/1 three-way tie toward 'ask'", () => {
+		const result = derive([change("a"), change("b"), change("c")], { a: "always_allow", b: "ask" }, ["c"]);
+		expect(result.level).toBe("ask");
+	});
+
 	it("has a null level when there are no change tools", () => {
 		const result = derive([read("search"), read("list")]);
 		expect(result.level).toBeNull();
@@ -97,5 +107,41 @@ describe("levelWrites", () => {
 			blocked: ["list", "send", "drop"],
 			preferences: {},
 		});
+	});
+});
+
+describe("levelWrites turning blocked change tools back on", () => {
+	const tools = [read("search"), read("list"), change("send"), change("drop")];
+	// A change tool hidden via the blocked list, another via preference "block".
+	const current = { blocked: new Set(["list", "send"]), preferences: { drop: "block" } };
+
+	it.each([
+		["ask", "ask"],
+		["full", "always_allow"],
+	])("'%s' unblocks both change tools and sets their preference", (level, preference) => {
+		expect(levelWrites(level, tools, current)).toEqual({
+			blocked: ["list"],
+			preferences: { send: preference, drop: preference },
+		});
+	});
+
+	it("'read_only' blocks both change tools", () => {
+		const writes = levelWrites("read_only", tools, current);
+		expect(writes.blocked).toEqual(["list", "send", "drop"]);
+		expect(writes.preferences).toEqual({});
+	});
+
+	it.each(LEVELS)("round-trips through deriveAccess for '%s'", (level) => {
+		const writes = levelWrites(level, tools, current);
+		const result = deriveAccess({ tools, preferences: writes.preferences, blocked: new Set(writes.blocked) });
+		expect(result.level).toBe(level);
+		// Only the read tool that `current` already blocked remains an exception.
+		expect(result.exceptions).toEqual(["list"]);
+	});
+
+	it.each(LEVELS)("keeps a stale blocked name outside `tools` for '%s'", (level) => {
+		const stale = { blocked: new Set(["gone", "list"]), preferences: {} };
+		expect(levelWrites(level, tools, stale).blocked).toContain("gone");
+		expect(levelWrites(level, tools, stale).blocked).toContain("list");
 	});
 });

@@ -52,6 +52,8 @@ export function deriveAccess({ tools, preferences = {}, blocked = new Set() }) {
 
 // The writes that make `level` true: read tools keep whatever visibility they
 // have, change tools are blocked only for read_only and otherwise get a preference.
+// The blocked list is sent as a full replacement, so names in `current.blocked`
+// that are not in `tools` (stale or momentarily missing) are kept, never unhidden.
 export function levelWrites(level, tools, { blocked = new Set() } = {}) {
 	const writes = { blocked: [], preferences: {} };
 	tools.forEach(({ name, read_only: readOnly }) => {
@@ -62,6 +64,10 @@ export function levelWrites(level, tools, { blocked = new Set() } = {}) {
 		} else {
 			writes.preferences[name] = level === "full" ? "always_allow" : "ask";
 		}
+	});
+	const listed = new Set(tools.map((tool) => tool.name));
+	blocked.forEach((name) => {
+		if (!listed.has(name)) writes.blocked.push(name);
 	});
 	return writes;
 }
