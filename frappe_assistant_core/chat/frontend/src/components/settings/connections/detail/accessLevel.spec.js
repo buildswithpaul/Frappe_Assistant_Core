@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { LEVELS, deriveAccess, levelWrites } from "./accessLevel";
 
 // Tool shape mirrors chat/api/tools.py `_tool_to_ui_dict` (read_only: bool, line 49)
-// and the fixtures in ToolPermissionsPanel.spec.js:6-8.
+// and AR test_mcp_server tool_details (assistant_runtime/api/users/mcp_servers.py:806-809).
 const read = (name) => ({ name, read_only: true });
 const change = (name) => ({ name, read_only: false });
 const derive = (tools, preferences = {}, blocked = []) =>
