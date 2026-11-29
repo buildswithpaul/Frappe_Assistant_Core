@@ -9,6 +9,7 @@ Degrades rather than errors against an older AR or SDK: a missing SDK method or 
 """
 
 import frappe
+from frappe import _
 
 from frappe_assistant_core.chat.api.auth import _ar_user_id
 from frappe_assistant_core.chat.api.connection_capabilities import _call_or_none
@@ -26,21 +27,42 @@ def list_connectors() -> dict:
     return {"supported": True, "connectors": payload.get("connectors") or []}
 
 
+def _parse_app_keys(app_keys: list | str) -> list[str]:
+    """The chosen app keys as a non-empty list of non-empty strings, else a ValidationError."""
+    invalid = _("Choose at least one app to connect.")
+    if isinstance(app_keys, str):
+        try:
+            app_keys = frappe.parse_json(app_keys)
+        except ValueError:
+            frappe.throw(invalid, frappe.ValidationError)
+    if not (
+        isinstance(app_keys, list)
+        and app_keys
+        and all(isinstance(key, str) and key.strip() for key in app_keys)
+    ):
+        frappe.throw(invalid, frappe.ValidationError)
+    return app_keys
+
+
 @frappe.whitelist(methods=["POST"])
 def begin_connector_connect(connector: str, app_keys: list | str, api_key: str | None = None) -> dict:
     """Start one sign-in for the chosen apps of a catalog connector.
 
     ``app_keys`` is a list, or a JSON string when it arrives through the SPA's form
     encoding. AR's response is returned unchanged: ``authorize_url`` is None for a
-    ``user_key`` connector, whose session is already authorized.
+    ``user_key`` connector, whose session is already authorized. An older AR or SDK
+    without the catalog reads ``{"supported": False}``.
     """
     _assert_chat_access()
-    if isinstance(app_keys, str):
-        app_keys = frappe.parse_json(app_keys)
+    app_keys = _parse_app_keys(app_keys)
     user_id = _ar_user_id(frappe.session.user)
-    return _client().begin_connector_connect(
-        user_id=user_id,
-        connector=connector,
-        app_keys=app_keys,
-        api_key=(api_key or "").strip() or None,
+    client = _client()
+    key = (api_key or "").strip() or None
+    payload = _call_or_none(
+        lambda: client.begin_connector_connect(
+            user_id=user_id, connector=connector, app_keys=app_keys, api_key=key
+        )
     )
+    if payload is None:
+        return {"supported": False}
+    return payload

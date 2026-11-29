@@ -62,3 +62,19 @@ class TestConnectorsApi(BaseAssistantTest):
             self.client.begin_connector_connect.reset_mock()
             connectors.begin_connector_connect("notion", ["pages"], api_key=blank)
             self.assertIsNone(self.client.begin_connector_connect.call_args.kwargs["api_key"])
+
+    def test_malformed_app_keys_are_refused_before_the_sdk_is_called(self):
+        for bad in ("not json", "5", "{}", "null", "[]", '[""]', "[1]", [], [""], "   "):
+            with self.subTest(app_keys=bad):
+                with self.assertRaises(frappe.ValidationError):
+                    connectors.begin_connector_connect("notion", bad)
+        self.client.begin_connector_connect.assert_not_called()
+
+    def test_begin_on_an_ar_without_the_catalog_reads_unsupported(self):
+        self.client.begin_connector_connect.side_effect = ARAPIError("not found", status_code=404)
+        self.assertEqual(connectors.begin_connector_connect("notion", ["pages"]), {"supported": False})
+
+    def test_begin_on_an_sdk_without_the_method_reads_unsupported(self):
+        # an older pinned SDK has no attribute; autospec of the new SDK can't express that, so delete it
+        del self.client.begin_connector_connect
+        self.assertEqual(connectors.begin_connector_connect("notion", ["pages"]), {"supported": False})
