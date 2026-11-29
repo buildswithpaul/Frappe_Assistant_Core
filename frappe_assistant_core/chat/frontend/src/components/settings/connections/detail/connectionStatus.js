@@ -15,12 +15,19 @@ export function needsReauth(connection) {
 	return connection.status === "Token Expired" && !connection.managed;
 }
 
+// The status values AR sends for an AR User MCP Server row
+// (ar_user_mcp_server.json `status` options), as literals so they extract.
+const STATUS_LABELS = {
+	Active: () => __("Connected"),
+	Inactive: () => __("Inactive"),
+	Error: () => __("Error"),
+	"Token Expired": () => __("Sign-in expired"),
+};
+
 export function statusLabel(connection) {
 	if (!isEnabled(connection)) return __("Disabled");
-	if (connection.status === "Active") return __("Connected");
-	if (connection.status === "Token Expired") return __("Sign-in expired");
-	if (connection.status === "Error") return __("Error");
-	return connection.status ? __(connection.status) : __("Unknown");
+	const label = Object.hasOwn(STATUS_LABELS, connection.status) ? STATUS_LABELS[connection.status] : null;
+	return label ? label() : __("Unknown");
 }
 
 export function statusClass(connection) {

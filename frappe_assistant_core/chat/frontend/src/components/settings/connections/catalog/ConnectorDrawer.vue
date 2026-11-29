@@ -25,8 +25,11 @@
 				{{ connector.admin_note }}
 			</p>
 
-			<AppPicker v-model="selected" :apps="connector.apps || []" :disabled="busy" />
-			<p v-if="!canAdd" class="connector-drawer__muted" data-test="all-connected">
+			<AppPicker v-if="hasApps" v-model="selected" :apps="connector.apps" :disabled="busy" />
+			<p v-if="!hasApps" class="connector-drawer__muted" data-test="no-apps">
+				{{ __("This connector's apps couldn't be loaded.") }}
+			</p>
+			<p v-else-if="!canAdd" class="connector-drawer__muted" data-test="all-connected">
 				{{ __("All {0} apps are connected.", [title]) }}
 			</p>
 			<AllowList v-else :lines="allowLines" />
@@ -127,7 +130,10 @@ const title = computed(() => props.connector.title || props.connector.slug);
 const vendor = computed(() => props.connector.publisher || title.value);
 const badge = computed(() => releaseBadge(props.connector));
 const isKey = computed(() => isKeyConnector(props.connector));
-// Every app already connected: nothing to choose, so no sign-in to start.
+// A resumed sign-in for a connector missing from the catalog has no apps to
+// list: that is not the same as every app being connected.
+const hasApps = computed(() => (props.connector.apps || []).length > 0);
+// Apps left to add; none (all connected, or none known) means no sign-in to start.
 const canAdd = computed(() => hasAppsToAdd(props.connector));
 const descriptionHtml = computed(() => renderConnectorDescription(props.connector.description));
 const allowLines = computed(() => permissionsToAllow(props.connector, selected.value));

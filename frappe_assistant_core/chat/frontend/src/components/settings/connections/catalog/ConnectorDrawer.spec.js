@@ -428,6 +428,17 @@ describe("ConnectorDrawer", () => {
 		expect(w.emitted("close")).toHaveLength(1);
 	});
 
+	it("a resumed connector missing from the catalog does not claim every app is connected", async () => {
+		// ConnectorCatalog's slug-only fallback (apps: []) after a ?connect= resume fails.
+		getConnectSession.mockResolvedValue({ status: "Failed", error_message: "Access was denied." });
+		const w = mountDrawer({ connector: { slug: "acme", title: "acme", apps: [] }, handle: "h-10" });
+		await flushPromises();
+		await w.find('[data-test="try-again"]').trigger("click");
+		expect(w.find('[data-test="all-connected"]').exists()).toBe(false);
+		expect(w.find('[data-test="no-apps"]').exists()).toBe(true);
+		expect(w.find('[data-test="continue"]').exists()).toBe(false);
+	});
+
 	it("a connector with every app connected says so and offers no button", () => {
 		// AR lists each app's state; a tile with nothing left to add still opens (ConnectorTile).
 		const allIn = (connector) => ({

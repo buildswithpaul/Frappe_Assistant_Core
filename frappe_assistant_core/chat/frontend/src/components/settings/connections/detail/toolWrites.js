@@ -7,9 +7,12 @@ const levelPreference = (level) => (level === "full" ? "always_allow" : "ask");
 
 // Turning a change tool on writes the level's value whatever is stored, so a
 // stale "always_allow" kept under Read only cannot come back without asking.
-// The managed connection only clears a stored "block": any other stored value
-// would override FACO's own judgement of risky changes. A read tool only needs
-// a stored "block" cleared, and then runs freely, as read tools do by default.
+// On the managed connection, switching a change tool on removes it from the
+// blocked list (the caller's `blocked` write). Its stored preference "block"
+// is rewritten to the level's value ("ask" unless full), the safe direction;
+// any other stored value is left alone and nothing is written, so smart
+// approvals keep applying. A read tool only needs a stored "block" cleared,
+// and then runs freely, as read tools do by default.
 function turnOnPreference(entry, { level, managed, stored }) {
 	if (entry.on) return null;
 	if (entry.kind === "read" || managed) {
