@@ -4,11 +4,18 @@ import ConnectionCard from "./ConnectionCard.vue";
 
 const card = (connection) => mount(ConnectionCard, { props: { connection } });
 
+// Shape of an AR User MCP Server row (assistant_runtime ar_user_mcp_server.json:
+// status options at line 109, count fields at lines 323-341).
 const ACME = {
 	server_name: "Acme",
 	endpoint_url: "https://acme.example/mcp",
 	auth_type: "MCPOAuth",
 	status: "Active",
+	enabled: 1,
+	tool_count: 12,
+	skill_count: 0,
+	prompt_count: 2,
+	resource_count: null,
 };
 
 describe("ConnectionCard status", () => {
@@ -84,5 +91,91 @@ describe("ConnectionCard edit affordance", () => {
 		const w = card({ ...ACME, auth_type: "MCPOAuth" });
 		expect(w.find('[data-test="open"]').exists()).toBe(true);
 		expect(w.find('[data-test="test"]').exists()).toBe(true);
+	});
+});
+
+describe("ConnectionCard rich row", () => {
+	it("shows the host and the connector's logo from the icon it is given", () => {
+		const w = mount(ConnectionCard, {
+			props: { connection: { ...ACME, connector: "acme" }, icon: "https://x.example/a.svg" },
+		});
+		expect(w.find('[data-test="logo-image"]').attributes("src")).toBe("https://x.example/a.svg");
+		expect(w.find(".connection-row__host").text()).toBe("acme.example");
+	});
+
+	it("gives a row with no icon the letter avatar", () => {
+		const w = card(ACME);
+		expect(w.find('[data-test="logo-image"]').exists()).toBe(false);
+		expect(w.find('[data-test="logo-letter"]').text()).toBe("A");
+	});
+
+	it("gives the managed row the letter avatar and no Remove", () => {
+		const w = card({ server_name: "Main Frappe Site", status: "Active", managed: true });
+		expect(w.find('[data-test="logo-letter"]').exists()).toBe(true);
+		expect(w.find('[data-test="remove"]').exists()).toBe(false);
+	});
+
+	it("omits the logo inside a connector group", () => {
+		const w = mount(ConnectionCard, { props: { connection: ACME, showLogo: false } });
+		expect(w.find(".connector-logo").exists()).toBe(false);
+	});
+
+	it.each([
+		[{}, "Connected"],
+		[{ status: "Token Expired" }, "Sign-in expired"],
+		[{ enabled: 0 }, "Disabled"],
+		// A disabled row is Disabled whatever its status says.
+		[{ enabled: 0, status: "Token Expired" }, "Disabled"],
+	])("health chip for %j reads %s", (extra, label) => {
+		expect(card({ ...ACME, ...extra }).find('[data-test="status"]').text()).toBe(label);
+	});
+
+	it("lists the measured counts, leaving out measured zeros and unmeasured kinds", () => {
+		expect(card(ACME).find('[data-test="counts"]').text()).toBe("12 tools2 prompts");
+	});
+
+	it("keeps 'not measured yet' when AR sent the fields as null", () => {
+		const w = card({ ...ACME, tool_count: null, prompt_count: null });
+		expect(w.find('[data-test="counts"]').text()).toBe("not measured yet");
+	});
+
+	it("hides counts when an older AR sends no count fields", () => {
+		const { tool_count, skill_count, prompt_count, resource_count, ...older } = ACME;
+		expect(card(older).find('[data-test="counts"]').exists()).toBe(false);
+	});
+});
+
+describe("ConnectionCard opening the detail page", () => {
+	const expired = { ...ACME, status: "Token Expired" };
+
+	it("opens from a click on the row", async () => {
+		const w = card(ACME);
+		await w.find('[data-test="connection-card"]').trigger("click");
+		expect(w.emitted("open")).toEqual([["Acme"]]);
+	});
+
+	it("opens once from the name button, which is the keyboard route", async () => {
+		const w = card(ACME);
+		expect(w.find('[data-test="open"]').element.tagName).toBe("BUTTON");
+		await w.find('[data-test="open"]').trigger("click");
+		expect(w.emitted("open")).toHaveLength(1);
+	});
+
+	it("Reconnect reconnects without also opening the detail page", async () => {
+		const w = card(expired);
+		await w.find('[data-test="reconnect"]').trigger("click");
+		expect(w.emitted("reconnect")).toHaveLength(1);
+		expect(w.emitted("open")).toBeUndefined();
+	});
+
+	it("Test, Disable and Remove do not open the detail page either", async () => {
+		const w = card(ACME);
+		for (const k of ["test", "toggle", "remove"]) await w.find(`[data-test="${k}"]`).trigger("click");
+		expect(w.emitted("open")).toBeUndefined();
+	});
+
+	it("nests no interactive element inside another", () => {
+		const w = card(expired);
+		expect(w.findAll("button button, a button, button a")).toHaveLength(0);
 	});
 });

@@ -67,10 +67,16 @@
 									v-for="connection in entry.rows"
 									:key="connection.server_name"
 									v-bind="cardBindings(connection)"
+									:show-logo="false"
 									v-on="cardHandlers"
 								/>
 							</ConnectorGroup>
-							<ConnectionCard v-else v-bind="cardBindings(entry.row)" v-on="cardHandlers" />
+							<ConnectionCard
+								v-else
+								v-bind="cardBindings(entry.row)"
+								:icon="entry.icon"
+								v-on="cardHandlers"
+							/>
 						</template>
 					</div>
 				</template>

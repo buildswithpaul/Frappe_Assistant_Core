@@ -1,7 +1,9 @@
 // Status wording shared by the connection card and the detail header.
 
 export function isEnabled(connection) {
-	return connection.enabled !== false;
+	// AR's Check field arrives as 0/1 (ar_user_mcp_server.json "enabled"); a row
+	// that omits it is enabled.
+	return connection.enabled !== false && connection.enabled !== 0;
 }
 
 // AR sets Token Expired when a refresh fails: only a fresh interactive
@@ -12,9 +14,9 @@ export function needsReauth(connection) {
 }
 
 export function statusLabel(connection) {
-	if (!isEnabled(connection)) return "Off";
+	if (!isEnabled(connection)) return "Disabled";
 	if (connection.status === "Active") return "Connected";
-	if (connection.status === "Token Expired") return "Access expired";
+	if (connection.status === "Token Expired") return "Sign-in expired";
 	return connection.status || "Unknown";
 }
 

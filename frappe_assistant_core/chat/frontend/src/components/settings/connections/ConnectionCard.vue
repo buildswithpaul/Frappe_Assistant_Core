@@ -1,48 +1,47 @@
 <template>
 	<div
 		class="connection-row"
-		:class="{ 'needs-attention': needsAttention, 'is-managed': connection.managed }"
+		:class="{ 'needs-attention': needsAttention, 'is-managed': connection.managed, 'is-bare': !showLogo }"
 		data-test="connection-card"
 		@click="$emit('open', connection.server_name)"
 	>
 		<div class="connection-row__body">
+			<ConnectorLogo
+				v-if="showLogo"
+				class="connection-row__logo"
+				:icon="icon"
+				:title="connection.server_name"
+				:size="36"
+			/>
+
 			<div class="connection-row__identity">
 				<h3 class="connection-row__name">
+					<!-- The row's click opens the detail page for the mouse; this button is
+					     the same action for the keyboard and for assistive tech. -->
 					<button type="button" class="connection-row__open" data-test="open">
 						{{ connection.server_name }}
 					</button>
 				</h3>
 				<span v-if="connection.managed" class="connection-row__pill" data-test="always-on">
-					Always on
+					{{ __("Always on") }}
 				</span>
 			</div>
 
 			<p class="connection-row__meta">
 				<span class="connection-row__host" :title="connection.endpoint_url">{{ host }}</span>
-				<span class="connection-row__sep" aria-hidden="true"></span>
 				<span class="connection-row__status" :class="badgeClass" data-test="status">
 					<span class="connection-row__dot" aria-hidden="true"></span>{{ statusLabel }}
 				</span>
-				<template v-if="hiddenCount">
-					<span class="connection-row__sep" aria-hidden="true"></span>
-					<span>{{ hiddenCount }} {{ hiddenCount === 1 ? "tool" : "tools" }} hidden</span>
-				</template>
+				<span v-if="hiddenCount">{{ __("{0} hidden", [countLabel(hiddenCount, "tool", "tools")]) }}</span>
 			</p>
 
-			<p class="connection-row__counts" data-test="counts">
-				<template v-if="!measuredCounts.length">
-					<span>not measured yet</span>
-				</template>
-				<template v-else>
-					<span v-for="item in measuredCounts" :key="item.key">{{ item.label }}</span>
-				</template>
+			<p v-if="showCounts" class="connection-row__counts" data-test="counts">
+				<span v-if="!measuredCounts.length">{{ __("not measured yet") }}</span>
+				<span v-for="item in measuredCounts" v-else :key="item.key">{{ item.label }}</span>
 			</p>
 
-			<!-- Test comes last in source so it lands on the right edge of every
-			     row and forms one aligned column down the ledger. The actions
-			     that change a connection rather than inspect it sit inboard and
-			     quieter — Remove is not a peer of Test. Clicks here must not
-			     open the detail view. -->
+			<!-- Clicks here must not open the detail view. Test comes last so it forms one
+			     aligned column down the ledger; Remove is not a peer of Test. -->
 			<div class="connection-row__actions" @click.stop>
 				<template v-if="!connection.managed">
 					<button
@@ -52,13 +51,10 @@
 						:disabled="busy"
 						@click="$emit('toggle', connection.server_name)"
 					>
-						{{ isEnabled ? "Disable" : "Enable" }}
+						{{ isEnabled ? __("Disable") : __("Enable") }}
 					</button>
-					<!-- Only the hand-entered kinds have anything left to edit. A
-					     wizard-built connection discovered its own authentication
-					     and its tokens belong to the endpoint that issued them, so
-					     the old form could only offer to break it. The detail
-					     view and Reconnect cover everything it can legitimately change. -->
+					<!-- Only the hand-entered kinds have anything left to edit: a wizard-built
+					     connection discovered its own authentication and owns its tokens. -->
 					<button
 						v-if="isHandEntered"
 						type="button"
@@ -67,7 +63,7 @@
 						:disabled="busy"
 						@click="$emit('edit', connection.server_name)"
 					>
-						Edit
+						{{ __("Edit") }}
 					</button>
 					<button
 						type="button"
@@ -76,7 +72,7 @@
 						:disabled="busy"
 						@click="$emit('remove', connection.server_name)"
 					>
-						Remove
+						{{ __("Remove") }}
 					</button>
 					<span class="connection-row__divider" aria-hidden="true"></span>
 				</template>
@@ -88,14 +84,13 @@
 					:disabled="busy"
 					@click="$emit('test', connection.server_name)"
 				>
-					Test
+					{{ __("Test") }}
 				</button>
 			</div>
 		</div>
 
-		<!-- A connection that needs the user is the one thing on this page worth
-		     raising your voice about. Everything healthy stays quiet so this
-		     reads instantly. -->
+		<!-- A connection that needs the user is the one thing on this page worth raising
+		     your voice about. Everything healthy stays quiet. -->
 		<div v-if="needsAttention" class="connection-row__attention" @click.stop>
 			<p class="connection-row__attention-text">{{ attentionText }}</p>
 			<button
@@ -106,7 +101,7 @@
 				:disabled="busy"
 				@click="$emit('reconnect', connection.server_name)"
 			>
-				Reconnect
+				{{ __("Reconnect") }}
 			</button>
 		</div>
 	</div>
@@ -114,7 +109,9 @@
 
 <script setup>
 import { computed } from "vue";
-import { capabilityCounts } from "./detail/capabilityCounts";
+import { __ } from "@/utils/i18n";
+import ConnectorLogo from "./catalog/ConnectorLogo.vue";
+import { capabilityCounts, countLabel, hasCountFields } from "./detail/capabilityCounts";
 import {
 	endpointHost,
 	isEnabled as connectionEnabled,
@@ -125,6 +122,10 @@ import {
 
 const props = defineProps({
 	connection: { type: Object, required: true },
+	// The logo of the catalog connector this row came from; null gives the letter avatar.
+	icon: { type: String, default: null },
+	// Rows inside a connector group sit under that connector's own logo.
+	showLogo: { type: Boolean, default: true },
 	busy: { type: Boolean, default: false },
 });
 
@@ -132,13 +133,10 @@ defineEmits(["open", "test", "toggle", "remove", "edit", "reconnect"]);
 
 const isEnabled = computed(() => connectionEnabled(props.connection));
 
-// The edit form predates the wizard: it asks for an endpoint and an
-// authentication type, which are exactly the two things a wizard-built
-// connection must not have re-typed by hand. Its auth_type is not even among
-// the form's options, so the field renders blank and one careless save would
-// strand the stored tokens. Offer it only for connections that were typed in.
-// AR refuses endpoint and auth edits on a catalog connector's rows, so those
-// never get the form either.
+// The edit form asks for an endpoint and an authentication type, which are exactly
+// what a wizard-built connection must not have re-typed by hand (its auth_type is
+// not among the form's options, so one save would strand the stored tokens).
+// AR also refuses endpoint and auth edits on a catalog connector's rows.
 const isHandEntered = computed(
 	() => !props.connection.connector && ["None", "APIKey"].includes(props.connection.auth_type)
 );
@@ -146,33 +144,31 @@ const isHandEntered = computed(
 const needsReauth = computed(() => connectionNeedsReauth(props.connection));
 
 // Only raise the strip when the user can act. A managed row that reports an
-// expired token recovers on its own; the status dot already says so.
-const needsAttention = computed(
-	() => needsReauth.value || props.connection.status === "Error"
-);
+// expired token recovers on its own; the status chip already says so.
+const needsAttention = computed(() => needsReauth.value || props.connection.status === "Error");
 
 const attentionText = computed(() => {
 	if (needsReauth.value) {
-		return "This connection's access has expired. Reconnect to restore it.";
+		return __("This connection's access has expired. Reconnect to restore it.");
 	}
-	return props.connection.error_message || "This connection is unreachable.";
+	return props.connection.error_message || __("This connection is unreachable.");
 });
 
 const host = computed(() => endpointHost(props.connection));
 
+// An older AR sends no count fields at all: say nothing rather than guess.
+const showCounts = computed(() => hasCountFields(props.connection));
+
 // A measured zero is noise on a row. "Not measured yet" stands alone when AR has
 // measured nothing, and is never rendered as a zero.
-const measuredCounts = computed(() => {
-	const counts = capabilityCounts(props.connection);
-	return counts.filter(
+const measuredCounts = computed(() =>
+	capabilityCounts(props.connection).filter(
 		(item) => item.count !== null && (item.count > 0 || item.key === "tools")
-	);
-});
+	)
+);
 
 const hiddenCount = computed(() => (props.connection.blocked_tools || []).length);
-
 const statusLabel = computed(() => connectionStatusLabel(props.connection));
-
 const badgeClass = computed(() => statusClass(props.connection));
 </script>
 
@@ -189,15 +185,28 @@ const badgeClass = computed(() => statusClass(props.connection));
 
 .connection-row__body {
 	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	grid-template-areas:
+		"logo identity actions"
+		"logo meta     actions"
+		"logo counts   actions";
+	align-items: center;
+	gap: 3px var(--ql-space-6);
+	padding: var(--ql-space-4) var(--ql-space-6);
+	min-height: 68px;
+}
+
+.connection-row.is-bare .connection-row__body {
 	grid-template-columns: minmax(0, 1fr) auto;
 	grid-template-areas:
 		"identity actions"
 		"meta     actions"
 		"counts   actions";
-	align-items: center;
-	gap: 3px var(--ql-space-6);
-	padding: var(--ql-space-4) var(--ql-space-6);
-	min-height: 68px;
+}
+
+.connection-row__logo {
+	grid-area: logo;
+	align-self: center;
 }
 
 .connection-row__identity {
@@ -263,6 +272,7 @@ const badgeClass = computed(() => statusClass(props.connection));
 
 .connection-row__open {
 	max-width: 100%;
+	min-width: 0;
 	padding: 0;
 	border: none;
 	background: none;
@@ -282,18 +292,15 @@ const badgeClass = computed(() => statusClass(props.connection));
 	cursor: pointer;
 }
 
-.connection-row__sep {
-	width: 2px;
-	height: 2px;
-	border-radius: 50%;
-	background: currentColor;
-	opacity: 0.5;
-}
-
 .connection-row__status {
 	display: inline-flex;
 	align-items: center;
 	gap: 5px;
+	padding: 0 8px;
+	border: 1px solid currentColor;
+	border-radius: 9999px;
+	font-weight: 500;
+	line-height: 1.25rem;
 }
 
 .connection-row__dot {
@@ -303,7 +310,6 @@ const badgeClass = computed(() => statusClass(props.connection));
 	background: currentColor;
 }
 
-/* Healthy is the common case and says the least; it gets a dot, not a badge. */
 .connection-row__status.is-active {
 	color: var(--ql-success);
 }
@@ -422,13 +428,22 @@ const badgeClass = computed(() => statusClass(props.connection));
 }
 
 @media (max-width: 640px) {
-	.connection-row__body {
+	.connection-row.is-bare .connection-row__body {
 		grid-template-columns: minmax(0, 1fr);
 		grid-template-areas:
 			"identity"
 			"meta"
 			"counts"
 			"actions";
+	}
+
+	.connection-row__body {
+		grid-template-columns: auto minmax(0, 1fr);
+		grid-template-areas:
+			"logo identity"
+			"logo meta"
+			"counts counts"
+			"actions actions";
 		gap: var(--ql-space-2);
 	}
 
