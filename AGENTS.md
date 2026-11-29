@@ -201,9 +201,6 @@ A plugin keeps its tools to FAC Cloud by overriding `BasePlugin.is_fac_cloud_onl
 to — never by anything the client says about itself. Put such a filter at the endpoint,
 not in the tool registry: the registry answers "what may this *user* access", which FAC
 Chat's own preferences UI asks over a session cookie.
-Skills follow the same rule: `mcp/skill_audience.py` hides the skills of a FAC Cloud-only
-plugin's tools, and system skills flagged `"fac_cloud_only": true` in `system_skills.json`,
-from every other caller of the MCP endpoint. Flag a new skill that only FACO can use.
 
 **Never enable or disable a plugin from a test.** `PluginPersistence.save_plugin_state`
 calls `frappe.db.commit()`, so the toggle escapes the test rollback and permanently

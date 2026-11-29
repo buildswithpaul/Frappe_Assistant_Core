@@ -297,11 +297,8 @@ def handle_resources_list(request_id: Optional[Any] = None) -> Dict[str, Any]:
         if not frappe.db.table_exists("FAC Skill"):
             return {"resources": []}
 
-        from frappe_assistant_core.mcp.skill_audience import visible_to_caller
-
         manager = SkillManager()
-        visible = visible_to_caller()
-        skill_infos = [s for s in manager.get_user_accessible_skills() if visible(s)]
+        skill_infos = manager.get_user_accessible_skills()
 
         resources = [manager.get_skill_as_resource(s) for s in skill_infos if s.get("status") == "Published"]
 
@@ -323,13 +320,6 @@ def handle_resources_read(params: Dict[str, Any], request_id: Optional[Any] = No
     skill_id = uri[len(_SKILL_URI_PREFIX) :]
     if not skill_id or not _SKILL_ID_RE.match(skill_id):
         raise ValueError(f"Invalid skill_id in URI: {uri!r}")
-
-    from frappe_assistant_core.mcp.skill_audience import visible_to_caller
-
-    linked_tool = frappe.db.get_value("FAC Skill", {"skill_id": skill_id}, "linked_tool")
-    if not visible_to_caller()({"skill_id": skill_id, "linked_tool": linked_tool}):
-        # Answered exactly as a skill that does not exist.
-        raise ValueError(f"Skill not found: {skill_id}")
 
     try:
         manager = SkillManager()
