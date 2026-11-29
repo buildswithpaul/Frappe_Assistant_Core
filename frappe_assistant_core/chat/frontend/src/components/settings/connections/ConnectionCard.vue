@@ -115,6 +115,13 @@
 <script setup>
 import { computed } from "vue";
 import { capabilityCounts } from "./detail/capabilityCounts";
+import {
+	endpointHost,
+	isEnabled as connectionEnabled,
+	needsReauth as connectionNeedsReauth,
+	statusClass,
+	statusLabel as connectionStatusLabel,
+} from "./detail/connectionStatus";
 
 const props = defineProps({
 	connection: { type: Object, required: true },
@@ -123,7 +130,7 @@ const props = defineProps({
 
 defineEmits(["open", "test", "toggle", "remove", "edit", "reconnect"]);
 
-const isEnabled = computed(() => props.connection.enabled !== false);
+const isEnabled = computed(() => connectionEnabled(props.connection));
 
 // The edit form predates the wizard: it asks for an endpoint and an
 // authentication type, which are exactly the two things a wizard-built
@@ -134,14 +141,7 @@ const isHandEntered = computed(() =>
 	["None", "APIKey"].includes(props.connection.auth_type)
 );
 
-// AR sets this status when a refresh fails: the stored tokens are gone and
-// only a fresh interactive authorization can restore the connection. Never the
-// managed row — it keeps its own Frappe OAuth path and refreshes itself, so
-// sending the user into a reconnect there offers a fix to a problem they
-// cannot have and AR would refuse the reserved name anyway.
-const needsReauth = computed(
-	() => props.connection.status === "Token Expired" && !props.connection.managed
-);
+const needsReauth = computed(() => connectionNeedsReauth(props.connection));
 
 // Only raise the strip when the user can act. A managed row that reports an
 // expired token recovers on its own; the status dot already says so.
@@ -156,17 +156,7 @@ const attentionText = computed(() => {
 	return props.connection.error_message || "This connection is unreachable.";
 });
 
-// The address matters, but as an identity cue rather than a string to read —
-// the full URL is on the title attribute for anyone who wants it.
-const host = computed(() => {
-	const url = props.connection.endpoint_url;
-	if (!url) return "No endpoint set";
-	try {
-		return new URL(url).host;
-	} catch {
-		return url;
-	}
-});
+const host = computed(() => endpointHost(props.connection));
 
 // A measured zero is noise on a row. "Not measured yet" stands alone when AR has
 // measured nothing, and is never rendered as a zero.
@@ -179,20 +169,9 @@ const measuredCounts = computed(() => {
 
 const hiddenCount = computed(() => (props.connection.blocked_tools || []).length);
 
-const statusLabel = computed(() => {
-	if (!isEnabled.value) return "Off";
-	if (props.connection.status === "Active") return "Connected";
-	if (props.connection.status === "Token Expired") return "Access expired";
-	return props.connection.status || "Unknown";
-});
+const statusLabel = computed(() => connectionStatusLabel(props.connection));
 
-const badgeClass = computed(() => {
-	if (!isEnabled.value) return "is-neutral";
-	if (props.connection.status === "Active") return "is-active";
-	if (props.connection.status === "Error") return "is-error";
-	if (props.connection.status === "Token Expired") return "is-token-expired";
-	return "is-neutral";
-});
+const badgeClass = computed(() => statusClass(props.connection));
 </script>
 
 <style scoped>

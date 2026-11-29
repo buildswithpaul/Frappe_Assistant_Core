@@ -1,110 +1,86 @@
 <template>
-	<div class="tool-visibility" @click.self="$emit('close')">
-		<div class="tool-visibility__panel">
-			<header class="tool-visibility__header">
-				<div class="tool-visibility__heading">
-					<h3 class="tool-visibility__title">Tools</h3>
-					<p v-if="serverName" class="tool-visibility__subtitle">{{ serverName }}</p>
-				</div>
-				<button
-					type="button"
-					class="tool-visibility__close"
-					aria-label="Close"
-					@click="$emit('close')"
+	<div class="tool-visibility">
+		<p v-if="!rows.length" class="tool-visibility__empty">This server exposes no tools.</p>
+
+		<template v-else>
+			<div class="tool-visibility__summary" data-test="summary">
+				<span class="tool-visibility__tally">
+					<b>{{ tally.always }}</b> always allowed
+				</span>
+				<span class="tool-visibility__tally"><b>{{ tally.ask }}</b> ask first</span>
+				<span class="tool-visibility__tally"><b>{{ tally.blocked }}</b> blocked</span>
+			</div>
+
+			<input
+				v-if="rows.length > 8"
+				v-model="query"
+				type="search"
+				class="tool-visibility__search"
+				placeholder="Filter tools"
+				data-test="search"
+			/>
+
+			<div class="tool-visibility__scroll">
+				<section
+					v-for="group in visibleGroups"
+					:key="group.key"
+					class="tool-visibility__group"
 				>
-					&times;
-				</button>
-			</header>
-
-			<p v-if="!rows.length" class="tool-visibility__empty">This server exposes no tools.</p>
-
-			<template v-else>
-				<div class="tool-visibility__summary" data-test="summary">
-					<span class="tool-visibility__tally">
-						<b>{{ tally.always }}</b> always allowed
-					</span>
-					<span class="tool-visibility__tally"><b>{{ tally.ask }}</b> ask first</span>
-					<span class="tool-visibility__tally"><b>{{ tally.blocked }}</b> blocked</span>
-				</div>
-
-				<input
-					v-if="rows.length > 8"
-					v-model="query"
-					type="search"
-					class="tool-visibility__search"
-					placeholder="Filter tools"
-					data-test="search"
-				/>
-
-				<div class="tool-visibility__scroll">
-					<section
-						v-for="group in visibleGroups"
-						:key="group.key"
-						class="tool-visibility__group"
-					>
-						<div class="tool-visibility__group-head">
-							<div>
-								<h4 class="tool-visibility__group-title">{{ group.title }}</h4>
-								<p class="tool-visibility__group-note">{{ group.note }}</p>
-							</div>
-							<button
-								type="button"
-								class="tool-visibility__bulk"
-								:data-test="`bulk-${group.key}`"
-								@click="setGroup(group, group.key === 'read' ? 'always' : 'ask')"
-							>
-								{{ group.key === "read" ? "Allow all" : "Ask for all" }}
-							</button>
+					<div class="tool-visibility__group-head">
+						<div>
+							<h4 class="tool-visibility__group-title">{{ group.title }}</h4>
+							<p class="tool-visibility__group-note">{{ group.note }}</p>
 						</div>
+						<button
+							type="button"
+							class="tool-visibility__bulk"
+							:data-test="`bulk-${group.key}`"
+							@click="setGroup(group, group.key === 'read' ? 'always' : 'ask')"
+						>
+							{{ group.key === "read" ? "Allow all" : "Ask for all" }}
+						</button>
+					</div>
 
-						<ul class="tool-visibility__list">
-							<ToolPermissionRow
-								v-for="tool in group.tools"
-								:key="tool.name"
-								v-model="choice[tool.name]"
-								:tool="tool"
-							/>
-						</ul>
-					</section>
+					<ul class="tool-visibility__list">
+						<ToolPermissionRow
+							v-for="tool in group.tools"
+							:key="tool.name"
+							v-model="choice[tool.name]"
+							:tool="tool"
+						/>
+					</ul>
+				</section>
 
-					<p v-if="!visibleGroups.length" class="tool-visibility__empty">
-						No tool matches “{{ query }}”.
-					</p>
-				</div>
-
-				<p v-if="!managed && hasReadOnlyClaim" class="tool-visibility__caveat">
-					Tools this server calls read-only run without asking you. That label is
-					the server’s own description and not something we can verify, so move
-					any you would rather be asked about to Ask.
+				<p v-if="!visibleGroups.length" class="tool-visibility__empty">
+					No tool matches “{{ query }}”.
 				</p>
-			</template>
+			</div>
 
-			<footer class="tool-visibility__actions">
-				<button
-					type="button"
-					class="tool-visibility__save"
-					data-test="save"
-					:disabled="saving"
-					@click="save"
-				>
-					{{ saving ? "Saving…" : "Save" }}
-				</button>
-				<button
-					type="button"
-					class="tool-visibility__cancel"
-					:disabled="saving"
-					@click="$emit('close')"
-				>
-					Cancel
-				</button>
-			</footer>
-		</div>
+			<p v-if="!managed && hasReadOnlyClaim" class="tool-visibility__caveat">
+				Tools this server calls read-only run without asking you. That label is
+				the server’s own description and not something we can verify, so move
+				any you would rather be asked about to Ask.
+			</p>
+		</template>
+
+		<footer class="tool-visibility__actions">
+			<button
+				type="button"
+				class="tool-visibility__save"
+				data-test="save"
+				:disabled="saving"
+				@click="save"
+			>
+				{{ saving ? "Saving…" : "Save" }}
+			</button>
+		</footer>
 	</div>
 </template>
 
 <script setup>
 import { computed, reactive, ref } from "vue";
 import ToolPermissionRow from "./ToolPermissionRow.vue";
+import { isBackgroundTool } from "./detail/backgroundTools";
 
 const props = defineProps({
 	serverName: { type: String, default: "" },
@@ -121,7 +97,7 @@ const props = defineProps({
 	saving: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(["save", "close"]);
+const emit = defineEmits(["save"]);
 
 const query = ref("");
 
@@ -131,8 +107,9 @@ const rows = computed(() =>
 				name: t.name,
 				description: t.description || "",
 				read_only: Boolean(t.read_only),
+				background: isBackgroundTool(t),
 		  }))
-		: props.tools.map((name) => ({ name, description: "", read_only: false }))
+		: props.tools.map((name) => ({ name, description: "", read_only: false, background: false }))
 );
 
 const hasReadOnlyClaim = computed(() => rows.value.some((t) => t.read_only));
@@ -221,63 +198,9 @@ function save() {
 
 <style scoped>
 .tool-visibility {
-	position: fixed;
-	inset: 0;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	padding: var(--ql-space-4);
-	background: rgba(0, 0, 0, 0.5);
-	z-index: 1200;
-}
-
-.tool-visibility__panel {
 	display: flex;
 	flex-direction: column;
 	gap: var(--ql-space-3);
-	width: 100%;
-	max-width: 40rem;
-	max-height: 86vh;
-	padding: var(--ql-space-6);
-	background: var(--ql-surface);
-	border: 1px solid var(--ql-border);
-	border-radius: var(--ql-radius-lg);
-	overflow: hidden;
-}
-
-.tool-visibility__header {
-	display: flex;
-	align-items: flex-start;
-	justify-content: space-between;
-	gap: var(--ql-space-3);
-}
-
-.tool-visibility__title {
-	margin: 0;
-	font-size: 1.0625rem;
-	font-weight: 600;
-	letter-spacing: -0.01em;
-	color: var(--ql-text);
-}
-
-.tool-visibility__subtitle {
-	margin: 2px 0 0;
-	font-size: 0.8125rem;
-	color: var(--ql-text-muted);
-}
-
-.tool-visibility__close {
-	padding: 0 var(--ql-space-1);
-	border: none;
-	background: none;
-	font-size: 1.375rem;
-	line-height: 1;
-	color: var(--ql-text-muted);
-	cursor: pointer;
-}
-
-.tool-visibility__close:hover {
-	color: var(--ql-text);
 }
 
 .tool-visibility__summary {
@@ -312,7 +235,6 @@ function save() {
 	display: flex;
 	flex-direction: column;
 	gap: var(--ql-space-4);
-	overflow-y: auto;
 }
 
 .tool-visibility__group-head {
@@ -402,20 +324,8 @@ function save() {
 	border-color: var(--ql-accent-hover);
 }
 
-.tool-visibility__save:disabled,
-.tool-visibility__cancel:disabled {
+.tool-visibility__save:disabled {
 	opacity: 0.5;
 	cursor: default;
-}
-
-.tool-visibility__cancel {
-	padding: var(--ql-space-2) var(--ql-space-4);
-	border: 1px solid var(--ql-border);
-	border-radius: var(--ql-radius-sm);
-	background: none;
-	font: inherit;
-	font-size: 0.8125rem;
-	color: var(--ql-text-secondary);
-	cursor: pointer;
 }
 </style>

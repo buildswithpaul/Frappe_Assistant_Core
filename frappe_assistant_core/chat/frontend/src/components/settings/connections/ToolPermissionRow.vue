@@ -1,7 +1,16 @@
 <template>
 	<li class="tool-permission-row" data-test="tool-row">
 		<div class="tool-permission-row__identity">
-			<span class="tool-permission-row__name">{{ tool.name }}</span>
+			<span class="tool-permission-row__name">
+				{{ tool.name }}
+				<span
+					v-if="tool.background"
+					class="tool-permission-row__badge"
+					data-test="background-badge"
+				>
+					Runs in background
+				</span>
+			</span>
 			<span v-if="tool.description" class="tool-permission-row__description">
 				{{ tool.description }}
 			</span>
@@ -76,6 +85,17 @@ defineEmits(["update:modelValue"]);
 	font-family: var(--ql-font-mono);
 	font-size: 0.8125rem;
 	color: var(--ql-text);
+}
+
+.tool-permission-row__badge {
+	margin-left: var(--ql-space-2);
+	padding: 0 6px;
+	border: 1px solid var(--ql-border-hover);
+	border-radius: 9999px;
+	font-family: inherit;
+	font-size: 0.6875rem;
+	color: var(--ql-text-muted);
+	white-space: nowrap;
 }
 
 .tool-permission-row__description {

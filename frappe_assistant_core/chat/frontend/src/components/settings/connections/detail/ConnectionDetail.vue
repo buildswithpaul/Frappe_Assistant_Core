@@ -1,12 +1,232 @@
 <template>
 	<div class="connection-detail" data-test="connection-detail">
-		<h2>{{ server }}</h2>
+		<p v-if="store.loadError && !connection" class="connection-detail__notice">
+			Couldn't load this connection.
+			<button type="button" class="connection-detail__link" @click="reload">Try again</button>
+		</p>
+		<p v-else-if="!store.loaded" class="connection-detail__notice">Loading…</p>
+
+		<div v-else-if="!connection" class="connection-detail__missing" data-test="missing">
+			<p class="connection-detail__notice">This connection no longer exists.</p>
+			<router-link
+				class="connection-detail__link"
+				data-test="back"
+				:to="{ name: 'SettingsConnections' }"
+			>
+				Back to connections
+			</router-link>
+		</div>
+
+		<template v-else>
+			<router-link
+				class="connection-detail__link"
+				data-test="back"
+				:to="{ name: 'SettingsConnections' }"
+			>
+				&larr; Connections
+			</router-link>
+
+			<DetailHeader
+				:connection="connection"
+				:busy="busy === server"
+				@reconnect="openReconnect"
+				@remove="requestRemove"
+			/>
+
+			<nav class="connection-detail__tabs" role="tablist" data-test="tabs">
+				<button
+					v-for="tab in visibleTabs"
+					:key="tab.key"
+					type="button"
+					role="tab"
+					class="connection-detail__tab"
+					:class="{ 'is-active': tab.key === activeKey }"
+					:aria-selected="tab.key === activeKey"
+					:data-test="`tab-${tab.key}`"
+					@click="selectTab(tab.key)"
+				>
+					{{ tab.label }}
+					<span v-if="tab.count !== null" class="connection-detail__count">
+						{{ tab.count }}
+					</span>
+				</button>
+			</nav>
+
+			<component
+				v-if="activeTab"
+				:is="activeTab.component"
+				:key="`${activeKey}:${reconnects}`"
+				:connection="connection"
+				@saved="reload"
+				@reconnect="openReconnect"
+				@unsupported="hideTab(activeKey)"
+			/>
+		</template>
+
+		<ConnectWizard
+			v-if="wizardOpen"
+			:key="wizardHandle || wizardReauth || 'new'"
+			:existing-names="connectedNames"
+			:initial-handle="wizardHandle"
+			:reauth-server-name="wizardReauth"
+			@added="onWizardAdded"
+			@close="closeWizard"
+		/>
+
+		<ConfirmModal
+			:open="Boolean(removeTarget)"
+			title="Remove this connection?"
+			:message="removeTarget ? `This removes ${removeTarget} and its stored credentials. You'll need to add it again to reconnect.` : ''"
+			confirm-label="Remove"
+			destructive
+			@confirm="confirmRemove"
+			@cancel="cancelRemove"
+		/>
 	</div>
 </template>
 
 <script setup>
-// Placeholder so the route resolves; Task 5 replaces it with the real detail view.
-defineProps({
+import { computed, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import ConfirmModal from "@/components/common/ConfirmModal.vue";
+import ConnectWizard from "../ConnectWizard.vue";
+import { useConnectionsPage } from "../useConnectionsPage";
+import { capabilityCounts } from "./capabilityCounts";
+import DetailHeader from "./DetailHeader.vue";
+import { DEFAULT_TAB, DETAIL_TABS } from "./detailTabs";
+
+const props = defineProps({
 	server: { type: String, required: true },
 });
+
+const route = useRoute();
+const router = useRouter();
+
+// Reconnect, remove and the wizard are the connections page's own handlers, so
+// the list and the detail view cannot drift apart on what they do.
+const {
+	store,
+	busy,
+	connectedNames,
+	removeTarget,
+	wizardOpen,
+	wizardHandle,
+	wizardReauth,
+	reload,
+	requestRemove,
+	cancelRemove,
+	confirmRemove,
+	openReconnect,
+	closeWizard,
+	onWizardAdded,
+} = useConnectionsPage();
+
+const connection = computed(() => store.byName(props.server));
+
+// Tabs whose proxy reported `supported: false` for this connection.
+const unsupported = ref(new Set());
+// Bumped when the wizard closes, so the open tab re-reads what a reconnect fixed.
+const reconnects = ref(0);
+
+watch(wizardOpen, (open, wasOpen) => {
+	if (wasOpen && !open) reconnects.value += 1;
+});
+
+const visibleTabs = computed(() => {
+	const counts = Object.fromEntries(
+		capabilityCounts(connection.value).map((c) => [c.key, c.count])
+	);
+	return DETAIL_TABS.filter((tab) => !unsupported.value.has(tab.key)).map((tab) => ({
+		...tab,
+		count: counts[tab.key] ?? null,
+	}));
+});
+
+// An unknown or hidden ?tab= lands on Tools rather than a blank pane.
+const activeKey = computed(() => {
+	const wanted = String(route.query.tab || DEFAULT_TAB);
+	const known = visibleTabs.value.some((tab) => tab.key === wanted);
+	return known ? wanted : DEFAULT_TAB;
+});
+
+const activeTab = computed(() => visibleTabs.value.find((tab) => tab.key === activeKey.value));
+
+function selectTab(key) {
+	router.replace({ query: { ...route.query, tab: key } });
+}
+
+function hideTab(key) {
+	unsupported.value = new Set([...unsupported.value, key]);
+}
 </script>
+
+<style scoped>
+.connection-detail {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ql-space-4);
+	width: 100%;
+	padding: var(--ql-space-6);
+}
+
+.connection-detail__notice {
+	margin: 0;
+	font-size: 0.8125rem;
+	color: var(--ql-text-muted);
+}
+
+.connection-detail__missing {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ql-space-2);
+}
+
+.connection-detail__link {
+	align-self: flex-start;
+	padding: 0;
+	border: none;
+	background: none;
+	font: inherit;
+	font-size: 0.8125rem;
+	color: var(--ql-accent);
+	text-decoration: none;
+	cursor: pointer;
+}
+
+.connection-detail__link:hover {
+	text-decoration: underline;
+}
+
+.connection-detail__tabs {
+	display: flex;
+	gap: var(--ql-space-4);
+	border-bottom: 1px solid var(--ql-border);
+}
+
+.connection-detail__tab {
+	margin-bottom: -1px;
+	padding: var(--ql-space-2) 0;
+	border: none;
+	border-bottom: 2px solid transparent;
+	background: none;
+	font: inherit;
+	font-size: 0.8125rem;
+	color: var(--ql-text-muted);
+	cursor: pointer;
+}
+
+.connection-detail__tab:hover {
+	color: var(--ql-text);
+}
+
+.connection-detail__tab.is-active {
+	border-bottom-color: var(--ql-accent);
+	color: var(--ql-text);
+}
+
+.connection-detail__count {
+	margin-left: 4px;
+	font-size: 0.75rem;
+	color: var(--ql-text-muted);
+}
+</style>
