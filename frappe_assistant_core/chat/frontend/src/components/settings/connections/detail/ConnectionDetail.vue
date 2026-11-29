@@ -28,7 +28,7 @@
 
 			<DetailHeader
 				:connection="connection"
-				:busy="busy === server"
+				:busy="isBusy(server)"
 				@reconnect="openReconnect"
 				@remove="requestRemove"
 			/>
@@ -106,7 +106,7 @@ const router = useRouter();
 // the list and the detail view cannot drift apart on what they do.
 const {
 	store,
-	busy,
+	isBusy,
 	connectedNames,
 	removeTarget,
 	wizardOpen,
