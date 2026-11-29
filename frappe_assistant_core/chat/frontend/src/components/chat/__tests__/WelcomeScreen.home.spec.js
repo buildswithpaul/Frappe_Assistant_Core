@@ -11,6 +11,7 @@ const { getHome, listRuns, dismissSpy, hideSignal } = vi.hoisted(() => ({
 vi.mock("@/api/client", () => ({
 	api: {
 		home: { get: (...a) => getHome(...a), hideSignal: (...a) => hideSignal(...a) },
+		connections: { list: vi.fn().mockResolvedValue({ connections: [] }), listConnectors: vi.fn().mockResolvedValue({ supported: false, connectors: [] }) },
 		workflows: { listRuns: (...a) => listRuns(...a), list: vi.fn().mockResolvedValue({ workflows: [] }) },
 	},
 }));

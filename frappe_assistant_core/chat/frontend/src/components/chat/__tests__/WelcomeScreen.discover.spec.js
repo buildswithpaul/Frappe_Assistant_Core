@@ -8,6 +8,7 @@ vi.mock("@/api/client", () => ({
 	api: {
 		home: { get: (...a) => getHome(...a), hideSignal: vi.fn(), saveDiscoveryState: vi.fn().mockResolvedValue({}) },
 		workflows: { listRuns: vi.fn().mockResolvedValue({ runs: [] }), list: vi.fn().mockResolvedValue({ workflows: [] }) },
+		connections: { list: vi.fn().mockResolvedValue({ connections: [] }), listConnectors: vi.fn().mockResolvedValue({ supported: false, connectors: [] }) },
 		billing: { getQuotaStatus: vi.fn().mockResolvedValue(null) },
 	},
 }));

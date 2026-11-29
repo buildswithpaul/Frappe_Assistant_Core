@@ -47,6 +47,8 @@
 				@enable="$emit('navigate', '/settings/packs')"
 				@dismiss="dismissBanner"
 			/>
+
+			<ConnectNudge v-else @suggestion="(d) => $emit('suggestion', d)" @navigate="(href) => $emit('navigate', href)" />
 		</div>
 
 		<HomeCoachTour :active="coachActive" @done="onCoachDone" />
@@ -71,6 +73,7 @@ import ContinueList from "@/components/chat/welcome/ContinueList.vue";
 import HomeStarters from "@/components/chat/welcome/HomeStarters.vue";
 import FirstRunStarters from "@/components/chat/welcome/FirstRunStarters.vue";
 import PackNudge from "@/components/chat/welcome/PackNudge.vue";
+import ConnectNudge from "@/components/chat/welcome/ConnectNudge.vue";
 import HomeCoachTour from "@/components/discover/HomeCoachTour.vue";
 import { useDiscoveryStore } from "@/stores/discoveryStore";
 import { useSpotlightStore } from "@/stores/spotlightStore";
