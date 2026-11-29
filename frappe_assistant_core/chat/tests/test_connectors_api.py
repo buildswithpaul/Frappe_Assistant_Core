@@ -29,8 +29,31 @@ class TestConnectorsApi(BaseAssistantTest):
     def test_lists_connectors(self):
         rows = [{"slug": "google-workspace", "title": "Google Workspace", "apps": []}]
         self.client.list_connectors.return_value = {"connectors": rows}
-        self.assertEqual(connectors.list_connectors(), {"supported": True, "connectors": rows})
+        listed = {"supported": True, "connectors": [{**rows[0], "icon": None}]}
+        self.assertEqual(connectors.list_connectors(), listed)
         self.client.list_connectors.assert_called_once_with(user_id=ANY)
+
+    def test_icons_resolve_against_the_ar_base_url(self):
+        # AR's Attach Image field stores a site-relative path, so production sends "/files/x.png".
+        cases = {
+            "/files/x.png": "https://ar.example/files/x.png",
+            "files/x.png": "https://ar.example/files/x.png",
+            "https://cdn.example/x.png": "https://cdn.example/x.png",
+            "http://cdn.example/x.png": None,
+            "javascript:alert(1)": None,
+            "data:image/png;base64,AAAA": None,
+            "//evil.example/x.png": None,
+            "": None,
+            None: None,
+        }
+        self.client.list_connectors.return_value = {
+            "connectors": [{"slug": str(i), "icon": icon} for i, icon in enumerate(cases)]
+        }
+        with patch.object(connectors, "get_fac_cloud_url", return_value="https://ar.example"):
+            listed = connectors.list_connectors()["connectors"]
+        for row, (icon, expected) in zip(listed, cases.items()):
+            with self.subTest(icon=icon):
+                self.assertEqual(row["icon"], expected)
 
     def test_an_ar_without_the_catalog_reads_unsupported(self):
         self.client.list_connectors.side_effect = ARAPIError("not found", status_code=404)

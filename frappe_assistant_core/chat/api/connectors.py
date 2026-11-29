@@ -8,12 +8,15 @@ Degrades rather than errors against an older AR or SDK: a missing SDK method or 
 404 from AR reads as ``supported: False`` so the UI can hide the catalog.
 """
 
+from urllib.parse import urlsplit
+
 import frappe
 from frappe import _
 
 from frappe_assistant_core.chat.api.auth import _ar_user_id
 from frappe_assistant_core.chat.api.connection_capabilities import _call_or_none
 from frappe_assistant_core.chat.api.connections import _assert_chat_access, _client
+from frappe_assistant_core.chat.cloud_url import get_fac_cloud_url
 
 
 @frappe.whitelist(methods=["GET"])
@@ -24,7 +27,20 @@ def list_connectors() -> dict:
     payload = _call_or_none(lambda: client.list_connectors(user_id=user_id))
     if payload is None:
         return {"supported": False, "connectors": []}
-    return {"supported": True, "connectors": payload.get("connectors") or []}
+    rows = payload.get("connectors") or []
+    return {"supported": True, "connectors": [{**row, "icon": _icon_url(row.get("icon"))} for row in rows]}
+
+
+def _icon_url(icon: str | None) -> str | None:
+    """An icon the SPA can load: AR's site-relative file path made absolute on the AR
+    host, an absolute https URL kept, anything else (http, javascript:, data:) None."""
+    icon = (icon or "").strip() if isinstance(icon, str) else ""
+    if not icon:
+        return None
+    parts = urlsplit(icon)
+    if parts.scheme or parts.netloc:
+        return icon if parts.scheme == "https" and parts.netloc else None
+    return f"{get_fac_cloud_url()}/{icon.lstrip('/')}"
 
 
 def _parse_app_keys(app_keys: list | str) -> list[str]:
