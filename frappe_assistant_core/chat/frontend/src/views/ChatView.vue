@@ -280,7 +280,7 @@ import { useConversationsStore } from "@/stores/conversationsStore";
 import { useProjectsStore } from "@/stores/projectsStore";
 import InputArea from "@/components/chat/InputArea.vue";
 import FileDropOverlay from "@/components/chat/FileDropOverlay.vue";
-import { useFileDrop } from "@/composables/useComposerFileDrop";
+import { handToComposer, useFileDrop } from "@/composables/useComposerFileDrop";
 import ConnectionBanners from "@/components/chat/ConnectionBanners.vue";
 import PersonalLimitBanner from "@/components/chat/PersonalLimitBanner.vue";
 import ChatStagePicker from "@/components/chat/ChatStagePicker.vue";
@@ -299,6 +299,9 @@ import { useAutoScroll } from "@/composables/useAutoScroll";
 import { useTemplateExecution } from "@/composables/useTemplateExecution";
 import { usePromptFromRoute } from "@/composables/usePromptFromRoute";
 import { useSupportFromRoute } from "@/composables/useSupportFromRoute";
+import { useConnectionHandoff } from "@/composables/useConnectionHandoff";
+import { useResourceAttach } from "@/composables/useResourceAttach";
+import { useTemplateStore } from "@/stores/templateStore";
 import { useSupportStore } from "@/stores/supportStore";
 import { useChatViewInit } from "@/composables/useChatViewInit";
 import { useMessageFileUpload } from "@/composables/useMessageFileUpload";
@@ -422,6 +425,15 @@ usePromptFromRoute({
 });
 
 useSupportFromRoute({ route, router, supportStore: useSupportStore() });
+
+useConnectionHandoff({
+	route,
+	router,
+	templateStore: useTemplateStore(),
+	useTemplate,
+	attach: useResourceAttach({ addFiles: handToComposer }).attach,
+	notify: showError,
+});
 
 // File pre-upload flow (matches widget — upload on select, attach on send)
 const { handleFileUpload, consumeUploadedFiles } = useMessageFileUpload();

@@ -2,12 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineComponent, h, nextTick, ref } from "vue";
 
 vi.mock("@/api/client", () => {
-	const api = { connections: { listResources: vi.fn() } };
+	const api = { connections: { listResources: vi.fn(), readResource: vi.fn() } };
 	return { api, default: api };
 });
 
 import api from "@/api/client";
-import { useResourceList } from "./useResourceAttach";
+import { useToast } from "@/composables/useToast";
+import { resourceDisplayName, resourceToFile, useResourceAttach, useResourceList } from "./useResourceAttach";
 
 const flush = async () => {
 	for (let i = 0; i < 5; i++) await nextTick();
@@ -85,5 +86,91 @@ describe("useResourceList", () => {
 		slow.resolve(page("a://1"));
 		await flush();
 		expect(list.items.value).toEqual([]);
+	});
+});
+
+// jsdom's File has no text().
+const readText = (file) =>
+	new Promise((resolve) => {
+		const reader = new FileReader();
+		reader.onload = () => resolve(reader.result);
+		reader.readAsText(file);
+	});
+
+// 1x1 transparent PNG, 70 bytes once decoded.
+const PNG_BASE64 =
+	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
+describe("resourceToFile", () => {
+	it("turns a text resource into a file of its name and type", async () => {
+		const file = resourceToFile({ text: "# Hi", file_name: "Plan.md", mime_type: "text/markdown" });
+		expect(file).toBeInstanceOf(File);
+		expect(file.name).toBe("Plan.md");
+		expect(file.type).toBe("text/markdown");
+		expect(await readText(file)).toBe("# Hi");
+	});
+
+	it("decodes an image blob to its bytes", () => {
+		const file = resourceToFile({ blob: PNG_BASE64, file_name: "logo.png", mime_type: "image/png" });
+		expect(file.name).toBe("logo.png");
+		expect(file.type).toBe("image/png");
+		expect(file.size).toBe(70);
+	});
+
+	it("throws the server's reason for a refused resource", () => {
+		expect(() => resourceToFile({ refused: "Too large" })).toThrow("Too large");
+	});
+
+	it("throws when the connection cannot read resources", () => {
+		expect(() => resourceToFile({ supported: false })).toThrow();
+	});
+});
+
+describe("resourceDisplayName", () => {
+	it("prefers the name and falls back to the URI's last segment", () => {
+		expect(resourceDisplayName({ name: "Plan", uri: "n://p/1" })).toBe("Plan");
+		expect(resourceDisplayName({ uri: "notion://pages/roadmap" })).toBe("roadmap");
+	});
+});
+
+describe("useResourceAttach", () => {
+	const { toasts } = useToast();
+	beforeEach(() => {
+		api.connections.readResource.mockReset();
+		toasts.value = [];
+	});
+
+	it("reads the resource and hands the file to addFiles once", async () => {
+		api.connections.readResource.mockResolvedValue({
+			supported: true,
+			text: "# Hi",
+			file_name: "Plan.md",
+			mime_type: "text/markdown",
+		});
+		const addFiles = vi.fn();
+		const ok = await useResourceAttach({ addFiles }).attach("Notion", "n://p/1", "Plan");
+		expect(ok).toBe(true);
+		expect(api.connections.readResource).toHaveBeenCalledWith("Notion", "n://p/1", "Plan");
+		expect(addFiles).toHaveBeenCalledTimes(1);
+		const [[files]] = addFiles.mock.calls;
+		expect(files).toHaveLength(1);
+		expect(files[0].name).toBe("Plan.md");
+	});
+
+	it("shows a refusal as a toast and adds nothing", async () => {
+		api.connections.readResource.mockResolvedValue({ supported: true, refused: "Too large" });
+		const addFiles = vi.fn();
+		const ok = await useResourceAttach({ addFiles }).attach("Notion", "n://p/1");
+		expect(ok).toBe(false);
+		expect(addFiles).not.toHaveBeenCalled();
+		expect(toasts.value.map((t) => t.message)).toEqual(["Too large"]);
+	});
+
+	it("shows a failed read as a toast and adds nothing", async () => {
+		api.connections.readResource.mockRejectedValue(new Error("Network down"));
+		const addFiles = vi.fn();
+		expect(await useResourceAttach({ addFiles }).attach("Notion", "n://p/1")).toBe(false);
+		expect(addFiles).not.toHaveBeenCalled();
+		expect(toasts.value[0].message).toBe("Network down");
 	});
 });

@@ -85,7 +85,7 @@
 <script setup>
 import { computed, onMounted, watch } from "vue";
 import { useRouter } from "vue-router";
-import { useResourceList } from "@/composables/useResourceAttach";
+import { resourceDisplayName as displayName, useResourceList } from "@/composables/useResourceAttach";
 import { needsReauth } from "./connectionStatus";
 
 const props = defineProps({
@@ -110,13 +110,6 @@ watch(() => props.connection.status, refresh);
 watch(list.supported, (supported) => {
 	if (!supported) emit("unsupported");
 });
-
-// A resource without a name shows the last segment of its URI.
-function displayName(resource) {
-	if (resource.name) return resource.name;
-	const segments = resource.uri.split(/[/:]/).filter(Boolean);
-	return segments[segments.length - 1] || resource.uri;
-}
 
 function formatSize(bytes) {
 	if (bytes < 1024) return `${bytes} B`;

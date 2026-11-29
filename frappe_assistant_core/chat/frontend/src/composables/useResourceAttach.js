@@ -1,7 +1,55 @@
 import { onBeforeUnmount, ref, toValue, watch } from "vue";
 import api from "@/api/client";
+import { useToast } from "@/composables/useToast";
 
 export const SEARCH_DEBOUNCE_MS = 300;
+
+// A resource without a name shows the last segment of its URI.
+export function resourceDisplayName(resource) {
+	if (resource.name) return resource.name;
+	const segments = resource.uri.split(/[/:]/).filter(Boolean);
+	return segments[segments.length - 1] || resource.uri;
+}
+
+function base64ToBytes(base64) {
+	const binary = atob(base64);
+	const bytes = new Uint8Array(binary.length);
+	for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+	return bytes;
+}
+
+/**
+ * The File a read resource attaches as. The server already sized, typed and named it,
+ * and prepended the source header to text; a resource it refused throws its reason.
+ */
+export function resourceToFile(result) {
+	if (result?.supported === false) throw new Error("This connection cannot share its resources.");
+	if (result?.refused) throw new Error(result.refused);
+	const options = { type: result.mime_type || "" };
+	if (result.blob != null) return new File([base64ToBytes(result.blob)], result.file_name, options);
+	return new File([result.text ?? ""], result.file_name, options);
+}
+
+/**
+ * Attach a connected server's resource to the message being written. The File goes
+ * through the composer's `addFiles`, so it uploads like any picked file.
+ */
+export function useResourceAttach({ addFiles }) {
+	const { showError } = useToast();
+
+	async function attach(serverName, uri, name = null) {
+		try {
+			const result = await api.connections.readResource(serverName, uri, name);
+			addFiles([resourceToFile(result)]);
+			return true;
+		} catch (err) {
+			showError(err?.userMessage || err?.message || "Couldn't attach that resource.");
+			return false;
+		}
+	}
+
+	return { attach };
+}
 
 // Paged, searchable listing of one MCP server's resources. Shared by the
 // connection detail's Resources tab and the composer's attach picker.

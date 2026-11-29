@@ -26,8 +26,16 @@
 					@pick="handleSlashPick"
 					@browse-all="handleBrowseAll"
 				/>
+				<ResourcePicker
+					v-if="resources.pickerServer.value"
+					:server="resources.pickerServer.value"
+					@pick="resources.pickResource"
+					@close="resources.pickerServer.value = null"
+				/>
 				<ComposerPlusMenu
 					:open="plusOpen"
+					:resource-servers="resources.resourceServers.value"
+					:show-connect-hint="resources.showConnectHint.value"
 					:web-search-available="webSearchAvailable"
 					:web-search="modes.webSearch"
 					:thinking-level="modes.effort"
@@ -35,6 +43,8 @@
 					:thinking-open="thinkingMenuOpen"
 					:thinking-available="modelStore.thinkingHonoured"
 					@attach="onMenuAttach"
+					@attach-from="resources.openPicker"
+					@open-connections="resources.openConnections"
 					@toggle-web-search="composerModesStore.toggle(chatStore.currentSessionId, 'webSearch')"
 					@toggle-thinking="toggleThinkingMenu"
 					@close="plusOpen = false"
@@ -111,12 +121,15 @@
 import { ref, computed, nextTick, watch, onMounted, onBeforeUnmount, defineAsyncComponent } from "vue";
 import SlashMenu from "@/components/chat/SlashMenu.vue";
 import ComposerPlusMenu from "@/components/chat/ComposerPlusMenu.vue";
+import ResourcePicker from "@/components/chat/resources/ResourcePicker.vue";
 import AutoApproveNotice from "@/components/chat/AutoApproveNotice.vue";
 import ThinkingLevelMenu from "@/components/chat/ThinkingLevelMenu.vue";
 import AttachedFilePreview from "@/components/chat/AttachedFilePreview.vue";
 import InputToolbar from "@/components/chat/InputToolbar.vue";
 import { keepComposerFocus, onComposerFocusRequest } from "@/composables/useComposerFocus";
 import { onComposerFiles } from "@/composables/useComposerFileDrop";
+import { useComposerResources } from "@/composables/useComposerResources";
+import { useSlashTrigger } from "@/composables/useSlashTrigger";
 import {
 	useComposerAttachments,
 	UPLOAD_ACCEPT_ATTR,
@@ -219,26 +232,8 @@ function onMenuAttach() {
 	plusOpen.value = false;
 }
 
-// Slash-command detection: cursor must be inside a leading "/query" token —
-// i.e. the slash is at position 0 (or preceded only by a linebreak/space) and
-// the query contains no whitespace. Match in any new line.
-const slashMatch = computed(() => {
-	const text = message.value;
-	if (!text || text[0] !== "/") {
-		// Support slash on a new line too (e.g. after Shift+Enter, next line starts with /)
-		// but only if the *first* character of the message is `/`. We keep the trigger strict
-		// to avoid firing on things like "tell me about /api".
-		return null;
-	}
-	// Query is everything from position 1 up to the first whitespace, if any.
-	const afterSlash = text.slice(1);
-	const wsIdx = afterSlash.search(/\s/);
-	if (wsIdx !== -1) return null;
-	return afterSlash;
-});
-
-const slashOpen = computed(() => slashMatch.value !== null);
-const slashQuery = computed(() => slashMatch.value || "");
+const resources = useComposerResources({ addFiles, plusOpen });
+const { slashOpen, slashQuery } = useSlashTrigger(message);
 
 const canSend = computed(
 	() => !props.disabled && !props.holdSend && (message.value.trim() || attachedFiles.value.length > 0)

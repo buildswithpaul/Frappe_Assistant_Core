@@ -10,6 +10,31 @@
 			</button>
 
 			<button
+				v-for="server in resourceServers"
+				:key="server"
+				class="menu-item menu-attach-from"
+				role="menuitem"
+				@click="$emit('attach-from', server)"
+			>
+				<svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+					<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+						d="M13.8 10.2a4 4 0 00-5.6 0l-3 3a4 4 0 005.6 5.6l1.1-1.1m-1.7-7.9l1.1-1.1a4 4 0 015.6 5.6l-3 3a4 4 0 01-5.6 0" />
+				</svg>
+				<span>From {{ server }}…</span>
+			</button>
+			<button
+				v-if="showConnectHint && !resourceServers.length"
+				class="menu-item menu-connect-hint"
+				role="menuitem"
+				@click="$emit('open-connections')"
+			>
+				<svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+					<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v14M5 12h14" />
+				</svg>
+				<span>Connect GitHub, Notion… to attach from them</span>
+			</button>
+
+			<button
 				v-if="webSearchAvailable"
 				class="menu-item menu-web-search"
 				role="menuitemcheckbox"
@@ -59,9 +84,20 @@ const props = defineProps({
 	thinkingStateText: { type: String, default: "Off" },
 	thinkingOpen: { type: Boolean, default: false },
 	thinkingAvailable: { type: Boolean, default: true },
+	// Connected servers a resource can be attached from.
+	resourceServers: { type: Array, default: () => [] },
+	// No server connected yet: invite one in place of the From items.
+	showConnectHint: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(["attach", "toggle-web-search", "toggle-thinking", "close"]);
+const emit = defineEmits([
+	"attach",
+	"attach-from",
+	"open-connections",
+	"toggle-web-search",
+	"toggle-thinking",
+	"close",
+]);
 const menuRef = ref(null);
 
 // The ⊕ button that opens this menu sits outside menuRef, in the toolbar, so
@@ -155,6 +191,10 @@ onUnmounted(() => {
 
 .menu-item-on:hover {
 	background: var(--ql-accent-soft);
+}
+
+.menu-connect-hint {
+	color: var(--ql-text-muted);
 }
 
 .menu-state {
