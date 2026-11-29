@@ -1,10 +1,10 @@
 <template>
 	<section v-if="!isUnsupported" class="skills-tab" data-test="skills-tab">
-		<p v-if="loading" class="skills-tab__notice" data-test="loading">Loading skills…</p>
+		<p v-if="loading" class="skills-tab__notice" data-test="loading">{{ __("Loading skills…") }}</p>
 
 		<div v-else-if="reauthNeeded" class="skills-tab__reauth" data-test="reauth-prompt">
 			<p class="skills-tab__notice">
-				Reconnect {{ connection.server_name }} to see its skills — its access has expired.
+				{{ __("Reconnect {0} to see its skills — its access has expired.", [connection.server_name]) }}
 			</p>
 			<button
 				type="button"
@@ -12,7 +12,7 @@
 				data-test="reauth-reconnect"
 				@click="$emit('reconnect', connection.server_name)"
 			>
-				Reconnect
+				{{ __("Reconnect") }}
 			</button>
 		</div>
 
@@ -21,13 +21,27 @@
 		</p>
 
 		<p v-else-if="!skills.length" class="skills-tab__notice" data-test="empty">
-			{{ connection.server_name }} offers no skills.
+			{{ __("{0} offers no skills.", [connection.server_name]) }}
 		</p>
 
 		<template v-else>
 			<p class="skills-tab__notice" data-test="intro">
-				The assistant reads these before using {{ connection.server_name }}'s tools.
+				{{ __("The assistant reads these before using {0}'s tools.", [connection.server_name]) }}
 			</p>
+			<div class="skills-tab__all" data-test="all-row">
+				<span class="skills-tab__name">{{ __("All on") }}</span>
+				<input
+					ref="allSwitch"
+					type="checkbox"
+					role="switch"
+					class="skills-tab__switch"
+					:checked="allOn"
+					:disabled="saving"
+					:aria-label="__('Use every skill')"
+					data-test="all-switch"
+					@change="onAllSwitch"
+				/>
+			</div>
 			<ul class="skills-tab__list">
 				<li v-for="skill in skills" :key="skill.uri" class="skills-tab__row" data-test="skill-row">
 					<div class="skills-tab__identity">
@@ -41,32 +55,26 @@
 						role="switch"
 						class="skills-tab__switch"
 						:checked="!blockedUris.has(skill.uri)"
-						:aria-label="`Use ${skill.name}`"
+						:disabled="saving"
+						:aria-label="__('Use {0}', [skill.name])"
 						data-test="skill-switch"
-						@change="toggle(skill.uri)"
+						@change="onSkillSwitch(skill.uri, $event)"
 					/>
 				</li>
 			</ul>
-			<div class="skills-tab__actions">
-				<button
-					type="button"
-					class="skills-tab__save"
-					:disabled="!dirty || saving"
-					data-test="save"
-					@click="save"
-				>
-					{{ saving ? "Saving…" : "Save" }}
-				</button>
-			</div>
+			<p class="skills-tab__save-note" role="status" data-test="save-note">{{ saveNote }}</p>
 		</template>
 	</section>
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onScopeDispose, ref, watch } from "vue";
 import api from "@/api/client";
 import { useToast } from "@/composables/useToast";
+import { __ } from "@/utils/i18n";
 import { needsReauth } from "./connectionStatus";
+
+const SAVED_NOTE_MS = 3000;
 
 const props = defineProps({
 	connection: { type: Object, required: true },
@@ -74,7 +82,7 @@ const props = defineProps({
 
 const emit = defineEmits(["saved", "reconnect", "unsupported"]);
 
-const { showError, showSuccess } = useToast();
+const { showError } = useToast();
 
 const loading = ref(true);
 const isUnsupported = ref(false);
@@ -82,14 +90,35 @@ const reauthNeeded = ref(false);
 const errorMessage = ref("");
 const skills = ref([]);
 // Skills are blocked by URI: the name is display text and can repeat across servers.
+// This is what AR stores; it only changes when a save succeeds or the list is re-read.
 const blockedUris = ref(new Set());
-const savedUris = ref(new Set());
 const saving = ref(false);
+const saveNote = ref("");
+const allSwitch = ref(null);
+let saveNoteTimer = null;
 
-const dirty = computed(
-	() =>
-		blockedUris.value.size !== savedUris.value.size ||
-		[...blockedUris.value].some((uri) => !savedUris.value.has(uri))
+// "Saved" is a passing confirmation, not a status that stays.
+function showSaved() {
+	clearTimeout(saveNoteTimer);
+	saveNote.value = __("Saved");
+	saveNoteTimer = setTimeout(() => {
+		saveNote.value = "";
+	}, SAVED_NOTE_MS);
+}
+
+onScopeDispose(() => clearTimeout(saveNoteTimer));
+
+const onCount = computed(() => skills.value.filter((s) => !blockedUris.value.has(s.uri)).length);
+const allOn = computed(() => onCount.value === skills.value.length);
+const someOn = computed(() => onCount.value > 0 && !allOn.value);
+
+// The native switch has a mixed state: some skills on, some off.
+watch(
+	[someOn, allSwitch],
+	() => {
+		if (allSwitch.value) allSwitch.value.indeterminate = someOn.value;
+	},
+	{ flush: "post" }
 );
 
 async function load() {
@@ -105,9 +134,15 @@ async function load() {
 		return;
 	}
 	skills.value = result?.skills || [];
-	const blocked = new Set(skills.value.filter((s) => s.blocked).map((s) => s.uri));
-	blockedUris.value = blocked;
-	savedUris.value = new Set(blocked);
+	const listed = new Set(skills.value.map((s) => s.uri));
+	// AR lists only the skills the server offers now, so a stored block on a skill it
+	// stopped offering is invisible here. One this tab has already seen stays blocked,
+	// so a later write never silently unblocks it.
+	const stale = [...blockedUris.value].filter((uri) => !listed.has(uri));
+	blockedUris.value = new Set([
+		...stale,
+		...skills.value.filter((s) => s.blocked).map((s) => s.uri),
+	]);
 }
 
 async function refresh() {
@@ -117,7 +152,7 @@ async function refresh() {
 	try {
 		await load();
 	} catch (err) {
-		errorMessage.value = err?.message || `Couldn't load skills for ${props.connection.server_name}.`;
+		errorMessage.value = err?.message || __("Couldn't load skills for {0}.", [props.connection.server_name]);
 	} finally {
 		loading.value = false;
 	}
@@ -128,28 +163,50 @@ onMounted(refresh);
 // A reconnect can land after this tab mounts on the stale Token Expired row.
 watch(() => props.connection.status, refresh);
 
-function toggle(uri) {
-	const next = new Set(blockedUris.value);
-	if (!next.delete(uri)) next.add(uri);
-	blockedUris.value = next;
-}
-
-async function save() {
+// Writes the full blocked list, not a diff: AR replaces the stored list. After a
+// failure nothing local can be trusted, so the list is re-read from AR.
+async function save(next) {
 	saving.value = true;
+	clearTimeout(saveNoteTimer);
+	saveNote.value = "";
 	try {
-		// The full blocked list, not a diff: AR replaces the stored list.
-		const result = await api.connections.setSkillVisibility(props.connection.server_name, [
-			...blockedUris.value,
-		]);
-		if (!result?.success) throw new Error("Couldn't save skill visibility.");
-		savedUris.value = new Set(blockedUris.value);
-		showSuccess("Skills updated.");
+		const result = await api.connections.setSkillVisibility(props.connection.server_name, [...next]);
+		if (!result?.success) throw new Error(__("Couldn't save skill visibility."));
+		blockedUris.value = next;
+		showSaved();
 		emit("saved");
 	} catch (err) {
-		showError(err?.message || "Couldn't save skill visibility.");
+		showError(err?.message || __("Couldn't save skill visibility."));
+		await refresh();
 	} finally {
 		saving.value = false;
 	}
+}
+
+// Like the Tools tab, a switch shows what is stored until the save lands.
+function holdStored(event, checked) {
+	event.target.checked = checked;
+}
+
+function onSkillSwitch(uri, event) {
+	const on = event.target.checked;
+	holdStored(event, !blockedUris.value.has(uri));
+	const next = new Set(blockedUris.value);
+	if (on) next.delete(uri);
+	else next.add(uri);
+	save(next);
+}
+
+// Only listed skills change; a blocked URI the list no longer carries stays blocked.
+function onAllSwitch(event) {
+	const on = event.target.checked;
+	holdStored(event, allOn.value);
+	const next = new Set(blockedUris.value);
+	skills.value.forEach(({ uri }) => (on ? next.delete(uri) : next.add(uri)));
+	save(next);
+	nextTick(() => {
+		if (allSwitch.value) allSwitch.value.indeterminate = someOn.value;
+	});
 }
 </script>
 
@@ -176,8 +233,7 @@ async function save() {
 	background: var(--ql-subtle);
 }
 
-.skills-tab__reconnect,
-.skills-tab__save {
+.skills-tab__reconnect {
 	flex-shrink: 0;
 	padding: 6px 12px;
 	border: 1px solid var(--ql-accent);
@@ -187,11 +243,6 @@ async function save() {
 	font-size: 0.8125rem;
 	color: var(--ql-surface);
 	cursor: pointer;
-}
-
-.skills-tab__save:disabled {
-	opacity: 0.5;
-	cursor: not-allowed;
 }
 
 .skills-tab__list {
@@ -238,8 +289,25 @@ async function save() {
 	accent-color: var(--ql-accent);
 }
 
-.skills-tab__actions {
+.skills-tab__switch:disabled {
+	opacity: 0.6;
+}
+
+.skills-tab__all {
 	display: flex;
-	justify-content: flex-end;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--ql-space-3);
+	padding: var(--ql-space-3) var(--ql-space-4);
+	border: 1px solid var(--ql-border);
+	border-radius: var(--ql-radius-md);
+	background: var(--ql-subtle);
+}
+
+.skills-tab__save-note {
+	min-height: 1.25em;
+	margin: 0;
+	font-size: 0.75rem;
+	color: var(--ql-text-muted);
 }
 </style>
