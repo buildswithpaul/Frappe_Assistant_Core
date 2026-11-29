@@ -47,6 +47,6 @@ export const connections = {
 
 	listConnectors: () => getCall(`${CONNECTORS}.list_connectors`),
 
-	beginConnectorConnect: (connector, app_keys = null, api_key = null) =>
+	beginConnectorConnect: (connector, app_keys, api_key = null) =>
 		baseCall(`${CONNECTORS}.begin_connector_connect`, { connector, app_keys, api_key }),
 };

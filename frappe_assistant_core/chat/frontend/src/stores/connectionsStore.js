@@ -10,6 +10,9 @@ export const useConnectionsStore = defineStore("connections", () => {
 	const loadError = ref(null);
 	const arUnreachable = ref(false);
 
+	// Bumped by force-loads and invalidate(); a request from an older generation
+	// never commits its result.
+	let generation = 0;
 	let inflight = null;
 
 	// Getters
@@ -26,28 +29,39 @@ export const useConnectionsStore = defineStore("connections", () => {
 
 	// Actions
 	async function load({ force = false } = {}) {
-		if (inflight) return inflight;
-		if (loaded.value && !force) return;
+		if (force) {
+			generation += 1;
+		} else {
+			if (inflight) return inflight;
+			if (loaded.value) return;
+		}
 
-		inflight = (async () => {
+		const requestGeneration = generation;
+		const request = (async () => {
 			try {
 				const data = await api.connections.list();
+				if (requestGeneration !== generation) return;
 				connections.value = data?.connections ?? [];
 				arUnreachable.value = Boolean(data?.ar_unreachable);
 				loadError.value = null;
 				loaded.value = true;
 			} catch (err) {
+				if (requestGeneration !== generation) return;
 				logger.error("Failed to load connections", err);
 				loadError.value = err?.message || "Could not load connections";
 			} finally {
-				inflight = null;
+				if (inflight === request) inflight = null;
 			}
 		})();
-		return inflight;
+		inflight = request;
+		return request;
 	}
 
 	function invalidate() {
+		generation += 1;
+		inflight = null;
 		loaded.value = false;
+		loadError.value = null;
 	}
 
 	return {

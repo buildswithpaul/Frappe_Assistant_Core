@@ -105,3 +105,65 @@ describe("connectionsStore", () => {
 		expect(store.arUnreachable).toBe(true);
 	});
 });
+
+describe("connectionsStore races", () => {
+	beforeEach(() => {
+		setActivePinia(createPinia());
+		api.connections.list.mockReset();
+	});
+
+	const deferred = () => {
+		let resolve;
+		const promise = new Promise((r) => (resolve = r));
+		return { promise, resolve };
+	};
+
+	it("concurrent plain loads share one request", async () => {
+		const d = deferred();
+		api.connections.list.mockReturnValue(d.promise);
+		const store = useConnectionsStore();
+		const a = store.load();
+		const b = store.load();
+		d.resolve({ connections: [row()], ar_unreachable: false });
+		await Promise.all([a, b]);
+		expect(api.connections.list).toHaveBeenCalledTimes(1);
+	});
+
+	it("force during an in-flight load refetches and the newer result wins", async () => {
+		const first = deferred();
+		const second = deferred();
+		api.connections.list.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+		const store = useConnectionsStore();
+		const a = store.load();
+		const b = store.load({ force: true });
+		expect(api.connections.list).toHaveBeenCalledTimes(2);
+		second.resolve({ connections: [row({ server_name: "New" })], ar_unreachable: false });
+		await b;
+		first.resolve({ connections: [row({ server_name: "Old" })], ar_unreachable: false });
+		await a;
+		expect(store.connections.map((r) => r.server_name)).toEqual(["New"]);
+	});
+
+	it("invalidate during an in-flight load discards its late result", async () => {
+		const d = deferred();
+		api.connections.list.mockReturnValueOnce(d.promise);
+		const store = useConnectionsStore();
+		const a = store.load();
+		store.invalidate();
+		d.resolve({ connections: [row()], ar_unreachable: false });
+		await a;
+		expect(store.loaded).toBe(false);
+		respond([row()]);
+		await store.load();
+		expect(api.connections.list).toHaveBeenCalledTimes(2);
+	});
+
+	it("invalidate clears a previous loadError", async () => {
+		api.connections.list.mockRejectedValue(new Error("boom"));
+		const store = useConnectionsStore();
+		await store.load();
+		expect(store.loadError).toBe("boom");
+		store.invalidate();
+		expect(store.loadError).toBeNull();
+	});
+});
