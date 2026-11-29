@@ -4,8 +4,10 @@
  * and the plan gate (`plan_allowed`, `plan_reason`).
  */
 
-// Search and category chips earn their space only past this many connectors.
-export const SEARCH_THRESHOLD = 8;
+import { __ } from "@/utils/i18n";
+
+// Category chips earn their space only past this many connectors.
+export const CHIPS_THRESHOLD = 8;
 
 const apps = (connector) => connector?.apps || [];
 
@@ -38,6 +40,21 @@ export function requiredPlan(planReason) {
 		if (key.trim() === "required_plan") return rest.join("=").trim();
 	}
 	return "";
+}
+
+/** A tile's state line: what is connected, or the plan a locked one needs.
+ *  "" for a connector there is nothing yet to say about. AR's plan_reason is
+ *  a machine payload, never shown as is. */
+export function tileStateLine(connector) {
+	const state = cardState(connector);
+	if (state === "locked") {
+		const plan = requiredPlan(connector.plan_reason);
+		return plan ? __("Available on {0}", [plan]) : __("Not on your plan");
+	}
+	if (state !== "connected") return "";
+	const count = connectedCount(connector);
+	if (!count) return "";
+	return count === 1 ? __("Connected · 1 app") : __("Connected · {0} apps", [count]);
 }
 
 export function isKeyConnector(connector) {

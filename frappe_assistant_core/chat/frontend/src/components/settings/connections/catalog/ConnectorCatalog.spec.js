@@ -22,10 +22,22 @@ vi.mock("@/api/client", () => {
 import { useConnectionsStore } from "@/stores/connectionsStore";
 import ConnectorCatalog from "./ConnectorCatalog.vue";
 
-const app = (app_key, state = "available") => ({ app_key, app_name: app_key, state });
+// Shapes from AR's catalog._listing (assistant_runtime agent/connectors/catalog.py:75-91)
+// as FAC's list_connectors proxy returns them (chat/api/connectors.py:32), icon made absolute.
+const app = (app_key, state = "available") => ({
+	app_key,
+	app_name: app_key,
+	description: null,
+	permissions: [],
+	selected_by_default: false,
+	state,
+});
 const connector = (slug, extra = {}) => ({
 	slug,
 	title: slug,
+	publisher: "",
+	short_description: "",
+	icon: null,
 	plan_allowed: true,
 	plan_reason: "",
 	category: "Productivity",
@@ -36,7 +48,7 @@ const connector = (slug, extra = {}) => ({
 const mountCatalog = (props = {}) =>
 	mount(ConnectorCatalog, { props, global: { stubs: { ConnectorSheet: true } } });
 
-const cards = (w) => w.findAll('[data-test="connector-card"]');
+const tiles = (w) => w.findAll('[data-test="connector-tile"]');
 
 describe("ConnectorCatalog", () => {
 	beforeEach(() => {
@@ -45,14 +57,7 @@ describe("ConnectorCatalog", () => {
 		listConnectors.mockReset();
 	});
 
-	it("hides the section entirely on an AR without the catalog", async () => {
-		listConnectors.mockResolvedValue({ supported: false, connectors: [] });
-		const w = mountCatalog();
-		await flushPromises();
-		expect(w.find('[data-test="catalog"]').exists()).toBe(false);
-	});
-
-	it("shows Connect, Connected with Add more apps, Locked and Preview", async () => {
+	it("shows a state line for connected and locked tiles, and none to connect", async () => {
 		listConnectors.mockResolvedValue({
 			supported: true,
 			connectors: [
@@ -65,55 +70,88 @@ describe("ConnectorCatalog", () => {
 		});
 		const w = mountCatalog();
 		await flushPromises();
-		const [fresh, partial, full, pro] = cards(w);
+		const [fresh, partial, full, pro] = tiles(w);
 
-		expect(fresh.find('[data-test="connector-action"]').text()).toBe("Connect");
+		expect(fresh.find('[data-test="tile-state"]').exists()).toBe(false);
 		expect(fresh.find('[data-test="release-badge"]').text()).toBe("Preview");
+		expect(partial.find('[data-test="tile-state"]').text()).toBe("Connected · 2 apps");
+		expect(full.find('[data-test="tile-state"]').text()).toBe("Connected · 1 app");
 
-		expect(partial.find('[data-test="connected-status"]').text()).toBe("Connected · 2 apps");
-		expect(partial.find('[data-test="connector-action"]').text()).toBe("Add more apps");
-
-		expect(full.find('[data-test="connected-status"]').text()).toBe("Connected · 1 app");
-		expect(full.find('[data-test="connector-action"]').exists()).toBe(false);
-
-		expect(pro.find('[data-test="locked-reason"]').text()).toBe("Available on Pro");
-		expect(pro.find('[data-test="connector-action"]').attributes("disabled")).toBeDefined();
+		expect(pro.find('[data-test="tile-state"]').text()).toBe("Available on Pro");
+		expect(pro.attributes("disabled")).toBeDefined();
+		await pro.trigger("click");
+		expect(w.findComponent({ name: "ConnectorSheet" }).exists()).toBe(false);
 	});
 
-	it("shows a letter when the icon is missing or fails to load", async () => {
+	it("renders an AR without icons or app text as letter avatars, without errors", async () => {
+		// An AR before descriptions, permissions and seeded logos: no `icon`, and apps
+		// carry only key, name, default and state (catalog.py before Task 1).
+		const bare = {
+			slug: "notion",
+			title: "Notion",
+			plan_allowed: true,
+			plan_reason: "",
+			apps: [{ app_key: "notion", app_name: "Notion", selected_by_default: true, state: "available" }],
+		};
+		listConnectors.mockResolvedValue({ supported: true, connectors: [bare] });
+		const w = mountCatalog();
+		await flushPromises();
+		const [tile] = tiles(w);
+		expect(tile.find('[data-test="logo-letter"]').text()).toBe("N");
+		expect(tile.find("img").exists()).toBe(false);
+		expect(tile.find('[data-test="tile-summary"]').exists()).toBe(false);
+	});
+
+	it("shows the logo on its plate, and a letter when it fails to load", async () => {
 		listConnectors.mockResolvedValue({
 			supported: true,
-			connectors: [connector("github", { title: "GitHub", icon: "https://ar.example/files/gh.png" })],
+			connectors: [connector("github", { title: "GitHub", icon: "https://ar.example/files/github.svg" })],
 		});
 		const w = mountCatalog();
 		await flushPromises();
-		await w.find('[data-test="connector-icon"]').trigger("error");
-		expect(w.find('[data-test="connector-letter"]').text()).toBe("G");
+		const img = w.find('[data-test="logo-image"]');
+		expect(img.attributes("src")).toBe("https://ar.example/files/github.svg");
+		await img.trigger("error");
+		expect(w.find('[data-test="logo-letter"]').text()).toBe("G");
 	});
 
-	it("offers search and category chips only past eight connectors", async () => {
+	it("always offers search, and category chips only past eight connectors", async () => {
 		const eight = Array.from({ length: 8 }, (_, i) => connector(`c${i}`));
 		listConnectors.mockResolvedValue({ supported: true, connectors: eight });
 		let w = mountCatalog();
 		await flushPromises();
-		expect(w.find('[data-test="catalog-search"]').exists()).toBe(false);
+		expect(w.find('[data-test="catalog-search"]').exists()).toBe(true);
+		expect(w.find('[data-test="catalog-chips"]').exists()).toBe(false);
 
 		listConnectors.mockResolvedValue({
 			supported: true,
-			connectors: [...eight, connector("github", { category: "Developer" })],
+			connectors: [...eight, connector("github", { category: "Developer", publisher: "GitHub, Inc." })],
 		});
 		w = mountCatalog();
 		await flushPromises();
 		expect(w.find('[data-test="catalog-chips"]').exists()).toBe(true);
-		await w.find('[data-test="catalog-search"]').setValue("git");
-		expect(cards(w)).toHaveLength(1);
+		await w.find('[data-test="catalog-search"]').setValue("github, inc");
+		expect(tiles(w)).toHaveLength(1);
 	});
 
-	it("opens the sheet for the card the user chose", async () => {
+	it("ends the grid with a Custom URL tile that asks for the wizard", async () => {
 		listConnectors.mockResolvedValue({ supported: true, connectors: [connector("notion")] });
 		const w = mountCatalog();
 		await flushPromises();
-		await w.find('[data-test="connector-action"]').trigger("click");
+		const grid = w.find('[data-test="catalog-grid"]');
+		const custom = w.find('[data-test="custom-url-tile"]');
+		expect(grid.element.lastElementChild).toBe(custom.element);
+		expect(custom.text()).toContain("Custom URL");
+		expect(custom.text()).toContain("Any MCP server");
+		await custom.trigger("click");
+		expect(w.emitted("custom")).toHaveLength(1);
+	});
+
+	it("opens the sheet for the tile the user chose", async () => {
+		listConnectors.mockResolvedValue({ supported: true, connectors: [connector("notion")] });
+		const w = mountCatalog();
+		await flushPromises();
+		await tiles(w)[0].trigger("click");
 		const sheet = w.findComponent({ name: "ConnectorSheet" });
 		expect(sheet.props("connector").slug).toBe("notion");
 		expect(sheet.props("handle")).toBe("");
@@ -134,7 +172,7 @@ describe("ConnectorCatalog", () => {
 		await useConnectionsStore().load();
 		const w = mountCatalog();
 		await flushPromises();
-		await w.find('[data-test="connector-action"]').trigger("click");
+		await tiles(w)[0].trigger("click");
 		list.mockClear().mockResolvedValue({ connections: [{ server_name: "Notion" }] });
 		listConnectors.mockClear();
 		w.findComponent({ name: "ConnectorSheet" }).vm.$emit("added", ["Notion"]);

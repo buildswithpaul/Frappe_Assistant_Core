@@ -19,6 +19,11 @@
      the 3:1 WCAG asks of a graphical object. */
   --ql-edge: #8A857C;
 
+  /* Behind third-party brand logos. Light in every theme on purpose: brand
+     SVGs carry fixed fills (Notion #000, GitHub #181717) that vanish on a
+     dark ground, and a logo on a light plate is how brands expect it. */
+  --ql-logo-plate: #FFFFFF;
+
   /* ---- Text ---- */
   --ql-text: #1A1A17;
   --ql-text-secondary: #57534C;
@@ -115,6 +120,9 @@
   --ql-border-hover: #3A382C;
 
   --ql-edge: #8A857C;
+
+  /* Still light (see :root), only softened so it doesn't glare on ink. */
+  --ql-logo-plate: #F2EFE6;
 
   --ql-text: #F2EFE6;
   --ql-text-secondary: #B7B2A4;

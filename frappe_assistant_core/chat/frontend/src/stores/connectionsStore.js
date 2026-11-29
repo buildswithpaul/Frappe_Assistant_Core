@@ -13,6 +13,9 @@ export const useConnectionsStore = defineStore("connections", () => {
 	// The connector catalog, shared by the catalog section and the grouped rows
 	// so one page render costs one listConnectors call. Empty on an AR without it.
 	const connectors = ref([]);
+	// null until the first catalog answer; false on an AR (or SDK) without it, or
+	// when it could not be read at all — the page then has no directory to browse.
+	const catalogSupported = ref(null);
 	let connectorsInflight = null;
 
 	// Bumped by force-loads; a request from an older generation never commits its result.
@@ -79,11 +82,14 @@ export const useConnectionsStore = defineStore("connections", () => {
 		const request = api.connections
 			.listConnectors()
 			.then((payload) => {
+				catalogSupported.value = Boolean(payload?.supported);
 				connectors.value = payload?.supported ? payload.connectors || [] : [];
 			})
 			.catch((err) => {
 				// The catalog is an extra: a failure hides it and leaves the page usable.
+				// A refresh that fails keeps the directory already shown.
 				logger.error("Failed to load connectors", err);
+				if (catalogSupported.value === null) catalogSupported.value = false;
 			})
 			.finally(() => {
 				if (connectorsInflight === request) connectorsInflight = null;
@@ -104,6 +110,7 @@ export const useConnectionsStore = defineStore("connections", () => {
 		withResources,
 		hasExternal,
 		connectors,
+		catalogSupported,
 		load,
 		loadConnectors,
 	};

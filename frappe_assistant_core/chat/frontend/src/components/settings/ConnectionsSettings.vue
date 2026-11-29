@@ -1,96 +1,95 @@
 <template>
 	<div class="connections-settings">
-		<header class="connections-header">
-			<div class="connections-heading">
-				<h2 class="connections-title">Connections</h2>
-				<p class="connections-stat">{{ summary }}</p>
-			</div>
-			<button
-				v-if="!formOpen"
-				type="button"
-				class="connections-add"
-				data-test="add-connection"
-				@click="openWizard()"
-			>
-				Add a custom connection
-			</button>
+		<header class="connections-heading">
+			<h2 class="connections-title">{{ __("Connections") }}</h2>
+			<p class="connections-stat">{{ summary }}</p>
 		</header>
 
-		<ConnectionForm
-			v-if="formOpen"
-			:key="editingConnection?.server_name ?? 'new'"
-			:existing-names="existingNames"
-			:initial="editingConnection"
-			:saving="formSaving"
-			@save="saveConnection"
-			@cancel="closeForm"
+		<ConnectionsViewSwitch
+			v-if="browseAvailable"
+			:model-value="view"
+			:connected-count="connections.length"
+			@update:model-value="setView"
 		/>
 
-		<ConnectorCatalog
-			:resume-handle="sheetHandle"
-			:resume-connector="sheetConnector"
-			@added="onConnectorAdded"
-		/>
+		<div v-show="view === 'connected'" class="connections-view" data-test="connected-view">
+			<ConnectionForm
+				v-if="formOpen"
+				:key="editingConnection?.server_name ?? 'new'"
+				:existing-names="existingNames"
+				:initial="editingConnection"
+				:saving="formSaving"
+				@save="saveConnection"
+				@cancel="closeForm"
+			/>
 
-		<section class="connections-section" data-test="your-connections">
-			<h3 class="connections-section__title">Your connections</h3>
-			<p v-if="loadError" class="connections-notice">
-				Couldn't load your connections.
-				<button
-						type="button"
-						class="connections-retry"
-						:disabled="retrying"
-						@click="reload"
-					>
-						{{ retrying ? "Loading…" : "Try again" }}
+			<section class="connections-section" data-test="your-connections">
+				<p v-if="loadError" class="connections-notice">
+					{{ __("Couldn't load your connections.") }}
+					<button type="button" class="connections-retry" :disabled="retrying" @click="reload">
+						{{ retrying ? __("Loading…") : __("Try again") }}
 					</button>
-			</p>
-
-			<template v-else>
-				<p v-if="loading" class="connections-notice">Loading…</p>
-				<p v-else-if="arUnreachable" class="connections-notice">
-					We couldn't reach your assistant runtime, so your connections are unavailable
-					right now.
 				</p>
 
-				<div v-else-if="!connections.length" class="connections-blank">
-					<h3 class="connections-blank__title">Nothing connected yet</h3>
-					<p class="connections-blank__text">
-						Give the assistant a tool to work with — paste an MCP endpoint and it
-						checks the address, handles the sign-in, and shows you what the tool
-						can do before anything is saved.
+				<template v-else>
+					<p v-if="loading" class="connections-notice">{{ __("Loading…") }}</p>
+					<p v-else-if="arUnreachable" class="connections-notice">
+						{{
+							__(
+								"We couldn't reach your assistant runtime, so your connections are unavailable right now."
+							)
+						}}
 					</p>
-				</div>
 
-				<div v-else class="connections-ledger">
-					<template v-for="entry in entries" :key="entry.key">
-						<ConnectorGroup
-							v-if="entry.kind === 'group'"
-							:title="entry.title"
-							:icon="entry.icon"
-							:rows="entry.rows"
-							:busy="entry.rows.some((row) => isBusy(row.server_name))"
-							@reconnect="openReconnect"
-							@remove="(names) => requestRemoveGroup(entry.title, names)"
-						>
-							<ConnectionCard
-								v-for="connection in entry.rows"
-								:key="connection.server_name"
-								v-bind="cardBindings(connection)"
-								v-on="cardHandlers"
-							/>
-						</ConnectorGroup>
-						<ConnectionCard
-							v-else
-							v-bind="cardBindings(entry.row)"
-							v-on="cardHandlers"
-						/>
-					</template>
-				</div>
-			</template>
-		</section>
+					<div v-else-if="!connections.length" class="connections-blank">
+						<h3 class="connections-blank__title">{{ __("Nothing connected yet") }}</h3>
+						<p class="connections-blank__text">
+							{{
+								__(
+									"Give the assistant a tool to work with — paste an MCP endpoint and it checks the address, handles the sign-in, and shows you what the tool can do before anything is saved."
+								)
+							}}
+						</p>
+					</div>
 
-		<ExternalClientsPanel :endpoint-url="userStore.mcpEndpointUrl" />
+					<div v-else class="connections-ledger">
+						<template v-for="entry in entries" :key="entry.key">
+							<ConnectorGroup
+								v-if="entry.kind === 'group'"
+								:title="entry.title"
+								:icon="entry.icon"
+								:rows="entry.rows"
+								:busy="entry.rows.some((row) => isBusy(row.server_name))"
+								@reconnect="openReconnect"
+								@remove="(names) => requestRemoveGroup(entry.title, names)"
+							>
+								<ConnectionCard
+									v-for="connection in entry.rows"
+									:key="connection.server_name"
+									v-bind="cardBindings(connection)"
+									v-on="cardHandlers"
+								/>
+							</ConnectorGroup>
+							<ConnectionCard v-else v-bind="cardBindings(entry.row)" v-on="cardHandlers" />
+						</template>
+					</div>
+				</template>
+			</section>
+
+			<!-- Without a directory, the custom tile is the only way to add a connection. -->
+			<CustomUrlTile v-if="!browseAvailable" class="connections-custom" @open="openWizard" />
+
+			<ExternalClientsPanel :endpoint-url="userStore.mcpEndpointUrl" />
+		</div>
+
+		<div v-show="view === 'browse'" class="connections-view" data-test="browse-view">
+			<ConnectorCatalog
+				:resume-handle="sheetHandle"
+				:resume-connector="sheetConnector"
+				@added="onConnectorAdded"
+				@custom="openWizard"
+			/>
+		</div>
 
 		<ConnectWizard
 			v-if="wizardOpen"
@@ -115,7 +114,7 @@
 </template>
 
 <script setup>
-import { computed } from "vue";
+import { computed, watch } from "vue";
 import { __ } from "@/utils/i18n";
 import { useUserStore } from "@/stores/userStore";
 import ConnectionCard from "./connections/ConnectionCard.vue";
@@ -124,9 +123,12 @@ import ConnectionForm from "./connections/ConnectionForm.vue";
 import ExternalClientsPanel from "./connections/ExternalClientsPanel.vue";
 import ConnectWizard from "./connections/ConnectWizard.vue";
 import ConnectorCatalog from "./connections/catalog/ConnectorCatalog.vue";
+import CustomUrlTile from "./connections/catalog/CustomUrlTile.vue";
+import ConnectionsViewSwitch from "./connections/ConnectionsViewSwitch.vue";
 import ConfirmModal from "@/components/common/ConfirmModal.vue";
 import { groupConnections } from "./connections/connectorGroups";
 import { useConnectionsPage } from "./connections/useConnectionsPage";
+import { useConnectionsView } from "./connections/useConnectionsView";
 
 const userStore = useUserStore();
 const {
@@ -167,6 +169,12 @@ const {
 	saveConnection,
 	openDetail,
 } = useConnectionsPage();
+const { view, setView, browseAvailable } = useConnectionsView();
+
+// A connector's OAuth return reopens its sheet, which lives in the directory.
+watch(sheetHandle, (handle) => {
+	if (handle) setView("browse");
+});
 
 // The catalog (loaded once by ConnectorCatalog into the store) supplies each
 // group's icon and title; a retired connector falls back to its slug.
@@ -211,23 +219,22 @@ const removeMessage = computed(() => {
 	padding: var(--ql-space-6);
 }
 
+.connections-view {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ql-space-6);
+	min-width: 0;
+}
+
+.connections-custom {
+	align-self: flex-start;
+	width: min(100%, 20rem);
+}
+
 .connections-section {
 	display: flex;
 	flex-direction: column;
 	gap: var(--ql-space-3);
-}
-
-.connections-section__title {
-	margin: 0;
-	font-size: 0.9375rem;
-	font-weight: 600;
-	color: var(--ql-text);
-}
-
-.connections-header {
-	display: flex;
-	align-items: flex-end;
-	gap: var(--ql-space-4);
 }
 
 .connections-heading {
@@ -247,26 +254,6 @@ const removeMessage = computed(() => {
 	margin: 3px 0 0;
 	font-size: 12px;
 	color: var(--ql-text-muted);
-}
-
-/* Secondary: the catalog is the first way in; a custom endpoint is the escape hatch. */
-.connections-add {
-	margin-left: auto;
-	flex-shrink: 0;
-	padding: 7px 14px;
-	border: 1px solid var(--ql-border);
-	border-radius: var(--ql-radius-sm);
-	background: var(--ql-surface);
-	font: inherit;
-	font-size: 0.8125rem;
-	color: var(--ql-text);
-	cursor: pointer;
-	transition: border-color 0.12s ease, color 0.12s ease;
-}
-
-.connections-add:hover {
-	border-color: var(--ql-accent);
-	color: var(--ql-accent);
 }
 
 /* One ruled panel, not a deck of cards: these are entries in a ledger of what
@@ -324,15 +311,6 @@ const removeMessage = computed(() => {
 @media (max-width: 640px) {
 	.connections-settings {
 		padding: var(--ql-space-4);
-	}
-
-	.connections-header {
-		flex-wrap: wrap;
-		align-items: flex-start;
-	}
-
-	.connections-add {
-		margin-left: 0;
 	}
 }
 </style>

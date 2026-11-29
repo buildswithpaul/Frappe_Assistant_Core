@@ -290,8 +290,9 @@ export function useConnectionsPage() {
 		if (!handle) return;
 		// Reconstruct the modal the OAuth round trip left behind, then drop the
 		// param: left in place, a refresh would resume a session already spent.
+		// Awaited, so a view change the resumed sheet makes builds on the cleaned query.
 		const { connect, ...rest } = route.query;
-		router.replace({ query: rest });
+		await router.replace({ query: rest });
 		await routeConnectHandle(String(handle));
 	});
 
