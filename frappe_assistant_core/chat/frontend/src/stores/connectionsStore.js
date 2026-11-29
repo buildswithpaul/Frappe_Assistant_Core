@@ -14,10 +14,8 @@ export const useConnectionsStore = defineStore("connections", () => {
 	// so one page render costs one listConnectors call. Empty on an AR without it.
 	const connectors = ref([]);
 	let connectorsInflight = null;
-	let connectorsGeneration = 0;
 
-	// Bumped by force-loads and invalidate(); a request from an older generation
-	// never commits its result.
+	// Bumped by force-loads; a request from an older generation never commits its result.
 	let generation = 0;
 	let inflight = null;
 
@@ -29,7 +27,10 @@ export const useConnectionsStore = defineStore("connections", () => {
 	const external = computed(() => usable.value.filter((c) => !c.managed));
 
 	// resource_count null means "not measured": keep the row, the picker finds out.
-	const withResources = computed(() => usable.value.filter((c) => c.resource_count !== 0));
+	// Absent (undefined) means an AR older than resources: it has none to offer.
+	const withResources = computed(() =>
+		usable.value.filter((c) => c.resource_count !== 0 && c.resource_count !== undefined)
+	);
 
 	const hasExternal = computed(() => external.value.length > 0);
 
@@ -75,11 +76,9 @@ export const useConnectionsStore = defineStore("connections", () => {
 	// this; concurrent callers share the one request.
 	function loadConnectors() {
 		if (connectorsInflight) return connectorsInflight;
-		const requestGeneration = connectorsGeneration;
 		const request = api.connections
 			.listConnectors()
 			.then((payload) => {
-				if (requestGeneration !== connectorsGeneration) return;
 				connectors.value = payload?.supported ? payload.connectors || [] : [];
 			})
 			.catch((err) => {
@@ -91,18 +90,6 @@ export const useConnectionsStore = defineStore("connections", () => {
 			});
 		connectorsInflight = request;
 		return request;
-	}
-
-	function invalidate() {
-		generation += 1;
-		inflight = null;
-		loading.value = false;
-		loaded.value = false;
-		loadError.value = null;
-		// A stale catalog must not outlive an invalidate, nor a request still in flight.
-		connectorsGeneration += 1;
-		connectorsInflight = null;
-		connectors.value = [];
 	}
 
 	return {
@@ -119,6 +106,5 @@ export const useConnectionsStore = defineStore("connections", () => {
 		connectors,
 		load,
 		loadConnectors,
-		invalidate,
 	};
 });

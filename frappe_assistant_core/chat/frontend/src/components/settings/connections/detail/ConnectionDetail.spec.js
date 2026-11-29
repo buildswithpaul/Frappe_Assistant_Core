@@ -40,8 +40,14 @@ vi.mock("./detailTabs", async () => {
 		DEFAULT_TAB: "tools",
 		DETAIL_TABS: [
 			{ key: "tools", label: "Tools", component: Stub("tools") },
+			{ key: "skills", label: "Skills", component: Stub("skills"), countField: "skill_count" },
 			{ key: "prompts", label: "Prompts", component: Stub("prompts") },
-			{ key: "resources", label: "Resources", component: Stub("resources", true) },
+			{
+				key: "resources",
+				label: "Resources",
+				component: Stub("resources", true),
+				countField: "resource_count",
+			},
 		],
 	};
 });
@@ -51,7 +57,19 @@ import ConnectionDetail from "./ConnectionDetail.vue";
 
 const ROWS = [
 	{ server_name: "Main Site", managed: true, status: "Active", tool_count: 3 },
-	{ server_name: "Acme", managed: false, status: "Active", tool_count: 5, prompt_count: 2 },
+	// A current AR always sends every count key, null until probed (AR
+	// api/users/mcp_servers.py get_user_mcp_servers, _SNAPSHOT_FIELDS).
+	{
+		server_name: "Acme",
+		managed: false,
+		status: "Active",
+		tool_count: 5,
+		skill_count: null,
+		prompt_count: 2,
+		resource_count: 4,
+	},
+	// An AR that predates Plan 1 sends no skill_count or resource_count at all.
+	{ server_name: "Legacy", managed: false, status: "Active", tool_count: 7, prompt_count: 1 },
 	{ server_name: "Stale", managed: false, status: "Token Expired" },
 	{ server_name: "Notion", managed: false, status: "Active", connector: "notion" },
 ];
@@ -102,6 +120,21 @@ describe("ConnectionDetail", () => {
 		const w = await mountDetail("Acme");
 		expect(w.find('[data-test="tab-resources"]').exists()).toBe(false);
 		expect(w.find('[data-test="pane-tools"]').exists()).toBe(true);
+	});
+
+	it("hides Skills and Resources up front for a row from an AR older than them", async () => {
+		route.query = { tab: "resources" };
+		const w = await mountDetail("Legacy");
+		expect(w.findAll('[role="tab"]').map((t) => t.attributes("data-test"))).toEqual([
+			"tab-tools",
+			"tab-prompts",
+		]);
+		expect(w.find('[data-test="pane-tools"]').exists()).toBe(true);
+	});
+
+	it("keeps an unmeasured (null) Skills tab on a current AR", async () => {
+		const w = await mountDetail("Acme");
+		expect(w.find('[data-test="tab-skills"]').exists()).toBe(true);
 	});
 
 	it("selecting a tab puts it in the URL", async () => {

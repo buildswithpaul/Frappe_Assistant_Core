@@ -25,16 +25,6 @@ describe("connectionsStore", () => {
 		api.connections.list.mockReset();
 	});
 
-	it("invalidate() drops the cached connector catalog", async () => {
-		// Production: the catalog is loaded by ConnectorCatalog/ConnectionsSettings on mount.
-		api.connections.listConnectors.mockResolvedValue({ supported: true, connectors: [{ slug: "g" }] });
-		const store = useConnectionsStore();
-		await store.loadConnectors();
-		expect(store.connectors).toHaveLength(1);
-		store.invalidate();
-		expect(store.connectors).toEqual([]);
-	});
-
 	it("load() twice fetches once; force fetches again", async () => {
 		respond([row()]);
 		const store = useConnectionsStore();
@@ -42,15 +32,6 @@ describe("connectionsStore", () => {
 		await store.load();
 		expect(api.connections.list).toHaveBeenCalledTimes(1);
 		await store.load({ force: true });
-		expect(api.connections.list).toHaveBeenCalledTimes(2);
-	});
-
-	it("invalidate() makes the next load fetch again", async () => {
-		respond([row()]);
-		const store = useConnectionsStore();
-		await store.load();
-		store.invalidate();
-		await store.load();
 		expect(api.connections.list).toHaveBeenCalledTimes(2);
 	});
 
@@ -78,7 +59,9 @@ describe("connectionsStore", () => {
 		expect(store.hasExternal).toBe(true);
 	});
 
-	it("withResources keeps unmeasured (null) and drops zero", async () => {
+	it("withResources keeps unmeasured (null), drops zero and an AR older than resources", async () => {
+		// AR's listing nulls every count of an unprobed row (api/users/mcp_servers.py
+		// get_user_mcp_servers, _SNAPSHOT_FIELDS); an AR before Plan 1 sends no count keys.
 		respond([
 			row({ server_name: "Null", resource_count: null }),
 			row({ server_name: "Some", resource_count: 3 }),
@@ -87,7 +70,7 @@ describe("connectionsStore", () => {
 		]);
 		const store = useConnectionsStore();
 		await store.load();
-		expect(store.withResources.map((r) => r.server_name)).toEqual(["Null", "Some", "Absent"]);
+		expect(store.withResources.map((r) => r.server_name)).toEqual(["Null", "Some"]);
 	});
 
 	it("byName finds a row by server_name", async () => {
@@ -152,29 +135,6 @@ describe("connectionsStore races", () => {
 		first.resolve({ connections: [row({ server_name: "Old" })], ar_unreachable: false });
 		await a;
 		expect(store.connections.map((r) => r.server_name)).toEqual(["New"]);
-	});
-
-	it("invalidate during an in-flight load discards its late result", async () => {
-		const d = deferred();
-		api.connections.list.mockReturnValueOnce(d.promise);
-		const store = useConnectionsStore();
-		const a = store.load();
-		store.invalidate();
-		d.resolve({ connections: [row()], ar_unreachable: false });
-		await a;
-		expect(store.loaded).toBe(false);
-		respond([row()]);
-		await store.load();
-		expect(api.connections.list).toHaveBeenCalledTimes(2);
-	});
-
-	it("invalidate clears a previous loadError", async () => {
-		api.connections.list.mockRejectedValue(new Error("boom"));
-		const store = useConnectionsStore();
-		await store.load();
-		expect(store.loadError).toBe("boom");
-		store.invalidate();
-		expect(store.loadError).toBeNull();
 	});
 });
 

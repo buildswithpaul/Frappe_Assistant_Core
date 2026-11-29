@@ -136,7 +136,9 @@ const visibleTabs = computed(() => {
 	const counts = Object.fromEntries(
 		capabilityCounts(connection.value).map((c) => [c.key, c.count])
 	);
-	return DETAIL_TABS.filter((tab) => !unsupported.value.has(tab.key)).map((tab) => ({
+	// An absent field (undefined) means an AR older than the tab; null means not measured yet.
+	const offered = (tab) => !tab.countField || connection.value?.[tab.countField] !== undefined;
+	return DETAIL_TABS.filter((tab) => offered(tab) && !unsupported.value.has(tab.key)).map((tab) => ({
 		...tab,
 		count: counts[tab.key] ?? null,
 	}));
