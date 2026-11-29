@@ -42,6 +42,7 @@ vi.mock("vue-router", () => ({
 }));
 
 import ConnectionsSettings from "@/components/settings/ConnectionsSettings.vue";
+import { useConnectionsStore } from "@/stores/connectionsStore";
 
 // FAC chat/api/connectors.py:32 wraps AR's catalog._listing items (assistant_runtime
 // agent/connectors/catalog.py:75-91); a connection row is AR's list_connections row
@@ -150,8 +151,9 @@ describe("ConnectionsSettings catalog", () => {
 		const w = mountSettings();
 		await flushPromises();
 		expect(w.find('[data-test="view-switch"]').exists()).toBe(false);
-		expect(shown(view(w, "browse"))).toBe(false);
+		expect(view(w, "browse").exists()).toBe(false);
 		expect(shown(view(w, "connected"))).toBe(true);
+		expect(w.findAll('[data-test="custom-url-tile"]')).toHaveLength(1);
 		await view(w, "connected").find('[data-test="custom-url-tile"]').trigger("click");
 		expect(w.findComponent({ name: "ConnectWizard" }).exists()).toBe(true);
 	});
@@ -235,6 +237,59 @@ describe("ConnectionsSettings views", () => {
 		const panel = connected.findComponent({ name: "ExternalClientsPanel" });
 		expect(panel.exists()).toBe(true);
 		expect(connected.element.lastElementChild).toBe(panel.element);
+	});
+});
+
+describe("ConnectionsSettings view, before and after the page knows", () => {
+	beforeEach(() => {
+		setActivePinia(createPinia());
+		replace.mockReset();
+		route.query = {};
+	});
+
+	it("shows Connected with no switch while the catalog has not answered", async () => {
+		// listConnectors still in flight: an AR without the catalog must not flash a switch.
+		listConnectors.mockReturnValue(new Promise(() => {}));
+		list.mockReset().mockResolvedValue({ connections: [managedRow] });
+		const w = mountSettings();
+		await flushPromises();
+		expect(w.find('[data-test="view-switch"]').exists()).toBe(false);
+		expect(shown(view(w, "connected"))).toBe(true);
+		expect(shown(view(w, "browse"))).toBe(false);
+	});
+
+	it("leaves the count off until the list has loaded", async () => {
+		listConnectors.mockResolvedValue(catalog([notion]));
+		list.mockReset().mockReturnValue(new Promise(() => {}));
+		const w = mountSettings();
+		await flushPromises();
+		expect(w.find('[data-test="view-connected"]').text()).toBe("Connected");
+	});
+
+	it("stays on Browse after the user adds a connection from it", async () => {
+		listConnectors.mockResolvedValue(catalog([notion]));
+		list.mockReset().mockResolvedValue({ connections: [managedRow] });
+		const w = mountSettings();
+		await flushPromises();
+		expect(shown(view(w, "browse"))).toBe(true);
+		// A catalog add force-reloads the list (ConnectorCatalog onAdded).
+		list.mockResolvedValue({ connections: [managedRow, addedRow] });
+		await useConnectionsStore().load({ force: true });
+		await flushPromises();
+		expect(shown(view(w, "browse"))).toBe(true);
+	});
+
+	it("stays on Connected after the last added connection is removed", async () => {
+		listConnectors.mockResolvedValue(catalog([notion]));
+		list.mockReset().mockResolvedValue({ connections: [managedRow, addedRow] });
+		const w = mountSettings();
+		await flushPromises();
+		expect(shown(view(w, "connected"))).toBe(true);
+		// A remove reloads the list (useConnectionsPage confirmRemove).
+		list.mockResolvedValue({ connections: [managedRow] });
+		await useConnectionsStore().load({ force: true });
+		await flushPromises();
+		expect(shown(view(w, "connected"))).toBe(true);
 	});
 });
 

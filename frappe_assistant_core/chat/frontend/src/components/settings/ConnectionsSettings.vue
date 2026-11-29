@@ -8,7 +8,7 @@
 		<ConnectionsViewSwitch
 			v-if="browseAvailable"
 			:model-value="view"
-			:connected-count="connections.length"
+			:connected-count="loading || loadError ? null : connections.length"
 			@update:model-value="setView"
 		/>
 
@@ -77,12 +77,18 @@
 			</section>
 
 			<!-- Without a directory, the custom tile is the only way to add a connection. -->
-			<CustomUrlTile v-if="!browseAvailable" class="connections-custom" @open="openWizard" />
+			<CustomUrlTile v-if="store.catalogSupported === false" class="connections-custom" @open="openWizard" />
 
 			<ExternalClientsPanel :endpoint-url="userStore.mcpEndpointUrl" />
 		</div>
 
-		<div v-show="view === 'browse'" class="connections-view" data-test="browse-view">
+		<!-- Mounted while the catalog's answer is pending, since it is what asks. -->
+		<div
+			v-if="store.catalogSupported !== false"
+			v-show="view === 'browse'"
+			class="connections-view"
+			data-test="browse-view"
+		>
 			<ConnectorCatalog
 				:resume-handle="sheetHandle"
 				:resume-connector="sheetConnector"

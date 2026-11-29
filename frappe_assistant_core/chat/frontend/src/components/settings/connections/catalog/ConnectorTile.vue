@@ -4,8 +4,8 @@
 		class="connector-tile"
 		:class="`is-${state}`"
 		data-test="connector-tile"
-		:disabled="state === 'locked'"
-		@click="$emit('open', connector)"
+		:aria-disabled="locked ? 'true' : undefined"
+		@click="open"
 	>
 		<span class="connector-tile__head">
 			<ConnectorLogo :icon="connector.icon" :title="connector.title" :size="40" />
@@ -33,9 +33,16 @@ const props = defineProps({
 	connector: { type: Object, required: true },
 });
 
-defineEmits(["open"]);
+const emit = defineEmits(["open"]);
 
 const state = computed(() => cardState(props.connector));
+// Locked stays focusable (aria-disabled, not disabled) so keyboard and screen
+// reader users still reach "Available on {plan}"; it just does nothing.
+const locked = computed(() => state.value === "locked");
+
+function open() {
+	if (!locked.value) emit("open", props.connector);
+}
 const badge = computed(() => releaseBadge(props.connector));
 const stateLine = computed(() => tileStateLine(props.connector));
 </script>
@@ -57,7 +64,7 @@ const stateLine = computed(() => tileStateLine(props.connector));
 	transition: border-color 0.12s ease, background-color 0.12s ease;
 }
 
-.connector-tile:hover:not(:disabled) {
+.connector-tile:hover:not(.is-locked) {
 	border-color: var(--ql-border-hover);
 	background: var(--ql-subtle);
 }
@@ -67,13 +74,13 @@ const stateLine = computed(() => tileStateLine(props.connector));
 	outline-offset: 2px;
 }
 
-.connector-tile:disabled {
+.connector-tile.is-locked {
 	cursor: not-allowed;
 	background: var(--ql-subtle);
 }
 
-.connector-tile:disabled .connector-tile__head,
-.connector-tile:disabled .connector-tile__summary {
+.connector-tile.is-locked .connector-tile__head,
+.connector-tile.is-locked .connector-tile__summary {
 	opacity: 0.6;
 }
 

@@ -21,13 +21,17 @@ import { __ } from "@/utils/i18n";
 
 const props = defineProps({
 	modelValue: { type: String, required: true },
-	connectedCount: { type: Number, default: 0 },
+	// null until the list has loaded: a count of 0 there would be a false claim.
+	connectedCount: { type: Number, default: null },
 });
 
 defineEmits(["update:modelValue"]);
 
 const options = computed(() => [
-	{ value: "connected", label: __("Connected · {0}", [props.connectedCount]) },
+	{
+		value: "connected",
+		label: props.connectedCount === null ? __("Connected") : __("Connected · {0}", [props.connectedCount]),
+	},
 	{ value: "browse", label: __("Browse apps") },
 ]);
 </script>

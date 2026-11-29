@@ -78,7 +78,9 @@ describe("ConnectorCatalog", () => {
 		expect(full.find('[data-test="tile-state"]').text()).toBe("Connected · 1 app");
 
 		expect(pro.find('[data-test="tile-state"]').text()).toBe("Available on Pro");
-		expect(pro.attributes("disabled")).toBeDefined();
+		// Focusable, so the plan line is reachable; announced as unavailable.
+		expect(pro.attributes("aria-disabled")).toBe("true");
+		expect(pro.attributes("disabled")).toBeUndefined();
 		await pro.trigger("click");
 		expect(w.findComponent({ name: "ConnectorSheet" }).exists()).toBe(false);
 	});
@@ -132,6 +134,24 @@ describe("ConnectorCatalog", () => {
 		expect(w.find('[data-test="catalog-chips"]').exists()).toBe(true);
 		await w.find('[data-test="catalog-search"]').setValue("github, inc");
 		expect(tiles(w)).toHaveLength(1);
+	});
+
+	it("says nothing matches, and keeps the Custom URL tile last", async () => {
+		listConnectors.mockResolvedValue({
+			supported: true,
+			connectors: [connector("notion", { short_description: "Pages and databases" }), connector("linear")],
+		});
+		const w = mountCatalog();
+		await flushPromises();
+		await w.find('[data-test="catalog-search"]').setValue("databases");
+		expect(tiles(w)).toHaveLength(1);
+		expect(w.find(".connector-catalog__empty").exists()).toBe(false);
+
+		await w.find('[data-test="catalog-search"]').setValue("salesforce");
+		expect(tiles(w)).toHaveLength(0);
+		expect(w.find(".connector-catalog__empty").text()).toBe("No apps match.");
+		const grid = w.find('[data-test="catalog-grid"]');
+		expect(grid.element.lastElementChild).toBe(w.find('[data-test="custom-url-tile"]').element);
 	});
 
 	it("ends the grid with a Custom URL tile that asks for the wizard", async () => {
