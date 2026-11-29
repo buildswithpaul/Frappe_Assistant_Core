@@ -26,7 +26,7 @@
 		</div>
 
 		<button
-			v-if="!connections.hasExternal"
+			v-if="connections.loaded && !connections.hasExternal"
 			class="connect-hint"
 			@mousedown.prevent="$emit('open-connections')"
 		>
@@ -94,11 +94,17 @@ function iconFor(t) {
 
 const connections = useConnectionsStore();
 
+// Null until the list is known: an unloaded, failed or unreachable list says
+// nothing about which servers work, so no server prompt is withheld on it.
+const usableServers = computed(() =>
+	connections.loaded && !connections.arUnreachable ? connections.usable.map((c) => c.server_name) : null
+);
+
 const sections = computed(() =>
 	toSections(
 		groupTemplates(templates.value, {
 			pinned: pinnedNames.value,
-			usableServers: connections.usable.map((c) => c.server_name),
+			usableServers: usableServers.value,
 			managedServers: connections.usable.filter((c) => c.managed).map((c) => c.server_name),
 			query: props.query,
 		})
@@ -124,6 +130,12 @@ watch(
 		connections.load();
 	}
 );
+
+// Rows can drop while the menu is open (the connection list arrives); keep the
+// highlight on a row that exists.
+watch(totalCount, (count) => {
+	if (activeIndex.value >= count) activeIndex.value = Math.max(count - 1, 0);
+});
 
 watch(activeIndex, () => {
 	nextTick(() => {

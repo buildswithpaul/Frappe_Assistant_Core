@@ -15,6 +15,9 @@ export const PACK_META = {
 };
 
 const SERVER_ICON = "🔌";
+// AR stamps its own (plan and pack) prompts with this server; they are built in,
+// never a connection's, so they file under Pinned, their pack or Other.
+export const PLATFORM_SERVER = "platform";
 const PACK_ORDER = Object.keys(PACK_META);
 
 export function matchesQuery(t, q) {
@@ -22,6 +25,8 @@ export function matchesQuery(t, q) {
 	const needle = q.toLowerCase();
 	return [t.title, t.name, t.description].some((v) => (v || "").toLowerCase().includes(needle));
 }
+
+const isServerPrompt = (t) => Boolean(t.server) && t.server !== PLATFORM_SERVER;
 
 function packRank(key) {
 	const i = PACK_ORDER.indexOf(key);
@@ -42,23 +47,24 @@ function bucketBy(items, keyOf) {
  * @param {Array} templates objects with name, title, description, pack, server
  * @param {Object} options
  * @param {Iterable<string>} options.pinned pinned template names
- * @param {Iterable<string>} options.usableServers servers that are enabled and Active
+ * @param {Iterable<string>|null} options.usableServers servers that are enabled and Active,
+ *   or null while the connection list is not known (not loaded, failed, AR unreachable)
  * @param {Iterable<string>} options.managedServers usable servers that are managed (sorted first)
  * @param {string} options.query
  * @returns {{pinned: Array, packs: Array, servers: Array, other: Array}}
  */
 export function groupTemplates(
 	templates,
-	{ pinned = [], usableServers = [], managedServers = [], query = "" } = {}
+	{ pinned = [], usableServers = null, managedServers = [], query = "" } = {}
 ) {
 	const pinnedSet = new Set(pinned);
-	const usable = new Set(usableServers);
+	const usable = usableServers ? new Set(usableServers) : null;
 	const managed = new Set(managedServers);
 
-	// A prompt from a server that is disabled, expired or gone must not be offered.
-	const visible = templates.filter(
-		(t) => (!t.server || usable.has(t.server)) && matchesQuery(t, query)
-	);
+	// A prompt from a server that is disabled, expired or gone must not be offered;
+	// until the list is known, nothing is withheld on a guess.
+	const offered = (t) => !usable || !isServerPrompt(t) || usable.has(t.server);
+	const visible = templates.filter((t) => offered(t) && matchesQuery(t, query));
 
 	const pinnedItems = visible.filter((t) => pinnedSet.has(t.name)).slice(0, PINNED_LIMIT);
 	const rest = visible.filter((t) => !pinnedSet.has(t.name));
@@ -75,7 +81,7 @@ export function groupTemplates(
 		});
 
 	const serverBuckets = bucketBy(
-		rest.filter((t) => !t.pack && t.server),
+		rest.filter((t) => !t.pack && isServerPrompt(t)),
 		(t) => t.server
 	);
 	const servers = [...serverBuckets.keys()]
@@ -87,7 +93,7 @@ export function groupTemplates(
 			items: serverBuckets.get(key).slice(0, SERVER_LIMIT),
 		}));
 
-	const other = rest.filter((t) => !t.pack && !t.server).slice(0, OTHER_LIMIT);
+	const other = rest.filter((t) => !t.pack && !isServerPrompt(t)).slice(0, OTHER_LIMIT);
 
 	return { pinned: pinnedItems, packs, servers, other };
 }

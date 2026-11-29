@@ -9,16 +9,21 @@ const tpl = (name, extra = {}) => ({ name, title: name, description: "", ...extr
 const conn = (server_name, extra = {}) => ({ server_name, enabled: 1, status: "Active", managed: 0, ...extra });
 
 // Production reaches this state when templateStore.load() and connectionsStore.load() resolve.
-function setup({ templates, pinned = [], connections }) {
+function setup({ templates, pinned = [], connections, loaded = true }) {
 	setActivePinia(createPinia());
 	const templateStore = useTemplateStore();
 	templateStore.templates = templates;
 	templateStore.pinnedNames = pinned;
 	const store = useConnectionsStore();
+	vi.spyOn(store, "load").mockResolvedValue();
 	store.connections = connections;
-	store.loaded = true;
+	store.loaded = loaded;
 	return mount(SlashMenu, { props: { open: true } });
 }
+
+// AR's platform prompt shape (assistant_runtime/api/prompts.py 535-540).
+const platform = (name, extra = {}) =>
+	tpl(`platform:${name}`, { original_name: name, server: "platform", ...extra });
 
 describe("SlashMenu", () => {
 	beforeEach(() => vi.restoreAllMocks());
@@ -113,5 +118,44 @@ describe("SlashMenu", () => {
 		const wrapper = mount(SlashMenu, { props: { open: false } });
 		await wrapper.setProps({ open: true });
 		expect(load).toHaveBeenCalled();
+	});
+
+	it("shows platform prompts beside connected servers, pinned ones included", () => {
+		const wrapper = setup({
+			templates: [platform("sales_analysis"), platform("crm_analysis"), tpl("GitHub:review", { server: "GitHub" })],
+			pinned: ["platform:crm_analysis"],
+			connections: [conn("GitHub")],
+		});
+		const labels = wrapper.findAll(".section-label").map((l) => l.text().replace(/^\S+\s/, ""));
+		expect(labels).toEqual(["Pinned", "GitHub", "Other"]);
+		expect(wrapper.findAll(".menu-row")).toHaveLength(3);
+	});
+
+	it("shows server prompts and no connect hint before the connection list loads", () => {
+		// Production: the / menu opens while connectionsStore.load() is still in flight.
+		const wrapper = setup({
+			templates: [tpl("GitHub:review", { server: "GitHub" })],
+			pinned: ["GitHub:review"],
+			connections: [],
+			loaded: false,
+		});
+		expect(wrapper.findAll(".menu-row")).toHaveLength(1);
+		expect(wrapper.find(".connect-hint").exists()).toBe(false);
+	});
+
+	it("keeps the highlight on a row when the rows shrink while open", async () => {
+		// Production: the list arrives while the menu is open and drops a disabled server's prompts.
+		const wrapper = setup({
+			templates: [tpl("plain"), tpl("Off:a", { server: "Off" }), tpl("Off:b", { server: "Off" })],
+			connections: [],
+			loaded: false,
+		});
+		wrapper.vm.move(-1);
+		const store = useConnectionsStore();
+		store.connections = [conn("Off", { enabled: 0 })];
+		store.loaded = true;
+		await wrapper.vm.$nextTick();
+		wrapper.vm.pickActive();
+		expect(wrapper.emitted("pick")[0][0].name).toBe("plain");
 	});
 });

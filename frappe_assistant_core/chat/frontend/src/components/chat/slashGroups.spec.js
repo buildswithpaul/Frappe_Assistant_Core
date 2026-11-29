@@ -3,6 +3,12 @@ import { groupTemplates, toSections } from "./slashGroups";
 
 const tpl = (name, extra = {}) => ({ name, title: name, description: "", ...extra });
 
+// AR's list_prompts renames each platform prompt "platform:<name>", keeps the bare
+// name as original_name and stamps server "platform" (assistant_runtime/api/prompts.py
+// 535-540); a pack prompt also carries pack/packs (marketplace platform_content._with_packs).
+const platform = (name, extra = {}) =>
+	tpl(`platform:${name}`, { original_name: name, server: "platform", category: "sales-crm", ...extra });
+
 describe("groupTemplates", () => {
 	it("puts the same prompt name from two servers into two sections", () => {
 		const g = groupTemplates([tpl("GitHub:review", { server: "GitHub" }), tpl("GitLab:review", { server: "GitLab" })], {
@@ -59,5 +65,32 @@ describe("groupTemplates", () => {
 			["server-S", 2],
 			["other", 3],
 		]);
+	});
+
+	it("keeps platform prompts in other, their pack and pinned", () => {
+		const g = groupTemplates(
+			[
+				platform("sales_analysis"),
+				platform("bom_review", { pack: "manufacturing", packs: ["manufacturing"] }),
+				platform("crm_analysis"),
+				tpl("GitHub:review", { server: "GitHub" }),
+			],
+			{ pinned: ["platform:crm_analysis"], usableServers: ["GitHub"] }
+		);
+		expect(g.pinned.map((t) => t.name)).toEqual(["platform:crm_analysis"]);
+		expect(g.packs.map((p) => [p.key, p.items.map((t) => t.name)])).toEqual([
+			["manufacturing", ["platform:bom_review"]],
+		]);
+		expect(g.other.map((t) => t.name)).toEqual(["platform:sales_analysis"]);
+		expect(g.servers.map((s) => s.key)).toEqual(["GitHub"]);
+	});
+
+	it("keeps every prompt while the connection list is not known", () => {
+		const g = groupTemplates([tpl("GitHub:review", { server: "GitHub" }), platform("sales_analysis")], {
+			pinned: ["GitHub:review"],
+			usableServers: null,
+		});
+		expect(g.pinned.map((t) => t.name)).toEqual(["GitHub:review"]);
+		expect(g.other.map((t) => t.name)).toEqual(["platform:sales_analysis"]);
 	});
 });
