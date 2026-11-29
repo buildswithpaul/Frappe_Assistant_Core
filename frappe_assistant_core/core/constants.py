@@ -19,14 +19,6 @@ Constants for Frappe Assistant Core.
 Centralized configuration values, limits, and system constants.
 """
 
-# MCP Protocol Constants
-MCP_PROTOCOL_VERSION = "2024-11-05"
-MCP_JSONRPC_VERSION = "2.0"
-
-# Server Information
-SERVER_NAME = "frappe-assistant-core"
-DEFAULT_SERVER_VERSION = "1.0.0"
-
 # Request/Response Limits
 MAX_REQUEST_SIZE = 10 * 1024 * 1024  # 10MB
 MAX_RESPONSE_SIZE = 50 * 1024 * 1024  # 50MB

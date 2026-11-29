@@ -26,6 +26,8 @@ Extends Frappe's built-in OAuth endpoints with:
 import frappe
 from frappe.oauth import get_server_url
 
+from frappe_assistant_core.mcp.protocol import LATEST_HANDSHAKE_VERSION
+
 
 def _get_public_base_url() -> str:
     """
@@ -114,18 +116,16 @@ def openid_configuration():
     settings = get_oauth_settings()
 
     # Get MCP configuration from Assistant Core Settings
-    mcp_protocol_version = "2025-06-18"
     mcp_transport = "StreamableHTTP"
     try:
         core_settings = frappe.get_single("Assistant Core Settings")
-        mcp_protocol_version = core_settings.mcp_protocol_version or mcp_protocol_version
         mcp_transport = core_settings.mcp_transport_type or mcp_transport
     except Exception:
         pass
 
     metadata["mcp_endpoint"] = f"{frappe_url}/api/method/frappe_assistant_core.api.fac_endpoint.handle_mcp"
     metadata["mcp_transport"] = mcp_transport
-    metadata["mcp_protocol_version"] = mcp_protocol_version
+    metadata["mcp_protocol_version"] = LATEST_HANDSHAKE_VERSION
 
     # Add registration endpoint if dynamic client registration is enabled
     if settings.get("enable_dynamic_client_registration"):
@@ -160,12 +160,10 @@ def mcp_discovery():
     frappe_url = _get_public_base_url()
 
     # Get MCP configuration from settings
-    mcp_protocol_version = "2025-06-18"
     mcp_transport = "StreamableHTTP"
     mcp_server_name = "frappe-assistant-core"
     try:
         core_settings = frappe.get_single("Assistant Core Settings")
-        mcp_protocol_version = core_settings.mcp_protocol_version or mcp_protocol_version
         mcp_transport = core_settings.mcp_transport_type or mcp_transport
         mcp_server_name = core_settings.mcp_server_name or mcp_server_name
     except Exception:
@@ -174,7 +172,7 @@ def mcp_discovery():
     return {
         "mcp_endpoint": f"{frappe_url}/api/method/frappe_assistant_core.api.fac_endpoint.handle_mcp",
         "mcp_transport": mcp_transport,
-        "mcp_protocol_version": mcp_protocol_version,
+        "mcp_protocol_version": LATEST_HANDSHAKE_VERSION,
         "oauth_metadata_url": f"{frappe_url}/.well-known/openid-configuration",
         "capabilities": {"tools": True, "prompts": False, "resources": False, "streaming": False},
         "server_info": {

@@ -19,12 +19,10 @@ API handlers for different MCP methods
 Modular organization for better maintainability
 """
 
-from .initialize import handle_initialize
 from .prompts import handle_prompts_get, handle_prompts_list
 from .tools import handle_tool_call, handle_tools_list
 
 __all__ = [
-    "handle_initialize",
     "handle_tools_list",
     "handle_tool_call",
     "handle_prompts_list",

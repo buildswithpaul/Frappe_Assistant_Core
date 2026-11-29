@@ -28,6 +28,7 @@ from werkzeug.datastructures import Headers
 from werkzeug.test import EnvironBuilder
 from werkzeug.wrappers import Request, Response
 
+from frappe_assistant_core import __version__
 from frappe_assistant_core.api.fac_endpoint import _build_tool_registry, mcp
 from frappe_assistant_core.mcp.protocol import (
     META_CAPABILITIES,
@@ -46,6 +47,7 @@ FIXTURE_ROLE = "System Manager"
 SNAPSHOT_SKILLS = ("add-custom-field", "list-documents-usage", "set-up-approval-workflow")
 # Of the fixture record, only what every supported Frappe version and site gives the same.
 STORED_CONTENT = "<the skill's stored content, exactly>"
+INSTALLED_VERSION = "<the installed FAC version>"
 SNAPSHOT_RECORD_KEYS = ("doctype", "name", "role_name")
 
 
@@ -166,6 +168,10 @@ def build_handshake_snapshot() -> dict:
             )
         ),
     }
+    # serverInfo carries FAC's own version, which every release changes.
+    server_info = snapshot["initialize"].get("result", {}).get("serverInfo", {})
+    if server_info.get("version") == __version__:
+        server_info["version"] = INSTALLED_VERSION
     listing = snapshot["resources/list"]["result"]
     wanted = {f"fac://skills/{skill_id}" for skill_id in SNAPSHOT_SKILLS}
     listing["resources"] = sorted(

@@ -107,12 +107,13 @@ class AssistantCoreSettings(Document):
     def get_mcp_server_info(self):
         """Get MCP server information (for backward compatibility with MCP Inspector)"""
         from frappe_assistant_core import hooks
+        from frappe_assistant_core.mcp.protocol import LATEST_HANDSHAKE_VERSION
 
         frappe_url = frappe.utils.get_url()
         return {
             "mcp_endpoint": f"{frappe_url}/api/method/frappe_assistant_core.api.fac_endpoint.handle_mcp",
             "mcp_transport": "StreamableHTTP",
-            "mcp_protocol_version": "2025-03-26",
+            "mcp_protocol_version": LATEST_HANDSHAKE_VERSION,
             "server_enabled": self.server_enabled,
             "server_info": {
                 "name": hooks.app_name,

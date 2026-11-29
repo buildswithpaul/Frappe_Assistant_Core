@@ -370,6 +370,30 @@ def _authenticate_mcp_request():
     return response
 
 
+def _reject_foreign_origin():
+    """A 403 for a browser request from an origin that is neither the site nor one the administrator
+    allowed, else None. The MCP transport requires it, so a page on another site cannot reach the
+    endpoint through a visitor's browser (DNS rebinding)."""
+    from werkzeug.wrappers import Response
+
+    from frappe_assistant_core.api.oauth_cors import configured_public_client_origins
+    from frappe_assistant_core.api.oauth_discovery import get_public_base_url
+    from frappe_assistant_core.mcp import protocol
+
+    origin = frappe.request.headers.get("Origin")
+    # The configured site URL, not the Host header: a rebound hostname arrives in both Host and Origin.
+    site_origins = (frappe.utils.get_url(allow_header_override=False), get_public_base_url())
+    if protocol.origin_allowed(origin, site_origins, configured_public_client_origins()):
+        return None
+
+    frappe.logger().warning(f"MCP request refused for origin {origin!r}")
+    response = Response(status=403, content_type="application/json")
+    response.data = frappe.as_json(
+        {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": _("Origin not allowed")}}
+    )
+    return response
+
+
 @mcp.register(allow_guest=True, xss_safe=True, methods=["GET", "POST", "HEAD"])
 def handle_mcp():
     """
@@ -389,6 +413,10 @@ def handle_mcp():
     from werkzeug.wrappers import Response
 
     from frappe_assistant_core.api.oauth_discovery import get_public_base_url
+
+    forbidden = _reject_foreign_origin()
+    if forbidden is not None:
+        return forbidden
 
     # Handle HEAD request for connectivity check (Claude Web uses this)
     if frappe.request.method == "HEAD":
