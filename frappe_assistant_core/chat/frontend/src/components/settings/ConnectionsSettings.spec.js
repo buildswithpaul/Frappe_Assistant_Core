@@ -163,6 +163,15 @@ describe("ConnectionsSettings catalog", () => {
 		expect(w.findComponent({ name: "ConnectWizard" }).exists()).toBe(true);
 	});
 
+	it("without the catalog the empty state keeps the endpoint text and no Browse button", async () => {
+		listConnectors.mockResolvedValue({ supported: false, connectors: [] });
+		const w = mountSettings();
+		await flushPromises();
+		const empty = w.find('[data-test="connected-empty"]');
+		expect(empty.text()).toContain("paste an MCP endpoint");
+		expect(empty.find('[data-test="empty-browse"]').exists()).toBe(false);
+	});
+
 	it("?connect= for a connector session reopens its drawer at review, not the wizard", async () => {
 		// AR's callback redirects every sign-in, connector or not, to ?connect=<handle>.
 		route.query = { connect: "h-9" };
@@ -253,6 +262,19 @@ describe("ConnectionsSettings views", () => {
 		await w.find('[data-test="view-browse"]').trigger("click");
 		expect(shown(view(w, "browse"))).toBe(true);
 		expect(replace).toHaveBeenLastCalledWith({ query: { view: "browse" } });
+	});
+
+	it("an empty Connected view points to Browse, with no MCP wording", async () => {
+		// A self-hosted FAC has no managed row, so the list can come back empty.
+		list.mockReset().mockResolvedValue({ connections: [] });
+		route.query = { view: "connected" };
+		const w = mountSettings();
+		await flushPromises();
+		const empty = w.find('[data-test="connected-empty"]');
+		expect(empty.text()).toContain("Nothing connected yet");
+		expect(empty.text()).not.toContain("MCP");
+		await empty.find('[data-test="empty-browse"]').trigger("click");
+		expect(shown(view(w, "browse"))).toBe(true);
 	});
 
 	it("keeps the panel for other apps at the bottom of Connected", async () => {

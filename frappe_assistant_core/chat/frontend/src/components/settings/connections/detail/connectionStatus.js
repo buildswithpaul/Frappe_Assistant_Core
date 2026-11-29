@@ -19,7 +19,8 @@ export function statusLabel(connection) {
 	if (!isEnabled(connection)) return __("Disabled");
 	if (connection.status === "Active") return __("Connected");
 	if (connection.status === "Token Expired") return __("Sign-in expired");
-	return connection.status || "Unknown";
+	if (connection.status === "Error") return __("Error");
+	return connection.status ? __(connection.status) : __("Unknown");
 }
 
 export function statusClass(connection) {

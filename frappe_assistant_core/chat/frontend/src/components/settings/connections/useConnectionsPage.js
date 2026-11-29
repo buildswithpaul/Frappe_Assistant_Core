@@ -49,14 +49,18 @@ export function useConnectionsPage() {
 	// one glance; a count of what needs the user is worth acting on.
 	const summary = computed(() => {
 		const total = connections.value.length;
-		if (!total) return "What this assistant can reach";
+		if (!total) return __("What this assistant can reach");
 		const unwell = connections.value.filter(
 			(c) => c.status === "Error" || c.status === "Token Expired"
 		).length;
-		const noun = total === 1 ? "connection" : "connections";
+		if (total === 1) {
+			return unwell
+				? __("1 connection · {0} needs attention", [unwell])
+				: __("1 connection · all working");
+		}
 		return unwell
-			? `${total} ${noun} · ${unwell} needs attention`
-			: `${total} ${noun} · all working`;
+			? __("{0} connections · {1} needs attention", [total, unwell])
+			: __("{0} connections · all working", [total]);
 	});
 
 	// ConnectionForm rejects any name in this list as a duplicate with no
@@ -90,20 +94,24 @@ export function useConnectionsPage() {
 			const result = await api.connections.test(serverName);
 			if (result?.success) {
 				const count = result.tool_count ?? (result.tools || []).length;
-				showSuccess(`Reached ${serverName} — ${count} tool${count === 1 ? "" : "s"} available.`);
+				showSuccess(
+					count === 1
+						? __("Reached {0} — 1 tool available.", [serverName])
+						: __("Reached {0} — {1} tools available.", [serverName, count])
+				);
 				// The probe also records the server's capability snapshot in AR, so
 				// the card's counts change even when the status does not.
 				await reload();
 			} else if (result?.needs_reauth) {
 				// AR has just marked the row as expired, so reloading is what puts
 				// the Reconnect button on screen.
-				showError(`${serverName} needs reconnecting — its access has expired.`);
+				showError(__("{0} needs reconnecting — its access has expired.", [serverName]));
 				await reload();
 			} else {
-				showError(result?.error || `Couldn't reach ${serverName}.`);
+				showError(result?.error || __("Couldn't reach {0}.", [serverName]));
 			}
 		} catch (err) {
-			showError(err?.message || `Couldn't reach ${serverName}.`);
+			showError(err?.message || __("Couldn't reach {0}.", [serverName]));
 		} finally {
 			busy.value = null;
 		}
@@ -118,7 +126,7 @@ export function useConnectionsPage() {
 			refreshTemplates();
 			await reload();
 		} catch (err) {
-			showError(err?.message || `Couldn't update ${serverName}.`);
+			showError(err?.message || __("Couldn't update {0}.", [serverName]));
 		} finally {
 			busy.value = null;
 		}
@@ -178,12 +186,12 @@ export function useConnectionsPage() {
 		busy.value = serverName;
 		try {
 			await api.connections.remove(serverName);
-			showSuccess(`Removed ${serverName}.`);
+			showSuccess(__("Removed {0}.", [serverName]));
 			refreshTemplates();
 			await reload();
 			return true;
 		} catch (err) {
-			showError(err?.message || `Couldn't remove ${serverName}.`);
+			showError(err?.message || __("Couldn't remove {0}.", [serverName]));
 			return false;
 		} finally {
 			busy.value = null;
@@ -266,11 +274,11 @@ export function useConnectionsPage() {
 			// AR treats a blank api_key as "leave the existing one alone" — the
 			// same call covers both create and edit, no branching needed here.
 			await api.connections.add(payload);
-			showSuccess(editingConnection.value ? "Connection updated." : "Connection added.");
+			showSuccess(editingConnection.value ? __("Connection updated.") : __("Connection added."));
 			closeForm();
 			await reload();
 		} catch (err) {
-			showError(err?.message || "Couldn't save that connection.");
+			showError(err?.message || __("Couldn't save that connection."));
 		} finally {
 			formSaving.value = false;
 		}

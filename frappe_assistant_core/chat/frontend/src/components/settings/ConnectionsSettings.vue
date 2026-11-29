@@ -41,9 +41,19 @@
 						}}
 					</p>
 
-					<div v-else-if="!connections.length" class="connections-blank">
+					<div v-else-if="!connections.length" class="connections-blank" data-test="connected-empty">
 						<h3 class="connections-blank__title">{{ __("Nothing connected yet") }}</h3>
-						<p class="connections-blank__text">
+						<button
+							v-if="browseAvailable"
+							type="button"
+							class="connections-blank__browse"
+							data-test="empty-browse"
+							@click="setView('browse')"
+						>
+							{{ __("Browse apps") }}
+						</button>
+						<!-- Without a directory, a pasted address is the only way in. -->
+						<p v-else class="connections-blank__text">
 							{{
 								__(
 									"Give the assistant a tool to work with — paste an MCP endpoint and it checks the address, handles the sign-in, and shows you what the tool can do before anything is saved."
@@ -117,7 +127,7 @@
 			:open="Boolean(removeTarget || removeGroup)"
 			:title="removeGroup ? __('Remove {0}?', [removeGroup.title]) : __('Remove this connection?')"
 			:message="removeMessage"
-			confirm-label="Remove"
+			:confirm-label="__('Remove')"
 			destructive
 			@confirm="confirmRemove"
 			@cancel="cancelRemove"
@@ -307,6 +317,23 @@ const removeMessage = computed(() => {
 	font-size: 0.8125rem;
 	line-height: 1.6;
 	color: var(--ql-text-muted);
+}
+
+.connections-blank__browse {
+	margin-top: var(--ql-space-4);
+	padding: 8px 16px;
+	border: 1px solid var(--ql-accent);
+	border-radius: var(--ql-radius-sm);
+	background: var(--ql-accent);
+	font: inherit;
+	font-size: 0.875rem;
+	font-weight: 500;
+	color: var(--ql-surface);
+	cursor: pointer;
+}
+
+.connections-blank__browse:hover {
+	background: var(--ql-accent-hover);
 }
 
 .connections-retry {
