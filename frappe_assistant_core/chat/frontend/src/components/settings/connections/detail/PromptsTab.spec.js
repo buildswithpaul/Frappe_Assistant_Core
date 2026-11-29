@@ -48,6 +48,13 @@ describe("PromptsTab", () => {
 		expect(w.text()).not.toContain("CRM analysis");
 	});
 
+	it("shows the server's own name when the prompt has no title", () => {
+		const w = mountTab([{ name: "GitHub:review-pr", original_name: "review-pr", server: "GitHub" }]);
+		const row = w.find('[data-test="prompt-row"]');
+		expect(row.text()).toContain("review-pr");
+		expect(row.text()).not.toContain("GitHub:review-pr");
+	});
+
 	it("Try opens the chat with the prompt in the query", async () => {
 		const w = mountTab(TEMPLATES);
 		await w.find('[data-test="try"]').trigger("click");

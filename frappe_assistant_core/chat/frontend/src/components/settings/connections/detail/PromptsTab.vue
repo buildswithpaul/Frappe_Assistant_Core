@@ -26,7 +26,7 @@
 		<ul v-else class="prompts-tab__list">
 			<li v-for="prompt in prompts" :key="prompt.name" class="prompts-tab__row" data-test="prompt-row">
 				<div class="prompts-tab__identity">
-					<span class="prompts-tab__name">{{ prompt.title || prompt.name }}</span>
+					<span class="prompts-tab__name">{{ promptLabel(prompt) }}</span>
 					<span v-if="prompt.description" class="prompts-tab__description">
 						{{ prompt.description }}
 					</span>
@@ -46,6 +46,7 @@
 import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { useTemplateStore } from "@/stores/templateStore";
+import { promptLabel } from "@/utils/promptLabel";
 import { needsReauth } from "./connectionStatus";
 
 const props = defineProps({

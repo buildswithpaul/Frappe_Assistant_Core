@@ -36,6 +36,26 @@ describe("SlashMenu", () => {
 		expect(wrapper.emitted("pick")[0][0]).toEqual(gitlab);
 	});
 
+	it("shows a title-less server prompt by its own name, not the prefixed one", async () => {
+		const prompt = tpl("GitHub:review-pr", { title: undefined, original_name: "review-pr", server: "GitHub" });
+		const wrapper = setup({ templates: [prompt], connections: [conn("GitHub")] });
+		expect(wrapper.find(".row-title").text()).toBe("review-pr");
+		await wrapper.find(".menu-row").trigger("mousedown");
+		expect(wrapper.emitted("pick")[0][0].name).toBe("GitHub:review-pr");
+	});
+
+	it("surfaces the GitLab prompt for the query gitlab:rev", () => {
+		const wrapper = setup({
+			templates: [tpl("GitHub:review", { server: "GitHub" }), tpl("GitLab:review", { server: "GitLab" })],
+			connections: [conn("GitHub"), conn("GitLab")],
+		});
+		wrapper.setProps({ query: "gitlab:rev" });
+		return wrapper.vm.$nextTick().then(() => {
+			expect(wrapper.findAll(".menu-row")).toHaveLength(1);
+			expect(wrapper.text()).toContain("GitLab");
+		});
+	});
+
 	it("omits prompts from a disabled or expired server", () => {
 		const wrapper = setup({
 			templates: [tpl("Off:a", { server: "Off" }), tpl("Old:b", { server: "Old" }), tpl("On:c", { server: "On" })],

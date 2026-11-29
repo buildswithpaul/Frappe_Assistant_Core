@@ -18,7 +18,7 @@
 			>
 				<span class="row-icon">{{ iconFor(t) }}</span>
 				<span class="row-body">
-					<span class="row-title">{{ t.title || t.name }}</span>
+					<span class="row-title">{{ promptLabel(t) }}</span>
 					<span v-if="t.description" class="row-desc">{{ t.description }}</span>
 				</span>
 				<span class="row-enter" aria-hidden="true">⏎</span>
@@ -56,6 +56,7 @@
 import { computed, ref, watch, nextTick } from "vue";
 import { useTemplateStore } from "@/stores/templateStore";
 import { useConnectionsStore } from "@/stores/connectionsStore";
+import { promptLabel } from "@/utils/promptLabel";
 import { PACK_META, groupTemplates, toSections } from "./slashGroups";
 import { storeToRefs } from "pinia";
 
