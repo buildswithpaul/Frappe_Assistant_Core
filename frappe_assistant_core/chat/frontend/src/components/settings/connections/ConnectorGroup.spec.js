@@ -71,7 +71,9 @@ describe("ConnectorGroup on the connections page", () => {
 		const groups = w.findAll('[data-test="connector-group"]');
 		expect(groups).toHaveLength(1);
 		expect(groups[0].find(".connector-group__title").text()).toBe("Google Workspace");
-		expect(groups[0].find('[data-test="group-icon"]').attributes("src")).toBe("https://x.example/g.svg");
+		// The shared logo's light plate (Ruling U2) keeps a dark brand fill visible in dark mode.
+		const logo = groups[0].find('.connector-group__head .connector-logo__plate [data-test="logo-image"]');
+		expect(logo.attributes("src")).toBe("https://x.example/g.svg");
 		expect(groups[0].findAll('[data-test="connection-card"]')).toHaveLength(2);
 	});
 
@@ -94,7 +96,7 @@ describe("ConnectorGroup on the connections page", () => {
 		const w = mountSettings();
 		await flushPromises();
 		expect(w.find(".connector-group__title").text()).toBe("retired-suite");
-		expect(w.find('[data-test="group-letter"]').exists()).toBe(true);
+		expect(w.find('.connector-group__head [data-test="logo-letter"]').exists()).toBe(true);
 	});
 
 	it("group Reconnect reconnects with the first row that needs it", async () => {
