@@ -90,8 +90,8 @@
 			data-test="browse-view"
 		>
 			<ConnectorCatalog
-				:resume-handle="sheetHandle"
-				:resume-connector="sheetConnector"
+				:resume-handle="drawerHandle"
+				:resume-connector="drawerConnector"
 				@added="onConnectorAdded"
 				@custom="openWizard"
 			/>
@@ -157,8 +157,8 @@ const {
 	wizardOpen,
 	wizardHandle,
 	wizardReauth,
-	sheetHandle,
-	sheetConnector,
+	drawerHandle,
+	drawerConnector,
 	onConnectorAdded,
 	reload,
 	testConnection,
@@ -177,8 +177,8 @@ const {
 } = useConnectionsPage();
 const { view, setView, browseAvailable } = useConnectionsView();
 
-// A connector's OAuth return reopens its sheet, which lives in the directory.
-watch(sheetHandle, (handle) => {
+// A connector's OAuth return reopens its drawer, which lives in the directory.
+watch(drawerHandle, (handle) => {
 	if (handle) setView("browse");
 });
 

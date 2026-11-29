@@ -54,10 +54,15 @@ const addedRow = { server_name: "Acme", managed: false, status: "Active", auth_t
 const view = (w, name) => w.find(`[data-test="${name}-view"]`);
 const shown = (wrapper) => wrapper.exists() && wrapper.element.style.display !== "none";
 
-const mountSettings = () =>
+const mountSettings = ({ realDrawer = false } = {}) =>
 	mount(ConnectionsSettings, {
 		global: {
-			stubs: { ConnectWizard: true, ConfirmModal: true, ExternalClientsPanel: true, ConnectorSheet: true },
+			stubs: {
+				ConnectWizard: true,
+				ConfirmModal: true,
+				ExternalClientsPanel: true,
+				ConnectorDrawer: !realDrawer,
+			},
 		},
 	});
 
@@ -158,7 +163,7 @@ describe("ConnectionsSettings catalog", () => {
 		expect(w.findComponent({ name: "ConnectWizard" }).exists()).toBe(true);
 	});
 
-	it("?connect= for a connector session reopens its sheet at review, not the wizard", async () => {
+	it("?connect= for a connector session reopens its drawer at review, not the wizard", async () => {
 		// AR's callback redirects every sign-in, connector or not, to ?connect=<handle>.
 		route.query = { connect: "h-9" };
 		list.mockResolvedValue({ connections: [addedRow] });
@@ -166,22 +171,43 @@ describe("ConnectionsSettings catalog", () => {
 		replace.mockImplementation(async ({ query }) => {
 			route.query = query;
 		});
-		getConnectSession.mockResolvedValue({ status: "Authorized", connector: "google-workspace", apps: [] });
+		// AR get_connect_session for a connector sign-in back from the vendor: the
+		// session names its connector and each app (connect.py:473-483).
+		getConnectSession.mockResolvedValue({
+			status: "Authorized",
+			connector: "google-workspace",
+			apps: [{ app_key: "gmail", app_name: "Gmail", granted: true, missing_scopes: [], tool_count: 5 }],
+		});
 		listConnectors.mockResolvedValue({
 			supported: true,
-			connectors: [{ slug: "google-workspace", title: "Google Workspace", plan_allowed: true, apps: [] }],
+			connectors: [
+				{
+					slug: "google-workspace",
+					title: "Google Workspace",
+					publisher: "Google",
+					plan_allowed: true,
+					apps: [{ app_key: "gmail", app_name: "Gmail", state: "available", permissions: [] }],
+				},
+			],
 		});
-		const w = mountSettings();
+		const w = mountSettings({ realDrawer: true });
 		await flushPromises();
 		expect(w.findComponent({ name: "ConnectWizard" }).exists()).toBe(false);
-		const sheet = w.findComponent({ name: "ConnectorSheet" });
-		expect(sheet.props("handle")).toBe("h-9");
-		expect(sheet.props("connector").title).toBe("Google Workspace");
+		const drawer = w.findComponent({ name: "ConnectorDrawer" });
+		expect(drawer.props("handle")).toBe("h-9");
+		expect(drawer.props("connector").title).toBe("Google Workspace");
+		// Straight to review in the drawer: no app picker, the granted app and Add.
+		expect(drawer.find('[data-test="review-step"]').exists()).toBe(true);
+		expect(drawer.find('[data-test="app-picker"]').exists()).toBe(false);
+		expect(drawer.find('[data-test="review-gmail"]').text()).toContain("5 tools");
+		expect(drawer.find('[data-test="add"]').exists()).toBe(true);
 		expect(replace.mock.calls[0][0].query.connect).toBeUndefined();
-		// The sheet lives in the directory, so the page lands on Browse even for a
+		// The drawer lives in the directory, so the page lands on Browse even for a
 		// user whose connections would otherwise default to Connected.
 		expect(shown(view(w, "browse"))).toBe(true);
 		expect(replace.mock.calls.at(-1)[0].query).toEqual({ view: "browse" });
+		// Unmounting the drawer gives the page its scroll back for the next test.
+		w.unmount();
 	});
 });
 

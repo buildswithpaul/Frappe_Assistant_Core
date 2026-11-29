@@ -1,28 +1,28 @@
 <template>
-	<div class="sheet-review" data-test="sheet-review">
-		<ul class="sheet-review__apps">
+	<div class="review-step" data-test="review-step">
+		<ul class="review-step__apps">
 			<li
 				v-for="app in apps"
 				:key="app.app_key"
-				class="sheet-review__app"
+				class="review-step__app"
 				:class="{ 'is-refused': !app.granted }"
 				:data-test="`review-${app.app_key}`"
 			>
-				<span class="sheet-review__name">{{ app.app_name }}</span>
-				<span v-if="app.granted" class="sheet-review__detail">{{ toolsLabel(app.tool_count || 0) }}</span>
-				<span v-else class="sheet-review__detail" data-test="not-granted">
-					{{ notGrantedLabel(app) }}
+				<span class="review-step__name">{{ app.app_name }}</span>
+				<span v-if="app.granted" class="review-step__detail">{{ toolsLabel(app.tool_count || 0) }}</span>
+				<span v-else class="review-step__detail" data-test="not-granted">
+					{{ __("{0} didn't grant all the access this app needs", [vendor]) }}
 				</span>
 			</li>
 		</ul>
 
-		<p class="sheet-review__cost" data-test="context-cost">
+		<p class="review-step__cost" data-test="context-cost">
 			{{ __("Adds {0} to every conversation.", [toolsLabel(toolCount)]) }}
 		</p>
 
 		<button
 			type="button"
-			class="sheet-review__add"
+			class="review-step__add"
 			data-test="add"
 			:disabled="saving || !anyGranted"
 			@click="$emit('add')"
@@ -38,9 +38,12 @@ import { __ } from "@/utils/i18n";
 import { grantedToolCount } from "../connectorState";
 
 // A connector session's apps: { app_key, app_name, granted, missing_scopes,
-// tool_count }. An app whose scopes were not all granted is not added.
+// tool_count }. An app whose scopes were not all granted is not added; its
+// missing scopes are raw OAuth URLs, so the line names the vendor instead.
 const props = defineProps({
 	apps: { type: Array, default: () => [] },
+	// Who ran the sign-in: the connector's publisher, else its title.
+	vendor: { type: String, default: "" },
 	saving: { type: Boolean, default: false },
 });
 
@@ -50,23 +53,16 @@ const toolCount = computed(() => grantedToolCount(props.apps));
 const anyGranted = computed(() => props.apps.some((app) => app.granted));
 
 const toolsLabel = (count) => (count === 1 ? __("1 tool") : __("{0} tools", [count]));
-
-function notGrantedLabel(app) {
-	const scopes = (app.missing_scopes || []).join(", ");
-	return scopes
-		? __("Not added — needs {0}", [scopes])
-		: __("Not added — the sign-in did not grant access");
-}
 </script>
 
 <style scoped>
-.sheet-review {
+.review-step {
 	display: flex;
 	flex-direction: column;
 	gap: var(--ql-space-3);
 }
 
-.sheet-review__apps {
+.review-step__apps {
 	display: flex;
 	flex-direction: column;
 	margin: 0;
@@ -76,7 +72,7 @@ function notGrantedLabel(app) {
 	border-radius: var(--ql-radius-md);
 }
 
-.sheet-review__app {
+.review-step__app {
 	display: flex;
 	align-items: baseline;
 	gap: var(--ql-space-3);
@@ -85,32 +81,32 @@ function notGrantedLabel(app) {
 	color: var(--ql-text);
 }
 
-.sheet-review__app + .sheet-review__app {
+.review-step__app + .review-step__app {
 	border-top: 1px solid var(--ql-border);
 }
 
-.sheet-review__app.is-refused {
+.review-step__app.is-refused {
 	color: var(--ql-text-muted);
 }
 
-.sheet-review__name {
+.review-step__name {
 	flex: 1;
 	min-width: 0;
 }
 
-.sheet-review__detail {
+.review-step__detail {
 	font-size: 0.75rem;
 	color: var(--ql-text-muted);
 	text-align: right;
 }
 
-.sheet-review__cost {
+.review-step__cost {
 	margin: 0;
 	font-size: 0.8125rem;
 	color: var(--ql-text-secondary);
 }
 
-.sheet-review__add {
+.review-step__add {
 	align-self: flex-start;
 	padding: 7px 14px;
 	border: 1px solid var(--ql-accent);
@@ -122,7 +118,7 @@ function notGrantedLabel(app) {
 	cursor: pointer;
 }
 
-.sheet-review__add:disabled {
+.review-step__add:disabled {
 	cursor: not-allowed;
 	opacity: 0.55;
 }

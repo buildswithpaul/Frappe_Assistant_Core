@@ -25,7 +25,7 @@ export function hasAppsToAdd(connector) {
 export function cardState(connector) {
 	if (connector?.plan_allowed === false) return "locked";
 	// Nothing left to add reads as connected too, even when every app was
-	// added by hand: a Connect button would open a sheet with nothing to choose.
+	// added by hand: a Connect button would open a drawer with nothing to choose.
 	return connectedCount(connector) || !hasAppsToAdd(connector) ? "connected" : "connect";
 }
 
@@ -67,12 +67,29 @@ export function releaseBadge(connector) {
 	return label && label !== "GA" ? label : "";
 }
 
-/** The apps ticked when the sheet opens: the admin's defaults among those
+/** The apps ticked when the drawer opens: the admin's defaults among those
  *  still available, or every available app when none is marked default. */
 export function defaultSelection(connector) {
 	const available = apps(connector).filter((app) => app.state === "available");
 	const preferred = available.filter((app) => app.selected_by_default);
 	return (preferred.length ? preferred : available).map((app) => app.app_key);
+}
+
+/** What the sign-in will ask the user to allow: the ticked apps' permission
+ *  lines, in listing order, each once. AR sends a list of lines
+ *  (catalog.py `_permission_lines`); newline-joined text reads the same, and
+ *  an AR before app permissions sends none. */
+export function permissionsToAllow(connector, selectedKeys) {
+	const ticked = new Set(selectedKeys);
+	const lines = apps(connector)
+		.filter((app) => ticked.has(app.app_key))
+		.flatMap((app) => permissionLines(app.permissions));
+	return [...new Set(lines)];
+}
+
+function permissionLines(value) {
+	const lines = Array.isArray(value) ? value : String(value || "").split("\n");
+	return lines.map((line) => String(line).trim()).filter(Boolean);
 }
 
 export function categoriesOf(connectors) {

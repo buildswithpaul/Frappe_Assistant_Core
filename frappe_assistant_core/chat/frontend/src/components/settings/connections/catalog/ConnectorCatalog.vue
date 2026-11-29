@@ -30,39 +30,39 @@
 			</p>
 
 			<!-- The Custom URL tile stays last, filter or not: it is the way in for anything unlisted. -->
-			<div class="connector-catalog__grid" data-test="catalog-grid">
+			<div ref="gridRef" class="connector-catalog__grid" data-test="catalog-grid">
 				<ConnectorTile
 					v-for="connector in visible"
 					:key="connector.slug"
 					:connector="connector"
-					@open="openSheet"
+					@open="openDrawer"
 				/>
 				<CustomUrlTile @open="$emit('custom')" />
 			</div>
 		</section>
 
-		<ConnectorSheet
+		<ConnectorDrawer
 			v-if="active"
 			:key="active.handle || active.connector.slug"
 			:connector="active.connector"
 			:handle="active.handle"
 			@added="onAdded"
-			@close="active = null"
+			@close="closeDrawer"
 		/>
 	</div>
 </template>
 
 <script setup>
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { __ } from "@/utils/i18n";
 import { useConnectionsStore } from "@/stores/connectionsStore";
-import ConnectorSheet from "./ConnectorSheet.vue";
+import ConnectorDrawer from "./ConnectorDrawer.vue";
 import ConnectorTile from "./ConnectorTile.vue";
 import CustomUrlTile from "./CustomUrlTile.vue";
 import { CHIPS_THRESHOLD, categoriesOf, filterConnectors } from "./connectorState";
 
 const props = defineProps({
-	// A ?connect= deep link whose session belongs to a connector: the sheet
+	// A ?connect= deep link whose session belongs to a connector: the drawer
 	// reopens at review for it.
 	resumeHandle: { type: String, default: "" },
 	resumeConnector: { type: String, default: "" },
@@ -76,6 +76,7 @@ const connectors = computed(() => store.connectors);
 const query = ref("");
 const category = ref("");
 const active = ref(null);
+const gridRef = ref(null);
 
 const showChips = computed(() => connectors.value.length > CHIPS_THRESHOLD);
 const chips = computed(() => [
@@ -89,12 +90,23 @@ const visible = computed(() =>
 	})
 );
 
-function openSheet(connector) {
+function openDrawer(connector) {
 	active.value = { connector, handle: "" };
 }
 
-async function onAdded(serverNames) {
+// Focus goes back to the connector's tile, read from the grid rather than
+// document.activeElement: Safari does not focus a clicked button, and a
+// resumed sign-in opened the drawer without any click.
+async function closeDrawer() {
+	const slug = active.value?.connector.slug;
 	active.value = null;
+	await nextTick();
+	const tiles = gridRef.value?.querySelectorAll('[data-test="connector-tile"]') || [];
+	[...tiles].find((tile) => tile.dataset.slug === slug)?.focus();
+}
+
+async function onAdded(serverNames) {
+	closeDrawer();
 	// The force-load changes the connection names, and that watcher re-reads the catalog.
 	await store.load({ force: true });
 	emit("added", serverNames);

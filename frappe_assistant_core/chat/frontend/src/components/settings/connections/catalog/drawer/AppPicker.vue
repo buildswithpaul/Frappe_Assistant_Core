@@ -1,22 +1,27 @@
 <template>
-	<fieldset class="app-checklist" data-test="app-checklist">
-		<legend class="app-checklist__legend">{{ __("Apps") }}</legend>
+	<fieldset class="app-picker" data-test="app-picker">
+		<legend class="app-picker__legend">{{ __("Apps") }}</legend>
 		<label
 			v-for="app in apps"
 			:key="app.app_key"
-			class="app-checklist__row"
+			class="app-picker__row"
 			:class="{ 'is-done': isConnected(app) }"
 			:data-test="`app-${app.app_key}`"
 		>
 			<input
 				type="checkbox"
-				class="app-checklist__box"
+				class="app-picker__box"
 				:checked="isConnected(app) || modelValue.includes(app.app_key)"
 				:disabled="isConnected(app) || disabled"
 				@change="toggle(app.app_key, $event.target.checked)"
 			/>
-			<span class="app-checklist__name">{{ app.app_name }}</span>
-			<span v-if="stateLabel(app)" class="app-checklist__state" data-test="app-state">
+			<span class="app-picker__text">
+				<span class="app-picker__name">{{ app.app_name }}</span>
+				<span v-if="app.description" class="app-picker__description" data-test="app-description">
+					{{ app.description }}
+				</span>
+			</span>
+			<span v-if="stateLabel(app)" class="app-picker__state" data-test="app-state">
 				{{ stateLabel(app) }}
 			</span>
 		</label>
@@ -27,7 +32,8 @@
 import { __ } from "@/utils/i18n";
 import { isAppConnected } from "../connectorState";
 
-// The apps of one connector, as list_connectors gives them. An app already
+// The apps of one connector, as list_connectors gives them, each with its
+// one-line description when AR sends one. An app already
 // connected, either through the catalog or by hand, is shown ticked and
 // cannot be chosen again: AR refuses a duplicate either way.
 const props = defineProps({
@@ -53,7 +59,7 @@ function toggle(appKey, checked) {
 </script>
 
 <style scoped>
-.app-checklist {
+.app-picker {
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
@@ -62,7 +68,7 @@ function toggle(appKey, checked) {
 	border: none;
 }
 
-.app-checklist__legend {
+.app-picker__legend {
 	margin-bottom: var(--ql-space-2);
 	padding: 0;
 	font-size: 0.75rem;
@@ -70,9 +76,9 @@ function toggle(appKey, checked) {
 	color: var(--ql-text-muted);
 }
 
-.app-checklist__row {
+.app-picker__row {
 	display: flex;
-	align-items: center;
+	align-items: flex-start;
 	gap: var(--ql-space-2);
 	padding: 6px 0;
 	font-size: 0.875rem;
@@ -80,21 +86,34 @@ function toggle(appKey, checked) {
 	cursor: pointer;
 }
 
-.app-checklist__row.is-done {
+.app-picker__row.is-done {
 	cursor: default;
 	color: var(--ql-text-secondary);
 }
 
-.app-checklist__box {
+.app-picker__box {
+	flex: none;
+	margin: 3px 0 0;
 	accent-color: var(--ql-accent);
 }
 
-.app-checklist__name {
+.app-picker__text {
+	display: flex;
 	flex: 1;
+	flex-direction: column;
+	gap: 1px;
 	min-width: 0;
 }
 
-.app-checklist__state {
+.app-picker__description {
+	font-size: 0.75rem;
+	line-height: 1.45;
+	color: var(--ql-text-muted);
+}
+
+.app-picker__state {
+	flex: none;
+	padding-top: 2px;
 	font-size: 0.75rem;
 	color: var(--ql-text-muted);
 }

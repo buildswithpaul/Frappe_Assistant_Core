@@ -22,9 +22,9 @@ export function useConnectionsPage() {
 	const wizardHandle = ref("");
 	const wizardReauth = ref("");
 
-	// A ?connect= sign-in that belongs to a catalog connector reopens its sheet.
-	const sheetHandle = ref("");
-	const sheetConnector = ref("");
+	// A ?connect= sign-in that belongs to a catalog connector reopens its drawer.
+	const drawerHandle = ref("");
+	const drawerConnector = ref("");
 
 	const busy = ref(null);
 	const removeTarget = ref(null);
@@ -233,7 +233,7 @@ export function useConnectionsPage() {
 	}
 
 	// The session says which flow started it: a connector's sign-in goes back
-	// to its sheet, anything else (or a session that can't be read) to the
+	// to its drawer, anything else (or a session that can't be read) to the
 	// wizard, which reports the problem itself.
 	async function routeConnectHandle(handle) {
 		let session = null;
@@ -243,8 +243,8 @@ export function useConnectionsPage() {
 			// The wizard re-reads the session and shows why it failed.
 		}
 		if (session?.connector) {
-			sheetConnector.value = session.connector;
-			sheetHandle.value = handle;
+			drawerConnector.value = session.connector;
+			drawerHandle.value = handle;
 			return;
 		}
 		wizardHandle.value = handle;
@@ -290,7 +290,7 @@ export function useConnectionsPage() {
 		if (!handle) return;
 		// Reconstruct the modal the OAuth round trip left behind, then drop the
 		// param: left in place, a refresh would resume a session already spent.
-		// Awaited, so a view change the resumed sheet makes builds on the cleaned query.
+		// Awaited, so a view change the resumed drawer makes builds on the cleaned query.
 		const { connect, ...rest } = route.query;
 		await router.replace({ query: rest });
 		await routeConnectHandle(String(handle));
@@ -317,8 +317,8 @@ export function useConnectionsPage() {
 		wizardOpen,
 		wizardHandle,
 		wizardReauth,
-		sheetHandle,
-		sheetConnector,
+		drawerHandle,
+		drawerConnector,
 		onConnectorAdded,
 		reload,
 		testConnection,

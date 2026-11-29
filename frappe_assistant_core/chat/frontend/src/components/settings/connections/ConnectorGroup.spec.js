@@ -46,7 +46,7 @@ const ACME = row("Acme", { auth_type: "APIKey" });
 const mountSettings = () =>
 	mount(ConnectionsSettings, {
 		global: {
-			stubs: { ConnectWizard: true, ExternalClientsPanel: true, ConnectorSheet: true, ConfirmModal: true },
+			stubs: { ConnectWizard: true, ExternalClientsPanel: true, ConnectorDrawer: true, ConfirmModal: true },
 		},
 	});
 

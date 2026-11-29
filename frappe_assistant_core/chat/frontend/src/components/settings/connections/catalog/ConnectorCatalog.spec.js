@@ -46,7 +46,7 @@ const connector = (slug, extra = {}) => ({
 });
 
 const mountCatalog = (props = {}) =>
-	mount(ConnectorCatalog, { props, global: { stubs: { ConnectorSheet: true } } });
+	mount(ConnectorCatalog, { props, global: { stubs: { ConnectorDrawer: true } } });
 
 const tiles = (w) => w.findAll('[data-test="connector-tile"]');
 
@@ -82,7 +82,7 @@ describe("ConnectorCatalog", () => {
 		expect(pro.attributes("aria-disabled")).toBe("true");
 		expect(pro.attributes("disabled")).toBeUndefined();
 		await pro.trigger("click");
-		expect(w.findComponent({ name: "ConnectorSheet" }).exists()).toBe(false);
+		expect(w.findComponent({ name: "ConnectorDrawer" }).exists()).toBe(false);
 	});
 
 	it("renders an AR without icons or app text as letter avatars, without errors", async () => {
@@ -167,26 +167,39 @@ describe("ConnectorCatalog", () => {
 		expect(w.emitted("custom")).toHaveLength(1);
 	});
 
-	it("opens the sheet for the tile the user chose", async () => {
+	it("opens the drawer for the tile the user chose", async () => {
 		listConnectors.mockResolvedValue({ supported: true, connectors: [connector("notion")] });
 		const w = mountCatalog();
 		await flushPromises();
 		await tiles(w)[0].trigger("click");
-		const sheet = w.findComponent({ name: "ConnectorSheet" });
-		expect(sheet.props("connector").slug).toBe("notion");
-		expect(sheet.props("handle")).toBe("");
+		const drawer = w.findComponent({ name: "ConnectorDrawer" });
+		expect(drawer.props("connector").slug).toBe("notion");
+		expect(drawer.props("handle")).toBe("");
 	});
 
-	it("reopens the sheet at review for a resumed connector sign-in", async () => {
+	it("gives focus back to the tile that opened the drawer when it closes", async () => {
+		listConnectors.mockResolvedValue({ supported: true, connectors: [connector("notion"), connector("linear")] });
+		const w = mount(ConnectorCatalog, { attachTo: document.body, global: { stubs: { ConnectorDrawer: true } } });
+		await flushPromises();
+		const linear = tiles(w)[1];
+		await linear.trigger("click");
+		w.findComponent({ name: "ConnectorDrawer" }).vm.$emit("close");
+		await flushPromises();
+		expect(w.findComponent({ name: "ConnectorDrawer" }).exists()).toBe(false);
+		expect(document.activeElement).toBe(linear.element);
+		w.unmount();
+	});
+
+	it("reopens the drawer at review for a resumed connector sign-in", async () => {
 		listConnectors.mockResolvedValue({ supported: true, connectors: [connector("google-workspace")] });
 		const w = mountCatalog({ resumeHandle: "h-1", resumeConnector: "google-workspace" });
 		await flushPromises();
-		const sheet = w.findComponent({ name: "ConnectorSheet" });
-		expect(sheet.props("handle")).toBe("h-1");
-		expect(sheet.props("connector").slug).toBe("google-workspace");
+		const drawer = w.findComponent({ name: "ConnectorDrawer" });
+		expect(drawer.props("handle")).toBe("h-1");
+		expect(drawer.props("connector").slug).toBe("google-workspace");
 	});
 
-	it("after an addition closes the sheet, reloads connections and the catalog once", async () => {
+	it("after an addition closes the drawer, reloads connections and the catalog once", async () => {
 		listConnectors.mockResolvedValue({ supported: true, connectors: [connector("notion")] });
 		// ConnectionsSettings loads the store on mount, before any addition can happen.
 		await useConnectionsStore().load();
@@ -195,9 +208,9 @@ describe("ConnectorCatalog", () => {
 		await tiles(w)[0].trigger("click");
 		list.mockClear().mockResolvedValue({ connections: [{ server_name: "Notion" }] });
 		listConnectors.mockClear();
-		w.findComponent({ name: "ConnectorSheet" }).vm.$emit("added", ["Notion"]);
+		w.findComponent({ name: "ConnectorDrawer" }).vm.$emit("added", ["Notion"]);
 		await flushPromises();
-		expect(w.findComponent({ name: "ConnectorSheet" }).exists()).toBe(false);
+		expect(w.findComponent({ name: "ConnectorDrawer" }).exists()).toBe(false);
 		expect(list).toHaveBeenCalledTimes(1);
 		expect(listConnectors).toHaveBeenCalledTimes(1);
 		expect(w.emitted("added")[0]).toEqual([["Notion"]]);

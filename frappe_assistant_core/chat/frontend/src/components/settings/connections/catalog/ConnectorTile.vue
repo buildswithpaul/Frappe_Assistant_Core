@@ -4,6 +4,7 @@
 		class="connector-tile"
 		:class="`is-${state}`"
 		data-test="connector-tile"
+		:data-slug="connector.slug"
 		:aria-disabled="locked ? 'true' : undefined"
 		@click="open"
 	>
