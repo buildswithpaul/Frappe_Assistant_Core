@@ -391,7 +391,7 @@
   {
     "skill_id": "rich-components",
     "title": "How to Use Rich Components in Chat",
-    "description": "Rendering rich chat components — callouts, metric cards, charts, steps, accordions, and tabs — with the correct fenced-block dialect and when to use each",
+    "description": "Load before writing a ```callout, ```metric, ```steps, ```accordion, ```tabs or ```chart block in a reply. Only ```chart takes JSON; the others take fence attributes or markdown with ## headings. Covers the syntax of each and when to use it",
     "skill_type": "Workflow",
     "linked_tool": null,
     "status": "Published",

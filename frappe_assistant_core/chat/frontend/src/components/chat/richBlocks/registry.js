@@ -34,6 +34,24 @@ function parseJsonBody(body) {
 	}
 }
 
+const KEY_VALUE_LINE = /^\s*([A-Za-z_]\w*)\s*:\s*(.*?)\s*$/;
+
+/**
+ * A body written as `key: value` lines (`label: "Revenue"` / `value: "₹2.5 Cr"`) as an object,
+ * or null unless every non-blank line has that shape — prose stays prose.
+ */
+function keyValueBody(body) {
+	const lines = (body || "").split("\n").filter((line) => line.trim());
+	if (!lines.length) return null;
+	const result = {};
+	for (const line of lines) {
+		const match = KEY_VALUE_LINE.exec(line);
+		if (!match) return null;
+		result[match[1]] = match[2].replace(/^(["'])(.*)\1$/, "$2");
+	}
+	return result;
+}
+
 /** JSON body as a plain object, or `{}` for an array / non-JSON body. */
 function jsonObjectBody(body) {
 	const parsed = parseJsonBody(body);
@@ -130,7 +148,7 @@ export const blockRegistry = {
 	// writes a whole KPI row in one fence. The array yields one props object
 	// per entry, so it renders identically to the same metrics written as
 	// separate fences — `.metric-block` is inline-flex, so they flow into a
-	// row on their own.
+	// row on their own. Failing JSON, `key: value` lines are read the same way.
 	//
 	// Returning null (or an empty array) makes the parser fall back to a
 	// visible code block. Rendering a card with nothing in it is the one
@@ -139,7 +157,7 @@ export const blockRegistry = {
 	metric: {
 		component: MetricBlock,
 		parseBody: (body, attrs) => {
-			const parsed = unwrapMetricRow(parseJsonBody(body));
+			const parsed = unwrapMetricRow(parseJsonBody(body)) || keyValueBody(body);
 			if (Array.isArray(parsed)) {
 				return parsed
 					.map((entry) =>

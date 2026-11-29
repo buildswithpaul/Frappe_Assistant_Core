@@ -48,6 +48,12 @@ CUSTOMISATION_SKILLS = (
 )
 RETIRED_TEMPLATE = "export_fac_skills"
 
+RICH_COMPONENTS = "rich-components"
+# Writing a fence is not a tool call, so FACO only loads this skill when its line says the fences
+# need it. Without it FACO wrote steps and tabs bodies as JSON (#35329): the line names each fence
+# and says only chart takes JSON.
+RICH_COMPONENT_FENCES = ("callout", "metric", "steps", "accordion", "tabs", "chart")
+
 MIGRATE_DATA = "migrate-data"
 # The words users start a migration with (#34004): the description is what makes FACO load it.
 MIGRATE_DATA_TRIGGERS = ("migrate", "import my", "Tally")
@@ -298,6 +304,14 @@ class TestSystemSkillManifest(BaseAssistantTest):
         entry = next(e for e in _load_manifest("system_skills.json") if e["skill_id"] == MIGRATE_DATA)
         for words in MIGRATE_DATA_TRIGGERS:
             self.assertIn(words.lower(), entry["description"].lower())
+
+    def test_rich_components_description_tells_when_to_load_it(self):
+        entry = next(e for e in _load_manifest("system_skills.json") if e["skill_id"] == RICH_COMPONENTS)
+        description = entry["description"]
+        for fence in RICH_COMPONENT_FENCES:
+            self.assertIn(f"```{fence}", description)
+        self.assertIn("before", description.lower())
+        self.assertIn("only ```chart takes json", description.lower())
 
     def test_migrate_data_lists_the_steps_in_order(self):
         content = _skill_content("migrate_data.md")

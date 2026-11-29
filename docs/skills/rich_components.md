@@ -6,6 +6,8 @@ Rich components render as interactive UI elements in the chat. Use them **sparin
 
 All components use triple-backtick code fences with a component name and optional attributes.
 
+Only `chart` takes a JSON body. Write every other component in the form shown below: attributes on the fence line, or markdown with `##` headings.
+
 ## Callout
 
 Highlighted notice box for important information.
@@ -183,6 +185,7 @@ Standard payment terms are Net 30. Three customers have custom terms.
 - Each `##` heading becomes a collapsible section title
 - Content between headings becomes the section body
 - First section is expanded by default
+- A JSON list of `{"title": …, "content": …}` objects is also accepted; `content` is markdown
 
 ## Tabs
 
@@ -202,6 +205,7 @@ Revenue: ₹1,02,50,000 | Orders: 384 | Average Order: ₹26,692
 - Each `##` heading becomes a tab name
 - Content between headings becomes the tab body
 - Useful for: period comparisons, plan options, module-by-module breakdowns
+- A JSON list of `{"label": …, "content": …}` objects is also accepted; `content` is markdown
 
 ## When to Use Each Component
 

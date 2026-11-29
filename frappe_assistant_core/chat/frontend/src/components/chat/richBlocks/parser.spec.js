@@ -124,6 +124,21 @@ describe("metric fence dialects", () => {
 	it("falls back to a code block for an entirely empty metric fence", () => {
 		expect(componentProps("```metric\n```")).toEqual([]);
 	});
+
+	// Seen on a demo site: the model wrote the metric as `key: value` lines, and the card showed
+	// as a code block.
+	it("reads a metric written as key: value lines", () => {
+		const content = '```metric\nlabel: "PierSight"\nvalue: "₹2.5 Cr"\nchange: "+50.9% margin"\ncolor: blue\n```';
+		expect(componentProps(content)).toEqual([
+			{ title: "PierSight", value: "₹2.5 Cr", change: "+50.9% margin", trend: "", description: "" },
+		]);
+	});
+
+	it("keeps prose that only looks like key: value as a code block", () => {
+		const content = "```metric\nvalue: 10 units in stock\nsee the report below\n```";
+		expect(componentProps(content)).toEqual([]);
+		expect(htmlParts(content)[0]).toContain("see the report below");
+	});
 });
 
 describe("other rich block dialects still parse", () => {
