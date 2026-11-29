@@ -3,6 +3,7 @@ import { useRoute, useRouter } from "vue-router";
 import api from "@/api/client";
 import { useToast } from "@/composables/useToast";
 import { useConnectionsStore } from "@/stores/connectionsStore";
+import { useTemplateStore } from "@/stores/templateStore";
 import { __ } from "@/utils/i18n";
 
 /**
@@ -13,6 +14,7 @@ import { __ } from "@/utils/i18n";
 export function useConnectionsPage() {
 	const { showError, showSuccess } = useToast();
 	const store = useConnectionsStore();
+	const templateStore = useTemplateStore();
 	const route = useRoute();
 	const router = useRouter();
 
@@ -74,6 +76,13 @@ export function useConnectionsPage() {
 		if (store.loadError) showError(store.loadError);
 	}
 
+	// The / menu, the welcome nudge and the Prompts tab read templateStore; a
+	// connection added, reconnected, switched or removed changes which servers'
+	// prompts it holds (the server drops its cached catalog on the same change).
+	function refreshTemplates() {
+		templateStore.loadTemplates();
+	}
+
 	async function testConnection(serverName) {
 		busy.value = serverName;
 		try {
@@ -105,6 +114,7 @@ export function useConnectionsPage() {
 		busy.value = serverName;
 		try {
 			await api.connections.setEnabled(serverName, connection.enabled === false);
+			refreshTemplates();
 			await reload();
 		} catch (err) {
 			showError(err?.message || `Couldn't update ${serverName}.`);
@@ -153,6 +163,7 @@ export function useConnectionsPage() {
 			return removed === serverNames.length;
 		} finally {
 			// Some rows may have gone, so the list is re-read either way.
+			if (removed) refreshTemplates();
 			await reload();
 			busy.value = null;
 		}
@@ -167,6 +178,7 @@ export function useConnectionsPage() {
 		try {
 			await api.connections.remove(serverName);
 			showSuccess(`Removed ${serverName}.`);
+			refreshTemplates();
 			await reload();
 			return true;
 		} catch (err) {
@@ -209,10 +221,12 @@ export function useConnectionsPage() {
 
 	async function onWizardAdded() {
 		closeWizard();
+		refreshTemplates();
 		await reload();
 	}
 
 	function onConnectorAdded(serverNames) {
+		refreshTemplates();
 		const count = serverNames?.length || 0;
 		if (count > 1) showSuccess(__("Added {0} apps.", [count]));
 		else showSuccess(count === 1 ? __("Added 1 app.") : __("Connected."));
