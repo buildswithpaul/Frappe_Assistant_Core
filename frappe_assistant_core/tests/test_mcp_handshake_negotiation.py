@@ -117,8 +117,10 @@ class TestEndpointOrigin(BaseAssistantTest):
     """Through the real endpoint: the Origin gate runs before authentication, so a refused origin
     is 403 and an accepted one goes on to the 401 every unauthenticated request gets."""
 
-    def _post(self, origin: str | None):
+    def _post(self, origin: str | None, host: str | None = None):
         headers = {"Origin": origin} if origin else {}
+        if host:
+            headers["Host"] = host
         body = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
         builder = EnvironBuilder(
             method="POST",
@@ -138,6 +140,13 @@ class TestEndpointOrigin(BaseAssistantTest):
         response = self._post("https://evil.example")
         self.assertEqual(response.status_code, 403)
         self.assertEqual(json.loads(response.get_data(as_text=True))["error"]["code"], -32600)
+
+    def test_rebound_hostname_is_403(self):
+        """DNS rebinding: the attacker's hostname now resolves to this server, so the browser sends
+        it as both Host and Origin. Matching the Origin against the request's own URL would pass."""
+        # A fresh bench sets no host_name, which is when the site URL could come from the request.
+        with patch.dict(frappe.conf, {"host_name": None}):
+            self.assertEqual(self._post("http://evil.example", host="evil.example").status_code, 403)
 
     def test_no_origin_reaches_authentication(self):
         self.assertEqual(self._post(None).status_code, 401)

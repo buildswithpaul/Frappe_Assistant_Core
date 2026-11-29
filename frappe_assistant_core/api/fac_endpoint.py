@@ -377,12 +377,12 @@ def _reject_foreign_origin():
     from werkzeug.wrappers import Response
 
     from frappe_assistant_core.api.oauth_cors import configured_public_client_origins
-    from frappe_assistant_core.api.oauth_discovery import get_public_base_url
     from frappe_assistant_core.mcp import protocol
 
     origin = frappe.request.headers.get("Origin")
-    # The configured site URL, not the Host header: a rebound hostname arrives in both Host and Origin.
-    site_origins = (frappe.utils.get_url(allow_header_override=False), get_public_base_url())
+    # host_name or the site name, never anything read from the request: a rebound hostname
+    # arrives in both Host and Origin, so a request-derived site URL would always match.
+    site_origins = (frappe.utils.get_url(allow_header_override=False),)
     if protocol.origin_allowed(origin, site_origins, configured_public_client_origins()):
         return None
 
@@ -403,7 +403,7 @@ def handle_mcp():
     MCP server implementation which properly handles JSON serialization.
 
     Endpoint: /api/method/frappe_assistant_core.api.fac_endpoint.handle_mcp
-    Protocol: MCP StreamableHTTP, both eras: the initialize handshake (up to 2025-06-18)
+    Protocol: MCP StreamableHTTP, both eras: the initialize handshake (up to 2025-11-25)
     and the stateless 2026-07-28 revision (see ``mcp/protocol.py``).
 
     Supports two authentication methods:
