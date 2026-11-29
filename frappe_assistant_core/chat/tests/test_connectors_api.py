@@ -1,0 +1,64 @@
+# frappe_assistant_core/chat/tests/test_connectors_api.py
+from unittest.mock import ANY, create_autospec, patch
+
+import frappe
+from assistant_runtime_sdk import ARAPIError, AssistantRuntimeClient
+
+from frappe_assistant_core.chat.api import connectors
+from frappe_assistant_core.tests.base_test import BaseAssistantTest
+
+CONNECTIONS = "frappe_assistant_core.chat.api.connections"
+FACO_MEMBER = "frappe_assistant_core.chat.api.settings.access._is_faco_member"
+
+
+class TestConnectorsApi(BaseAssistantTest):
+    def setUp(self):
+        super().setUp()
+        # Production reaches this state for a FACO member on a site with FAC Chat on.
+        chat_enabled = patch(f"{CONNECTIONS}.is_chat_enabled", return_value=True)
+        chat_enabled.start()
+        self.addCleanup(chat_enabled.stop)
+        member = patch(FACO_MEMBER, return_value=True)
+        member.start()
+        self.addCleanup(member.stop)
+        self.client = create_autospec(AssistantRuntimeClient, instance=True)
+        p = patch.object(connectors, "_client", return_value=self.client)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_lists_connectors(self):
+        rows = [{"slug": "google-workspace", "title": "Google Workspace", "apps": []}]
+        self.client.list_connectors.return_value = {"connectors": rows}
+        self.assertEqual(connectors.list_connectors(), {"supported": True, "connectors": rows})
+        self.client.list_connectors.assert_called_once_with(user_id=ANY)
+
+    def test_an_ar_without_the_catalog_reads_unsupported(self):
+        self.client.list_connectors.side_effect = ARAPIError("not found", status_code=404)
+        self.assertEqual(connectors.list_connectors(), {"supported": False, "connectors": []})
+
+    def test_begin_passes_app_keys_and_key(self):
+        self.client.begin_connector_connect.return_value = {"authorize_url": "https://x", "handle": "h"}
+        result = connectors.begin_connector_connect("google-workspace", ["gmail"])
+        self.assertEqual(result, {"authorize_url": "https://x", "handle": "h"})
+        self.client.begin_connector_connect.assert_called_once_with(
+            user_id=ANY, connector="google-workspace", app_keys=["gmail"], api_key=None
+        )
+
+    def test_begin_parses_app_keys_sent_as_json_and_passes_the_key(self):
+        connectors.begin_connector_connect("notion", '["pages", "db"]', api_key=" secret ")
+        self.client.begin_connector_connect.assert_called_once_with(
+            user_id=ANY, connector="notion", app_keys=["pages", "db"], api_key="secret"
+        )
+
+    def test_begin_refuses_without_chat_access(self):
+        # Production reaches this for a user on a site where FAC Chat is switched off.
+        with patch(f"{CONNECTIONS}.is_chat_enabled", return_value=False):
+            with self.assertRaises(frappe.PermissionError):
+                connectors.begin_connector_connect("google-workspace", ["gmail"])
+        self.client.begin_connector_connect.assert_not_called()
+
+    def test_blank_api_key_is_sent_as_none(self):
+        for blank in ("", "   "):
+            self.client.begin_connector_connect.reset_mock()
+            connectors.begin_connector_connect("notion", ["pages"], api_key=blank)
+            self.assertIsNone(self.client.begin_connector_connect.call_args.kwargs["api_key"])
