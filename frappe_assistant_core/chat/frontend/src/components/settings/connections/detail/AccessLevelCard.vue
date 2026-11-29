@@ -1,17 +1,24 @@
 <template>
 	<section class="access-card" data-test="access-card">
-		<div class="access-card__options" role="radiogroup" :aria-label="__('Access level')">
+		<div
+			ref="groupEl"
+			class="access-card__options"
+			role="radiogroup"
+			:aria-label="__('Access level')"
+		>
 			<button
-				v-for="option in options"
+				v-for="(option, index) in options"
 				:key="option.value"
 				type="button"
 				role="radio"
 				class="access-card__option"
 				:class="{ 'is-checked': option.value === level }"
 				:aria-checked="option.value === level"
+				:tabindex="index === tabStop ? 0 : -1"
 				:disabled="busy"
 				:data-test="`level-${option.value}`"
 				@click="$emit('choose', option.value)"
+				@keydown="onKeydown($event, index)"
 			>
 				<span class="access-card__dot" aria-hidden="true" />
 				<span class="access-card__text">
@@ -40,7 +47,7 @@
 </template>
 
 <script setup>
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { __ } from "@/utils/i18n";
 
 const props = defineProps({
@@ -65,6 +72,23 @@ const options = [
 	},
 	{ value: "full", label: __("Full access"), sub: __("Changes run without asking") },
 ];
+
+// One tab stop for the group; the arrow keys move between the levels. Focus
+// moves without choosing: every choice saves at once (and may ask to confirm), so
+// selection-follows-focus would write on each key press. Enter or Space chooses.
+const NEXT_KEYS = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
+const groupEl = ref(null);
+
+const tabStop = computed(() => Math.max(0, options.findIndex((o) => o.value === props.level)));
+
+function onKeydown(event, index) {
+	const step = NEXT_KEYS[event.key];
+	if (!step) return;
+	event.preventDefault();
+	const next = (index + step + options.length) % options.length;
+	// Ref arrays in v-for do not promise source order; the DOM does.
+	groupEl.value?.querySelectorAll('[role="radio"]')[next]?.focus();
+}
 
 const exceptionLabel = computed(() =>
 	props.exceptionCount === 1

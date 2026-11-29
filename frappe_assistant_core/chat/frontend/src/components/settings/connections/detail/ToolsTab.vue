@@ -108,15 +108,21 @@ const current = () => ({
 	blocked: blocked.value,
 });
 
-// Choosing a level resets every change tool, so the exceptions it would clear are
-// the change tools that differ; read-tool exceptions are left as they are.
-const clearedCount = () =>
-	access.value.exceptions.filter((name) => access.value.state[name].kind === "change").length;
+// The level a change tool holds now, in deriveAccess's terms.
+const heldLevel = ({ on, asks }) => (!on ? "read_only" : asks ? "ask" : "full");
+
+// Choosing a level resets every change tool, so it replaces only the change-tool
+// exceptions that do not already hold it; read-tool exceptions are left alone.
+const replacedCount = (level) =>
+	access.value.exceptions.filter((name) => {
+		const entry = access.value.state[name];
+		return entry.kind === "change" && heldLevel(entry) !== level;
+	}).length;
 
 const pendingLevel = ref(null);
 
 const confirmTitle = computed(() => {
-	const count = clearedCount();
+	const count = replacedCount(pendingLevel.value);
 	return count === 1
 		? __("This replaces 1 custom setting")
 		: __("This replaces {0} custom settings", [count]);
@@ -135,9 +141,9 @@ function writeLevel(level) {
 }
 
 function chooseLevel(level) {
-	const cleared = clearedCount();
-	if (level === access.value.level && !cleared) return;
-	if (cleared) {
+	const replaced = replacedCount(level);
+	if (level === access.value.level && !replaced) return;
+	if (replaced) {
 		pendingLevel.value = level;
 		return;
 	}

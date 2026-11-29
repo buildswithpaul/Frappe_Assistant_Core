@@ -30,7 +30,10 @@
 					<h4 class="fine-tune__group-title" :data-test="`group-${group.kind}`">
 						{{ group.title }} · {{ group.count }}
 					</h4>
+					<!-- A group switch acts on the whole group, so it hides while a filter
+						narrows the rows: it would change tools the user cannot see. -->
 					<input
+						v-if="!filtering"
 						type="checkbox"
 						role="switch"
 						class="fine-tune__switch"
@@ -115,6 +118,8 @@ const groups = computed(() =>
 		})
 		.filter((group) => group.count)
 );
+
+const filtering = computed(() => Boolean(query.value.trim()));
 
 const matches = computed(() => groups.value.some((group) => group.shown.length));
 

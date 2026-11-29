@@ -1,4 +1,4 @@
-import { computed, ref } from "vue";
+import { computed, onScopeDispose, ref } from "vue";
 import api from "@/api/client";
 import { useToast } from "@/composables/useToast";
 import { useConnectionsStore } from "@/stores/connectionsStore";
@@ -6,6 +6,8 @@ import { __ } from "@/utils/i18n";
 import { deriveAccess } from "./accessLevel";
 import { isBackgroundTool } from "./backgroundTools";
 import { needsReauth } from "./connectionStatus";
+
+const SAVED_NOTE_MS = 3000;
 
 // A connection's tools and their stored settings, read from AR and written back
 // one change at a time. The access level is always derived from what is stored.
@@ -22,6 +24,18 @@ export function useToolSettings(getConnection, { onSaved } = {}) {
 	const blocked = ref(new Set(getConnection().blocked_tools || []));
 	const saving = ref(false);
 	const saveNote = ref("");
+	let saveNoteTimer = null;
+
+	// "Saved" is a passing confirmation, not a status that stays.
+	function showSaved() {
+		clearTimeout(saveNoteTimer);
+		saveNote.value = __("Saved");
+		saveNoteTimer = setTimeout(() => {
+			saveNote.value = "";
+		}, SAVED_NOTE_MS);
+	}
+
+	onScopeDispose(() => clearTimeout(saveNoteTimer));
 
 	const managed = computed(() => Boolean(getConnection().managed));
 
@@ -133,6 +147,7 @@ export function useToolSettings(getConnection, { onSaved } = {}) {
 	async function apply(writes) {
 		const server = getConnection().server_name;
 		saving.value = true;
+		clearTimeout(saveNoteTimer);
 		saveNote.value = "";
 		try {
 			if (writes.blocked) {
@@ -143,7 +158,7 @@ export function useToolSettings(getConnection, { onSaved } = {}) {
 				await api.tools.setPreference(modelName(name), value);
 				storedPreferences.value = { ...storedPreferences.value, [modelName(name)]: value };
 			}
-			saveNote.value = __("Saved");
+			showSaved();
 			onSaved?.();
 		} catch (err) {
 			showError(err?.message || __("Couldn't save tool permissions."));

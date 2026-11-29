@@ -42,4 +42,23 @@ describe("AccessLevelCard", () => {
 		);
 		expect(mountCard().find('[data-test="level-exceptions"]').exists()).toBe(false);
 	});
+
+	it("moves focus between the levels with the arrow keys, without choosing", async () => {
+		const w = mount(AccessLevelCard, { props: { level: "ask" }, attachTo: document.body });
+		const option = (value) => w.find(`[data-test="level-${value}"]`);
+		// One tab stop: the checked level.
+		expect(option("ask").attributes("tabindex")).toBe("0");
+		expect(option("full").attributes("tabindex")).toBe("-1");
+		option("ask").element.focus();
+		await option("ask").trigger("keydown", { key: "ArrowDown" });
+		expect(document.activeElement).toBe(option("full").element);
+		await option("full").trigger("keydown", { key: "ArrowRight" });
+		expect(document.activeElement).toBe(option("read_only").element);
+		await option("read_only").trigger("keydown", { key: "ArrowUp" });
+		expect(document.activeElement).toBe(option("full").element);
+		await option("full").trigger("keydown", { key: "ArrowLeft" });
+		expect(document.activeElement).toBe(option("ask").element);
+		expect(w.emitted("choose")).toBeUndefined();
+		w.unmount();
+	});
 });

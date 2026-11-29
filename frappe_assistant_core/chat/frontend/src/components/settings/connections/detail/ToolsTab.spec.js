@@ -131,6 +131,53 @@ describe("ToolsTab", () => {
 		expect(checkedLevel(w)).toBe("level-ask");
 	});
 
+	it("counts only the exceptions a level would change", async () => {
+		const tools = [...MIXED, { name: "drop", read_only: false }, { name: "edit", read_only: false }];
+		api.connections.test.mockResolvedValue(probe(tools));
+		// send + post ask, drop + edit already run freely (tie -> ask, Ruling U1); search asks too.
+		api.tools.listPreferences.mockResolvedValue({
+			preferences: { acme_drop: "always_allow", acme_edit: "always_allow", acme_search: "ask" },
+		});
+		const w = await mountTab();
+		expect(checkedLevel(w)).toBe("level-ask");
+		// Full replaces nothing: drop and edit already hold it; search's "ask" is untouched.
+		await w.find('[data-test="level-full"]').trigger("click");
+		await flushPromises();
+		expect(w.find('[data-test="confirm"]').exists()).toBe(false);
+		expect(api.tools.setPreference.mock.calls).toEqual([
+			["acme_send", "always_allow"],
+			["acme_post", "always_allow"],
+		]);
+	});
+
+	it("names the exceptions Read only would replace", async () => {
+		const tools = [...MIXED, { name: "drop", read_only: false }, { name: "edit", read_only: false }];
+		api.connections.test.mockResolvedValue(probe(tools));
+		api.tools.listPreferences.mockResolvedValue({
+			preferences: { acme_drop: "always_allow", acme_edit: "always_allow", acme_search: "ask" },
+		});
+		const w = await mountTab();
+		await w.find('[data-test="level-read_only"]').trigger("click");
+		expect(w.find('[data-test="confirm"]').text()).toContain("This replaces 2 custom settings");
+	});
+
+	it("clears Saved after about three seconds", async () => {
+		vi.useFakeTimers();
+		try {
+			api.connections.test.mockResolvedValue(probe(MIXED));
+			const w = await mountTab();
+			await w.find('[data-test="level-full"]').trigger("click");
+			await flushPromises();
+			expect(w.find('[data-test="save-note"]').text()).toBe("Saved");
+			await vi.advanceTimersByTimeAsync(2900);
+			expect(w.find('[data-test="save-note"]').text()).toBe("Saved");
+			await vi.advanceTimersByTimeAsync(200);
+			expect(w.find('[data-test="save-note"]').text()).toBe("");
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("confirming the replacement writes the chosen level", async () => {
 		api.connections.test.mockResolvedValue(probe(MIXED.concat({ name: "drop", read_only: false })));
 		api.tools.listPreferences.mockResolvedValue({ preferences: { acme_drop: "always_allow" } });

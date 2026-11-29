@@ -86,4 +86,20 @@ describe("FineTuneTools", () => {
 		await input.trigger("change");
 		expect(w.emitted("toggle-group")).toEqual([["change", false]]);
 	});
+
+	it("hides the group switches while a filter narrows the rows", async () => {
+		const many = Array.from({ length: 13 }, (_, i) => ({
+			name: `tool_${i}`,
+			description: "",
+			read_only: false,
+			background: false,
+		}));
+		const state = Object.fromEntries(many.map((t) => [t.name, { kind: "change", on: true, asks: true }]));
+		const w = await open(mountList({ tools: many, state }));
+		expect(w.find('[data-test="group-switch-change"]').exists()).toBe(true);
+		await w.find('[data-test="filter"]').setValue("tool_1");
+		expect(w.find('[data-test="group-switch-change"]').exists()).toBe(false);
+		await w.find('[data-test="filter"]').setValue("  ");
+		expect(w.find('[data-test="group-switch-change"]').exists()).toBe(true);
+	});
 });
