@@ -14,6 +14,12 @@
 			><span class="capability-review__cost-tail"> to every conversation.</span>
 		</p>
 
+		<!-- Skills arrive only from an AR that knows them; an older AR omits the
+		     key, and then this line is not shown rather than shown as zero. -->
+		<p v-if="skills" class="capability-review__skills" data-test="skill-count">
+			Adds {{ skills.length }} {{ skillNoun }} the assistant reads first
+		</p>
+
 		<label class="capability-review__field">
 			<span class="capability-review__label">Name this connection</span>
 			<input
@@ -29,6 +35,12 @@
 			<div class="capability-review__section-head">
 				<h4 class="capability-review__section-title">Tools</h4>
 				<p class="capability-review__counts">
+					<span data-test="tool-count">{{ tools.length }} {{ toolNoun }}</span>
+					<span aria-hidden="true">·</span>
+					<span v-if="backgroundCount" data-test="background-count"
+						>{{ backgroundCount }} run in background</span
+					>
+					<span v-if="backgroundCount" aria-hidden="true">·</span>
 					<span data-test="resource-count">{{ resources.length }} {{ resourceNoun }}</span>
 					<span aria-hidden="true">·</span>
 					<span data-test="prompt-count">{{ prompts.length }} {{ promptNoun }}</span>
@@ -109,6 +121,7 @@
 
 <script setup>
 import { computed, reactive, ref } from "vue";
+import { isBackgroundTool } from "../detail/backgroundTools";
 
 const RESERVED_NAME = "Main Frappe Site";
 
@@ -128,6 +141,9 @@ const expanded = reactive({});
 const tools = computed(() => props.capabilities?.tools || []);
 const resources = computed(() => props.capabilities?.resources || []);
 const prompts = computed(() => props.capabilities?.prompts || []);
+// null, not [], when absent: an older AR sends no skills and must not read as "0 skills".
+const skills = computed(() => props.capabilities?.skills ?? null);
+const backgroundCount = computed(() => tools.value.filter(isBackgroundTool).length);
 
 const headline = computed(() =>
 	props.suggestedName ? `${props.suggestedName} is ready to add` : "This server is ready to add"
@@ -142,6 +158,8 @@ const probeError = computed(() => props.capabilities?.error || "");
 const toolCount = computed(() => props.capabilities?.tool_count ?? tools.value.length);
 const toolPhrase = computed(() => `${toolCount.value} ${toolCount.value === 1 ? "tool" : "tools"}`);
 
+const toolNoun = computed(() => (tools.value.length === 1 ? "tool" : "tools"));
+const skillNoun = computed(() => (skills.value?.length === 1 ? "skill" : "skills"));
 const resourceNoun = computed(() => (resources.value.length === 1 ? "resource" : "resources"));
 const promptNoun = computed(() => (prompts.value.length === 1 ? "prompt" : "prompts"));
 
@@ -213,6 +231,12 @@ function add() {
 	font-weight: 600;
 	letter-spacing: -0.01em;
 	color: var(--ql-text);
+}
+
+.capability-review__skills {
+	margin: 0;
+	font-size: 0.8125rem;
+	color: var(--ql-text-secondary);
 }
 
 .capability-review__field {
