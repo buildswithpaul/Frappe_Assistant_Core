@@ -5,6 +5,7 @@ import { useToast } from "@/composables/useToast";
 import { useConnectionsStore } from "@/stores/connectionsStore";
 import { useTemplateStore } from "@/stores/templateStore";
 import { __ } from "@/utils/i18n";
+import { isEnabled } from "./detail/connectionStatus";
 
 /**
  * Orchestration for Settings → Connections: loading, row actions, the add
@@ -113,7 +114,7 @@ export function useConnectionsPage() {
 		if (!connection) return;
 		busy.value = serverName;
 		try {
-			await api.connections.setEnabled(serverName, connection.enabled === false);
+			await api.connections.setEnabled(serverName, !isEnabled(connection));
 			refreshTemplates();
 			await reload();
 		} catch (err) {

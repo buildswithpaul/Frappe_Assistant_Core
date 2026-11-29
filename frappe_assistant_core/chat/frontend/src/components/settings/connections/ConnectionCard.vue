@@ -3,7 +3,7 @@
 		class="connection-row"
 		:class="{ 'needs-attention': needsAttention, 'is-managed': connection.managed, 'is-bare': !showLogo }"
 		data-test="connection-card"
-		@click="$emit('open', connection.server_name)"
+		@click="openRow"
 	>
 		<div class="connection-row__body">
 			<ConnectorLogo
@@ -129,7 +129,14 @@ const props = defineProps({
 	busy: { type: Boolean, default: false },
 });
 
-defineEmits(["open", "test", "toggle", "remove", "edit", "reconnect"]);
+const emit = defineEmits(["open", "test", "toggle", "remove", "edit", "reconnect"]);
+
+// Selecting the host or a count to copy it ends in a click on the row; that is
+// not a request to leave the page.
+function openRow() {
+	if (window.getSelection?.()?.toString()) return;
+	emit("open", props.connection.server_name);
+}
 
 const isEnabled = computed(() => connectionEnabled(props.connection));
 
@@ -282,6 +289,12 @@ const badgeClass = computed(() => statusClass(props.connection));
 	cursor: pointer;
 	overflow: hidden;
 	text-overflow: ellipsis;
+}
+
+.connection-row__open:focus-visible {
+	outline: 2px solid var(--ql-accent);
+	outline-offset: 2px;
+	border-radius: var(--ql-radius-sm);
 }
 
 .connection-row__open:hover {

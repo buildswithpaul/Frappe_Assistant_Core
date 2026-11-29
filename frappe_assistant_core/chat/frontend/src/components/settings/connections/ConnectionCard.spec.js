@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import ConnectionCard from "./ConnectionCard.vue";
 
@@ -11,7 +11,8 @@ const ACME = {
 	endpoint_url: "https://acme.example/mcp",
 	auth_type: "MCPOAuth",
 	status: "Active",
-	enabled: 1,
+	// AR sends a bool: assistant_runtime/api/users/mcp_servers.py:355.
+	enabled: true,
 	tool_count: 12,
 	skill_count: 0,
 	prompt_count: 2,
@@ -123,9 +124,9 @@ describe("ConnectionCard rich row", () => {
 	it.each([
 		[{}, "Connected"],
 		[{ status: "Token Expired" }, "Sign-in expired"],
-		[{ enabled: 0 }, "Disabled"],
+		[{ enabled: false }, "Disabled"],
 		// A disabled row is Disabled whatever its status says.
-		[{ enabled: 0, status: "Token Expired" }, "Disabled"],
+		[{ enabled: false, status: "Token Expired" }, "Disabled"],
 	])("health chip for %j reads %s", (extra, label) => {
 		expect(card({ ...ACME, ...extra }).find('[data-test="status"]').text()).toBe(label);
 	});
@@ -159,6 +160,14 @@ describe("ConnectionCard opening the detail page", () => {
 		expect(w.find('[data-test="open"]').element.tagName).toBe("BUTTON");
 		await w.find('[data-test="open"]').trigger("click");
 		expect(w.emitted("open")).toHaveLength(1);
+	});
+
+	it("does not open when the click ends a text selection", async () => {
+		const w = card(ACME);
+		const spy = vi.spyOn(window, "getSelection").mockReturnValue({ toString: () => "acme.example" });
+		await w.find('[data-test="connection-card"]').trigger("click");
+		spy.mockRestore();
+		expect(w.emitted("open")).toBeUndefined();
 	});
 
 	it("Reconnect reconnects without also opening the detail page", async () => {

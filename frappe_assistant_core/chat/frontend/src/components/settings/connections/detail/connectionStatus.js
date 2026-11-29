@@ -1,8 +1,10 @@
+import { __ } from "@/utils/i18n";
+
 // Status wording shared by the connection card and the detail header.
 
 export function isEnabled(connection) {
-	// AR's Check field arrives as 0/1 (ar_user_mcp_server.json "enabled"); a row
-	// that omits it is enabled.
+	// AR sends a bool (assistant_runtime/api/users/mcp_servers.py:355); 0 is
+	// tolerated for a raw Check value. A row that omits the field is enabled.
 	return connection.enabled !== false && connection.enabled !== 0;
 }
 
@@ -14,9 +16,9 @@ export function needsReauth(connection) {
 }
 
 export function statusLabel(connection) {
-	if (!isEnabled(connection)) return "Disabled";
-	if (connection.status === "Active") return "Connected";
-	if (connection.status === "Token Expired") return "Sign-in expired";
+	if (!isEnabled(connection)) return __("Disabled");
+	if (connection.status === "Active") return __("Connected");
+	if (connection.status === "Token Expired") return __("Sign-in expired");
 	return connection.status || "Unknown";
 }
 
