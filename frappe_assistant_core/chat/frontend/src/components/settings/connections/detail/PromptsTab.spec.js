@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 
 const push = vi.fn();
@@ -9,6 +9,7 @@ vi.mock("@/api/client", () => {
 	return { api, default: api };
 });
 
+import api from "@/api/client";
 import { useTemplateStore } from "@/stores/templateStore";
 import PromptsTab from "./PromptsTab.vue";
 
@@ -24,16 +25,16 @@ const TEMPLATES = [
 	{ name: "crm-analysis", title: "CRM analysis", arguments: [] },
 ];
 
-const mountTab = (templates) => {
+const mountTab = (templates, connection = { server_name: "GitHub" }) => {
 	// The store is filled by templateStore.loadTemplates in production; seeded here to skip the fetch.
 	useTemplateStore().templates = templates;
-	return mount(PromptsTab, { props: { connection: { server_name: "GitHub" } } });
+	return mount(PromptsTab, { props: { connection } });
 };
 
 describe("PromptsTab", () => {
 	beforeEach(() => {
 		setActivePinia(createPinia());
-		vi.clearAllMocks();
+		vi.resetAllMocks();
 	});
 
 	it("lists only this server's prompts with their argument names", () => {
@@ -50,7 +51,39 @@ describe("PromptsTab", () => {
 	it("Try opens the chat with the prompt in the query", async () => {
 		const w = mountTab(TEMPLATES);
 		await w.find('[data-test="try"]').trigger("click");
-		expect(push).toHaveBeenCalledWith({ path: "/", query: { prompt: "GitHub:review-pr" } });
+		expect(push).toHaveBeenCalledWith({ path: "/", query: { template: "GitHub:review-pr" } });
+	});
+
+	it("shows a loading line, never the empty message, while the first fetch is pending", async () => {
+		// A cold open: the store is unseeded and loadTemplates is what fills it.
+		let release;
+		api.templates.getAll.mockReturnValue(new Promise((r) => (release = r)));
+		const w = mountTab([]);
+		await flushPromises();
+		expect(w.find('[data-test="loading"]').exists()).toBe(true);
+		expect(w.find('[data-test="empty"]').exists()).toBe(false);
+		release({ templates: TEMPLATES });
+		await flushPromises();
+		expect(w.findAll('[data-test="prompt-row"]')).toHaveLength(1);
+	});
+
+	it("shows a failure with Retry, never the empty message, when the fetch fails", async () => {
+		api.templates.getAll.mockRejectedValueOnce(new Error("offline"));
+		const w = mountTab([]);
+		await flushPromises();
+		expect(w.find('[data-test="error"]').text()).toContain("offline");
+		expect(w.find('[data-test="empty"]').exists()).toBe(false);
+		api.templates.getAll.mockResolvedValueOnce({ templates: TEMPLATES });
+		await w.find('[data-test="retry"]').trigger("click");
+		await flushPromises();
+		expect(w.findAll('[data-test="prompt-row"]')).toHaveLength(1);
+	});
+
+	it("offers Reconnect instead of cached prompts on an expired connection", async () => {
+		const w = mountTab(TEMPLATES, { server_name: "GitHub", status: "Token Expired" });
+		expect(w.find('[data-test="prompt-row"]').exists()).toBe(false);
+		await w.find('[data-test="reauth-reconnect"]').trigger("click");
+		expect(w.emitted("reconnect")[0]).toEqual(["GitHub"]);
 	});
 
 	it("says so when the server offers no prompts", () => {

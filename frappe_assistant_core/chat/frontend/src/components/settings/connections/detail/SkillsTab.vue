@@ -98,17 +98,7 @@ async function load() {
 		reauthNeeded.value = true;
 		return;
 	}
-	let result;
-	try {
-		result = await api.connections.listSkills(name);
-	} catch (err) {
-		// A failed read on an expired connection is the expiry, not a broken server.
-		if (needsReauth(props.connection)) {
-			reauthNeeded.value = true;
-			return;
-		}
-		throw err;
-	}
+	const result = await api.connections.listSkills(name);
 	if (result?.supported === false) {
 		isUnsupported.value = true;
 		emit("unsupported");

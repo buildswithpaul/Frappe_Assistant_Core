@@ -1,6 +1,26 @@
 <template>
 	<section class="prompts-tab" data-test="prompts-tab">
-		<p v-if="!prompts.length" class="prompts-tab__notice" data-test="empty">
+		<div v-if="reauthNeeded" class="prompts-tab__reauth" data-test="reauth-prompt">
+			<p class="prompts-tab__notice">
+				Reconnect {{ connection.server_name }} to see its prompts — its access has expired.
+			</p>
+			<button
+				type="button"
+				class="prompts-tab__try"
+				data-test="reauth-reconnect"
+				@click="$emit('reconnect', connection.server_name)"
+			>
+				Reconnect
+			</button>
+		</div>
+		<p v-else-if="!prompts.length && loading" class="prompts-tab__notice" data-test="loading">
+			Loading prompts…
+		</p>
+		<div v-else-if="!prompts.length && templateStore.error" data-test="error">
+			<p class="prompts-tab__notice">Couldn't load prompts: {{ templateStore.error }}</p>
+			<button type="button" class="prompts-tab__try" data-test="retry" @click="load">Retry</button>
+		</div>
+		<p v-else-if="!prompts.length" class="prompts-tab__notice" data-test="empty">
 			{{ connection.server_name }} offers no prompts.
 		</p>
 		<ul v-else class="prompts-tab__list">
@@ -23,13 +43,16 @@
 </template>
 
 <script setup>
-import { computed, onMounted } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { useTemplateStore } from "@/stores/templateStore";
+import { needsReauth } from "./connectionStatus";
 
 const props = defineProps({
 	connection: { type: Object, required: true },
 });
+
+defineEmits(["reconnect"]);
 
 const router = useRouter();
 const templateStore = useTemplateStore();
@@ -40,12 +63,23 @@ const prompts = computed(() =>
 	templateStore.templates.filter((t) => t.server === props.connection.server_name)
 );
 
+// Templates are fetched lazily: until the first fetch settles an empty list
+// means "not loaded yet", not "no prompts".
+const fetched = ref(templateStore.templates.length > 0);
+const loading = computed(() => !fetched.value || templateStore.isLoading);
+const reauthNeeded = computed(() => needsReauth(props.connection));
+
+async function load() {
+	await templateStore.loadTemplates();
+	fetched.value = true;
+}
+
 onMounted(() => {
-	if (!templateStore.templates.length) templateStore.loadTemplates();
+	if (!fetched.value) load();
 });
 
 function tryPrompt(prompt) {
-	router.push({ path: "/", query: { prompt: prompt.name } });
+	router.push({ path: "/", query: { template: prompt.name } });
 }
 </script>
 
@@ -54,6 +88,16 @@ function tryPrompt(prompt) {
 	margin: 0;
 	font-size: 0.8125rem;
 	color: var(--ql-text-muted);
+}
+
+.prompts-tab__reauth {
+	display: flex;
+	align-items: center;
+	gap: var(--ql-space-3);
+	padding: var(--ql-space-3) var(--ql-space-4);
+	border: 1px solid var(--ql-border);
+	border-radius: var(--ql-radius-md);
+	background: var(--ql-subtle);
 }
 
 .prompts-tab__list {
