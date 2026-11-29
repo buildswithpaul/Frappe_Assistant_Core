@@ -14,8 +14,8 @@ const page = (resources, next_cursor = null) => ({ supported: true, resources, n
 const PLAN = { uri: "notion://pages/plan", name: "Plan" };
 const ROADMAP = { uri: "notion://pages/roadmap" };
 
-async function mountPicker(server = "Notion") {
-	const wrapper = mount(ResourcePicker, { props: { server }, attachTo: document.body });
+async function mountPicker(server = "Notion", props = {}) {
+	const wrapper = mount(ResourcePicker, { props: { server, ...props }, attachTo: document.body });
 	await flushPromises();
 	return wrapper;
 }
@@ -56,6 +56,17 @@ describe("ResourcePicker", () => {
 		await search.trigger("keydown", { key: "ArrowDown" });
 		await search.trigger("keydown", { key: "Enter" });
 		expect(wrapper.emitted("pick")[0][0].uri).toBe("notion://pages/roadmap");
+	});
+
+	it("marks a resource being attached and does not pick it again", async () => {
+		api.connections.listResources.mockResolvedValue(page([PLAN, ROADMAP]));
+		wrapper = await mountPicker("Notion", { attachingUris: [PLAN.uri] });
+		const [plan, roadmap] = wrapper.findAll("[data-test=resource-option]");
+		expect(plan.find("[data-test=attaching]").text()).toBe("Attaching…");
+		expect(plan.attributes("aria-disabled")).toBe("true");
+		expect(roadmap.find("[data-test=attaching]").exists()).toBe(false);
+		await plan.trigger("click");
+		expect(wrapper.emitted("pick")).toBeUndefined();
 	});
 
 	it("closes on Escape", async () => {

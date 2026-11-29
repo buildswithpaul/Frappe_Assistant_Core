@@ -4,7 +4,7 @@ import { getCurrentInstance, onBeforeUnmount, ref } from "vue";
 // bundles, so each has its own; within one, a single InputArea is mounted at a time (the hero
 // slot or the bottom dock).
 let receiver = null;
-// Files handed over before any composer mounted, given to the first one that does.
+// Hand-overs that arrived before any composer mounted, given to the first one that does.
 let waiting = [];
 
 /**
@@ -14,7 +14,7 @@ let waiting = [];
 export function onComposerFiles(add) {
 	receiver = add;
 	if (waiting.length) {
-		const files = waiting;
+		const files = waiting.flatMap((handOver) => handOver.files);
 		waiting = [];
 		add(files);
 	}
@@ -28,10 +28,19 @@ export function onComposerFiles(add) {
 /**
  * Give files to the composer as if picked with the attach button. A hand-off link can land
  * before the composer renders (onboarding checks gate it), so the files wait for it.
+ * Returns a cancel that withdraws files still waiting; the caller cancels when the chat
+ * that asked goes away, so they never land in another conversation's composer.
  */
 export function handToComposer(files) {
-	if (receiver) receiver(files);
-	else waiting.push(...files);
+	if (receiver) {
+		receiver(files);
+		return () => {};
+	}
+	const handOver = { files };
+	waiting.push(handOver);
+	return () => {
+		waiting = waiting.filter((entry) => entry !== handOver);
+	};
 }
 
 const carriesFiles = (event) => Array.from(event.dataTransfer?.types || []).includes("Files");

@@ -97,6 +97,34 @@ describe("useComposerResources", () => {
 		expect(addFiles).toHaveBeenCalledTimes(1);
 	});
 
+	it("shows the resource as attaching while it is read and ignores a second pick of it", async () => {
+		let finish;
+		api.connections.readResource.mockReturnValue(new Promise((r) => (finish = r)));
+		const { glue, addFiles } = mountGlue();
+		glue.openPicker("Notion");
+		const first = glue.pickResource({ server: "Notion", uri: "n://p/1", name: "Plan" });
+		expect(glue.attachingUris.value).toEqual(["n://p/1"]);
+		expect(glue.pickerServer.value).toBe("Notion");
+
+		expect(await glue.pickResource({ server: "Notion", uri: "n://p/1", name: "Plan" })).toBe(false);
+		expect(api.connections.readResource).toHaveBeenCalledTimes(1);
+
+		finish({ supported: true, text: "# Hi", file_name: "Plan.md", mime_type: "text/markdown" });
+		await first;
+		expect(glue.attachingUris.value).toEqual([]);
+		expect(addFiles).toHaveBeenCalledTimes(1);
+	});
+
+	it("keeps the picker open after a refusal so another resource can be picked", async () => {
+		api.connections.readResource.mockResolvedValue({ supported: true, refused: "Too large" });
+		const { glue, addFiles } = mountGlue();
+		glue.openPicker("Notion");
+		expect(await glue.pickResource({ server: "Notion", uri: "n://p/1", name: "Plan" })).toBe(false);
+		expect(glue.pickerServer.value).toBe("Notion");
+		expect(glue.attachingUris.value).toEqual([]);
+		expect(addFiles).not.toHaveBeenCalled();
+	});
+
 	it("goes to Connections settings from the hint", async () => {
 		const { glue, plusOpen, router } = mountGlue();
 		plusOpen.value = true;

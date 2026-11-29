@@ -29,6 +29,7 @@
 				<ResourcePicker
 					v-if="resources.pickerServer.value"
 					:server="resources.pickerServer.value"
+					:attaching-uris="resources.attachingUris.value"
 					@pick="resources.pickResource"
 					@close="resources.pickerServer.value = null"
 				/>

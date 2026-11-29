@@ -3,24 +3,24 @@
 		ref="rootRef"
 		class="resource-picker"
 		role="dialog"
-		:aria-label="`Attach from ${server}`"
+		:aria-label="__('Attach from {0}', [server])"
 		@keydown="onKeydown"
 	>
 		<div class="picker-header">
-			<span class="picker-title">Attach from {{ server }}</span>
-			<button type="button" class="picker-close" aria-label="Close" @click="$emit('close')">×</button>
+			<span class="picker-title">{{ __("Attach from {0}", [server]) }}</span>
+			<button type="button" class="picker-close" :aria-label="__('Close')" @click="$emit('close')">×</button>
 		</div>
 
 		<p v-if="!list.supported.value" class="picker-notice" data-test="unsupported">
-			{{ server }} can't share resources with this site yet.
+			{{ __("{0} can't share resources with this site yet.", [server]) }}
 		</p>
 		<template v-else>
 			<input
 				ref="searchRef"
 				type="search"
 				class="picker-search"
-				placeholder="Search resources"
-				aria-label="Search resources"
+				:placeholder="__('Search resources')"
+				:aria-label="__('Search resources')"
 				aria-controls="resource-picker-options"
 				:aria-activedescendant="activeId"
 				:value="list.query.value"
@@ -28,13 +28,13 @@
 				@input="list.search($event.target.value)"
 			/>
 
-			<p v-if="!items.length && list.loading.value" class="picker-notice">Loading resources…</p>
+			<p v-if="!items.length && list.loading.value" class="picker-notice">{{ __("Loading resources…") }}</p>
 			<div v-else-if="!items.length && list.error.value" class="picker-notice">
-				Couldn't load resources: {{ list.error.value }}
-				<button type="button" class="picker-link" @click="list.load">Retry</button>
+				{{ __("Couldn't load resources: {0}", [list.error.value]) }}
+				<button type="button" class="picker-link" @click="list.load">{{ __("Retry") }}</button>
 			</div>
 			<p v-else-if="!items.length" class="picker-notice" data-test="empty">
-				{{ list.query.value ? "No resources match." : `${server} offers no resources.` }}
+				{{ list.query.value ? __("No resources match.") : __("{0} offers no resources.", [server]) }}
 			</p>
 
 			<ul v-else id="resource-picker-options" class="picker-options" role="listbox">
@@ -44,21 +44,30 @@
 					:key="resource.uri"
 					:ref="(el) => (optionRefs[index] = el)"
 					class="picker-option"
-					:class="{ 'picker-option-active': index === activeIndex }"
+					:class="{
+						'picker-option-active': index === activeIndex,
+						'picker-option-attaching': attachingUris.includes(resource.uri),
+					}"
 					role="option"
 					:aria-selected="index === activeIndex"
+					:aria-disabled="attachingUris.includes(resource.uri)"
 					data-test="resource-option"
 					@mouseenter="activeIndex = index"
 					@mousedown.prevent
 					@click="pick(resource)"
 				>
 					<span class="option-name">{{ resourceDisplayName(resource) }}</span>
+					<span
+						v-if="attachingUris.includes(resource.uri)"
+						class="option-desc"
+						data-test="attaching"
+					>{{ __("Attaching…") }}</span>
 					<span v-if="resource.description" class="option-desc">{{ resource.description }}</span>
 				</li>
 			</ul>
 
 			<p v-if="items.length && list.error.value" class="picker-notice">
-				Couldn't load more: {{ list.error.value }}
+				{{ __("Couldn't load more: {0}", [list.error.value]) }}
 			</p>
 			<button
 				v-if="list.nextCursor.value"
@@ -68,7 +77,7 @@
 				data-test="load-more"
 				@click="list.loadMore"
 			>
-				{{ list.loading.value ? "Loading…" : "Load more" }}
+				{{ list.loading.value ? __("Loading…") : __("Load more") }}
 			</button>
 		</template>
 	</div>
@@ -78,9 +87,12 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { resourceDisplayName, useResourceList } from "@/composables/useResourceAttach";
 import { eventWithin } from "@/utils/eventPath";
+import { __ } from "@/utils/i18n";
 
 const props = defineProps({
 	server: { type: String, required: true },
+	// Resources of this server being read for attaching: shown as such, not picked again.
+	attachingUris: { type: Array, default: () => [] },
 });
 
 const emit = defineEmits(["pick", "close"]);
@@ -102,6 +114,7 @@ watch(items, (next, previous) => {
 });
 
 function pick(resource) {
+	if (props.attachingUris.includes(resource.uri)) return;
 	emit("pick", { server: props.server, uri: resource.uri, name: resourceDisplayName(resource) });
 }
 
@@ -214,6 +227,11 @@ onUnmounted(() => document.removeEventListener("pointerdown", onPointerDownOutsi
 
 .picker-option-active {
 	background: var(--ql-subtle);
+}
+
+.picker-option-attaching {
+	cursor: progress;
+	opacity: 0.7;
 }
 
 .option-name {

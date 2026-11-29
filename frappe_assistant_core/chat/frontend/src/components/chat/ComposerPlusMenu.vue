@@ -20,7 +20,7 @@
 					<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
 						d="M13.8 10.2a4 4 0 00-5.6 0l-3 3a4 4 0 005.6 5.6l1.1-1.1m-1.7-7.9l1.1-1.1a4 4 0 015.6 5.6l-3 3a4 4 0 01-5.6 0" />
 				</svg>
-				<span>From {{ server }}…</span>
+				<span>{{ __("From {0}…", [server]) }}</span>
 			</button>
 			<button
 				v-if="showConnectHint && !resourceServers.length"
@@ -31,7 +31,7 @@
 				<svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
 					<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v14M5 12h14" />
 				</svg>
-				<span>Connect GitHub, Notion… to attach from them</span>
+				<span>{{ __("Connect GitHub, Notion… to attach from them") }}</span>
 			</button>
 
 			<button
@@ -75,6 +75,7 @@
 <script setup>
 import { ref, onMounted, onUnmounted } from "vue";
 import { eventMatches, eventWithin } from "@/utils/eventPath";
+import { __ } from "@/utils/i18n";
 
 const props = defineProps({
 	open: { type: Boolean, default: false },

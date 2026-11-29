@@ -14,6 +14,12 @@ export function useComposerResources({ addFiles, plusOpen }) {
 	const router = inject(routerKey, null);
 	const { attach } = useResourceAttach({ addFiles });
 	const pickerServer = ref(null);
+	// Resources being read for attaching, as { server, uri }.
+	const attaching = ref([]);
+	const isAttaching = (server, uri) => attaching.value.some((a) => a.server === server && a.uri === uri);
+	const attachingUris = computed(() =>
+		attaching.value.filter((a) => a.server === pickerServer.value).map((a) => a.uri)
+	);
 
 	watch(plusOpen, (open) => {
 		if (open) connectionsStore.load();
@@ -27,9 +33,16 @@ export function useComposerResources({ addFiles, plusOpen }) {
 		plusOpen.value = false;
 	}
 
-	function pickResource({ server, uri, name }) {
-		pickerServer.value = null;
-		return attach(server, uri, name);
+	// The picker stays open while the resource is read, showing it as attaching; a second
+	// pick of the same one is ignored. It closes once the file is in the composer, and stays
+	// open after a failure (the toast says why) so another can be picked.
+	async function pickResource({ server, uri, name }) {
+		if (isAttaching(server, uri)) return false;
+		attaching.value = [...attaching.value, { server, uri }];
+		const attached = await attach(server, uri, name);
+		attaching.value = attaching.value.filter((a) => a.server !== server || a.uri !== uri);
+		if (attached && pickerServer.value === server) pickerServer.value = null;
+		return attached;
 	}
 
 	function openConnections() {
@@ -37,5 +50,13 @@ export function useComposerResources({ addFiles, plusOpen }) {
 		router?.push({ name: "SettingsConnections" });
 	}
 
-	return { resourceServers, showConnectHint, pickerServer, openPicker, pickResource, openConnections };
+	return {
+		resourceServers,
+		showConnectHint,
+		pickerServer,
+		attachingUris,
+		openPicker,
+		pickResource,
+		openConnections,
+	};
 }

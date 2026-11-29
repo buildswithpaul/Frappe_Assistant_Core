@@ -123,6 +123,23 @@ describe("handToComposer", () => {
 		composer();
 		expect(add).toHaveBeenCalledTimes(1);
 	});
+
+	it("gives nothing once the hand-over was withdrawn", () => {
+		// The chat that asked unmounted before any composer rendered.
+		const cancel = handToComposer([makeFile()]);
+		cancel();
+		const add = composer();
+		expect(add).not.toHaveBeenCalled();
+	});
+
+	it("withdraws only its own files", () => {
+		const kept = makeFile("kept.csv");
+		const cancel = handToComposer([makeFile("withdrawn.csv")]);
+		handToComposer([kept]);
+		cancel();
+		const add = composer();
+		expect(add).toHaveBeenCalledWith([kept]);
+	});
 });
 
 describe("InputArea takes dropped files", () => {

@@ -1,6 +1,7 @@
 import { onBeforeUnmount, ref, toValue, watch } from "vue";
 import api from "@/api/client";
 import { useToast } from "@/composables/useToast";
+import { __ } from "@/utils/i18n";
 
 export const SEARCH_DEBOUNCE_MS = 300;
 
@@ -12,7 +13,13 @@ export function resourceDisplayName(resource) {
 }
 
 function base64ToBytes(base64) {
-	const binary = atob(base64);
+	let binary;
+	try {
+		binary = atob(base64);
+	} catch {
+		// InvalidCharacterError: the server sent data that is not base64.
+		throw new Error(__("Couldn't attach that resource."));
+	}
 	const bytes = new Uint8Array(binary.length);
 	for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
 	return bytes;
@@ -23,7 +30,7 @@ function base64ToBytes(base64) {
  * and prepended the source header to text; a resource it refused throws its reason.
  */
 export function resourceToFile(result) {
-	if (result?.supported === false) throw new Error("This connection cannot share its resources.");
+	if (result?.supported === false) throw new Error(__("This connection cannot share its resources."));
 	if (result?.refused) throw new Error(result.refused);
 	const options = { type: result.mime_type || "" };
 	if (result.blob != null) return new File([base64ToBytes(result.blob)], result.file_name, options);
@@ -43,7 +50,7 @@ export function useResourceAttach({ addFiles }) {
 			addFiles([resourceToFile(result)]);
 			return true;
 		} catch (err) {
-			showError(err?.userMessage || err?.message || "Couldn't attach that resource.");
+			showError(err?.userMessage || err?.message || __("Couldn't attach that resource."));
 			return false;
 		}
 	}

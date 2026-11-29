@@ -117,6 +117,13 @@ describe("resourceToFile", () => {
 		expect(file.size).toBe(70);
 	});
 
+	it("says it couldn't attach when the image data is not base64", () => {
+		// atob throws InvalidCharacterError, whose own message means nothing to a user.
+		expect(() => resourceToFile({ blob: "not base64!", file_name: "a.png", mime_type: "image/png" })).toThrow(
+			"Couldn't attach that resource."
+		);
+	});
+
 	it("throws the server's reason for a refused resource", () => {
 		expect(() => resourceToFile({ refused: "Too large" })).toThrow("Too large");
 	});

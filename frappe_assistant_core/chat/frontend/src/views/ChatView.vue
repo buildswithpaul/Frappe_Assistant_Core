@@ -300,7 +300,6 @@ import { useTemplateExecution } from "@/composables/useTemplateExecution";
 import { usePromptFromRoute } from "@/composables/usePromptFromRoute";
 import { useSupportFromRoute } from "@/composables/useSupportFromRoute";
 import { useConnectionHandoff } from "@/composables/useConnectionHandoff";
-import { useResourceAttach } from "@/composables/useResourceAttach";
 import { useTemplateStore } from "@/stores/templateStore";
 import { useSupportStore } from "@/stores/supportStore";
 import { useChatViewInit } from "@/composables/useChatViewInit";
@@ -413,11 +412,14 @@ watch(
 	() => openTemplateBrowser()
 );
 
+// Links that pre-fill or attach act only on a fresh chat, never an open conversation.
+const isNewChat = () => !route.params.sessionId && messages.value.length === 0;
+
 usePromptFromRoute({
 	route,
 	router,
 	pendingPrompt,
-	isNewChat: () => !route.params.sessionId && messages.value.length === 0,
+	isNewChat,
 	// On a phone the page would cover the composer the prompt waits in, as PagesView's share says.
 	openPage: (name) => {
 		if (!isNarrow()) usePagePanel().open(name);
@@ -431,7 +433,8 @@ useConnectionHandoff({
 	router,
 	templateStore: useTemplateStore(),
 	useTemplate,
-	attach: useResourceAttach({ addFiles: handToComposer }).attach,
+	isNewChat,
+	handToComposer,
 	notify: showError,
 });
 

@@ -1,6 +1,10 @@
-import { watch } from "vue";
+import { onBeforeUnmount, watch } from "vue";
+import { useResourceAttach } from "@/composables/useResourceAttach";
+import { __ } from "@/utils/i18n";
 
-const ATTACH_PARAMS = ["attach_server", "attach_uri", "attach_name"];
+const HANDOFF_PARAMS = ["template", "attach_server", "attach_uri", "attach_name"];
+
+const param = (value) => (typeof value === "string" && value ? value : null);
 
 function templatesSettled(templateStore) {
 	// loadTemplates sets isLoading before its first await, so the wait below sees it.
@@ -21,33 +25,62 @@ function templatesSettled(templateStore) {
 /**
  * Hand-offs from a connection's detail view into a new chat. `?template=<name>`
  * starts that prompt template (`?prompt=` stays usePromptFromRoute's literal text);
- * `?attach_server=&attach_uri=[&attach_name=]` attaches that resource. Each strips its
- * params first, so a refresh cannot run it again.
+ * `?attach_server=&attach_uri=[&attach_name=]` attaches that resource. The params are
+ * always stripped, so a refresh cannot run them again, but act only on a new chat, as
+ * `?prompt=` does: an existing conversation's draft is not theirs to fill.
+ *
+ * A resource still being read, or waiting for the composer to render, is dropped when
+ * this view unmounts or the conversation changes: it belongs to the chat that asked.
  */
-export function useConnectionHandoff({ route, router, templateStore, useTemplate, attach, notify }) {
-	function strip(params) {
-		const query = { ...route.query };
-		params.forEach((param) => (query[param] = undefined));
-		router.replace({ path: route.path, query, hash: route.hash });
+export function useConnectionHandoff({
+	route,
+	router,
+	templateStore,
+	useTemplate,
+	isNewChat,
+	handToComposer,
+	notify,
+}) {
+	let generation = 0;
+	let cancels = [];
+
+	function dropPendingAttachments() {
+		generation++;
+		cancels.forEach((cancel) => cancel());
+		cancels = [];
+	}
+
+	// Files reach the composer only while the hand-off that read them is still current.
+	function addFilesForThisChat() {
+		const mine = generation;
+		return (files) => {
+			if (mine === generation) cancels.push(handToComposer(files));
+		};
 	}
 
 	async function applyTemplate(name) {
-		if (name === undefined) return;
-		strip(["template"]);
-		if (typeof name !== "string" || !name) return;
 		await templatesSettled(templateStore);
 		const template = templateStore.templates.find((t) => t.name === name);
 		if (template) useTemplate(template);
-		else notify("That prompt is no longer available");
+		else notify(__("That prompt is no longer available"));
 	}
 
-	function applyAttach([server, uri, name]) {
-		if (server === undefined && uri === undefined) return;
-		strip(ATTACH_PARAMS);
-		if (typeof server !== "string" || typeof uri !== "string" || !server || !uri) return;
-		attach(server, uri, typeof name === "string" && name ? name : null);
+	function apply(values) {
+		const present = HANDOFF_PARAMS.filter((_, i) => values[i] !== undefined);
+		if (!present.length) return;
+		const query = { ...route.query };
+		present.forEach((key) => (query[key] = undefined));
+		router.replace({ path: route.path, query, hash: route.hash });
+		if (!isNewChat()) return;
+
+		const [template, server, uri, name] = values.map(param);
+		if (template) applyTemplate(template);
+		if (server && uri) {
+			useResourceAttach({ addFiles: addFilesForThisChat() }).attach(server, uri, name);
+		}
 	}
 
-	watch(() => route.query.template, applyTemplate, { immediate: true });
-	watch(() => ATTACH_PARAMS.map((param) => route.query[param]), applyAttach, { immediate: true });
+	watch(() => HANDOFF_PARAMS.map((key) => route.query[key]), apply, { immediate: true });
+	watch(() => route.params.sessionId, dropPendingAttachments);
+	onBeforeUnmount(dropPendingAttachments);
 }
