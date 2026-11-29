@@ -25,6 +25,7 @@
 					:query="slashQuery"
 					@pick="handleSlashPick"
 					@browse-all="handleBrowseAll"
+					@open-connections="resources.openConnections"
 				/>
 				<ResourcePicker
 					v-if="resources.pickerServer.value"
