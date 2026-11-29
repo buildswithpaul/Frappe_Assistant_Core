@@ -1,0 +1,107 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { setActivePinia, createPinia } from "pinia";
+
+vi.mock("@/api/client", () => ({
+	api: { connections: { list: vi.fn() } },
+}));
+
+import { api } from "@/api/client";
+import { useConnectionsStore } from "./connectionsStore";
+
+const row = (over = {}) => ({
+	server_name: "Acme",
+	enabled: true,
+	status: "Active",
+	managed: false,
+	...over,
+});
+
+const respond = (connections, ar_unreachable = false) =>
+	api.connections.list.mockResolvedValue({ connections, ar_unreachable });
+
+describe("connectionsStore", () => {
+	beforeEach(() => {
+		setActivePinia(createPinia());
+		api.connections.list.mockReset();
+	});
+
+	it("load() twice fetches once; force fetches again", async () => {
+		respond([row()]);
+		const store = useConnectionsStore();
+		await store.load();
+		await store.load();
+		expect(api.connections.list).toHaveBeenCalledTimes(1);
+		await store.load({ force: true });
+		expect(api.connections.list).toHaveBeenCalledTimes(2);
+	});
+
+	it("invalidate() makes the next load fetch again", async () => {
+		respond([row()]);
+		const store = useConnectionsStore();
+		await store.load();
+		store.invalidate();
+		await store.load();
+		expect(api.connections.list).toHaveBeenCalledTimes(2);
+	});
+
+	it("usable drops disabled and non-Active rows", async () => {
+		respond([
+			row({ server_name: "A" }),
+			row({ server_name: "B", enabled: false }),
+			row({ server_name: "C", status: "Token Expired" }),
+		]);
+		const store = useConnectionsStore();
+		await store.load();
+		expect(store.usable.map((r) => r.server_name)).toEqual(["A"]);
+	});
+
+	it("external drops managed rows; hasExternal follows", async () => {
+		respond([row({ server_name: "Site", managed: true })]);
+		const store = useConnectionsStore();
+		await store.load();
+		expect(store.external).toEqual([]);
+		expect(store.hasExternal).toBe(false);
+		await store.load({ force: true });
+		respond([row({ server_name: "Site", managed: true }), row({ server_name: "Gh" })]);
+		await store.load({ force: true });
+		expect(store.external.map((r) => r.server_name)).toEqual(["Gh"]);
+		expect(store.hasExternal).toBe(true);
+	});
+
+	it("withResources keeps unmeasured (null) and drops zero", async () => {
+		respond([
+			row({ server_name: "Null", resource_count: null }),
+			row({ server_name: "Some", resource_count: 3 }),
+			row({ server_name: "None", resource_count: 0 }),
+			row({ server_name: "Absent" }),
+		]);
+		const store = useConnectionsStore();
+		await store.load();
+		expect(store.withResources.map((r) => r.server_name)).toEqual(["Null", "Some", "Absent"]);
+	});
+
+	it("byName finds a row by server_name", async () => {
+		respond([row({ server_name: "Acme" })]);
+		const store = useConnectionsStore();
+		await store.load();
+		expect(store.byName("Acme").server_name).toBe("Acme");
+		expect(store.byName("Nope")).toBeUndefined();
+	});
+
+	it("a failed load sets loadError and keeps the previous rows", async () => {
+		respond([row()]);
+		const store = useConnectionsStore();
+		await store.load();
+		api.connections.list.mockRejectedValue(new Error("boom"));
+		await store.load({ force: true });
+		expect(store.loadError).toBe("boom");
+		expect(store.connections).toHaveLength(1);
+	});
+
+	it("records ar_unreachable", async () => {
+		respond([], true);
+		const store = useConnectionsStore();
+		await store.load();
+		expect(store.arUnreachable).toBe(true);
+	});
+});
