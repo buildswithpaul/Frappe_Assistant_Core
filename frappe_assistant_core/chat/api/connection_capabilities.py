@@ -118,7 +118,11 @@ def list_connection_skills(server_name: str) -> dict:
     payload = _call_or_none(client, "list_skills", user_id=user_id, server_name=server_name)
     if payload is None:
         return {"supported": False, "skills": []}
-    return {"supported": True, "skills": payload.get("skills") or []}
+    result = {"supported": True, "skills": payload.get("skills") or []}
+    # Absent on an AR that predates it; the UI tells "none stored" from "not reported".
+    if payload.get("blocked_uris") is not None:
+        result["blocked_uris"] = payload["blocked_uris"]
+    return result
 
 
 @frappe.whitelist(methods=["POST"])

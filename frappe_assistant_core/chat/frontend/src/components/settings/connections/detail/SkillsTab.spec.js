@@ -95,6 +95,24 @@ describe("SkillsTab", () => {
 		]);
 	});
 
+	it("keeps a stored block on first load from the blocked_uris AR reports", async () => {
+		// AR list_skills returns the stored list beside the offered skills
+		// (assistant_runtime/api/users/mcp_servers.py, `blocked_uris`), including a
+		// URI the server no longer offers.
+		api.connections.listSkills.mockResolvedValue({
+			supported: true,
+			skills: [SKILLS[0]],
+			blocked_uris: ["x://s/gone"],
+		});
+		const w = await mountTab();
+		await switchesOf(w)[0].setValue(false);
+		await flushPromises();
+		expect(api.connections.setSkillVisibility).toHaveBeenCalledWith("GitHub", [
+			"x://s/gone",
+			"x://s/triage",
+		]);
+	});
+
 	it("shows All on as on, off, or mixed", async () => {
 		const state = async (skills) => {
 			api.connections.listSkills.mockResolvedValue({ supported: true, skills });

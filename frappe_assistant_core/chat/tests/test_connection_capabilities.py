@@ -66,6 +66,14 @@ class TestConnectionCapabilities(BaseAssistantTest):
         self.assertEqual(cc.list_connection_skills("GitHub"), {"supported": True, "skills": skills})
         self.client.list_skills.assert_called_once_with(user_id=ANY, server_name="GitHub")
 
+    def test_the_stored_blocked_uris_pass_through(self):
+        # AR list_skills returns blocked_uris beside skills (mcp_servers.py list_skills).
+        self.client.list_skills.return_value = {"skills": [], "blocked_uris": ["x://s/gone"]}
+        self.assertEqual(
+            cc.list_connection_skills("GitHub"),
+            {"supported": True, "skills": [], "blocked_uris": ["x://s/gone"]},
+        )
+
     def test_an_ar_without_skills_reads_unsupported(self):
         self.client.list_skills.side_effect = ARAPIError("not found", status_code=404)
         self.assertEqual(cc.list_connection_skills("GitHub"), {"supported": False, "skills": []})

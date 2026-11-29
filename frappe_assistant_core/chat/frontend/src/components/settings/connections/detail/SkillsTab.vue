@@ -136,11 +136,12 @@ async function load() {
 	skills.value = result?.skills || [];
 	const listed = new Set(skills.value.map((s) => s.uri));
 	// AR lists only the skills the server offers now, so a stored block on a skill it
-	// stopped offering is invisible here. One this tab has already seen stays blocked,
-	// so a later write never silently unblocks it.
+	// stopped offering has no row. `blocked_uris` carries the whole stored list; an AR
+	// that predates it falls back to URIs this tab already saw, so a later write never
+	// silently unblocks them.
 	const stale = [...blockedUris.value].filter((uri) => !listed.has(uri));
 	blockedUris.value = new Set([
-		...stale,
+		...(result?.blocked_uris ?? stale),
 		...skills.value.filter((s) => s.blocked).map((s) => s.uri),
 	]);
 }
