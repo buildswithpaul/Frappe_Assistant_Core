@@ -3,31 +3,34 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { setActivePinia, createPinia } from "pinia";
 import ConnectionsSettings from "@/components/settings/ConnectionsSettings.vue";
 import ConnectionForm from "@/components/settings/connections/ConnectionForm.vue";
-import ToolVisibilityModal from "@/components/settings/connections/ToolVisibilityModal.vue";
+import ConnectionCard from "@/components/settings/connections/ConnectionCard.vue";
+import ExternalClientsPanel from "@/components/settings/connections/ExternalClientsPanel.vue";
+import { useConnectionsStore } from "@/stores/connectionsStore";
+import realRouter from "@/router";
 
-vi.mock("@/api/client", () => ({
-	default: {
+vi.mock("@/api/client", () => {
+	const api = {
 		connections: {
 			list: vi.fn(),
 			add: vi.fn().mockResolvedValue({ success: true }),
 			remove: vi.fn().mockResolvedValue({ success: true }),
 			setEnabled: vi.fn().mockResolvedValue({ success: true }),
 			test: vi.fn().mockResolvedValue({ success: true, tools: ["a"], tool_count: 1 }),
-			setToolVisibility: vi.fn().mockResolvedValue({ success: true }),
 		},
-		tools: {
-			listPreferences: vi.fn().mockResolvedValue({ preferences: {} }),
-			setPreference: vi.fn().mockResolvedValue({ success: true }),
-		},
-	},
-}));
+	};
+	// The page imports the default export, connectionsStore the named one; they
+	// are the same object in api/client.js.
+	return { api, default: api };
+});
 
 // ConnectionsSettings now reads the ?connect= deep link on mount (Part 4 task
 // 10 wires ConnectWizard in), so it needs a router even in tests that never
 // touch that path.
-vi.mock("vue-router", () => ({
+const push = vi.fn();
+vi.mock("vue-router", async (importOriginal) => ({
+	...(await importOriginal()),
 	useRoute: () => ({ query: {} }),
-	useRouter: () => ({ replace: vi.fn() }),
+	useRouter: () => ({ replace: vi.fn(), push }),
 }));
 
 import api from "@/api/client";
@@ -106,199 +109,41 @@ describe("ConnectionsSettings", () => {
 		expect(form.props("existingNames")).not.toContain("Acme CRM");
 	});
 
-	// Regression test for CONTROLLER NOTE requirements 2 & 3: ToolVisibilityModal
-	// seeds its checkbox state once at mount with no watch on props, so opening
-	// it for a second, different server must produce a fresh mount rather than
-	// prop-updating a stale instance.
-	it("reflects the newly opened server's tools, not a stale server's", async () => {
-		api.connections.list.mockResolvedValue({ connections: rows, ar_unreachable: false });
-		api.connections.test.mockResolvedValueOnce({
-			success: true,
-			tools: ["alpha", "beta"],
-			tool_count: 2,
-		});
-		const w = mount(ConnectionsSettings);
-		await flushPromises();
-
-		await w
-			.findAll('[data-test="connection-card"]')[0]
-			.find('[data-test="tools"]')
-			.trigger("click");
-		await flushPromises();
-		let modal = w.findComponent(ToolVisibilityModal);
-		expect(modal.exists()).toBe(true);
-		expect(modal.props("tools")).toEqual(["alpha", "beta"]);
-
-		await modal.vm.$emit("close");
-		await flushPromises();
-		expect(w.findComponent(ToolVisibilityModal).exists()).toBe(false);
-
-		api.connections.test.mockResolvedValueOnce({
-			success: true,
-			tools: ["gamma"],
-			tool_count: 1,
-		});
-		await w
-			.findAll('[data-test="connection-card"]')[1]
-			.find('[data-test="tools"]')
-			.trigger("click");
-		await flushPromises();
-		modal = w.findComponent(ToolVisibilityModal);
-		expect(modal.exists()).toBe(true);
-		expect(modal.props("tools")).toEqual(["gamma"]);
-		expect(modal.props("tools")).not.toContain("alpha");
-	});
-
-	it("seeds the tools modal from the connection's real blocked_tools, not always empty", async () => {
-		const rowsWithBlocked = [
-			{ server_name: "Main Frappe Site", managed: true, status: "Active", blocked_tools: [] },
-			{
-				server_name: "Acme CRM",
-				managed: false,
-				status: "Active",
-				blocked_tools: ["delete_record"],
-			},
-		];
-		api.connections.list.mockResolvedValue({ connections: rowsWithBlocked, ar_unreachable: false });
-		api.connections.test.mockResolvedValueOnce({
-			success: true,
-			tools: ["delete_record", "send_email"],
-			tool_count: 2,
-		});
-		const w = mount(ConnectionsSettings);
-		await flushPromises();
-
-		await w
-			.findAll('[data-test="connection-card"]')[1]
-			.find('[data-test="tools"]')
-			.trigger("click");
-		await flushPromises();
-
-		const modal = w.findComponent(ToolVisibilityModal);
-		expect(modal.exists()).toBe(true);
-		expect(modal.props("blocked")).toEqual(["delete_record"]);
-	});
-
-	it("reloads after saving tool visibility, so a same-session reopen reflects the new state", async () => {
-		const initialRows = [
-			{ server_name: "Main Frappe Site", managed: true, status: "Active", blocked_tools: [] },
-			{ server_name: "Acme CRM", managed: false, status: "Active", blocked_tools: [] },
-		];
-		const updatedRows = [
-			{ server_name: "Main Frappe Site", managed: true, status: "Active", blocked_tools: [] },
-			{
-				server_name: "Acme CRM",
-				managed: false,
-				status: "Active",
-				blocked_tools: ["delete_record"],
-			},
-		];
-		api.connections.list
-			.mockResolvedValueOnce({ connections: initialRows, ar_unreachable: false })
-			.mockResolvedValueOnce({ connections: updatedRows, ar_unreachable: false });
-		api.connections.test.mockResolvedValue({
-			success: true,
-			tools: ["delete_record", "send_email"],
-			tool_count: 2,
-		});
-
-		const w = mount(ConnectionsSettings);
-		await flushPromises();
-
-		await w
-			.findAll('[data-test="connection-card"]')[1]
-			.find('[data-test="tools"]')
-			.trigger("click");
-		await flushPromises();
-
-		let modal = w.findComponent(ToolVisibilityModal);
-		modal.vm.$emit("save", { server_name: "Acme CRM", blocked_tools: ["delete_record"] });
-		await flushPromises();
-
-		expect(api.connections.setToolVisibility).toHaveBeenCalledWith("Acme CRM", [
-			"delete_record",
-		]);
-		expect(api.connections.list).toHaveBeenCalledTimes(2);
-
-		await w
-			.findAll('[data-test="connection-card"]')[1]
-			.find('[data-test="tools"]')
-			.trigger("click");
-		await flushPromises();
-
-		modal = w.findComponent(ToolVisibilityModal);
-		expect(modal.props("blocked")).toEqual(["delete_record"]);
-	});
-
-	it("saves approval preferences alongside visibility", async () => {
-		// Visibility and approval are two different stores in AR — what the
-		// model is shown, and what happens when it calls. One picker writes
-		// both, so a save that only reached one of them is a half-applied rule.
+	it("opens the detail route for a card, with the server name encoded as one segment", async () => {
 		api.connections.list.mockResolvedValue({ connections: rows, ar_unreachable: false });
 		const w = mount(ConnectionsSettings);
 		await flushPromises();
 
-		await w
-			.findAll('[data-test="connection-card"]')[0]
-			.find('[data-test="tools"]')
-			.trigger("click");
-		await flushPromises();
+		await w.findAllComponents(ConnectionCard)[1].vm.$emit("open", "R&D / Notion");
 
-		w.findComponent(ToolVisibilityModal).vm.$emit("save", {
-			server_name: "Main Frappe Site",
-			blocked_tools: ["drop_table"],
-			preferences: [{ tool_name: "search", preference: "always_allow" }],
-		});
-		await flushPromises();
-
-		expect(api.connections.setToolVisibility).toHaveBeenCalledWith("Main Frappe Site", [
-			"drop_table",
-		]);
-		expect(api.tools.setPreference).toHaveBeenCalledWith("search", "always_allow");
+		const target = push.mock.calls[0][0];
+		expect(target).toEqual({ name: "SettingsConnection", params: { server: "R&D / Notion" } });
+		// The real route table decides the URL: "/" must be escaped or the name
+		// splits into two segments. "&" is legal in a path segment, so vue-router
+		// leaves it as is. Resolving the URL back must return the original name.
+		const { path } = realRouter.resolve(target);
+		expect(path).toBe("/settings/connections/R&D%20%2F%20Notion");
+		expect(realRouter.resolve(path).params.server).toBe("R&D / Notion");
 	});
 
-	it("hands the picker the slug and managed flag it needs to name a tool", async () => {
-		// A non-managed server's tools reach the model prefixed with its slug,
-		// and preferences are stored under that name. Without the slug the
-		// picker would look up — and write — the wrong key.
-		api.connections.list.mockResolvedValue({
-			connections: [
-				{ server_name: "Acme CRM", managed: false, status: "Active", slug: "acme" },
-			],
-			ar_unreachable: false,
-		});
-		api.connections.test.mockResolvedValueOnce({
-			success: true,
-			tools: ["search"],
-			tool_details: [{ name: "search", description: "Find", read_only: true }],
-			tool_count: 1,
-		});
-		const w = mount(ConnectionsSettings);
-		await flushPromises();
-
-		await w.find('[data-test="connection-card"]').find('[data-test="tools"]').trigger("click");
-		await flushPromises();
-
-		const modal = w.findComponent(ToolVisibilityModal);
-		expect(modal.props("slug")).toBe("acme");
-		expect(modal.props("managed")).toBe(false);
-		expect(modal.props("toolDetails")).toEqual([
-			{ name: "search", description: "Find", read_only: true },
-		]);
-	});
-
-	it("still opens the picker when the preferences call fails", async () => {
+	it("renders the catalog slot, then your connections, then the external clients panel", async () => {
 		api.connections.list.mockResolvedValue({ connections: rows, ar_unreachable: false });
-		api.tools.listPreferences.mockRejectedValueOnce(new Error("AR unreachable"));
 		const w = mount(ConnectionsSettings);
 		await flushPromises();
 
-		await w
-			.findAll('[data-test="connection-card"]')[0]
-			.find('[data-test="tools"]')
-			.trigger("click");
-		await flushPromises();
+		const catalog = w.find('[data-test="catalog"]');
+		const yours = w.find('[data-test="your-connections"]');
+		const panel = w.findComponent(ExternalClientsPanel);
+		expect(yours.text()).toContain("Your connections");
+		const order = (a, b) => a.element.compareDocumentPosition(b.element);
+		expect(order(catalog, yours) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(order(yours, panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+	});
 
-		expect(w.findComponent(ToolVisibilityModal).exists()).toBe(true);
+	it("reads the list from the shared store", async () => {
+		api.connections.list.mockResolvedValue({ connections: rows, ar_unreachable: false });
+		mount(ConnectionsSettings);
+		await flushPromises();
+		expect(useConnectionsStore().connections).toEqual(rows);
 	});
 });

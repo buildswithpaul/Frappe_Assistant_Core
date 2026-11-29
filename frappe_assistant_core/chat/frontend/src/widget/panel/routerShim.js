@@ -20,6 +20,7 @@ const NAMED_ROUTES = [
 	["MyTickets", "/settings/my-tickets"],
 	["settings-routing", "/settings/routing"],
 	["SettingsConnections", "/settings/connections"],
+	["SettingsConnection", "/settings/connections/:server"],
 	["settings-memory", "/settings/memory"],
 	["settings-users", "/settings/users"],
 	["settings-packs", "/settings/packs"],

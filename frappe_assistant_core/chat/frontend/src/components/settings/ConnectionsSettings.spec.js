@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
+import { createPinia, setActivePinia } from "pinia";
 
 const list = vi.fn();
 const replace = vi.fn();
@@ -45,6 +46,7 @@ const mountSettings = () =>
 
 describe("ConnectionsSettings add path", () => {
 	beforeEach(() => {
+		setActivePinia(createPinia());
 		list.mockReset().mockResolvedValue({ connections: [] });
 		replace.mockReset();
 		route.query = {};
@@ -84,6 +86,7 @@ describe("ConnectionsSettings add path", () => {
 
 describe("ConnectionsSettings deep link", () => {
 	beforeEach(() => {
+		setActivePinia(createPinia());
 		list.mockReset().mockResolvedValue({ connections: [] });
 		replace.mockReset();
 		route.query = {};
@@ -104,6 +107,7 @@ describe("ConnectionsSettings deep link", () => {
 
 describe("ConnectionsSettings reconnect", () => {
 	beforeEach(() => {
+		setActivePinia(createPinia());
 		replace.mockReset();
 		route.query = {};
 		list.mockReset().mockResolvedValue({

@@ -80,9 +80,9 @@ describe("ConnectionCard edit affordance", () => {
 		);
 	});
 
-	it("still offers Tools and Test on a wizard-built connection", () => {
+	it("still offers Test and the detail view on a wizard-built connection", () => {
 		const w = card({ ...ACME, auth_type: "MCPOAuth" });
-		expect(w.find('[data-test="tools"]').exists()).toBe(true);
+		expect(w.find('[data-test="open"]').exists()).toBe(true);
 		expect(w.find('[data-test="test"]').exists()).toBe(true);
 	});
 });

@@ -1,0 +1,238 @@
+import { computed, onMounted, ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import api from "@/api/client";
+import { useToast } from "@/composables/useToast";
+import { useConnectionsStore } from "@/stores/connectionsStore";
+
+/**
+ * Orchestration for Settings → Connections: loading, row actions, the add
+ * wizard and the edit form. The list itself lives in connectionsStore so the
+ * detail view and the chat pickers see the same rows.
+ */
+export function useConnectionsPage() {
+	const { showError, showSuccess } = useToast();
+	const store = useConnectionsStore();
+	const route = useRoute();
+	const router = useRouter();
+
+	const wizardOpen = ref(false);
+	const wizardHandle = ref("");
+	const wizardReauth = ref("");
+
+	const busy = ref(null);
+	const removeTarget = ref(null);
+
+	const formOpen = ref(false);
+	const editingConnection = ref(null);
+	const formSaving = ref(false);
+
+	const connections = computed(() => store.connections);
+	const arUnreachable = computed(() => store.arUnreachable);
+	// A failed load is not an empty list: telling a user "no connections" after
+	// a 500 hides that the page never actually asked AR for the truth.
+	const loadError = computed(() => Boolean(store.loadError));
+	const loading = computed(() => !store.loaded && !store.loadError);
+	const connectedNames = computed(() => connections.value.map((c) => c.server_name));
+
+	// Says something only when there is something to say. "All working" is worth
+	// one glance; a count of what needs the user is worth acting on.
+	const summary = computed(() => {
+		const total = connections.value.length;
+		if (!total) return "What this assistant can reach";
+		const unwell = connections.value.filter(
+			(c) => c.status === "Error" || c.status === "Token Expired"
+		).length;
+		const noun = total === 1 ? "connection" : "connections";
+		return unwell
+			? `${total} ${noun} · ${unwell} needs attention`
+			: `${total} ${noun} · all working`;
+	});
+
+	// ConnectionForm rejects any name in this list as a duplicate with no
+	// self-exclusion of its own — when editing, the connection's own current
+	// name must be left out or every no-rename save falsely reads as a dupe.
+	const existingNames = computed(() => {
+		const names = connectedNames.value;
+		if (!editingConnection.value) return names;
+		return names.filter((name) => name !== editingConnection.value.server_name);
+	});
+
+	async function reload() {
+		await store.load({ force: true });
+		if (store.loadError) showError(store.loadError);
+	}
+
+	async function testConnection(serverName) {
+		busy.value = serverName;
+		try {
+			const result = await api.connections.test(serverName);
+			if (result?.success) {
+				const count = result.tool_count ?? (result.tools || []).length;
+				showSuccess(`Reached ${serverName} — ${count} tool${count === 1 ? "" : "s"} available.`);
+				if (store.byName(serverName)?.status !== "Active") await reload();
+			} else if (result?.needs_reauth) {
+				// AR has just marked the row as expired, so reloading is what puts
+				// the Reconnect button on screen.
+				showError(`${serverName} needs reconnecting — its access has expired.`);
+				await reload();
+			} else {
+				showError(result?.error || `Couldn't reach ${serverName}.`);
+			}
+		} catch (err) {
+			showError(err?.message || `Couldn't reach ${serverName}.`);
+		} finally {
+			busy.value = null;
+		}
+	}
+
+	async function toggleEnabled(serverName) {
+		const connection = store.byName(serverName);
+		if (!connection) return;
+		busy.value = serverName;
+		try {
+			await api.connections.setEnabled(serverName, connection.enabled === false);
+			await reload();
+		} catch (err) {
+			showError(err?.message || `Couldn't update ${serverName}.`);
+		} finally {
+			busy.value = null;
+		}
+	}
+
+	function requestRemove(serverName) {
+		removeTarget.value = serverName;
+	}
+
+	function cancelRemove() {
+		removeTarget.value = null;
+	}
+
+	async function confirmRemove() {
+		const serverName = removeTarget.value;
+		if (!serverName) return;
+		removeTarget.value = null;
+		busy.value = serverName;
+		try {
+			await api.connections.remove(serverName);
+			showSuccess(`Removed ${serverName}.`);
+			await reload();
+		} catch (err) {
+			showError(err?.message || `Couldn't remove ${serverName}.`);
+		} finally {
+			busy.value = null;
+		}
+	}
+
+	function closeForm() {
+		formOpen.value = false;
+		editingConnection.value = null;
+	}
+
+	// The wizard owns ADD; ConnectionForm keeps EDIT.
+	function openWizard() {
+		closeForm();
+		wizardHandle.value = "";
+		wizardReauth.value = "";
+		wizardOpen.value = true;
+	}
+
+	// A reconnect passes no URL. begin_mcp_reauth reads the endpoint off the row
+	// being re-authorized, so the wizard cannot retarget an existing connection
+	// at a different server, and the user is never asked to retype a URL they
+	// already registered.
+	function openReconnect(serverName) {
+		closeForm();
+		wizardHandle.value = "";
+		wizardReauth.value = serverName;
+		wizardOpen.value = true;
+	}
+
+	function closeWizard() {
+		wizardOpen.value = false;
+		wizardHandle.value = "";
+		wizardReauth.value = "";
+	}
+
+	async function onWizardAdded() {
+		closeWizard();
+		await reload();
+	}
+
+	function openEditForm(serverName) {
+		const connection = store.byName(serverName);
+		if (!connection) return;
+		editingConnection.value = connection;
+		formOpen.value = true;
+	}
+
+	async function saveConnection(payload) {
+		formSaving.value = true;
+		try {
+			// AR treats a blank api_key as "leave the existing one alone" — the
+			// same call covers both create and edit, no branching needed here.
+			await api.connections.add(payload);
+			showSuccess(editingConnection.value ? "Connection updated." : "Connection added.");
+			closeForm();
+			await reload();
+		} catch (err) {
+			showError(err?.message || "Couldn't save that connection.");
+		} finally {
+			formSaving.value = false;
+		}
+	}
+
+	// Params carry the raw name: vue-router encodes it, so "R&D / Notion" reaches
+	// the URL as one segment and the detail view reads it back decoded.
+	function openDetail(serverName) {
+		router.push({ name: "SettingsConnection", params: { server: serverName } });
+	}
+
+	onMounted(async () => {
+		// The store may already hold the list from another page; a failed first
+		// load is retried here rather than left stuck on the error.
+		await store.load();
+		if (store.loadError) showError(store.loadError);
+		const handle = route.query.connect;
+		if (!handle) return;
+		// Reconstruct the modal the OAuth round trip left behind, then drop the
+		// param: left in place, a refresh would resume a session already spent.
+		wizardHandle.value = String(handle);
+		wizardReauth.value = "";
+		wizardOpen.value = true;
+		const { connect, ...rest } = route.query;
+		router.replace({ query: rest });
+	});
+
+	return {
+		store,
+		connections,
+		arUnreachable,
+		loadError,
+		loading,
+		summary,
+		busy,
+		connectedNames,
+		existingNames,
+		removeTarget,
+		formOpen,
+		editingConnection,
+		formSaving,
+		wizardOpen,
+		wizardHandle,
+		wizardReauth,
+		reload,
+		testConnection,
+		toggleEnabled,
+		requestRemove,
+		cancelRemove,
+		confirmRemove,
+		openWizard,
+		openReconnect,
+		closeWizard,
+		onWizardAdded,
+		openEditForm,
+		closeForm,
+		saveConnection,
+		openDetail,
+	};
+}

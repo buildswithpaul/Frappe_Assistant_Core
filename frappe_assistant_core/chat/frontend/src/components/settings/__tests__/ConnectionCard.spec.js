@@ -43,3 +43,38 @@ describe("ConnectionCard", () => {
 		expect(w.text()).toContain("unreachable");
 	});
 });
+
+describe("ConnectionCard capability counts and open", () => {
+	it("shows what the server offers", () => {
+		const w = mount(ConnectionCard, {
+			props: { connection: { ...personal, tool_count: 41, skill_count: 1, prompt_count: 0 } },
+		});
+		const text = w.find('[data-test="counts"]').text();
+		expect(text).toContain("41 tools");
+		expect(text).toContain("1 skill");
+		expect(text).not.toContain("prompt");
+	});
+
+	it("says not measured yet, never 0, when nothing was measured", () => {
+		const w = mount(ConnectionCard, {
+			props: { connection: { ...personal, tool_count: null } },
+		});
+		const text = w.find('[data-test="counts"]').text();
+		expect(text).toBe("not measured yet");
+		expect(text).not.toMatch(/\b0\b/);
+	});
+
+	it("emits open with the server name when the card body is clicked", async () => {
+		const w = mount(ConnectionCard, { props: { connection: personal } });
+		await w.find('[data-test="connection-card"]').trigger("click");
+		expect(w.emitted("open")[0]).toEqual(["Acme CRM"]);
+	});
+
+	it("does not open the detail view when an action button is clicked", async () => {
+		const w = mount(ConnectionCard, { props: { connection: personal } });
+		await w.find('[data-test="test"]').trigger("click");
+		expect(w.emitted("test")).toHaveLength(1);
+		expect(w.emitted("open")).toBeUndefined();
+	});
+});
+

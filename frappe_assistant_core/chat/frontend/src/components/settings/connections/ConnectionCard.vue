@@ -3,10 +3,15 @@
 		class="connection-row"
 		:class="{ 'needs-attention': needsAttention, 'is-managed': connection.managed }"
 		data-test="connection-card"
+		@click="$emit('open', connection.server_name)"
 	>
 		<div class="connection-row__body">
 			<div class="connection-row__identity">
-				<h3 class="connection-row__name">{{ connection.server_name }}</h3>
+				<h3 class="connection-row__name">
+					<button type="button" class="connection-row__open" data-test="open">
+						{{ connection.server_name }}
+					</button>
+				</h3>
 				<span v-if="connection.managed" class="connection-row__pill" data-test="always-on">
 					Always on
 				</span>
@@ -24,11 +29,17 @@
 				</template>
 			</p>
 
-			<!-- Test and Tools come last in source so they land on the right edge
-			     of every row and form one aligned column down the ledger. The
-			     actions that change a connection rather than inspect it sit
-			     inboard and quieter — Remove is not a peer of Test. -->
-			<div class="connection-row__actions">
+			<p class="connection-row__counts" data-test="counts">
+				<span v-if="!measuredCounts.length">not measured yet</span>
+				<span v-for="item in measuredCounts" v-else :key="item.key">{{ item.label }}</span>
+			</p>
+
+			<!-- Test comes last in source so it lands on the right edge of every
+			     row and forms one aligned column down the ledger. The actions
+			     that change a connection rather than inspect it sit inboard and
+			     quieter — Remove is not a peer of Test. Clicks here must not
+			     open the detail view. -->
+			<div class="connection-row__actions" @click.stop>
 				<template v-if="!connection.managed">
 					<button
 						type="button"
@@ -42,8 +53,8 @@
 					<!-- Only the hand-entered kinds have anything left to edit. A
 					     wizard-built connection discovered its own authentication
 					     and its tokens belong to the endpoint that issued them, so
-					     the old form could only offer to break it. Tools and
-					     Reconnect cover everything it can legitimately change. -->
+					     the old form could only offer to break it. the detail
+					     view and Reconnect cover everything it can legitimately change. -->
 					<button
 						v-if="isHandEntered"
 						type="button"
@@ -75,22 +86,13 @@
 				>
 					Test
 				</button>
-				<button
-					type="button"
-					class="connection-row__action"
-					data-test="tools"
-					:disabled="busy"
-					@click="$emit('tools', connection.server_name)"
-				>
-					Tools
-				</button>
 			</div>
 		</div>
 
 		<!-- A connection that needs the user is the one thing on this page worth
 		     raising your voice about. Everything healthy stays quiet so this
 		     reads instantly. -->
-		<div v-if="needsAttention" class="connection-row__attention">
+		<div v-if="needsAttention" class="connection-row__attention" @click.stop>
 			<p class="connection-row__attention-text">{{ attentionText }}</p>
 			<button
 				v-if="needsReauth"
@@ -108,13 +110,14 @@
 
 <script setup>
 import { computed } from "vue";
+import { capabilityCounts } from "./detail/capabilityCounts";
 
 const props = defineProps({
 	connection: { type: Object, required: true },
 	busy: { type: Boolean, default: false },
 });
 
-defineEmits(["test", "toggle", "remove", "edit", "tools", "reconnect"]);
+defineEmits(["open", "test", "toggle", "remove", "edit", "reconnect"]);
 
 const isEnabled = computed(() => props.connection.enabled !== false);
 
@@ -161,6 +164,15 @@ const host = computed(() => {
 	}
 });
 
+// A measured zero is noise on a row; "not measured yet" stands alone when AR has
+// measured nothing, and is never rendered as a zero.
+const measuredCounts = computed(() => {
+	const counts = capabilityCounts(props.connection);
+	return counts.filter(
+		(item) => item.count !== null && (item.count > 0 || item.key === "tools")
+	);
+});
+
 const hiddenCount = computed(() => (props.connection.blocked_tools || []).length);
 
 const statusLabel = computed(() => {
@@ -195,7 +207,8 @@ const badgeClass = computed(() => {
 	grid-template-columns: minmax(0, 1fr) auto;
 	grid-template-areas:
 		"identity actions"
-		"meta     actions";
+		"meta     actions"
+		"counts   actions";
 	align-items: center;
 	gap: 3px var(--ql-space-6);
 	padding: var(--ql-space-4) var(--ql-space-6);
@@ -251,6 +264,37 @@ const badgeClass = computed(() => {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+.connection-row__counts {
+	grid-area: counts;
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--ql-space-3);
+	margin: 0;
+	font-size: 0.75rem;
+	color: var(--ql-text-muted);
+}
+
+.connection-row__open {
+	max-width: 100%;
+	padding: 0;
+	border: none;
+	background: none;
+	font: inherit;
+	color: inherit;
+	text-align: left;
+	cursor: pointer;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.connection-row__open:hover {
+	color: var(--ql-accent);
+}
+
+.connection-row {
+	cursor: pointer;
 }
 
 .connection-row__sep {
@@ -398,6 +442,7 @@ const badgeClass = computed(() => {
 		grid-template-areas:
 			"identity"
 			"meta"
+			"counts"
 			"actions";
 		gap: var(--ql-space-2);
 	}
