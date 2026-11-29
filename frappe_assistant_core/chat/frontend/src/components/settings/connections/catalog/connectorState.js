@@ -25,7 +25,7 @@ export function hasAppsToAdd(connector) {
 export function cardState(connector) {
 	if (connector?.plan_allowed === false) return "locked";
 	// Nothing left to add reads as connected too, even when every app was
-	// added by hand: a Connect button would open a drawer with nothing to choose.
+	// added by hand. Its drawer still opens, says so and offers no button.
 	return connectedCount(connector) || !hasAppsToAdd(connector) ? "connected" : "connect";
 }
 

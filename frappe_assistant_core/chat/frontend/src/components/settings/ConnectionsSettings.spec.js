@@ -22,7 +22,8 @@ vi.mock("@/api/client", () => {
 			listConnectors: (...a) => listConnectors(...a),
 			beginConnectorConnect: vi.fn(),
 			commitConnect: vi.fn(),
-			abandonConnect: vi.fn(),
+			// A drawer unmounted with an open session abandons it (ConnectorDrawer onBeforeUnmount).
+			abandonConnect: vi.fn().mockResolvedValue({}),
 			beginReauth: vi.fn(),
 		},
 	};

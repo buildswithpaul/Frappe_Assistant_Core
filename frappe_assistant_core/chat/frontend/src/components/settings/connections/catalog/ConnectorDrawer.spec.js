@@ -428,6 +428,57 @@ describe("ConnectorDrawer", () => {
 		expect(w.emitted("close")).toHaveLength(1);
 	});
 
+	it("a connector with every app connected says so and offers no button", () => {
+		// AR lists each app's state; a tile with nothing left to add still opens (ConnectorTile).
+		const allIn = (connector) => ({
+			...connector,
+			apps: connector.apps.map((app) => ({ ...app, state: "connected" })),
+		});
+		const w = mountDrawer({ connector: allIn(google) });
+		expect(w.find('[data-test="all-connected"]').text()).toBe("All Google Workspace apps are connected.");
+		expect(w.find('[data-test="continue"]').exists()).toBe(false);
+		const key = mountDrawer({ connector: allIn(notion) });
+		expect(key.find('[data-test="all-connected"]').exists()).toBe(true);
+		expect(key.find('[data-test="key-step"]').exists()).toBe(false);
+		expect(key.find('[data-test="continue"]').exists()).toBe(false);
+	});
+
+	it("replaced without a close, it abandons its uncommitted session once", async () => {
+		// ConnectorCatalog keys the drawer by handle, so a resumed sign-in unmounts
+		// an open drawer without requestClose (ConnectorCatalog.vue drawer :key).
+		getConnectSession.mockResolvedValue({
+			status: "Authorized",
+			connector: "google-workspace",
+			apps: [sessionApp("gmail", "Gmail", true, 5)],
+		});
+		const w = mountDrawer({ connector: google, handle: "h-11" });
+		await flushPromises();
+		w.unmount();
+		expect(abandonConnect).toHaveBeenCalledTimes(1);
+		expect(abandonConnect).toHaveBeenCalledWith("h-11");
+	});
+
+	it("closed and then unmounted, it abandons the session only once", async () => {
+		getConnectSession.mockResolvedValue({
+			status: "Authorized",
+			connector: "google-workspace",
+			apps: [sessionApp("gmail", "Gmail", true, 5)],
+		});
+		const w = mountDrawer({ connector: google, handle: "h-12" });
+		await flushPromises();
+		await w.find('[data-test="close"]').trigger("click");
+		w.unmount();
+		expect(abandonConnect).toHaveBeenCalledTimes(1);
+	});
+
+	it("unmounted after the addition, it leaves the committed session alone", async () => {
+		getConnectSession.mockResolvedValue({ status: "Committed", connector: "google-workspace" });
+		const w = mountDrawer({ connector: google, handle: "h-13" });
+		await flushPromises();
+		w.unmount();
+		expect(abandonConnect).not.toHaveBeenCalled();
+	});
+
 	describe("layout", () => {
 		const width = window.innerWidth;
 		afterEach(() => {

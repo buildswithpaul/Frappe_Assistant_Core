@@ -26,17 +26,20 @@
 			</p>
 
 			<AppPicker v-model="selected" :apps="connector.apps || []" :disabled="busy" />
-			<AllowList :lines="allowLines" />
+			<p v-if="!canAdd" class="connector-drawer__muted" data-test="all-connected">
+				{{ __("All {0} apps are connected.", [title]) }}
+			</p>
+			<AllowList v-else :lines="allowLines" />
 
 			<KeyStep
-				v-if="isKey"
+				v-if="canAdd && isKey"
 				:key-help="connector.key_help || ''"
 				:busy="busy"
 				:disabled="!selected.length"
 				@submit="begin"
 			/>
 			<button
-				v-else
+				v-else-if="canAdd"
 				type="button"
 				class="connector-drawer__primary"
 				data-test="continue"
@@ -78,7 +81,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref, useId } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, useId } from "vue";
 import { api } from "@/api/client";
 import { __ } from "@/utils/i18n";
 import { renderConnectorDescription } from "@/utils/markdown";
@@ -89,7 +92,13 @@ import AppPicker from "./drawer/AppPicker.vue";
 import DrawerShell from "./drawer/DrawerShell.vue";
 import KeyStep from "./drawer/KeyStep.vue";
 import ReviewStep from "./drawer/ReviewStep.vue";
-import { defaultSelection, isKeyConnector, permissionsToAllow, releaseBadge } from "./connectorState";
+import {
+	defaultSelection,
+	hasAppsToAdd,
+	isKeyConnector,
+	permissionsToAllow,
+	releaseBadge,
+} from "./connectorState";
 
 const props = defineProps({
 	// A list_connectors entry; on a resumed sign-in it may hold only the slug.
@@ -118,6 +127,8 @@ const title = computed(() => props.connector.title || props.connector.slug);
 const vendor = computed(() => props.connector.publisher || title.value);
 const badge = computed(() => releaseBadge(props.connector));
 const isKey = computed(() => isKeyConnector(props.connector));
+// Every app already connected: nothing to choose, so no sign-in to start.
+const canAdd = computed(() => hasAppsToAdd(props.connector));
 const descriptionHtml = computed(() => renderConnectorDescription(props.connector.description));
 const allowLines = computed(() => permissionsToAllow(props.connector, selected.value));
 
@@ -241,6 +252,13 @@ function requestClose() {
 
 onMounted(() => {
 	if (props.handle) resume();
+});
+
+// A resumed sign-in can replace this drawer without a close. abandon() clears
+// the handle, so a drawer already closed abandons nothing twice.
+onBeforeUnmount(() => {
+	closed = true;
+	abandon();
 });
 </script>
 
