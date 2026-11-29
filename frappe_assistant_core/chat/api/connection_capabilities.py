@@ -15,7 +15,6 @@ import posixpath
 import re
 from collections.abc import Callable
 from typing import Any
-from urllib.parse import quote
 
 import frappe
 from assistant_runtime_sdk import ARAPIError
@@ -45,6 +44,7 @@ EXTENSION_FOR_MIME = {
 }
 DEFAULT_MIME = "text/plain"
 KNOWN_EXTENSIONS = set(EXTENSION_FOR_MIME.values())
+HEADER_UNSAFE = re.compile(r'["<>\\ \x00-\x1f\x7f]')
 CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
 
 
@@ -131,9 +131,10 @@ def _file_name(name: str | None, uri: str, mime_type: str) -> str:
 
 
 def _header_value(value: str) -> str:
-    """Percent-encode so a server-chosen value cannot close the quote or comment,
-    add lines, or forge another attribute in the source header."""
-    return quote(value, safe="/:@?=&+,;~!$*()'[]#").replace("--", "-%2D")
+    """Percent-encode only what could close the quote or comment, add a line or forge
+    an attribute in the source header; everything else stays as the server sent it so
+    the assistant reads back the exact address."""
+    return HEADER_UNSAFE.sub(lambda m: f"%{ord(m.group()):02X}", value)
 
 
 def _read_result(server_name: str, uri: str, **fields) -> dict:

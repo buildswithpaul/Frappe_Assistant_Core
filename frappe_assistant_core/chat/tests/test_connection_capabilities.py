@@ -92,7 +92,7 @@ class TestConnectionCapabilities(BaseAssistantTest):
         self.assertTrue(header.startswith('<!-- source: mcp server="') and header.endswith('" -->'))
         inner = header[len("<!-- source: ") : -len(" -->")]
         self.assertEqual(inner.count('"'), 4)
-        for bad in ("-->", "<!--", "--"):
+        for bad in ("-->", "<!--", "\n", "\r"):
             self.assertNotIn(bad, inner)
 
     def test_invalid_base64_image_is_refused(self):
@@ -181,3 +181,10 @@ class TestConnectionCapabilities(BaseAssistantTest):
             with self.assertRaises(frappe.PermissionError):
                 cc.list_connection_skills("GitHub")
         self.client.list_skills.assert_not_called()
+
+    def test_a_legitimate_uri_appears_byte_for_byte_in_the_header(self):
+        self.client.read_resource.return_value = {"content": "body", "mimeType": "text/plain"}
+        for uri in ("n://a%20b", "n://my--page", "n://pages/Ünïcode"):
+            with self.subTest(uri=uri):
+                text = cc.read_connection_resource("Notion", uri)["text"]
+                self.assertTrue(text.startswith(f'<!-- source: mcp server="Notion" uri="{uri}" -->\n'))
