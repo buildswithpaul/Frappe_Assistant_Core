@@ -32,6 +32,7 @@ export function useConnectionsPage() {
 	// a 500 hides that the page never actually asked AR for the truth.
 	const loadError = computed(() => Boolean(store.loadError));
 	const loading = computed(() => !store.loaded && !store.loadError);
+	const retrying = computed(() => store.loading);
 	const connectedNames = computed(() => connections.value.map((c) => c.server_name));
 
 	// Says something only when there is something to say. "All working" is worth
@@ -69,7 +70,9 @@ export function useConnectionsPage() {
 			if (result?.success) {
 				const count = result.tool_count ?? (result.tools || []).length;
 				showSuccess(`Reached ${serverName} — ${count} tool${count === 1 ? "" : "s"} available.`);
-				if (store.byName(serverName)?.status !== "Active") await reload();
+				// The probe also records the server's capability snapshot in AR, so
+				// the card's counts change even when the status does not.
+				await reload();
 			} else if (result?.needs_reauth) {
 				// AR has just marked the row as expired, so reloading is what puts
 				// the Reconnect button on screen.
@@ -209,6 +212,7 @@ export function useConnectionsPage() {
 		arUnreachable,
 		loadError,
 		loading,
+		retrying,
 		summary,
 		busy,
 		connectedNames,

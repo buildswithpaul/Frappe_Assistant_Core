@@ -109,6 +109,19 @@ describe("ConnectionsSettings", () => {
 		expect(form.props("existingNames")).not.toContain("Acme CRM");
 	});
 
+	it("reloads the list after every successful Test, since the probe refreshes counts", async () => {
+		api.connections.list.mockResolvedValue({ connections: rows, ar_unreachable: false });
+		const w = mount(ConnectionsSettings);
+		await flushPromises();
+		expect(api.connections.list).toHaveBeenCalledTimes(1);
+
+		await w.findAllComponents(ConnectionCard)[1].vm.$emit("test", "Acme CRM");
+		await flushPromises();
+
+		expect(api.connections.test).toHaveBeenCalledWith("Acme CRM");
+		expect(api.connections.list).toHaveBeenCalledTimes(2);
+	});
+
 	it("opens the detail route for a card, with the server name encoded as one segment", async () => {
 		api.connections.list.mockResolvedValue({ connections: rows, ar_unreachable: false });
 		const w = mount(ConnectionsSettings);
@@ -124,6 +137,14 @@ describe("ConnectionsSettings", () => {
 		const { path } = realRouter.resolve(target);
 		expect(path).toBe("/settings/connections/R&D%20%2F%20Notion");
 		expect(realRouter.resolve(path).params.server).toBe("R&D / Notion");
+
+		// Non-ASCII names must survive the same round trip.
+		const unicode = realRouter.resolve({
+			name: "SettingsConnection",
+			params: { server: "Café/日本" },
+		});
+		expect(unicode.path).not.toContain("/日本");
+		expect(realRouter.resolve(unicode.path).params.server).toBe("Café/日本");
 	});
 
 	it("renders the catalog slot, then your connections, then the external clients panel", async () => {

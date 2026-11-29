@@ -30,8 +30,12 @@
 			</p>
 
 			<p class="connection-row__counts" data-test="counts">
-				<span v-if="!measuredCounts.length">not measured yet</span>
-				<span v-for="item in measuredCounts" v-else :key="item.key">{{ item.label }}</span>
+				<template v-if="!measuredCounts.length">
+					<span>not measured yet</span>
+				</template>
+				<template v-else>
+					<span v-for="item in measuredCounts" :key="item.key">{{ item.label }}</span>
+				</template>
 			</p>
 
 			<!-- Test comes last in source so it lands on the right edge of every
@@ -164,7 +168,7 @@ const host = computed(() => {
 	}
 });
 
-// A measured zero is noise on a row; "not measured yet" stands alone when AR has
+// A measured zero is noise on a row. "Not measured yet" stands alone when AR has
 // measured nothing, and is never rendered as a zero.
 const measuredCounts = computed(() => {
 	const counts = capabilityCounts(props.connection);

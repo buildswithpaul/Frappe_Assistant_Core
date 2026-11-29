@@ -33,7 +33,14 @@
 			<h3 class="connections-section__title">Your connections</h3>
 			<p v-if="loadError" class="connections-notice">
 				Couldn't load your connections.
-				<button type="button" class="connections-retry" @click="reload">Try again</button>
+				<button
+						type="button"
+						class="connections-retry"
+						:disabled="retrying"
+						@click="reload"
+					>
+						{{ retrying ? "Loading…" : "Try again" }}
+					</button>
 			</p>
 
 			<template v-else>
@@ -108,6 +115,7 @@ const {
 	arUnreachable,
 	loadError,
 	loading,
+	retrying,
 	summary,
 	busy,
 	connectedNames,

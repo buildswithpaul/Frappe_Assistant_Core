@@ -167,3 +167,36 @@ describe("connectionsStore races", () => {
 		expect(store.loadError).toBeNull();
 	});
 });
+
+describe("connectionsStore load robustness", () => {
+	beforeEach(() => {
+		setActivePinia(createPinia());
+		api.connections.list.mockReset();
+	});
+
+	it("a list() that throws synchronously sets loadError and leaves nothing in flight", async () => {
+		api.connections.list.mockImplementation(() => {
+			throw new Error("boom");
+		});
+		const store = useConnectionsStore();
+		await store.load();
+		expect(store.loadError).toBe("boom");
+		expect(store.loading).toBe(false);
+		respond([row()]);
+		await store.load();
+		expect(store.loaded).toBe(true);
+		expect(api.connections.list).toHaveBeenCalledTimes(2);
+	});
+
+	it("loading is true while a request is in flight", async () => {
+		let resolve;
+		api.connections.list.mockReturnValue(new Promise((r) => (resolve = r)));
+		const store = useConnectionsStore();
+		const pending = store.load();
+		expect(store.loading).toBe(true);
+		resolve({ connections: [] });
+		await pending;
+		expect(store.loading).toBe(false);
+	});
+});
+

@@ -77,4 +77,3 @@ describe("ConnectionCard capability counts and open", () => {
 		expect(w.emitted("open")).toBeUndefined();
 	});
 });
-

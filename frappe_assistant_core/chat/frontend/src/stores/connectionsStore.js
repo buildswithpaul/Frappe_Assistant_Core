@@ -9,6 +9,7 @@ export const useConnectionsStore = defineStore("connections", () => {
 	const loaded = ref(false);
 	const loadError = ref(null);
 	const arUnreachable = ref(false);
+	const loading = ref(false);
 
 	// Bumped by force-loads and invalidate(); a request from an older generation
 	// never commits its result.
@@ -49,17 +50,26 @@ export const useConnectionsStore = defineStore("connections", () => {
 				if (requestGeneration !== generation) return;
 				logger.error("Failed to load connections", err);
 				loadError.value = err?.message || "Could not load connections";
-			} finally {
-				if (inflight === request) inflight = null;
 			}
 		})();
 		inflight = request;
+		loading.value = true;
+		// Cleared outside the async body: a synchronous throw from list() runs the
+		// body's tail before `request` exists. This handler is registered before
+		// any caller's await, so callers see it already cleared.
+		request.finally(() => {
+			if (inflight === request) {
+				inflight = null;
+				loading.value = false;
+			}
+		});
 		return request;
 	}
 
 	function invalidate() {
 		generation += 1;
 		inflight = null;
+		loading.value = false;
 		loaded.value = false;
 		loadError.value = null;
 	}
@@ -69,6 +79,7 @@ export const useConnectionsStore = defineStore("connections", () => {
 		loaded,
 		loadError,
 		arUnreachable,
+		loading,
 		byName,
 		usable,
 		external,
