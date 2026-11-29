@@ -137,8 +137,10 @@ const isEnabled = computed(() => connectionEnabled(props.connection));
 // connection must not have re-typed by hand. Its auth_type is not even among
 // the form's options, so the field renders blank and one careless save would
 // strand the stored tokens. Offer it only for connections that were typed in.
-const isHandEntered = computed(() =>
-	["None", "APIKey"].includes(props.connection.auth_type)
+// AR refuses endpoint and auth edits on a catalog connector's rows, so those
+// never get the form either.
+const isHandEntered = computed(
+	() => !props.connection.connector && ["None", "APIKey"].includes(props.connection.auth_type)
 );
 
 const needsReauth = computed(() => connectionNeedsReauth(props.connection));

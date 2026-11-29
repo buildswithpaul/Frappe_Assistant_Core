@@ -54,9 +54,7 @@
 
 <script setup>
 import { computed, ref, watch } from "vue";
-import { api } from "@/api/client";
 import { __ } from "@/utils/i18n";
-import { logger } from "@/utils/logger";
 import { useConnectionsStore } from "@/stores/connectionsStore";
 import ConnectorCard from "./ConnectorCard.vue";
 import ConnectorSheet from "./ConnectorSheet.vue";
@@ -72,11 +70,10 @@ const props = defineProps({
 const emit = defineEmits(["added"]);
 
 const store = useConnectionsStore();
-const connectors = ref([]);
+const connectors = computed(() => store.connectors);
 const query = ref("");
 const category = ref("");
 const active = ref(null);
-let inflight = null;
 
 const searchable = computed(() => connectors.value.length > SEARCH_THRESHOLD);
 const chips = computed(() => [
@@ -88,23 +85,6 @@ const visible = computed(() =>
 		? filterConnectors(connectors.value, { query: query.value, category: category.value })
 		: connectors.value
 );
-
-function loadConnectors() {
-	if (inflight) return inflight;
-	inflight = api.connections
-		.listConnectors()
-		.then((payload) => {
-			connectors.value = payload?.supported ? payload.connectors || [] : [];
-		})
-		.catch((err) => {
-			// The catalog is an extra: a failure hides it and leaves the page usable.
-			logger.error("Failed to load connectors", err);
-		})
-		.finally(() => {
-			inflight = null;
-		});
-	return inflight;
-}
 
 function openSheet(connector) {
 	active.value = { connector, handle: "" };
@@ -123,10 +103,10 @@ const connectionNames = computed(() =>
 	store.loaded ? store.connections.map((c) => c.server_name).join("\n") : null
 );
 watch(connectionNames, (next, previous) => {
-	if (previous !== null && next !== previous) loadConnectors();
+	if (previous !== null && next !== previous) store.loadConnectors();
 });
 
-const firstLoad = loadConnectors();
+const firstLoad = store.loadConnectors();
 
 watch(
 	() => props.resumeHandle,

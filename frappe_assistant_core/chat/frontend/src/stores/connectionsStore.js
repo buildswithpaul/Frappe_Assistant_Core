@@ -10,6 +10,10 @@ export const useConnectionsStore = defineStore("connections", () => {
 	const loadError = ref(null);
 	const arUnreachable = ref(false);
 	const loading = ref(false);
+	// The connector catalog, shared by the catalog section and the grouped rows
+	// so one page render costs one listConnectors call. Empty on an AR without it.
+	const connectors = ref([]);
+	let connectorsInflight = null;
 
 	// Bumped by force-loads and invalidate(); a request from an older generation
 	// never commits its result.
@@ -66,6 +70,25 @@ export const useConnectionsStore = defineStore("connections", () => {
 		return request;
 	}
 
+	// Callers that need fresh state (mount, a connection added or removed) call
+	// this; concurrent callers share the one request.
+	function loadConnectors() {
+		if (connectorsInflight) return connectorsInflight;
+		connectorsInflight = api.connections
+			.listConnectors()
+			.then((payload) => {
+				connectors.value = payload?.supported ? payload.connectors || [] : [];
+			})
+			.catch((err) => {
+				// The catalog is an extra: a failure hides it and leaves the page usable.
+				logger.error("Failed to load connectors", err);
+			})
+			.finally(() => {
+				connectorsInflight = null;
+			});
+		return connectorsInflight;
+	}
+
 	function invalidate() {
 		generation += 1;
 		inflight = null;
@@ -85,7 +108,9 @@ export const useConnectionsStore = defineStore("connections", () => {
 		external,
 		withResources,
 		hasExternal,
+		connectors,
 		load,
+		loadConnectors,
 		invalidate,
 	};
 });

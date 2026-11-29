@@ -26,6 +26,8 @@ export function useConnectionsPage() {
 
 	const busy = ref(null);
 	const removeTarget = ref(null);
+	// A connector group's remove-all: asked once, then each row is removed.
+	const removeGroup = ref(null);
 
 	const formOpen = ref(false);
 	const editingConnection = ref(null);
@@ -111,11 +113,36 @@ export function useConnectionsPage() {
 		removeTarget.value = serverName;
 	}
 
+	function requestRemoveGroup(title, serverNames) {
+		removeGroup.value = { title, serverNames };
+	}
+
 	function cancelRemove() {
 		removeTarget.value = null;
+		removeGroup.value = null;
+	}
+
+	// AR deletes the grant when its last row goes.
+	async function confirmRemoveGroup() {
+		const { title, serverNames } = removeGroup.value;
+		removeGroup.value = null;
+		busy.value = serverNames[0];
+		try {
+			for (const name of serverNames) await api.connections.remove(name);
+			showSuccess(__("Removed {0}.", [title]));
+			return true;
+		} catch (err) {
+			showError(err?.message || __("Couldn't remove {0}.", [title]));
+			return false;
+		} finally {
+			// Some rows may have gone before a failure, so the list is re-read either way.
+			await reload();
+			busy.value = null;
+		}
 	}
 
 	async function confirmRemove() {
+		if (removeGroup.value) return confirmRemoveGroup();
 		const serverName = removeTarget.value;
 		if (!serverName) return false;
 		removeTarget.value = null;
@@ -249,6 +276,8 @@ export function useConnectionsPage() {
 		connectedNames,
 		existingNames,
 		removeTarget,
+		removeGroup,
+		requestRemoveGroup,
 		formOpen,
 		editingConnection,
 		formSaving,

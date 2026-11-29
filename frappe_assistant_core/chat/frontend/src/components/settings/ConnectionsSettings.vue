@@ -63,18 +63,29 @@
 				</div>
 
 				<div v-else class="connections-ledger">
-					<ConnectionCard
-						v-for="connection in connections"
-						:key="connection.server_name"
-						:connection="connection"
-						:busy="busy === connection.server_name"
-						@test="testConnection"
-						@toggle="toggleEnabled"
-						@remove="requestRemove"
-						@edit="openEditForm"
-						@open="openDetail"
-						@reconnect="openReconnect"
-					/>
+					<template v-for="entry in entries" :key="entry.key">
+						<ConnectorGroup
+							v-if="entry.kind === 'group'"
+							:title="entry.title"
+							:icon="entry.icon"
+							:rows="entry.rows"
+							:busy="entry.rows.some((row) => busy === row.server_name)"
+							@reconnect="openReconnect"
+							@remove="(names) => requestRemoveGroup(entry.title, names)"
+						>
+							<ConnectionCard
+								v-for="connection in entry.rows"
+								:key="connection.server_name"
+								v-bind="cardBindings(connection)"
+								v-on="cardHandlers"
+							/>
+						</ConnectorGroup>
+						<ConnectionCard
+							v-else
+							v-bind="cardBindings(entry.row)"
+							v-on="cardHandlers"
+						/>
+					</template>
 				</div>
 			</template>
 		</section>
@@ -92,9 +103,9 @@
 		/>
 
 		<ConfirmModal
-			:open="Boolean(removeTarget)"
-			title="Remove this connection?"
-			:message="removeTarget ? `This removes ${removeTarget} and its stored credentials. You'll need to add it again to reconnect.` : ''"
+			:open="Boolean(removeTarget || removeGroup)"
+			:title="removeGroup ? `Remove ${removeGroup.title}?` : 'Remove this connection?'"
+			:message="removeMessage"
 			confirm-label="Remove"
 			destructive
 			@confirm="confirmRemove"
@@ -104,13 +115,16 @@
 </template>
 
 <script setup>
+import { computed } from "vue";
 import { useUserStore } from "@/stores/userStore";
 import ConnectionCard from "./connections/ConnectionCard.vue";
+import ConnectorGroup from "./connections/ConnectorGroup.vue";
 import ConnectionForm from "./connections/ConnectionForm.vue";
 import ExternalClientsPanel from "./connections/ExternalClientsPanel.vue";
 import ConnectWizard from "./connections/ConnectWizard.vue";
 import ConnectorCatalog from "./connections/catalog/ConnectorCatalog.vue";
 import ConfirmModal from "@/components/common/ConfirmModal.vue";
+import { groupConnections } from "./connections/connectorGroups";
 import { useConnectionsPage } from "./connections/useConnectionsPage";
 
 const userStore = useUserStore();
@@ -125,6 +139,9 @@ const {
 	connectedNames,
 	existingNames,
 	removeTarget,
+	removeGroup,
+	requestRemoveGroup,
+	store,
 	formOpen,
 	editingConnection,
 	formSaving,
@@ -149,6 +166,34 @@ const {
 	saveConnection,
 	openDetail,
 } = useConnectionsPage();
+
+// The catalog (loaded once by ConnectorCatalog into the store) supplies each
+// group's icon and title; a retired connector falls back to its slug.
+const entries = computed(() => groupConnections(connections.value, store.connectors));
+
+const cardHandlers = {
+	test: testConnection,
+	toggle: toggleEnabled,
+	remove: requestRemove,
+	edit: openEditForm,
+	open: openDetail,
+	reconnect: openReconnect,
+};
+
+const cardBindings = (connection) => ({
+	connection,
+	busy: busy.value === connection.server_name,
+});
+
+const removeMessage = computed(() => {
+	if (removeGroup.value) {
+		const { title, serverNames } = removeGroup.value;
+		return `This removes ${title} and its ${serverNames.length} connected apps, with their stored credentials. You'll need to connect it again to use it.`;
+	}
+	return removeTarget.value
+		? `This removes ${removeTarget.value} and its stored credentials. You'll need to add it again to reconnect.`
+		: "";
+});
 </script>
 
 <style scoped>
