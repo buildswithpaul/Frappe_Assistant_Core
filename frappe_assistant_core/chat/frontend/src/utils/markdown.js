@@ -120,8 +120,6 @@ export function renderMarkdown(content) {
 	return DOMPurify.sanitize(marked.parse(content));
 }
 
-const PLATFORM_CONTENT = { FORBID_TAGS: ["img"] };
-
 /**
  * Same rendering, but strips <img> entirely rather than just its event
  * handlers. For platform notifications — admin-authored content crossing a
@@ -135,14 +133,21 @@ const PLATFORM_CONTENT = { FORBID_TAGS: ["img"] };
  */
 export function renderNotificationMarkdown(content) {
 	configure();
-	return DOMPurify.sanitize(marked.parse(content), PLATFORM_CONTENT);
+	return DOMPurify.sanitize(marked.parse(content), { FORBID_TAGS: ["img"] });
 }
 
+// A connector description is static prose on the Connections page: nothing
+// in it may restyle the page, overlay it, or ask the user for input.
+const CONNECTOR_DESCRIPTION = {
+	FORBID_TAGS: ["img", "style", "form", "input", "button", "textarea", "select", "iframe"],
+	FORBID_ATTR: ["style"],
+};
+
 /**
- * Sanitized platform-authored HTML (a Text Editor field on AR, such as a
- * catalog connector's description), under the notification rules: no
- * scripts, no event handlers, no <img>.
+ * Sanitized HTML for a catalog connector's description, a Text Editor field
+ * authored by the platform admin on AR: no scripts, event handlers, images,
+ * styles or form controls.
  */
-export function sanitizePlatformHtml(html) {
-	return DOMPurify.sanitize(html || "", PLATFORM_CONTENT);
+export function renderConnectorDescription(html) {
+	return DOMPurify.sanitize(html || "", CONNECTOR_DESCRIPTION);
 }

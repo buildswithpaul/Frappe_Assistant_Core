@@ -25,6 +25,7 @@
 
 <script setup>
 import { __ } from "@/utils/i18n";
+import { isAppConnected } from "../connectorState";
 
 // The apps of one connector, as list_connectors gives them. An app already
 // connected, either through the catalog or by hand, is shown ticked and
@@ -37,7 +38,7 @@ const props = defineProps({
 
 const emit = defineEmits(["update:modelValue"]);
 
-const isConnected = (app) => app.state === "connected" || app.state === "connected_manually";
+const isConnected = isAppConnected;
 
 function stateLabel(app) {
 	if (app.state === "connected") return __("Connected");

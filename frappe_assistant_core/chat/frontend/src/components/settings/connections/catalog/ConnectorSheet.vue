@@ -79,7 +79,7 @@
 import { computed, onMounted, ref } from "vue";
 import { api } from "@/api/client";
 import { __ } from "@/utils/i18n";
-import { sanitizePlatformHtml } from "@/utils/markdown";
+import { renderConnectorDescription } from "@/utils/markdown";
 import WizardShell from "../wizard/WizardShell.vue";
 import WizardOutcome from "../wizard/WizardOutcome.vue";
 import AppChecklist from "./sheet/AppChecklist.vue";
@@ -105,7 +105,7 @@ const busy = ref(false);
 const committed = ref(false);
 
 const isKey = computed(() => isKeyConnector(props.connector));
-const descriptionHtml = computed(() => sanitizePlatformHtml(props.connector.description));
+const descriptionHtml = computed(() => renderConnectorDescription(props.connector.description));
 
 function isSafeAuthorizeUrl(url) {
 	try {
@@ -154,8 +154,11 @@ function leaveForAuth(url) {
 async function loadSession() {
 	const session = await api.connections.getConnectSession(sessionHandle.value);
 	if (session?.status === "Committed") {
+		// Finished in another tab: the rows exist, so the page still refreshes.
+		// The session payload does not name them.
 		committed.value = true;
 		state.value = "added";
+		emit("added", []);
 		return;
 	}
 	if (session?.status !== "Authorized") {
@@ -177,6 +180,7 @@ async function resume() {
 		error.value = err?.message || __("That sign-in link has expired. Start again.");
 	} finally {
 		busy.value = false;
+		if (state.value === "loading") state.value = "failed";
 	}
 }
 
@@ -242,7 +246,7 @@ onMounted(() => {
 .connector-sheet__note {
 	margin: 0;
 	padding: 0.625rem 0.75rem;
-	border-left: 3px solid var(--ql-accent);
+	border: 1px solid var(--ql-border);
 	border-radius: var(--ql-radius-md);
 	background: var(--ql-subtle);
 	font-size: 0.8125rem;

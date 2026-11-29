@@ -166,11 +166,45 @@ describe("ConnectorSheet", () => {
 		expect(w.emitted("added")[0]).toEqual([["Gmail"]]);
 	});
 
+	it("strips styles and form controls from the description", () => {
+		const w = mountSheet({
+			connector: {
+				...google,
+				description:
+					'<style>body{display:none}</style><p style="position:fixed">Hi</p>' +
+					'<form action="https://evil.example"><input type="password"><button>Go</button></form>',
+			},
+		});
+		const html = w.find('[data-test="description"]').html();
+		expect(html).toContain("Hi");
+		for (const banned of ["<style", "style=", "position:fixed", "<form", "<input", "<button"]) {
+			expect(html).not.toContain(banned);
+		}
+	});
+
+	it("an already committed sign-in still reports the addition", async () => {
+		// The user finished in another tab, then opened the ?connect= link again.
+		getConnectSession.mockResolvedValue({ status: "Committed", connector: "google-workspace" });
+		const w = mountSheet({ connector: google, handle: "h-5" });
+		await flushPromises();
+		expect(w.find('[data-test="added"]').exists()).toBe(true);
+		expect(w.emitted("added")).toHaveLength(1);
+	});
+
+	it("a resume that cannot read the session leaves no Loading text", async () => {
+		getConnectSession.mockRejectedValue(new Error("Connection attempt not found"));
+		const w = mountSheet({ connector: google, handle: "h-6" });
+		await flushPromises();
+		expect(w.find('[data-test="error"]').text()).toBe("Connection attempt not found");
+		expect(w.text()).not.toContain("Loading…");
+	});
+
 	it("shows a failed sign-in inline with Try again, which drops the session", async () => {
 		getConnectSession.mockResolvedValue({ status: "Failed", error_message: "Access was denied." });
 		const w = mountSheet({ connector: google, handle: "h-4" });
 		await flushPromises();
 		expect(w.find('[data-test="error"]').text()).toBe("Access was denied.");
+		expect(w.text()).not.toContain("Loading…");
 		await w.find('[data-test="try-again"]').trigger("click");
 		expect(abandonConnect).toHaveBeenCalledWith("h-4");
 		expect(w.find('[data-test="continue"]').exists()).toBe(true);

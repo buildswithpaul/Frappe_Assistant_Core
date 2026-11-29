@@ -12,10 +12,17 @@ import {
 const app = (app_key, state = "available", extra = {}) => ({ app_key, app_name: app_key, state, ...extra });
 
 describe("connectorState", () => {
-	it("reads Connect when no app is connected through the catalog", () => {
-		const connector = { plan_allowed: true, apps: [app("gmail"), app("drive", "connected_manually")] };
+	it("reads Connect when no app is connected yet", () => {
+		const connector = { plan_allowed: true, apps: [app("gmail"), app("drive")] };
 		expect(cardState(connector)).toBe("connect");
 		expect(connectedCount(connector)).toBe(0);
+	});
+
+	it("reads Connected with a manual app counted while others remain", () => {
+		const connector = { plan_allowed: true, apps: [app("gmail"), app("drive", "connected_manually")] };
+		expect(cardState(connector)).toBe("connected");
+		expect(connectedCount(connector)).toBe(1);
+		expect(hasAppsToAdd(connector)).toBe(true);
 	});
 
 	it("reads Connected with a count, and knows when apps remain", () => {
@@ -27,6 +34,17 @@ describe("connectorState", () => {
 		expect(connectedCount(connector)).toBe(2);
 		expect(hasAppsToAdd(connector)).toBe(true);
 		expect(hasAppsToAdd({ apps: [app("gmail", "connected")] })).toBe(false);
+	});
+
+	it("reads Connected, counting manual apps, when nothing is left to add", () => {
+		// AR reports connected_manually when the user added an app's endpoint by hand.
+		const connector = {
+			plan_allowed: true,
+			apps: [app("gmail", "connected_manually"), app("drive", "connected_manually")],
+		};
+		expect(cardState(connector)).toBe("connected");
+		expect(connectedCount(connector)).toBe(2);
+		expect(hasAppsToAdd(connector)).toBe(false);
 	});
 
 	it("reads Locked when the plan does not allow the connector", () => {

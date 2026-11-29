@@ -9,8 +9,11 @@ export const SEARCH_THRESHOLD = 8;
 
 const apps = (connector) => connector?.apps || [];
 
+export const isAppConnected = (app) => app.state === "connected" || app.state === "connected_manually";
+
+// Apps already reachable, through the catalog or added by hand.
 export function connectedCount(connector) {
-	return apps(connector).filter((app) => app.state === "connected").length;
+	return apps(connector).filter(isAppConnected).length;
 }
 
 export function hasAppsToAdd(connector) {
@@ -19,7 +22,9 @@ export function hasAppsToAdd(connector) {
 
 export function cardState(connector) {
 	if (connector?.plan_allowed === false) return "locked";
-	return connectedCount(connector) ? "connected" : "connect";
+	// Nothing left to add reads as connected too, even when every app was
+	// added by hand: a Connect button would open a sheet with nothing to choose.
+	return connectedCount(connector) || !hasAppsToAdd(connector) ? "connected" : "connect";
 }
 
 export function isKeyConnector(connector) {

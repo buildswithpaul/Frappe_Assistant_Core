@@ -19,6 +19,7 @@ vi.mock("@/api/client", () => {
 	return { api, default: api };
 });
 
+import { useConnectionsStore } from "@/stores/connectionsStore";
 import ConnectorCatalog from "./ConnectorCatalog.vue";
 
 const app = (app_key, state = "available") => ({ app_key, app_name: app_key, state });
@@ -126,18 +127,20 @@ describe("ConnectorCatalog", () => {
 		expect(sheet.props("connector").slug).toBe("google-workspace");
 	});
 
-	it("after an addition closes the sheet, reloads connections and the catalog", async () => {
+	it("after an addition closes the sheet, reloads connections and the catalog once", async () => {
 		listConnectors.mockResolvedValue({ supported: true, connectors: [connector("notion")] });
+		// ConnectionsSettings loads the store on mount, before any addition can happen.
+		await useConnectionsStore().load();
 		const w = mountCatalog();
 		await flushPromises();
 		await w.find('[data-test="connector-action"]').trigger("click");
-		list.mockClear();
+		list.mockClear().mockResolvedValue({ connections: [{ server_name: "Notion" }] });
 		listConnectors.mockClear();
 		w.findComponent({ name: "ConnectorSheet" }).vm.$emit("added", ["Notion"]);
 		await flushPromises();
 		expect(w.findComponent({ name: "ConnectorSheet" }).exists()).toBe(false);
-		expect(list).toHaveBeenCalled();
-		expect(listConnectors).toHaveBeenCalled();
+		expect(list).toHaveBeenCalledTimes(1);
+		expect(listConnectors).toHaveBeenCalledTimes(1);
 		expect(w.emitted("added")[0]).toEqual([["Notion"]]);
 	});
 });

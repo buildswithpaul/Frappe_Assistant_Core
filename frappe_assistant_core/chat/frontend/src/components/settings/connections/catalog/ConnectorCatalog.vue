@@ -112,7 +112,8 @@ function openSheet(connector) {
 
 async function onAdded(serverNames) {
 	active.value = null;
-	await Promise.all([store.load({ force: true }), loadConnectors()]);
+	// The force-load changes the connection names, and that watcher re-reads the catalog.
+	await store.load({ force: true });
 	emit("added", serverNames);
 }
 
