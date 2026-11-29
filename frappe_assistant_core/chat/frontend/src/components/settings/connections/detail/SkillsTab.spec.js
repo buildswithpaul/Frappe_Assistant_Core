@@ -113,15 +113,21 @@ describe("SkillsTab", () => {
 		]);
 	});
 
-	it("shows All on as on, off, or mixed", async () => {
-		const state = async (skills) => {
+	it("shows All on as on only when every skill is on, like the Tools group switch", async () => {
+		const checked = async (skills) => {
 			api.connections.listSkills.mockResolvedValue({ supported: true, skills });
-			const el = (await mountTab()).find('[data-test="all-switch"]').element;
-			return [el.checked, el.indeterminate];
+			return (await mountTab()).find('[data-test="all-switch"]').element.checked;
 		};
-		expect(await state(unblocked)).toEqual([true, false]);
-		expect(await state(SKILLS)).toEqual([false, true]);
-		expect(await state(SKILLS.map((s) => ({ ...s, blocked: true })))).toEqual([false, false]);
+		expect(await checked(unblocked)).toBe(true);
+		expect(await checked(SKILLS)).toBe(false);
+		expect(await checked(SKILLS.map((s) => ({ ...s, blocked: true })))).toBe(false);
+	});
+
+	it("shows the stored state while a save is in flight", async () => {
+		api.connections.setSkillVisibility.mockReturnValue(new Promise(() => {}));
+		const w = await mountTab();
+		await switchesOf(w)[0].setValue(false);
+		expect(switchesOf(w)[0].element.checked).toBe(true);
 	});
 
 	it("All on off blocks every listed skill in one call", async () => {
@@ -178,11 +184,17 @@ describe("SkillsTab", () => {
 		const w = await mountTab();
 		// The server's real state after the failure differs from both screens: the
 		// write half-landed and Release is now unblocked while Triage is blocked.
-		api.connections.listSkills.mockResolvedValue({
+		let resolveReload;
+		api.connections.listSkills.mockReturnValue(new Promise((resolve) => (resolveReload = resolve)));
+		await switchesOf(w)[0].setValue(false);
+		await flushPromises();
+		// The re-read is still pending: the list stays rendered, no loading flash.
+		expect(w.find('[data-test="loading"]').exists()).toBe(false);
+		expect(switchesOf(w)).toHaveLength(2);
+		resolveReload({
 			supported: true,
 			skills: [{ ...SKILLS[0], blocked: true }, { ...SKILLS[1], blocked: false }],
 		});
-		await switchesOf(w)[0].setValue(false);
 		await flushPromises();
 		expect(useToast().toasts.value.map((t) => t.message)).toContain("AR said no");
 		expect(noteOf(w)).toBe("");

@@ -31,7 +31,6 @@
 			<div class="skills-tab__all" data-test="all-row">
 				<span class="skills-tab__name">{{ __("All on") }}</span>
 				<input
-					ref="allSwitch"
 					type="checkbox"
 					role="switch"
 					class="skills-tab__switch"
@@ -68,7 +67,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, onScopeDispose, ref, watch } from "vue";
+import { computed, onMounted, onScopeDispose, ref, watch } from "vue";
 import api from "@/api/client";
 import { useToast } from "@/composables/useToast";
 import { __ } from "@/utils/i18n";
@@ -94,7 +93,6 @@ const skills = ref([]);
 const blockedUris = ref(new Set());
 const saving = ref(false);
 const saveNote = ref("");
-const allSwitch = ref(null);
 let saveNoteTimer = null;
 
 // "Saved" is a passing confirmation, not a status that stays.
@@ -110,16 +108,6 @@ onScopeDispose(() => clearTimeout(saveNoteTimer));
 
 const onCount = computed(() => skills.value.filter((s) => !blockedUris.value.has(s.uri)).length);
 const allOn = computed(() => onCount.value === skills.value.length);
-const someOn = computed(() => onCount.value > 0 && !allOn.value);
-
-// The native switch has a mixed state: some skills on, some off.
-watch(
-	[someOn, allSwitch],
-	() => {
-		if (allSwitch.value) allSwitch.value.indeterminate = someOn.value;
-	},
-	{ flush: "post" }
-);
 
 async function load() {
 	const name = props.connection.server_name;
@@ -146,8 +134,9 @@ async function load() {
 	]);
 }
 
-async function refresh() {
-	loading.value = true;
+// A quiet refresh keeps the list on screen while it re-reads, like the Tools tab.
+async function refresh({ quiet = false } = {}) {
+	loading.value = !quiet;
 	reauthNeeded.value = false;
 	errorMessage.value = "";
 	try {
@@ -159,10 +148,10 @@ async function refresh() {
 	}
 }
 
-onMounted(refresh);
+onMounted(() => refresh());
 
 // A reconnect can land after this tab mounts on the stale Token Expired row.
-watch(() => props.connection.status, refresh);
+watch(() => props.connection.status, () => refresh());
 
 // Writes the full blocked list, not a diff: AR replaces the stored list. After a
 // failure nothing local can be trusted, so the list is re-read from AR.
@@ -177,8 +166,8 @@ async function save(next) {
 		showSaved();
 		emit("saved");
 	} catch (err) {
+		await refresh({ quiet: true });
 		showError(err?.message || __("Couldn't save skill visibility."));
-		await refresh();
 	} finally {
 		saving.value = false;
 	}
@@ -205,9 +194,6 @@ function onAllSwitch(event) {
 	const next = new Set(blockedUris.value);
 	skills.value.forEach(({ uri }) => (on ? next.delete(uri) : next.add(uri)));
 	save(next);
-	nextTick(() => {
-		if (allSwitch.value) allSwitch.value.indeterminate = someOn.value;
-	});
 }
 </script>
 
