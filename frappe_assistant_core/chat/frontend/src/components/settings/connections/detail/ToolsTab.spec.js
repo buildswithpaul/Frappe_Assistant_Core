@@ -77,6 +77,27 @@ describe("ToolsTab", () => {
 		expect(w.find('[data-test="reauth-prompt"]').exists()).toBe(true);
 	});
 
+	it("re-probes when the status moves from Token Expired to Active", async () => {
+		// The wizard closes before the store reload lands, so the tab first sees
+		// the stale expired row and only later the refreshed Active one.
+		api.connections.test.mockResolvedValue(probe([{ name: "now", read_only: false }]));
+		const w = await mountTab({ ...CONNECTION, status: "Token Expired" });
+		expect(api.connections.test).not.toHaveBeenCalled();
+		await w.setProps({ connection: { ...CONNECTION, status: "Active" } });
+		await flushPromises();
+		expect(api.connections.test).toHaveBeenCalledTimes(1);
+		expect(w.find('[data-test="reauth-prompt"]').exists()).toBe(false);
+		expect(w.find('[data-test="tool-row"]').exists()).toBe(true);
+	});
+
+	it("keeps the reconnect prompt when refreshing the list fails", async () => {
+		api.connections.test.mockResolvedValue({ success: false, needs_reauth: true });
+		api.connections.list.mockRejectedValue(new Error("down"));
+		const w = await mountTab();
+		expect(w.find('[data-test="reauth-prompt"]').exists()).toBe(true);
+		expect(w.find('[data-test="error"]').exists()).toBe(false);
+	});
+
 	it("shows a plain error for any other failed probe", async () => {
 		api.connections.test.mockResolvedValue({ success: false, error: "boom" });
 		const w = await mountTab();

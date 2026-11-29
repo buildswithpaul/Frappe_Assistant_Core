@@ -40,7 +40,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import api from "@/api/client";
 import { useToast } from "@/composables/useToast";
 import { useConnectionsStore } from "@/stores/connectionsStore";
@@ -82,7 +82,11 @@ async function loadTools() {
 		// Reconnect too. An expired connection still has tools — we just cannot
 		// see them, and "couldn't load" would make the user doubt the server.
 		reauthNeeded.value = true;
-		await store.load({ force: true });
+		try {
+			await store.load({ force: true });
+		} catch {
+			// The prompt is already right; a failed refresh only leaves the header stale.
+		}
 		return;
 	}
 	if (!result?.success) {
@@ -102,7 +106,10 @@ async function loadTools() {
 	}
 }
 
-onMounted(async () => {
+async function refresh() {
+	loading.value = true;
+	reauthNeeded.value = false;
+	errorMessage.value = "";
 	try {
 		await loadTools();
 	} catch (err) {
@@ -110,7 +117,13 @@ onMounted(async () => {
 	} finally {
 		loading.value = false;
 	}
-});
+}
+
+onMounted(refresh);
+
+// A reconnect closes the wizard before the store reload lands, so this tab can
+// mount on the stale Token Expired row; re-read when the status catches up.
+watch(() => props.connection.status, refresh);
 
 async function save({ server_name, blocked_tools, preferences: changes }) {
 	saving.value = true;

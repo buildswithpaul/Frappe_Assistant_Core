@@ -112,15 +112,17 @@ export function useConnectionsPage() {
 
 	async function confirmRemove() {
 		const serverName = removeTarget.value;
-		if (!serverName) return;
+		if (!serverName) return false;
 		removeTarget.value = null;
 		busy.value = serverName;
 		try {
 			await api.connections.remove(serverName);
 			showSuccess(`Removed ${serverName}.`);
 			await reload();
+			return true;
 		} catch (err) {
 			showError(err?.message || `Couldn't remove ${serverName}.`);
+			return false;
 		} finally {
 			busy.value = null;
 		}

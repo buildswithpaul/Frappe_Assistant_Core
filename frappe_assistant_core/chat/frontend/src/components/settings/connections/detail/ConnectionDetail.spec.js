@@ -17,10 +17,11 @@ vi.mock("@/api/client", () => {
 
 const route = reactive({ query: {} });
 const replace = vi.fn();
+const push = vi.fn();
 vi.mock("vue-router", async (importOriginal) => ({
 	...(await importOriginal()),
 	useRoute: () => route,
-	useRouter: () => ({ replace, push: vi.fn() }),
+	useRouter: () => ({ replace, push }),
 }));
 
 // Prompts has no component yet (a later task adds it); a stand-in entry proves
@@ -130,6 +131,24 @@ describe("ConnectionDetail", () => {
 	it("hides Remove for the managed connection and keeps it for a connector", async () => {
 		expect((await mountDetail("Main Site")).find('[data-test="remove"]').exists()).toBe(false);
 		expect((await mountDetail("Notion")).find('[data-test="remove"]').exists()).toBe(true);
+	});
+
+	it("leaves for the list after a confirmed removal", async () => {
+		const w = await mountDetail("Acme");
+		await w.find('[data-test="remove"]').trigger("click");
+		await w.findComponent({ name: "ConfirmModal" }).vm.$emit("confirm");
+		await flushPromises();
+		expect(api.connections.remove).toHaveBeenCalledWith("Acme");
+		expect(replace).toHaveBeenCalledWith({ name: "SettingsConnections" });
+	});
+
+	it("stays when the removal fails", async () => {
+		api.connections.remove.mockRejectedValueOnce(new Error("nope"));
+		const w = await mountDetail("Acme");
+		await w.find('[data-test="remove"]').trigger("click");
+		await w.findComponent({ name: "ConfirmModal" }).vm.$emit("confirm");
+		await flushPromises();
+		expect(replace).not.toHaveBeenCalledWith({ name: "SettingsConnections" });
 	});
 
 	it("shows the connection's name, host and status in the header", async () => {

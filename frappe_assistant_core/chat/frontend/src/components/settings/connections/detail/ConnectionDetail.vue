@@ -79,7 +79,7 @@
 			:message="removeTarget ? `This removes ${removeTarget} and its stored credentials. You'll need to add it again to reconnect.` : ''"
 			confirm-label="Remove"
 			destructive
-			@confirm="confirmRemove"
+			@confirm="removeAndLeave"
 			@cancel="cancelRemove"
 		/>
 	</div>
@@ -150,6 +150,11 @@ const activeKey = computed(() => {
 });
 
 const activeTab = computed(() => visibleTabs.value.find((tab) => tab.key === activeKey.value));
+
+// Once the connection is gone there is nothing left to show here.
+async function removeAndLeave() {
+	if (await confirmRemove()) router.replace({ name: "SettingsConnections" });
+}
 
 function selectTab(key) {
 	router.replace({ query: { ...route.query, tab: key } });
