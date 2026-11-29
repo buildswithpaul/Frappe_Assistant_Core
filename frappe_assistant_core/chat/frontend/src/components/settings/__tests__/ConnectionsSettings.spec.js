@@ -16,6 +16,7 @@ vi.mock("@/api/client", () => {
 			remove: vi.fn().mockResolvedValue({ success: true }),
 			setEnabled: vi.fn().mockResolvedValue({ success: true }),
 			test: vi.fn().mockResolvedValue({ success: true, tools: ["a"], tool_count: 1 }),
+			listConnectors: vi.fn().mockResolvedValue({ supported: false, connectors: [] }),
 		},
 	};
 	// The page imports the default export, connectionsStore the named one; they
@@ -147,8 +148,12 @@ describe("ConnectionsSettings", () => {
 		expect(realRouter.resolve(unicode.path).params.server).toBe("Café/日本");
 	});
 
-	it("renders the catalog slot, then your connections, then the external clients panel", async () => {
+	it("renders the catalog, then your connections, then the external clients panel", async () => {
 		api.connections.list.mockResolvedValue({ connections: rows, ar_unreachable: false });
+		api.connections.listConnectors.mockResolvedValueOnce({
+			supported: true,
+			connectors: [{ slug: "notion", title: "Notion", plan_allowed: true, apps: [] }],
+		});
 		const w = mount(ConnectionsSettings);
 		await flushPromises();
 

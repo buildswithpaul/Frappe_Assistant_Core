@@ -3,6 +3,8 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 
 const list = vi.fn();
+const listConnectors = vi.fn();
+const getConnectSession = vi.fn();
 const replace = vi.fn();
 const route = { query: {} };
 
@@ -16,7 +18,9 @@ vi.mock("@/api/client", () => {
 			test: vi.fn(),
 			setToolVisibility: vi.fn(),
 			beginConnect: vi.fn(),
-			getConnectSession: vi.fn(),
+			getConnectSession: (...a) => getConnectSession(...a),
+			listConnectors: (...a) => listConnectors(...a),
+			beginConnectorConnect: vi.fn(),
 			commitConnect: vi.fn(),
 			abandonConnect: vi.fn(),
 			beginReauth: vi.fn(),
@@ -41,8 +45,15 @@ import ConnectionsSettings from "@/components/settings/ConnectionsSettings.vue";
 
 const mountSettings = () =>
 	mount(ConnectionsSettings, {
-		global: { stubs: { ConnectWizard: true, ConfirmModal: true, ExternalClientsPanel: true } },
+		global: {
+			stubs: { ConnectWizard: true, ConfirmModal: true, ExternalClientsPanel: true, ConnectorSheet: true },
+		},
 	});
+
+beforeEach(() => {
+	listConnectors.mockReset().mockResolvedValue({ supported: false, connectors: [] });
+	getConnectSession.mockReset().mockResolvedValue({ status: "Awaiting Auth", connector: null });
+});
 
 describe("ConnectionsSettings add path", () => {
 	beforeEach(() => {
@@ -101,6 +112,39 @@ describe("ConnectionsSettings deep link", () => {
 		expect(wizard.props("initialHandle")).toBe("h-1");
 		// Left in place, a refresh would try to resume a session already spent.
 		expect(replace).toHaveBeenCalled();
+		expect(replace.mock.calls[0][0].query.connect).toBeUndefined();
+	});
+});
+
+describe("ConnectionsSettings catalog", () => {
+	beforeEach(() => {
+		setActivePinia(createPinia());
+		list.mockReset().mockResolvedValue({ connections: [] });
+		replace.mockReset();
+		route.query = {};
+	});
+
+	it("an AR without the catalog hides it and keeps Add a custom connection", async () => {
+		const w = mountSettings();
+		await flushPromises();
+		expect(w.find('[data-test="catalog"]').exists()).toBe(false);
+		expect(w.find('[data-test="add-connection"]').text()).toBe("Add a custom connection");
+	});
+
+	it("?connect= for a connector session reopens its sheet at review, not the wizard", async () => {
+		// AR's callback redirects every sign-in, connector or not, to ?connect=<handle>.
+		route.query = { connect: "h-9" };
+		getConnectSession.mockResolvedValue({ status: "Authorized", connector: "google-workspace", apps: [] });
+		listConnectors.mockResolvedValue({
+			supported: true,
+			connectors: [{ slug: "google-workspace", title: "Google Workspace", plan_allowed: true, apps: [] }],
+		});
+		const w = mountSettings();
+		await flushPromises();
+		expect(w.findComponent({ name: "ConnectWizard" }).exists()).toBe(false);
+		const sheet = w.findComponent({ name: "ConnectorSheet" });
+		expect(sheet.props("handle")).toBe("h-9");
+		expect(sheet.props("connector").title).toBe("Google Workspace");
 		expect(replace.mock.calls[0][0].query.connect).toBeUndefined();
 	});
 });

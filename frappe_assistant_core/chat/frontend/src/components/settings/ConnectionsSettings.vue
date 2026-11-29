@@ -12,7 +12,7 @@
 				data-test="add-connection"
 				@click="openWizard()"
 			>
-				Add a connection
+				Add a custom connection
 			</button>
 		</header>
 
@@ -26,8 +26,11 @@
 			@cancel="closeForm"
 		/>
 
-		<!-- Filled by the catalog of servers worth connecting (a later task). -->
-		<section data-test="catalog"></section>
+		<ConnectorCatalog
+			:resume-handle="sheetHandle"
+			:resume-connector="sheetConnector"
+			@added="onConnectorAdded"
+		/>
 
 		<section class="connections-section" data-test="your-connections">
 			<h3 class="connections-section__title">Your connections</h3>
@@ -106,6 +109,7 @@ import ConnectionCard from "./connections/ConnectionCard.vue";
 import ConnectionForm from "./connections/ConnectionForm.vue";
 import ExternalClientsPanel from "./connections/ExternalClientsPanel.vue";
 import ConnectWizard from "./connections/ConnectWizard.vue";
+import ConnectorCatalog from "./connections/catalog/ConnectorCatalog.vue";
 import ConfirmModal from "@/components/common/ConfirmModal.vue";
 import { useConnectionsPage } from "./connections/useConnectionsPage";
 
@@ -127,6 +131,9 @@ const {
 	wizardOpen,
 	wizardHandle,
 	wizardReauth,
+	sheetHandle,
+	sheetConnector,
+	onConnectorAdded,
 	reload,
 	testConnection,
 	toggleEnabled,
@@ -191,23 +198,24 @@ const {
 	color: var(--ql-text-muted);
 }
 
+/* Secondary: the catalog is the first way in; a custom endpoint is the escape hatch. */
 .connections-add {
 	margin-left: auto;
 	flex-shrink: 0;
 	padding: 7px 14px;
-	border: 1px solid var(--ql-accent);
+	border: 1px solid var(--ql-border);
 	border-radius: var(--ql-radius-sm);
-	background: var(--ql-accent);
+	background: var(--ql-surface);
 	font: inherit;
 	font-size: 0.8125rem;
-	color: var(--ql-surface);
+	color: var(--ql-text);
 	cursor: pointer;
-	transition: background 0.12s ease;
+	transition: border-color 0.12s ease, color 0.12s ease;
 }
 
 .connections-add:hover {
-	background: var(--ql-accent-hover);
-	border-color: var(--ql-accent-hover);
+	border-color: var(--ql-accent);
+	color: var(--ql-accent);
 }
 
 /* One ruled panel, not a deck of cards: these are entries in a ledger of what

@@ -3,6 +3,7 @@ import { useRoute, useRouter } from "vue-router";
 import api from "@/api/client";
 import { useToast } from "@/composables/useToast";
 import { useConnectionsStore } from "@/stores/connectionsStore";
+import { __ } from "@/utils/i18n";
 
 /**
  * Orchestration for Settings → Connections: loading, row actions, the add
@@ -18,6 +19,10 @@ export function useConnectionsPage() {
 	const wizardOpen = ref(false);
 	const wizardHandle = ref("");
 	const wizardReauth = ref("");
+
+	// A ?connect= sign-in that belongs to a catalog connector reopens its sheet.
+	const sheetHandle = ref("");
+	const sheetConnector = ref("");
 
 	const busy = ref(null);
 	const removeTarget = ref(null);
@@ -163,6 +168,32 @@ export function useConnectionsPage() {
 		await reload();
 	}
 
+	function onConnectorAdded(serverNames) {
+		const count = serverNames?.length || 0;
+		if (count > 1) showSuccess(__("Added {0} apps.", [count]));
+		else showSuccess(count === 1 ? __("Added 1 app.") : __("Connected."));
+	}
+
+	// The session says which flow started it: a connector's sign-in goes back
+	// to its sheet, anything else (or a session that can't be read) to the
+	// wizard, which reports the problem itself.
+	async function routeConnectHandle(handle) {
+		let session = null;
+		try {
+			session = await api.connections.getConnectSession(handle);
+		} catch {
+			// The wizard re-reads the session and shows why it failed.
+		}
+		if (session?.connector) {
+			sheetConnector.value = session.connector;
+			sheetHandle.value = handle;
+			return;
+		}
+		wizardHandle.value = handle;
+		wizardReauth.value = "";
+		wizardOpen.value = true;
+	}
+
 	function openEditForm(serverName) {
 		const connection = store.byName(serverName);
 		if (!connection) return;
@@ -201,11 +232,9 @@ export function useConnectionsPage() {
 		if (!handle) return;
 		// Reconstruct the modal the OAuth round trip left behind, then drop the
 		// param: left in place, a refresh would resume a session already spent.
-		wizardHandle.value = String(handle);
-		wizardReauth.value = "";
-		wizardOpen.value = true;
 		const { connect, ...rest } = route.query;
 		router.replace({ query: rest });
+		await routeConnectHandle(String(handle));
 	});
 
 	return {
@@ -226,6 +255,9 @@ export function useConnectionsPage() {
 		wizardOpen,
 		wizardHandle,
 		wizardReauth,
+		sheetHandle,
+		sheetConnector,
+		onConnectorAdded,
 		reload,
 		testConnection,
 		toggleEnabled,

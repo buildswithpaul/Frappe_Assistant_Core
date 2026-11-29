@@ -120,6 +120,8 @@ export function renderMarkdown(content) {
 	return DOMPurify.sanitize(marked.parse(content));
 }
 
+const PLATFORM_CONTENT = { FORBID_TAGS: ["img"] };
+
 /**
  * Same rendering, but strips <img> entirely rather than just its event
  * handlers. For platform notifications — admin-authored content crossing a
@@ -133,5 +135,14 @@ export function renderMarkdown(content) {
  */
 export function renderNotificationMarkdown(content) {
 	configure();
-	return DOMPurify.sanitize(marked.parse(content), { FORBID_TAGS: ["img"] });
+	return DOMPurify.sanitize(marked.parse(content), PLATFORM_CONTENT);
+}
+
+/**
+ * Sanitized platform-authored HTML (a Text Editor field on AR, such as a
+ * catalog connector's description), under the notification rules: no
+ * scripts, no event handlers, no <img>.
+ */
+export function sanitizePlatformHtml(html) {
+	return DOMPurify.sanitize(html || "", PLATFORM_CONTENT);
 }
