@@ -98,6 +98,7 @@
 						@user-connected="handleUserConnected"
 						@feature-tour-complete="handleFeatureTourComplete"
 						@suggestion="handleSuggestion"
+						@use-template="useTemplate"
 						@navigate="handleNavigate"
 						@open-session="handleSessionSelect"
 						@toggle-block="handleToggleBlock"

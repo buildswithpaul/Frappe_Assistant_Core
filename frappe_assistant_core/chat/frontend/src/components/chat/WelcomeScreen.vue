@@ -48,7 +48,7 @@
 				@dismiss="dismissBanner"
 			/>
 
-			<ConnectNudge v-else @suggestion="(d) => $emit('suggestion', d)" @navigate="(href) => $emit('navigate', href)" />
+			<ConnectNudge v-else @use-template="(t) => $emit('use-template', t)" @navigate="(href) => $emit('navigate', href)" />
 		</div>
 
 		<HomeCoachTour :active="coachActive" @done="onCoachDone" />
@@ -79,7 +79,7 @@ import { useDiscoveryStore } from "@/stores/discoveryStore";
 import { useSpotlightStore } from "@/stores/spotlightStore";
 import { useTourStore } from "@/stores/tourStore";
 
-defineEmits(["suggestion", "navigate", "open-session"]);
+defineEmits(["suggestion", "use-template", "navigate", "open-session"]);
 
 const NEEDS_YOU_CAP = 3;
 

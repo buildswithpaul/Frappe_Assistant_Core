@@ -15,7 +15,7 @@ import { useConnectionsStore } from "@/stores/connectionsStore";
 import { useTemplateStore } from "@/stores/templateStore";
 import { __ } from "@/utils/i18n";
 
-const emit = defineEmits(["suggestion", "navigate"]);
+const emit = defineEmits(["use-template", "navigate"]);
 
 const DISMISS_KEY = "faco.connect_nudge_dismissed";
 
@@ -40,7 +40,7 @@ function promptName(t) {
 const connectedPrompt = computed(() => {
 	for (const c of connections.external) {
 		const prompt = templateStore.templates.find((t) => t.server === c.server_name);
-		if (prompt) return { server: c.server_name, name: promptName(prompt) };
+		if (prompt) return { server: c.server_name, name: promptName(prompt), template: prompt };
 	}
 	return null;
 });
@@ -51,8 +51,8 @@ const catalogOffersConnector = computed(() => connections.connectors.some((c) =>
 const nudge = computed(() => {
 	if (dismissed.value) return null;
 	if (connectedPrompt.value) {
-		const { server, name } = connectedPrompt.value;
-		return { text: __("{0} is connected — try /{1}", [server, name]), suggestion: `/${name}` };
+		const { server, name, template } = connectedPrompt.value;
+		return { text: __("{0} is connected — try /{1}", [server, name]), template };
 	}
 	if (!connections.hasExternal && catalogOffersConnector.value) {
 		return { text: __("Connect the tools you use"), path: "/settings/connections" };
@@ -61,7 +61,7 @@ const nudge = computed(() => {
 });
 
 function act() {
-	if (nudge.value.suggestion) emit("suggestion", nudge.value.suggestion);
+	if (nudge.value.template) emit("use-template", nudge.value.template);
 	else emit("navigate", nudge.value.path);
 }
 

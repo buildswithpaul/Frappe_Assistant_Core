@@ -38,11 +38,12 @@ describe("ConnectNudge", () => {
 		listConnectors.mockReset();
 	});
 
-	it("names the connected server and emits its prompt as a suggestion", async () => {
+	it("names the connected server and emits its template to run", async () => {
 		const w = await mountNudge({ connections: [github], templates: [prompt] });
 		expect(w.text()).toContain("GitHub is connected — try /review-pr");
 		await w.get('[data-test="connect-nudge-action"]').trigger("click");
-		expect(w.emitted("suggestion")).toEqual([["/review-pr"]]);
+		expect(w.emitted("use-template")).toEqual([[prompt]]);
+		expect(w.emitted("suggestion")).toBeUndefined();
 	});
 
 	it("falls back to the part after the colon when original_name is missing", async () => {
