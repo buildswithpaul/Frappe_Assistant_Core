@@ -6,6 +6,8 @@ Rich components render as interactive UI elements in the chat. Use them **sparin
 
 All components use triple-backtick code fences with a component name and optional attributes.
 
+Only `chart` takes a JSON body. Write every other component in the form shown below: attributes on the fence line, or markdown with `##` headings.
+
 ## Callout
 
 Highlighted notice box for important information.
