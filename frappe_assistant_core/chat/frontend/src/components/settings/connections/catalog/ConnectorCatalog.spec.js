@@ -154,6 +154,29 @@ describe("ConnectorCatalog", () => {
 		expect(grid.element.lastElementChild).toBe(w.find('[data-test="custom-url-tile"]').element);
 	});
 
+	it("keeps the Custom URL tile last under every category chip and search (Ruling U10)", async () => {
+		const eight = Array.from({ length: 8 }, (_, i) => connector(`c${i}`));
+		listConnectors.mockResolvedValue({
+			supported: true,
+			connectors: [...eight, connector("github", { category: "Developer" })],
+		});
+		const w = mountCatalog();
+		await flushPromises();
+		const customIsLast = () =>
+			w.find('[data-test="catalog-grid"]').element.lastElementChild ===
+			w.find('[data-test="custom-url-tile"]').element;
+		const chips = w.findAll('[data-test="catalog-chips"] button');
+		expect(chips.map((chip) => chip.text())).toEqual(["All", "Developer", "Productivity"]);
+		for (const chip of chips) {
+			await chip.trigger("click");
+			expect(customIsLast()).toBe(true);
+			await w.find('[data-test="catalog-search"]').setValue("nothing like this");
+			expect(tiles(w)).toHaveLength(0);
+			expect(customIsLast()).toBe(true);
+			await w.find('[data-test="catalog-search"]').setValue("");
+		}
+	});
+
 	it("ends the grid with a Custom URL tile that asks for the wizard", async () => {
 		listConnectors.mockResolvedValue({ supported: true, connectors: [connector("notion")] });
 		const w = mountCatalog();
