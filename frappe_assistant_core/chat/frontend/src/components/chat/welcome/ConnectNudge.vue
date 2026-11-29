@@ -74,9 +74,12 @@ function dismiss() {
 	}
 }
 
-onMounted(() => {
-	connections.load();
-	connections.loadConnectors();
+// The catalog only feeds the invitation, which shows only while nothing external
+// is connected and the nudge was never dismissed: otherwise it is a wasted call.
+onMounted(async () => {
+	if (dismissed.value) return;
+	await connections.load();
+	if (connections.loaded && !connections.hasExternal) connections.loadConnectors();
 });
 </script>
 

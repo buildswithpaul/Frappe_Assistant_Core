@@ -102,4 +102,15 @@ describe("ConnectNudge", () => {
 		spy.mockRestore();
 		expect(w.find('[data-test="connect-nudge"]').exists()).toBe(false);
 	});
+
+	it("does not fetch the catalog once dismissed", async () => {
+		localStorage.setItem("faco.connect_nudge_dismissed", "1");
+		await mountNudge({ catalog: { supported: true, connectors: [connector] } });
+		expect(listConnectors).not.toHaveBeenCalled();
+	});
+
+	it("does not fetch the catalog when an external server is connected", async () => {
+		await mountNudge({ connections: [github], templates: [prompt] });
+		expect(listConnectors).not.toHaveBeenCalled();
+	});
 });

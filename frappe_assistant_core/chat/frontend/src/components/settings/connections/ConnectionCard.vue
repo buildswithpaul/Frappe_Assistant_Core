@@ -57,7 +57,7 @@
 					<!-- Only the hand-entered kinds have anything left to edit. A
 					     wizard-built connection discovered its own authentication
 					     and its tokens belong to the endpoint that issued them, so
-					     the old form could only offer to break it. the detail
+					     the old form could only offer to break it. The detail
 					     view and Reconnect cover everything it can legitimately change. -->
 					<button
 						v-if="isHandEntered"
