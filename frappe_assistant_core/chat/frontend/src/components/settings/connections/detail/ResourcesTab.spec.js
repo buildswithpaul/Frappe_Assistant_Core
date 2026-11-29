@@ -120,6 +120,35 @@ describe("ResourcesTab", () => {
 		});
 	});
 
+	it("attaches a nameless resource under its URI's last segment", async () => {
+		const w = mountTab();
+		await flushPromises();
+		await w.findAll('[data-test="attach"]')[1].trigger("click");
+		expect(push).toHaveBeenCalledWith({
+			path: "/",
+			query: { attach_server: "Notion", attach_uri: "notion://pages/roadmap-2026", attach_name: "roadmap-2026" },
+		});
+	});
+
+	it("Load more is unavailable while a new search is pending", async () => {
+		api.connections.listResources.mockResolvedValue({ supported: true, resources: [RESOURCES[0]], next_cursor: "c2" });
+		const w = mountTab();
+		await flushPromises();
+		await w.find('[data-test="search"]').setValue("x");
+		expect(w.find('[data-test="load-more"]').exists()).toBe(false);
+	});
+
+	it("a failed search clears the previous rows and shows the failure", async () => {
+		const w = mountTab();
+		await flushPromises();
+		api.connections.listResources.mockRejectedValueOnce(new Error("boom"));
+		await w.find('[data-test="search"]').setValue("x");
+		await vi.advanceTimersByTimeAsync(300);
+		await flushPromises();
+		expect(w.findAll('[data-test="resource-row"]')).toHaveLength(0);
+		expect(w.find('[data-test="error"]').text()).toContain("Couldn't load resources");
+	});
+
 	it("offers Reconnect, without calling AR, when access has expired", async () => {
 		const w = mountTab({ server_name: "Notion", status: "Token Expired" });
 		await flushPromises();

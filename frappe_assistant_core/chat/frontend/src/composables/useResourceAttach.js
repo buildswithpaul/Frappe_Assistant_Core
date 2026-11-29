@@ -1,4 +1,4 @@
-import { onBeforeUnmount, ref, toValue } from "vue";
+import { onBeforeUnmount, ref, toValue, watch } from "vue";
 import api from "@/api/client";
 
 export const SEARCH_DEBOUNCE_MS = 300;
@@ -41,6 +41,8 @@ export function useResourceList(serverName) {
 		} catch (err) {
 			if (ticket !== latestTicket) return;
 			error.value = err?.message || "Couldn't load resources.";
+			// A failed first page must not leave the previous query's rows on screen.
+			if (!append) items.value = [];
 		} finally {
 			if (ticket === latestTicket) loading.value = false;
 		}
@@ -59,11 +61,32 @@ export function useResourceList(serverName) {
 
 	function search(text) {
 		query.value = text;
+		// The old cursor belongs to the old query: Load more must not send it
+		// while the debounce is pending.
+		nextCursor.value = null;
 		clearTimeout(debounceTimer);
 		debounceTimer = setTimeout(load, SEARCH_DEBOUNCE_MS);
 	}
 
-	onBeforeUnmount(() => clearTimeout(debounceTimer));
+	// Another server: nothing listed, searched or paged so far applies to it.
+	watch(
+		() => toValue(serverName),
+		() => {
+			clearTimeout(debounceTimer);
+			latestTicket++;
+			items.value = [];
+			nextCursor.value = null;
+			error.value = "";
+			query.value = "";
+			supported.value = true;
+			load();
+		}
+	);
+
+	onBeforeUnmount(() => {
+		clearTimeout(debounceTimer);
+		latestTicket++;
+	});
 
 	return { items, loading, error, supported, query, nextCursor, load, loadMore, search };
 }

@@ -50,7 +50,7 @@
 						<span class="resources-tab__meta" data-test="resource-meta">
 							{{ resourceMeta(resource) }}
 						</span>
-						<span v-if="resource.description" class="resources-tab__meta">
+						<span v-if="resource.description" class="resources-tab__meta resources-tab__description">
 							{{ resource.description }}
 						</span>
 					</div>
@@ -136,7 +136,7 @@ function attach(resource) {
 		query: {
 			attach_server: props.connection.server_name,
 			attach_uri: resource.uri,
-			attach_name: resource.name,
+			attach_name: displayName(resource),
 		},
 	});
 }
@@ -213,6 +213,14 @@ function attach(resource) {
 .resources-tab__meta {
 	font-size: 0.75rem;
 	color: var(--ql-text-muted);
+}
+
+.resources-tab__description {
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
 }
 
 .resources-tab__button {
