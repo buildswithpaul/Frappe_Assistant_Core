@@ -325,6 +325,17 @@ describe("ToolsTab", () => {
 			expect(api.tools.setPreference).not.toHaveBeenCalled();
 		});
 
+		it("summarises Fine-tune by tools off, not by exceptions to a level it never shows", async () => {
+			api.connections.test.mockResolvedValue(probe(MIXED));
+			// A stored "ask" on a read tool is an exception, but the tool is still on.
+			api.tools.listPreferences.mockResolvedValue({ preferences: { search: "ask" } });
+			let w = await mountTab(MANAGED);
+			expect(w.find('[data-test="fine-tune-summary"]').text()).toBe("All on");
+
+			w = await mountTab({ ...MANAGED, blocked_tools: ["post"] });
+			expect(w.find('[data-test="fine-tune-summary"]').text()).toBe("1 off");
+		});
+
 		it("keys preferences by the bare name the model sees", async () => {
 			api.connections.test.mockResolvedValue(probe(MIXED));
 			const w = await mountTab(MANAGED);

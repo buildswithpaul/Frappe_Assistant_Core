@@ -42,6 +42,7 @@
 				:tools="tools"
 				:state="access.state"
 				:exceptions="access.exceptions"
+				:managed="managed"
 				:start-open="managed || !access.level"
 				:busy="saving"
 				@toggle="(name, on) => toggleTools([name], on)"

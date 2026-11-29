@@ -77,6 +77,8 @@ const props = defineProps({
 	// deriveAccess state: { [name]: { kind, on, asks } }
 	state: { type: Object, default: () => ({}) },
 	exceptions: { type: Array, default: () => [] },
+	// The managed connection has no level, so its summary counts tools turned off.
+	managed: { type: Boolean, default: false },
 	startOpen: { type: Boolean, default: false },
 	busy: { type: Boolean, default: false },
 });
@@ -87,6 +89,10 @@ const open = ref(props.startOpen);
 const query = ref("");
 
 const summary = computed(() => {
+	if (props.managed) {
+		const off = props.tools.filter((tool) => !props.state[tool.name]?.on).length;
+		return off ? __("{0} off", [off]) : __("All on");
+	}
 	const count = props.exceptions.length;
 	if (!count) return __("No exceptions");
 	return count === 1 ? __("1 exception") : __("{0} exceptions", [count]);
