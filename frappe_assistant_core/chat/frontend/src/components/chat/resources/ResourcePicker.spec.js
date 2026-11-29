@@ -110,4 +110,20 @@ describe("ResourcePicker", () => {
 		wrapper = await mountPicker();
 		expect(wrapper.find("[data-test=unsupported]").exists()).toBe(true);
 	});
+
+	it("shows AR's in-band failure with Reconnect instead of 'offers no resources'", async () => {
+		// FAC's list_connection_resources proxy shape for AR's 200 OAuth failure (AR api/resources.py:174).
+		api.connections.listResources.mockResolvedValue({
+			supported: true,
+			resources: [],
+			next_cursor: null,
+			error: "Refresh token expired",
+			action_required: true,
+		});
+		wrapper = await mountPicker();
+		expect(wrapper.find("[data-test=empty]").exists()).toBe(false);
+		expect(wrapper.find("[data-test=error]").text()).toContain("Refresh token expired");
+		await wrapper.find("[data-test=reconnect]").trigger("click");
+		expect(wrapper.emitted("reconnect")).toEqual([["Notion"]]);
+	});
 });

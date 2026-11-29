@@ -29,9 +29,18 @@
 			/>
 
 			<p v-if="!items.length && list.loading.value" class="picker-notice">{{ __("Loading resources…") }}</p>
-			<div v-else-if="!items.length && list.error.value" class="picker-notice">
+			<div v-else-if="!items.length && list.error.value" class="picker-notice" data-test="error">
 				{{ __("Couldn't load resources: {0}", [list.error.value]) }}
-				<button type="button" class="picker-link" @click="list.load">{{ __("Retry") }}</button>
+				<button
+					v-if="list.reconnect.value"
+					type="button"
+					class="picker-link"
+					data-test="reconnect"
+					@click="$emit('reconnect', server)"
+				>
+					{{ __("Reconnect") }}
+				</button>
+				<button v-else type="button" class="picker-link" @click="list.load">{{ __("Retry") }}</button>
 			</div>
 			<p v-else-if="!items.length" class="picker-notice" data-test="empty">
 				{{ list.query.value ? __("No resources match.") : __("{0} offers no resources.", [server]) }}
@@ -95,7 +104,7 @@ const props = defineProps({
 	attachingUris: { type: Array, default: () => [] },
 });
 
-const emit = defineEmits(["pick", "close"]);
+const emit = defineEmits(["pick", "close", "reconnect"]);
 
 const list = useResourceList(() => props.server);
 const items = computed(() => list.items.value);

@@ -45,9 +45,15 @@ export function useComposerResources({ addFiles, plusOpen }) {
 		return attached;
 	}
 
-	function openConnections() {
+	// With a server, its detail view, where Reconnect lives.
+	function openConnections(server = null) {
 		plusOpen.value = false;
-		router?.push({ name: "SettingsConnections" });
+		pickerServer.value = null;
+		if (server) {
+			router?.push({ name: "SettingsConnection", params: { server } });
+		} else {
+			router?.push({ name: "SettingsConnections" });
+		}
 	}
 
 	return {

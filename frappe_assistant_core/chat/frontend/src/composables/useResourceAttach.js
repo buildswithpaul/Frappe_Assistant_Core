@@ -63,10 +63,21 @@ export function useResourceAttach({ addFiles }) {
 //
 // AR filters `query` over the fetched page only, so a search restarts from the
 // first page; `nextCursor` is the server's own token for the page after it.
+//
+// AR reports an OAuth or server failure in a 200 body; it lands in `error` like a
+// failed request, with `reconnect` set when signing in again is the fix.
+
+// A page that repeats a row already listed must not list it twice (rows key on uri).
+function appendNew(items, page) {
+	const seen = new Set(items.map((r) => r.uri));
+	return [...items, ...page.filter((r) => !seen.has(r.uri))];
+}
+
 export function useResourceList(serverName) {
 	const items = ref([]);
 	const loading = ref(false);
 	const error = ref("");
+	const reconnect = ref(false);
 	const supported = ref(true);
 	const query = ref("");
 	const nextCursor = ref(null);
@@ -80,6 +91,7 @@ export function useResourceList(serverName) {
 		const ticket = ++latestTicket;
 		loading.value = true;
 		error.value = "";
+		reconnect.value = false;
 		try {
 			const result = await api.connections.listResources(toValue(serverName), {
 				cursor,
@@ -91,8 +103,10 @@ export function useResourceList(serverName) {
 				return;
 			}
 			const page = result?.resources || [];
-			items.value = append ? [...items.value, ...page] : page;
+			items.value = append ? appendNew(items.value, page) : page;
 			nextCursor.value = result?.next_cursor || null;
+			error.value = result?.error || "";
+			reconnect.value = Boolean(result?.error && result?.action_required);
 		} catch (err) {
 			if (ticket !== latestTicket) return;
 			error.value = err?.message || "Couldn't load resources.";
@@ -132,6 +146,7 @@ export function useResourceList(serverName) {
 			items.value = [];
 			nextCursor.value = null;
 			error.value = "";
+			reconnect.value = false;
 			query.value = "";
 			supported.value = true;
 			load();
@@ -143,5 +158,5 @@ export function useResourceList(serverName) {
 		latestTicket++;
 	});
 
-	return { items, loading, error, supported, query, nextCursor, load, loadMore, search };
+	return { items, loading, error, reconnect, supported, query, nextCursor, load, loadMore, search };
 }

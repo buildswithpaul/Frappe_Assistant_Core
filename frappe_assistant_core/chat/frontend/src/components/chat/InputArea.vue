@@ -33,6 +33,7 @@
 					:attaching-uris="resources.attachingUris.value"
 					@pick="resources.pickResource"
 					@close="resources.pickerServer.value = null"
+					@reconnect="resources.openConnections"
 				/>
 				<ComposerPlusMenu
 					:open="plusOpen"

@@ -87,6 +87,35 @@ describe("useResourceList", () => {
 		await flush();
 		expect(list.items.value).toEqual([]);
 	});
+
+	it("lists a row once when Load more repeats it", async () => {
+		// AR prefixes each listed uri with its server (AR api/resources.py:132); a server
+		// whose pages overlap repeats a row across pages.
+		const plan = { uri: "Notion:n://p/plan", original_uri: "n://p/plan", server: "Notion" };
+		const roadmap = { uri: "Notion:n://p/roadmap", original_uri: "n://p/roadmap", server: "Notion" };
+		api.connections.listResources
+			.mockResolvedValueOnce({ supported: true, resources: [plan], next_cursor: "c2", error: null })
+			.mockResolvedValueOnce({ supported: true, resources: [plan, roadmap], next_cursor: null, error: null });
+		const { list } = mountList("Notion");
+		await list.load();
+		await list.loadMore();
+		expect(list.items.value.map((r) => r.uri)).toEqual([plan.uri, roadmap.uri]);
+	});
+
+	it("surfaces AR's in-band failure as the error, with reconnect when that fixes it", async () => {
+		// FAC's list_connection_resources proxy shape for AR's 200 OAuth failure
+		// ({error, error_code, action_required}, AR api/resources.py:174).
+		api.connections.listResources.mockResolvedValue({
+			supported: true,
+			resources: [],
+			next_cursor: null,
+			error: "Refresh token expired",
+			action_required: true,
+		});
+		const { list } = mountList("Notion");
+		await list.load();
+		expect([list.error.value, list.reconnect.value]).toEqual(["Refresh token expired", true]);
+	});
 });
 
 // jsdom's File has no text().

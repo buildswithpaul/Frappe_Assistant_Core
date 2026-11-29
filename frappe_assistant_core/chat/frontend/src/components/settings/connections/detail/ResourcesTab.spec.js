@@ -167,4 +167,36 @@ describe("ResourcesTab", () => {
 		await flushPromises();
 		expect(w.findAll('[data-test="resource-row"]')).toHaveLength(2);
 	});
+
+	it("shows AR's in-band failure with Reconnect instead of 'offers no resources'", async () => {
+		// FAC's list_connection_resources proxy shape for AR's 200 OAuth failure (AR api/resources.py:174).
+		api.connections.listResources.mockResolvedValue({
+			supported: true,
+			resources: [],
+			next_cursor: null,
+			error: "Refresh token expired",
+			action_required: true,
+		});
+		const w = mountTab();
+		await flushPromises();
+		expect(w.find('[data-test="empty"]').exists()).toBe(false);
+		expect(w.find('[data-test="error"]').text()).toContain("Refresh token expired");
+		await w.find('[data-test="error-reconnect"]').trigger("click");
+		expect(w.emitted("reconnect")).toEqual([["Notion"]]);
+	});
+
+	it("offers Retry for a server failure that reconnecting does not fix", async () => {
+		// A per-server failure from AR's errors[] (AR api/resources.py:155-163) via the proxy.
+		api.connections.listResources.mockResolvedValue({
+			supported: true,
+			resources: [],
+			next_cursor: null,
+			error: "Connection refused",
+			action_required: false,
+		});
+		const w = mountTab();
+		await flushPromises();
+		expect(w.find('[data-test="retry"]').exists()).toBe(true);
+		expect(w.find('[data-test="error-reconnect"]').exists()).toBe(false);
+	});
 });

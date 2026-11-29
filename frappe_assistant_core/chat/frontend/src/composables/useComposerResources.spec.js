@@ -31,6 +31,11 @@ function mountGlue({ withRouter = true } = {}) {
 		routes: [
 			{ path: "/", component: { render: () => null } },
 			{ path: "/settings/connections", name: "SettingsConnections", component: { render: () => null } },
+			{
+				path: "/settings/connections/:server",
+				name: "SettingsConnection",
+				component: { render: () => null },
+			},
 		],
 	});
 	mount(
@@ -132,5 +137,14 @@ describe("useComposerResources", () => {
 		await flushPromises();
 		expect(plusOpen.value).toBe(false);
 		expect(router.currentRoute.value.path).toBe("/settings/connections");
+	});
+
+	it("goes to the connection's detail view from the picker's Reconnect", async () => {
+		const { glue, router } = mountGlue();
+		glue.openPicker("Notion");
+		glue.openConnections("Notion");
+		await flushPromises();
+		expect(glue.pickerServer.value).toBe(null);
+		expect(router.currentRoute.value.path).toBe("/settings/connections/Notion");
 	});
 });

@@ -30,7 +30,16 @@
 			</p>
 			<div v-else-if="!list.items.value.length && list.error.value" data-test="error">
 				<p class="resources-tab__notice">Couldn't load resources: {{ list.error.value }}</p>
-				<button type="button" class="resources-tab__button" data-test="retry" @click="list.load">
+				<button
+					v-if="list.reconnect.value"
+					type="button"
+					class="resources-tab__button"
+					data-test="error-reconnect"
+					@click="$emit('reconnect', connection.server_name)"
+				>
+					Reconnect
+				</button>
+				<button v-else type="button" class="resources-tab__button" data-test="retry" @click="list.load">
 					Retry
 				</button>
 			</div>
