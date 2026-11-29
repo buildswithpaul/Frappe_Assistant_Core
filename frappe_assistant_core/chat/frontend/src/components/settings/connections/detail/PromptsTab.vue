@@ -1,0 +1,110 @@
+<template>
+	<section class="prompts-tab" data-test="prompts-tab">
+		<p v-if="!prompts.length" class="prompts-tab__notice" data-test="empty">
+			{{ connection.server_name }} offers no prompts.
+		</p>
+		<ul v-else class="prompts-tab__list">
+			<li v-for="prompt in prompts" :key="prompt.name" class="prompts-tab__row" data-test="prompt-row">
+				<div class="prompts-tab__identity">
+					<span class="prompts-tab__name">{{ prompt.title || prompt.name }}</span>
+					<span v-if="prompt.description" class="prompts-tab__description">
+						{{ prompt.description }}
+					</span>
+					<span v-if="prompt.arguments?.length" class="prompts-tab__args" data-test="prompt-args">
+						{{ prompt.arguments.map((a) => a.name).join(", ") }}
+					</span>
+				</div>
+				<button type="button" class="prompts-tab__try" data-test="try" @click="tryPrompt(prompt)">
+					Try
+				</button>
+			</li>
+		</ul>
+	</section>
+</template>
+
+<script setup>
+import { computed, onMounted } from "vue";
+import { useRouter } from "vue-router";
+import { useTemplateStore } from "@/stores/templateStore";
+
+const props = defineProps({
+	connection: { type: Object, required: true },
+});
+
+const router = useRouter();
+const templateStore = useTemplateStore();
+
+// AR sets `server` on every server prompt, so this never shows another
+// server's (or a built-in) template.
+const prompts = computed(() =>
+	templateStore.templates.filter((t) => t.server === props.connection.server_name)
+);
+
+onMounted(() => {
+	if (!templateStore.templates.length) templateStore.loadTemplates();
+});
+
+function tryPrompt(prompt) {
+	router.push({ path: "/", query: { prompt: prompt.name } });
+}
+</script>
+
+<style scoped>
+.prompts-tab__notice {
+	margin: 0;
+	font-size: 0.8125rem;
+	color: var(--ql-text-muted);
+}
+
+.prompts-tab__list {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	border: 1px solid var(--ql-border);
+	border-radius: var(--ql-radius-md);
+}
+
+.prompts-tab__row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--ql-space-3);
+	padding: var(--ql-space-3) var(--ql-space-4);
+}
+
+.prompts-tab__row + .prompts-tab__row {
+	border-top: 1px solid var(--ql-border);
+}
+
+.prompts-tab__identity {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.prompts-tab__name {
+	font-size: 0.875rem;
+	color: var(--ql-text);
+}
+
+.prompts-tab__description,
+.prompts-tab__args {
+	font-size: 0.75rem;
+	color: var(--ql-text-muted);
+}
+
+.prompts-tab__try {
+	flex-shrink: 0;
+	padding: 6px 12px;
+	border: 1px solid var(--ql-border);
+	border-radius: var(--ql-radius-sm);
+	background: transparent;
+	font: inherit;
+	font-size: 0.8125rem;
+	color: var(--ql-text);
+	cursor: pointer;
+}
+</style>
