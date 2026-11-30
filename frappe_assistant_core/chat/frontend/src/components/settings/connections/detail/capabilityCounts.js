@@ -20,3 +20,9 @@ export function capabilityCounts(row) {
 		return { key, count, label: countLabel(count, singular, plural) };
 	});
 }
+
+// Older AR builds send none of the count fields. That is "we cannot say", which
+// a row hides, as opposed to null, which AR sent and means "not measured yet".
+export function hasCountFields(row) {
+	return KINDS.some(({ field }) => row && field in row);
+}

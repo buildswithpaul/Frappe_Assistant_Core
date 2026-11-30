@@ -6,6 +6,9 @@
  *
  * A row whose connector has left the catalog (retired) still groups, under its
  * slug, because the grant behind it is still one grant.
+ *
+ * A connector with a single app is just one connection: it renders as a plain
+ * row carrying the connector's logo, with no group header above it.
  */
 export function groupConnections(connections, connectors) {
 	const bySlug = new Map((connectors || []).map((c) => [c.slug, c]));
@@ -14,7 +17,7 @@ export function groupConnections(connections, connectors) {
 
 	for (const row of connections) {
 		if (!row.connector) {
-			entries.push({ kind: "row", key: row.server_name, row });
+			entries.push(singleRow(row, null));
 			continue;
 		}
 		let group = groups.get(row.connector);
@@ -33,5 +36,11 @@ export function groupConnections(connections, connectors) {
 		}
 		group.rows.push(row);
 	}
-	return entries;
+	return entries.map((entry) =>
+		entry.kind === "group" && entry.rows.length === 1 ? singleRow(entry.rows[0], entry.icon) : entry
+	);
+}
+
+function singleRow(row, icon) {
+	return { kind: "row", key: row.server_name, row, icon };
 }

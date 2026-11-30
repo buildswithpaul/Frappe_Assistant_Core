@@ -12,9 +12,12 @@ vi.mock("@/api/client", () => {
 });
 
 import api from "@/api/client";
+import { useToast } from "@/composables/useToast";
 import SkillsTab from "./SkillsTab.vue";
 
 const CONNECTION = { server_name: "GitHub", status: "Active" };
+// list_skills entries: AR assistant_runtime/api/users/mcp_servers.py:699-706
+// ({ skill_id, uri, name, description, blocked }).
 const SKILLS = [
 	{ skill_id: "triage", uri: "x://s/triage", name: "Triage", description: "Sort issues", blocked: false },
 	{ skill_id: "release", uri: "x://s/release", name: "Release", description: "Ship it", blocked: true },
@@ -46,28 +49,156 @@ describe("SkillsTab", () => {
 		expect(switches[1].element.checked).toBe(false);
 	});
 
-	it("saves the full blocked list by URI, not by name", async () => {
-		api.connections.listSkills.mockResolvedValue({
-			supported: true,
-			skills: [SKILLS[0], { ...SKILLS[1], blocked: false }],
-		});
+	const switchesOf = (w) => w.findAll('[data-test="skill-switch"]');
+	const unblocked = [SKILLS[0], { ...SKILLS[1], blocked: false }];
+	const noteOf = (w) => w.find('[data-test="save-note"]').text();
+
+	it("renders no Save button", async () => {
 		const w = await mountTab();
-		await w.findAll('[data-test="skill-switch"]')[0].setValue(false);
-		await w.find('[data-test="save"]').trigger("click");
+		expect(w.find('[data-test="save"]').exists()).toBe(false);
+	});
+
+	it("saves at once on flipping a skill: the full blocked list by URI, then Saved", async () => {
+		api.connections.listSkills.mockResolvedValue({ supported: true, skills: unblocked });
+		const w = await mountTab();
+		await switchesOf(w)[0].setValue(false);
 		await flushPromises();
 		expect(api.connections.setSkillVisibility).toHaveBeenCalledWith("GitHub", ["x://s/triage"]);
+		expect(noteOf(w)).toBe("Saved");
+		expect(switchesOf(w)[0].element.checked).toBe(false);
 		expect(w.emitted("saved")).toHaveLength(1);
 	});
 
 	it("keeps skills already blocked in the saved list", async () => {
 		const w = await mountTab();
-		await w.findAll('[data-test="skill-switch"]')[0].setValue(false);
-		await w.find('[data-test="save"]').trigger("click");
+		await switchesOf(w)[0].setValue(false);
 		await flushPromises();
 		expect(api.connections.setSkillVisibility).toHaveBeenCalledWith("GitHub", [
 			"x://s/release",
 			"x://s/triage",
 		]);
+	});
+
+	it("keeps a blocked URI the skill list no longer carries", async () => {
+		const w = await mountTab();
+		// Release is blocked, then the server stops offering it: AR's list_skills only
+		// returns offered skills (mcp_servers.py:696-707), though the block is still stored.
+		api.connections.listSkills.mockResolvedValue({ supported: true, skills: [SKILLS[0]] });
+		await w.setProps({ connection: { ...CONNECTION, status: "Reconnected" } });
+		await flushPromises();
+		expect(switchesOf(w)).toHaveLength(1);
+		await switchesOf(w)[0].setValue(false);
+		await flushPromises();
+		expect(api.connections.setSkillVisibility).toHaveBeenCalledWith("GitHub", [
+			"x://s/release",
+			"x://s/triage",
+		]);
+	});
+
+	it("keeps a stored block on first load from the blocked_uris AR reports", async () => {
+		// AR list_skills returns the stored list beside the offered skills
+		// (assistant_runtime/api/users/mcp_servers.py, `blocked_uris`), including a
+		// URI the server no longer offers.
+		api.connections.listSkills.mockResolvedValue({
+			supported: true,
+			skills: [SKILLS[0]],
+			blocked_uris: ["x://s/gone"],
+		});
+		const w = await mountTab();
+		await switchesOf(w)[0].setValue(false);
+		await flushPromises();
+		expect(api.connections.setSkillVisibility).toHaveBeenCalledWith("GitHub", [
+			"x://s/gone",
+			"x://s/triage",
+		]);
+	});
+
+	it("shows All on as on only when every skill is on, like the Tools group switch", async () => {
+		const checked = async (skills) => {
+			api.connections.listSkills.mockResolvedValue({ supported: true, skills });
+			return (await mountTab()).find('[data-test="all-switch"]').element.checked;
+		};
+		expect(await checked(unblocked)).toBe(true);
+		expect(await checked(SKILLS)).toBe(false);
+		expect(await checked(SKILLS.map((s) => ({ ...s, blocked: true })))).toBe(false);
+	});
+
+	it("shows the stored state while a save is in flight", async () => {
+		api.connections.setSkillVisibility.mockReturnValue(new Promise(() => {}));
+		const w = await mountTab();
+		await switchesOf(w)[0].setValue(false);
+		expect(switchesOf(w)[0].element.checked).toBe(true);
+	});
+
+	it("All on off blocks every listed skill in one call", async () => {
+		api.connections.listSkills.mockResolvedValue({ supported: true, skills: unblocked });
+		const w = await mountTab();
+		await w.find('[data-test="all-switch"]').setValue(false);
+		await flushPromises();
+		expect(api.connections.setSkillVisibility).toHaveBeenCalledTimes(1);
+		expect(api.connections.setSkillVisibility).toHaveBeenCalledWith("GitHub", [
+			"x://s/triage",
+			"x://s/release",
+		]);
+	});
+
+	it("All on on unblocks every listed skill in one call", async () => {
+		const w = await mountTab();
+		await w.find('[data-test="all-switch"]').setValue(true);
+		await flushPromises();
+		expect(api.connections.setSkillVisibility).toHaveBeenCalledTimes(1);
+		expect(api.connections.setSkillVisibility).toHaveBeenCalledWith("GitHub", []);
+	});
+
+	it("disables every switch while a save is in flight", async () => {
+		let finish;
+		api.connections.setSkillVisibility.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+		const w = await mountTab();
+		await switchesOf(w)[0].setValue(false);
+		expect(switchesOf(w)[0].element.disabled).toBe(true);
+		expect(w.find('[data-test="all-switch"]').element.disabled).toBe(true);
+		finish({ success: true });
+		await flushPromises();
+		expect(switchesOf(w)[0].element.disabled).toBe(false);
+	});
+
+	it("clears Saved after about three seconds", async () => {
+		vi.useFakeTimers();
+		try {
+			const w = await mountTab();
+			await switchesOf(w)[0].setValue(false);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(noteOf(w)).toBe("Saved");
+			await vi.advanceTimersByTimeAsync(2900);
+			expect(noteOf(w)).toBe("Saved");
+			await vi.advanceTimersByTimeAsync(200);
+			expect(noteOf(w)).toBe("");
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("on failure shows the error and reverts to what the server holds", async () => {
+		useToast().toasts.value = [];
+		api.connections.setSkillVisibility.mockRejectedValue(new Error("AR said no"));
+		const w = await mountTab();
+		// The server's real state after the failure differs from both screens: the
+		// write half-landed and Release is now unblocked while Triage is blocked.
+		let resolveReload;
+		api.connections.listSkills.mockReturnValue(new Promise((resolve) => (resolveReload = resolve)));
+		await switchesOf(w)[0].setValue(false);
+		await flushPromises();
+		// The re-read is still pending: the list stays rendered, no loading flash.
+		expect(w.find('[data-test="loading"]').exists()).toBe(false);
+		expect(switchesOf(w)).toHaveLength(2);
+		resolveReload({
+			supported: true,
+			skills: [{ ...SKILLS[0], blocked: true }, { ...SKILLS[1], blocked: false }],
+		});
+		await flushPromises();
+		expect(useToast().toasts.value.map((t) => t.message)).toContain("AR said no");
+		expect(noteOf(w)).toBe("");
+		expect(switchesOf(w).map((s) => s.element.checked)).toEqual([false, true]);
 	});
 
 	it("emits unsupported and renders nothing when AR cannot serve skills", async () => {

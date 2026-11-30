@@ -46,7 +46,7 @@ const ACME = row("Acme", { auth_type: "APIKey" });
 const mountSettings = () =>
 	mount(ConnectionsSettings, {
 		global: {
-			stubs: { ConnectWizard: true, ExternalClientsPanel: true, ConnectorSheet: true, ConfirmModal: true },
+			stubs: { ConnectWizard: true, ExternalClientsPanel: true, ConnectorDrawer: true, ConfirmModal: true },
 		},
 	});
 
@@ -71,7 +71,9 @@ describe("ConnectorGroup on the connections page", () => {
 		const groups = w.findAll('[data-test="connector-group"]');
 		expect(groups).toHaveLength(1);
 		expect(groups[0].find(".connector-group__title").text()).toBe("Google Workspace");
-		expect(groups[0].find('[data-test="group-icon"]').attributes("src")).toBe("https://x.example/g.svg");
+		// The shared logo's light plate (Ruling U2) keeps a dark brand fill visible in dark mode.
+		const logo = groups[0].find('.connector-group__head .connector-logo__plate [data-test="logo-image"]');
+		expect(logo.attributes("src")).toBe("https://x.example/g.svg");
 		expect(groups[0].findAll('[data-test="connection-card"]')).toHaveLength(2);
 	});
 
@@ -88,11 +90,13 @@ describe("ConnectorGroup on the connections page", () => {
 	});
 
 	it("still groups a retired connector under its slug", async () => {
-		list.mockResolvedValue({ connections: [row("Old", { connector: "retired-suite" })] });
+		list.mockResolvedValue({
+			connections: [row("Old", { connector: "retired-suite" }), row("Older", { connector: "retired-suite" })],
+		});
 		const w = mountSettings();
 		await flushPromises();
 		expect(w.find(".connector-group__title").text()).toBe("retired-suite");
-		expect(w.find('[data-test="group-letter"]').exists()).toBe(true);
+		expect(w.find('.connector-group__head [data-test="logo-letter"]').exists()).toBe(true);
 	});
 
 	it("group Reconnect reconnects with the first row that needs it", async () => {
@@ -162,6 +166,26 @@ describe("ConnectorGroup on the connections page", () => {
 		mountSettings();
 		await flushPromises();
 		expect(listConnectors).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("a single-app connector on the connections page", () => {
+	it("is one row with the catalog logo and no group header", async () => {
+		list.mockResolvedValue({ connections: [GMAIL, ACME] });
+		const w = mountSettings();
+		await flushPromises();
+		expect(w.find('[data-test="connector-group"]').exists()).toBe(false);
+		const [connector, ordinary] = w.findAll('[data-test="connection-card"]');
+		expect(connector.find('[data-test="logo-image"]').attributes("src")).toBe("https://x.example/g.svg");
+		expect(ordinary.find('[data-test="logo-letter"]').exists()).toBe(true);
+	});
+
+	it("shows no per-row logo inside a multi-app group", async () => {
+		list.mockResolvedValue({ connections: [GMAIL, DRIVE] });
+		const w = mountSettings();
+		await flushPromises();
+		const rows = w.find('[data-test="connector-group"]').findAll('[data-test="connection-card"]');
+		expect(rows.every((r) => !r.find(".connector-logo").exists())).toBe(true);
 	});
 });
 

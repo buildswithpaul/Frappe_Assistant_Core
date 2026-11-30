@@ -6,6 +6,7 @@ import {
 	filterConnectors,
 	grantedToolCount,
 	hasAppsToAdd,
+	permissionsToAllow,
 	releaseBadge,
 	requiredPlan,
 } from "./connectorState";
@@ -101,5 +102,41 @@ describe("requiredPlan", () => {
 		for (const reason of ["", null, undefined, "current_plan=Free", "something else"]) {
 			expect(requiredPlan(reason)).toBe("");
 		}
+	});
+});
+
+describe("permissionsToAllow", () => {
+	// AR's catalog._listing sends each app's permissions as stripped, non-empty lines
+	// (assistant_runtime agent/connectors/catalog.py:85,94-96).
+	const google = {
+		apps: [
+			app("gmail", "available", { permissions: ["Read your email", "See your email address"] }),
+			app("drive", "available", { permissions: ["Read your files", "See your email address"] }),
+			app("calendar", "available", { permissions: [] }),
+		],
+	};
+
+	it("lists the ticked apps' lines once each, in listing order", () => {
+		expect(permissionsToAllow(google, ["drive", "gmail"])).toEqual([
+			"Read your email",
+			"See your email address",
+			"Read your files",
+		]);
+	});
+
+	it("leaves out apps that are not ticked", () => {
+		expect(permissionsToAllow(google, ["drive"])).toEqual(["Read your files", "See your email address"]);
+	});
+
+	it("is empty when the ticked apps ask for nothing, or AR sends no permissions", () => {
+		expect(permissionsToAllow(google, ["calendar"])).toEqual([]);
+		expect(permissionsToAllow(google, [])).toEqual([]);
+		// An AR before the app fields: no `permissions` key at all.
+		expect(permissionsToAllow({ apps: [app("pages")] }, ["pages"])).toEqual([]);
+	});
+
+	it("reads a newline-joined text the same way", () => {
+		const raw = { apps: [app("gmail", "available", { permissions: "Read your email\n\n Create drafts \n" })] };
+		expect(permissionsToAllow(raw, ["gmail"])).toEqual(["Read your email", "Create drafts"]);
 	});
 });

@@ -1,17 +1,7 @@
 <template>
 	<section class="connector-group" data-test="connector-group">
 		<header class="connector-group__head">
-			<img
-				v-if="icon && !iconFailed"
-				:src="icon"
-				alt=""
-				class="connector-group__icon"
-				data-test="group-icon"
-				@error="iconFailed = true"
-			/>
-			<span v-else class="connector-group__icon is-letter" aria-hidden="true" data-test="group-letter">
-				{{ initial }}
-			</span>
+			<ConnectorLogo :icon="icon" :title="title" :size="24" />
 			<h3 class="connector-group__title">{{ title }}</h3>
 			<div class="connector-group__actions">
 				<!-- Offered only when a row needs it; AR reconnects the whole grant from any one row. -->
@@ -43,8 +33,9 @@
 </template>
 
 <script setup>
-import { computed, ref } from "vue";
+import { computed } from "vue";
 import { __ } from "@/utils/i18n";
+import ConnectorLogo from "./catalog/ConnectorLogo.vue";
 import { needsReauth } from "./detail/connectionStatus";
 
 const props = defineProps({
@@ -56,9 +47,7 @@ const props = defineProps({
 
 defineEmits(["reconnect", "remove"]);
 
-const iconFailed = ref(false);
 const reconnectRow = computed(() => props.rows.find(needsReauth));
-const initial = computed(() => (props.title || "?").charAt(0).toUpperCase());
 </script>
 
 <style scoped>
@@ -69,24 +58,6 @@ const initial = computed(() => (props.title || "?").charAt(0).toUpperCase());
 	padding: var(--ql-space-3) var(--ql-space-4);
 	background: var(--ql-surface);
 	border-bottom: 1px solid var(--ql-border);
-}
-
-.connector-group__icon {
-	width: 24px;
-	height: 24px;
-	flex-shrink: 0;
-	border-radius: var(--ql-radius-sm);
-	object-fit: contain;
-}
-
-.connector-group__icon.is-letter {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	background: var(--ql-border);
-	font-size: 0.75rem;
-	font-weight: 600;
-	color: var(--ql-text-secondary);
 }
 
 .connector-group__title {

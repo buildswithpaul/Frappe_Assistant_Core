@@ -1,10 +1,14 @@
 <template>
 	<section class="tools-tab" data-test="tools-tab">
-		<p v-if="loading" class="tools-tab__notice" data-test="loading">Loading tools…</p>
+		<p v-if="loading" class="tools-tab__notice" data-test="loading">{{ __("Loading tools…") }}</p>
 
 		<div v-else-if="reauthNeeded" class="tools-tab__reauth" data-test="reauth-prompt">
 			<p class="tools-tab__notice">
-				Reconnect {{ connection.server_name }} to see its tools — its access has expired.
+				{{
+					__("Reconnect {0} to see its tools — its access has expired.", [
+						connection.server_name,
+					])
+				}}
 			</p>
 			<button
 				type="button"
@@ -12,7 +16,7 @@
 				data-test="reauth-reconnect"
 				@click="$emit('reconnect', connection.server_name)"
 			>
-				Reconnect
+				{{ __("Reconnect") }}
 			</button>
 		</div>
 
@@ -22,31 +26,53 @@
 
 		<template v-else>
 			<p v-if="supportsBackground" class="tools-tab__hint" data-test="background-hint">
-				Supports background tasks
+				{{ __("Supports background tasks") }}
 			</p>
-			<ToolPermissionsPanel
-				:server-name="connection.server_name"
-				:tools="tools"
-				:tool-details="toolDetails"
-				:blocked="blocked"
-				:preferences="preferences"
-				:slug="connection.slug || ''"
-				:managed="Boolean(connection.managed)"
-				:saving="saving"
-				@save="save"
+			<p v-if="managed" class="tools-tab__notice" data-test="managed-line">
+				{{ __("FACO asks before changes it judges risky.") }}
+			</p>
+			<AccessLevelCard
+				v-else-if="access.level"
+				:level="access.level"
+				:exception-count="access.exceptions.length"
+				:busy="saving"
+				@choose="chooseLevel"
 			/>
+			<FineTuneTools
+				:tools="tools"
+				:state="access.state"
+				:exceptions="access.exceptions"
+				:managed="managed"
+				:start-open="managed || !access.level"
+				:busy="saving"
+				@toggle="(name, on) => toggleTools([name], on)"
+				@set-asks="setAsks"
+				@toggle-group="toggleGroup"
+			/>
+			<p class="tools-tab__save-note" role="status" data-test="save-note">{{ saveNote }}</p>
 		</template>
+
+		<ConfirmModal
+			:open="Boolean(pendingLevel)"
+			:title="confirmTitle"
+			:message="__('Every tool that makes changes will follow the level you chose.')"
+			:confirm-label="__('Replace')"
+			:cancel-label="__('Cancel')"
+			@confirm="confirmLevel"
+			@cancel="pendingLevel = null"
+		/>
 	</section>
 </template>
 
 <script setup>
 import { computed, onMounted, ref, watch } from "vue";
-import api from "@/api/client";
-import { useToast } from "@/composables/useToast";
-import { useConnectionsStore } from "@/stores/connectionsStore";
-import ToolPermissionsPanel from "../ToolPermissionsPanel.vue";
-import { isBackgroundTool } from "./backgroundTools";
-import { needsReauth } from "./connectionStatus";
+import ConfirmModal from "@/components/common/ConfirmModal.vue";
+import { __ } from "@/utils/i18n";
+import AccessLevelCard from "./AccessLevelCard.vue";
+import FineTuneTools from "./FineTuneTools.vue";
+import { levelWrites } from "./accessLevel";
+import { asksWrites, switchWrites } from "./toolWrites";
+import { useToolSettings } from "./useToolSettings";
 
 const props = defineProps({
 	connection: { type: Object, required: true },
@@ -54,70 +80,21 @@ const props = defineProps({
 
 const emit = defineEmits(["saved", "reconnect"]);
 
-const { showError, showSuccess } = useToast();
-const store = useConnectionsStore();
-
-const loading = ref(true);
-const reauthNeeded = ref(false);
-const errorMessage = ref("");
-const tools = ref([]);
-const toolDetails = ref([]);
-const blocked = ref([...(props.connection.blocked_tools || [])]);
-const preferences = ref({});
-const saving = ref(false);
-
-const supportsBackground = computed(() => toolDetails.value.some(isBackgroundTool));
-
-async function loadTools() {
-	const name = props.connection.server_name;
-	// AR already flagged this connection: a probe cannot succeed, and sending it
-	// only costs a round trip before the same prompt.
-	if (needsReauth(props.connection)) {
-		reauthNeeded.value = true;
-		return;
-	}
-	const result = await api.connections.test(name);
-	if (result?.needs_reauth) {
-		// The probe made AR mark the row expired; refresh so the header offers
-		// Reconnect too. An expired connection still has tools — we just cannot
-		// see them, and "couldn't load" would make the user doubt the server.
-		reauthNeeded.value = true;
-		try {
-			await store.load({ force: true });
-		} catch {
-			// The prompt is already right; a failed refresh only leaves the header stale.
-		}
-		return;
-	}
-	if (!result?.success) {
-		errorMessage.value = result?.error || `Couldn't load tools for ${name}.`;
-		return;
-	}
-	tools.value = result.tools || [];
-	toolDetails.value = result.tool_details || [];
-	// Approval preferences live in AR against the model-visible tool name. Not
-	// being able to read them is no reason to refuse the panel; it falls back
-	// to the defaults.
-	try {
-		const prefs = await api.tools.listPreferences();
-		preferences.value = prefs?.preferences || {};
-	} catch {
-		preferences.value = {};
-	}
-}
-
-async function refresh() {
-	loading.value = true;
-	reauthNeeded.value = false;
-	errorMessage.value = "";
-	try {
-		await loadTools();
-	} catch (err) {
-		errorMessage.value = err?.message || `Couldn't load tools for ${props.connection.server_name}.`;
-	} finally {
-		loading.value = false;
-	}
-}
+const {
+	loading,
+	reauthNeeded,
+	errorMessage,
+	tools,
+	preferences,
+	blocked,
+	access,
+	managed,
+	saving,
+	saveNote,
+	supportsBackground,
+	refresh,
+	apply,
+} = useToolSettings(() => props.connection, { onSaved: () => emit("saved") });
 
 onMounted(refresh);
 
@@ -125,30 +102,75 @@ onMounted(refresh);
 // mount on the stale Token Expired row; re-read when the status catches up.
 watch(() => props.connection.status, refresh);
 
-async function save({ server_name, blocked_tools, preferences: changes }) {
-	saving.value = true;
-	try {
-		// Visibility first: it is the one that changes what the assistant is
-		// shown at all, so if the preference writes fail the user is left with
-		// the safer half applied rather than a tool exposed on a stale rule.
-		await api.connections.setToolVisibility(server_name, blocked_tools);
-		for (const { tool_name, preference } of changes) {
-			await api.tools.setPreference(tool_name, preference);
-		}
-		// The panel diffs against these, so a second save only sends what moved
-		// since this one.
-		blocked.value = blocked_tools;
-		preferences.value = {
-			...preferences.value,
-			...Object.fromEntries(changes.map((c) => [c.tool_name, c.preference])),
-		};
-		showSuccess("Tool permissions updated.");
-		emit("saved");
-	} catch (err) {
-		showError(err?.message || "Couldn't save tool permissions.");
-	} finally {
-		saving.value = false;
+const current = () => ({
+	state: access.value.state,
+	level: access.value.level,
+	managed: managed.value,
+	preferences: preferences.value,
+	blocked: blocked.value,
+});
+
+// The level a change tool holds now, in deriveAccess's terms.
+const heldLevel = ({ on, asks }) => (!on ? "read_only" : asks ? "ask" : "full");
+
+// Choosing a level resets every change tool, so it replaces only the change-tool
+// exceptions that do not already hold it; read-tool exceptions are left alone.
+const replacedCount = (level) =>
+	access.value.exceptions.filter((name) => {
+		const entry = access.value.state[name];
+		return entry.kind === "change" && heldLevel(entry) !== level;
+	}).length;
+
+const pendingLevel = ref(null);
+
+const confirmTitle = computed(() => {
+	const count = replacedCount(pendingLevel.value);
+	return count === 1
+		? __("This replaces 1 custom setting")
+		: __("This replaces {0} custom settings", [count]);
+});
+
+function writeLevel(level) {
+	const writes = levelWrites(level, tools.value, {
+		blocked: blocked.value,
+		preferences: preferences.value,
+	});
+	// A value already stored is a round trip that changes nothing.
+	writes.preferences = Object.fromEntries(
+		Object.entries(writes.preferences).filter(([name, value]) => preferences.value[name] !== value)
+	);
+	return apply(writes);
+}
+
+function chooseLevel(level) {
+	const replaced = replacedCount(level);
+	if (level === access.value.level && !replaced) return;
+	if (replaced) {
+		pendingLevel.value = level;
+		return;
 	}
+	writeLevel(level);
+}
+
+function confirmLevel() {
+	const level = pendingLevel.value;
+	pendingLevel.value = null;
+	writeLevel(level);
+}
+
+function toggleTools(names, on) {
+	apply(switchWrites(names, on, current()));
+}
+
+function toggleGroup(kind, on) {
+	const names = tools.value
+		.filter((tool) => access.value.state[tool.name].kind === kind)
+		.map((tool) => tool.name);
+	toggleTools(names, on);
+}
+
+function setAsks(name, asks) {
+	apply(asksWrites(name, asks, current()));
 }
 </script>
 
@@ -185,6 +207,13 @@ async function save({ server_name, blocked_tools, preferences: changes }) {
 	font-size: 0.8125rem;
 	color: var(--ql-surface);
 	cursor: pointer;
+}
+
+.tools-tab__save-note {
+	min-height: 1.25em;
+	margin: 0;
+	font-size: 0.75rem;
+	color: var(--ql-text-muted);
 }
 
 .tools-tab__hint {

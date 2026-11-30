@@ -22,7 +22,8 @@ vi.mock("@/api/client", () => {
 			listConnectors: (...a) => listConnectors(...a),
 			beginConnectorConnect: vi.fn(),
 			commitConnect: vi.fn(),
-			abandonConnect: vi.fn(),
+			// A drawer unmounted with an open session abandons it (ConnectorDrawer onBeforeUnmount).
+			abandonConnect: vi.fn().mockResolvedValue({}),
 			beginReauth: vi.fn(),
 		},
 	};
@@ -42,11 +43,27 @@ vi.mock("vue-router", () => ({
 }));
 
 import ConnectionsSettings from "@/components/settings/ConnectionsSettings.vue";
+import { useConnectionsStore } from "@/stores/connectionsStore";
 
-const mountSettings = () =>
+// FAC chat/api/connectors.py:32 wraps AR's catalog._listing items (assistant_runtime
+// agent/connectors/catalog.py:75-91); a connection row is AR's list_connections row
+// with `managed` coerced (chat/api/connections.py:49).
+const catalog = (connectors) => ({ supported: true, connectors });
+const notion = { slug: "notion", title: "Notion", plan_allowed: true, plan_reason: "", icon: null, apps: [] };
+const managedRow = { server_name: "Main Frappe Site", managed: true, status: "Active" };
+const addedRow = { server_name: "Acme", managed: false, status: "Active", auth_type: "APIKey" };
+const view = (w, name) => w.find(`[data-test="${name}-view"]`);
+const shown = (wrapper) => wrapper.exists() && wrapper.element.style.display !== "none";
+
+const mountSettings = ({ realDrawer = false } = {}) =>
 	mount(ConnectionsSettings, {
 		global: {
-			stubs: { ConnectWizard: true, ConfirmModal: true, ExternalClientsPanel: true, ConnectorSheet: true },
+			stubs: {
+				ConnectWizard: true,
+				ConfirmModal: true,
+				ExternalClientsPanel: true,
+				ConnectorDrawer: !realDrawer,
+			},
 		},
 	});
 
@@ -63,12 +80,21 @@ describe("ConnectionsSettings add path", () => {
 		route.query = {};
 	});
 
-	it("the add button opens the wizard, not the form", async () => {
+	it("the Custom URL tile opens the wizard, not the form", async () => {
+		listConnectors.mockResolvedValue(catalog([notion]));
 		const w = mountSettings();
 		await flushPromises();
-		await w.find('[data-test="add-connection"]').trigger("click");
+		await w.find('[data-test="custom-url-tile"]').trigger("click");
 		expect(w.findComponent({ name: "ConnectWizard" }).exists()).toBe(true);
 		expect(w.find(".connection-form").exists()).toBe(false);
+	});
+
+	it("keeps no header button for a custom connection", async () => {
+		listConnectors.mockResolvedValue(catalog([notion]));
+		const w = mountSettings();
+		await flushPromises();
+		expect(w.find('[data-test="add-connection"]').exists()).toBe(false);
+		expect(w.text()).not.toContain("Add a custom connection");
 	});
 
 	it("Edit still opens ConnectionForm, never the wizard", async () => {
@@ -87,7 +113,7 @@ describe("ConnectionsSettings add path", () => {
 	it("reloads the list and closes once the wizard reports an addition", async () => {
 		const w = mountSettings();
 		await flushPromises();
-		await w.find('[data-test="add-connection"]').trigger("click");
+		await w.find('[data-test="custom-url-tile"]').trigger("click");
 		list.mockClear();
 		w.findComponent({ name: "ConnectWizard" }).vm.$emit("added", "Acme");
 		await flushPromises();
@@ -124,28 +150,195 @@ describe("ConnectionsSettings catalog", () => {
 		route.query = {};
 	});
 
-	it("an AR without the catalog hides it and keeps Add a custom connection", async () => {
+	it("an AR without the catalog shows Connected with no switch, and still a custom URL", async () => {
+		// FAC chat/api/connectors.py:30 — an AR or SDK without list_connectors.
+		listConnectors.mockResolvedValue({ supported: false, connectors: [] });
+		route.query = { view: "browse" };
 		const w = mountSettings();
 		await flushPromises();
-		expect(w.find('[data-test="catalog"]').exists()).toBe(false);
-		expect(w.find('[data-test="add-connection"]').text()).toBe("Add a custom connection");
+		expect(w.find('[data-test="view-switch"]').exists()).toBe(false);
+		expect(view(w, "browse").exists()).toBe(false);
+		expect(shown(view(w, "connected"))).toBe(true);
+		expect(w.findAll('[data-test="custom-url-tile"]')).toHaveLength(1);
+		await view(w, "connected").find('[data-test="custom-url-tile"]').trigger("click");
+		expect(w.findComponent({ name: "ConnectWizard" }).exists()).toBe(true);
 	});
 
-	it("?connect= for a connector session reopens its sheet at review, not the wizard", async () => {
-		// AR's callback redirects every sign-in, connector or not, to ?connect=<handle>.
-		route.query = { connect: "h-9" };
-		getConnectSession.mockResolvedValue({ status: "Authorized", connector: "google-workspace", apps: [] });
-		listConnectors.mockResolvedValue({
-			supported: true,
-			connectors: [{ slug: "google-workspace", title: "Google Workspace", plan_allowed: true, apps: [] }],
-		});
+	it("without the catalog the empty state keeps the endpoint text and no Browse button", async () => {
+		listConnectors.mockResolvedValue({ supported: false, connectors: [] });
 		const w = mountSettings();
 		await flushPromises();
+		const empty = w.find('[data-test="connected-empty"]');
+		expect(empty.text()).toContain("paste an MCP endpoint");
+		expect(empty.find('[data-test="empty-browse"]').exists()).toBe(false);
+	});
+
+	it("?connect= for a connector session reopens its drawer at review, not the wizard", async () => {
+		// AR's callback redirects every sign-in, connector or not, to ?connect=<handle>.
+		route.query = { connect: "h-9" };
+		list.mockResolvedValue({ connections: [addedRow] });
+		// Like vue-router, the route reads the new query once replace() resolves.
+		replace.mockImplementation(async ({ query }) => {
+			route.query = query;
+		});
+		// AR get_connect_session for a connector sign-in back from the vendor: the
+		// session names its connector and each app (connect.py:473-483).
+		getConnectSession.mockResolvedValue({
+			status: "Authorized",
+			connector: "google-workspace",
+			apps: [{ app_key: "gmail", app_name: "Gmail", granted: true, missing_scopes: [], tool_count: 5 }],
+		});
+		listConnectors.mockResolvedValue({
+			supported: true,
+			connectors: [
+				{
+					slug: "google-workspace",
+					title: "Google Workspace",
+					publisher: "Google",
+					plan_allowed: true,
+					apps: [{ app_key: "gmail", app_name: "Gmail", state: "available", permissions: [] }],
+				},
+			],
+		});
+		const w = mountSettings({ realDrawer: true });
+		await flushPromises();
 		expect(w.findComponent({ name: "ConnectWizard" }).exists()).toBe(false);
-		const sheet = w.findComponent({ name: "ConnectorSheet" });
-		expect(sheet.props("handle")).toBe("h-9");
-		expect(sheet.props("connector").title).toBe("Google Workspace");
+		const drawer = w.findComponent({ name: "ConnectorDrawer" });
+		expect(drawer.props("handle")).toBe("h-9");
+		expect(drawer.props("connector").title).toBe("Google Workspace");
+		// Straight to review in the drawer: no app picker, the granted app and Add.
+		expect(drawer.find('[data-test="review-step"]').exists()).toBe(true);
+		expect(drawer.find('[data-test="app-picker"]').exists()).toBe(false);
+		expect(drawer.find('[data-test="review-gmail"]').text()).toContain("5 tools");
+		expect(drawer.find('[data-test="add"]').exists()).toBe(true);
 		expect(replace.mock.calls[0][0].query.connect).toBeUndefined();
+		// The drawer lives in the directory, so the page lands on Browse even for a
+		// user whose connections would otherwise default to Connected.
+		expect(shown(view(w, "browse"))).toBe(true);
+		expect(replace.mock.calls.at(-1)[0].query).toEqual({ view: "browse" });
+		// Unmounting the drawer gives the page its scroll back for the next test.
+		w.unmount();
+	});
+});
+
+describe("ConnectionsSettings views", () => {
+	beforeEach(() => {
+		setActivePinia(createPinia());
+		replace.mockReset();
+		route.query = {};
+		listConnectors.mockResolvedValue(catalog([notion]));
+	});
+
+	it("opens on Connected when the user has added a connection", async () => {
+		list.mockReset().mockResolvedValue({ connections: [managedRow, addedRow] });
+		const w = mountSettings();
+		await flushPromises();
+		expect(shown(view(w, "connected"))).toBe(true);
+		expect(shown(view(w, "browse"))).toBe(false);
+		expect(w.find('[data-test="view-connected"]').text()).toBe("Connected · 2");
+	});
+
+	it("opens on Browse when only the managed site is connected", async () => {
+		// Every FAC Cloud user has the managed row, so it alone cannot mean
+		// "has connections": a new user would never see the directory first.
+		list.mockReset().mockResolvedValue({ connections: [managedRow] });
+		const w = mountSettings();
+		await flushPromises();
+		expect(shown(view(w, "browse"))).toBe(true);
+		expect(shown(view(w, "connected"))).toBe(false);
+	});
+
+	it("honours ?view=browse over the default", async () => {
+		list.mockReset().mockResolvedValue({ connections: [managedRow, addedRow] });
+		route.query = { view: "browse" };
+		const w = mountSettings();
+		await flushPromises();
+		expect(shown(view(w, "browse"))).toBe(true);
+	});
+
+	it("switching views keeps the choice in the route query", async () => {
+		list.mockReset().mockResolvedValue({ connections: [managedRow, addedRow] });
+		const w = mountSettings();
+		await flushPromises();
+		await w.find('[data-test="view-browse"]').trigger("click");
+		expect(shown(view(w, "browse"))).toBe(true);
+		expect(replace).toHaveBeenLastCalledWith({ query: { view: "browse" } });
+	});
+
+	it("an empty Connected view points to Browse, with no MCP wording", async () => {
+		// A self-hosted FAC has no managed row, so the list can come back empty.
+		list.mockReset().mockResolvedValue({ connections: [] });
+		route.query = { view: "connected" };
+		const w = mountSettings();
+		await flushPromises();
+		const empty = w.find('[data-test="connected-empty"]');
+		expect(empty.text()).toContain("Nothing connected yet");
+		expect(empty.text()).not.toContain("MCP");
+		await empty.find('[data-test="empty-browse"]').trigger("click");
+		expect(shown(view(w, "browse"))).toBe(true);
+	});
+
+	it("keeps the panel for other apps at the bottom of Connected", async () => {
+		list.mockReset().mockResolvedValue({ connections: [managedRow, addedRow] });
+		const w = mountSettings();
+		await flushPromises();
+		const connected = view(w, "connected");
+		const panel = connected.findComponent({ name: "ExternalClientsPanel" });
+		expect(panel.exists()).toBe(true);
+		expect(connected.element.lastElementChild).toBe(panel.element);
+	});
+});
+
+describe("ConnectionsSettings view, before and after the page knows", () => {
+	beforeEach(() => {
+		setActivePinia(createPinia());
+		replace.mockReset();
+		route.query = {};
+	});
+
+	it("shows Connected with no switch while the catalog has not answered", async () => {
+		// listConnectors still in flight: an AR without the catalog must not flash a switch.
+		listConnectors.mockReturnValue(new Promise(() => {}));
+		list.mockReset().mockResolvedValue({ connections: [managedRow] });
+		const w = mountSettings();
+		await flushPromises();
+		expect(w.find('[data-test="view-switch"]').exists()).toBe(false);
+		expect(shown(view(w, "connected"))).toBe(true);
+		expect(shown(view(w, "browse"))).toBe(false);
+	});
+
+	it("leaves the count off until the list has loaded", async () => {
+		listConnectors.mockResolvedValue(catalog([notion]));
+		list.mockReset().mockReturnValue(new Promise(() => {}));
+		const w = mountSettings();
+		await flushPromises();
+		expect(w.find('[data-test="view-connected"]').text()).toBe("Connected");
+	});
+
+	it("stays on Browse after the user adds a connection from it", async () => {
+		listConnectors.mockResolvedValue(catalog([notion]));
+		list.mockReset().mockResolvedValue({ connections: [managedRow] });
+		const w = mountSettings();
+		await flushPromises();
+		expect(shown(view(w, "browse"))).toBe(true);
+		// A catalog add force-reloads the list (ConnectorCatalog onAdded).
+		list.mockResolvedValue({ connections: [managedRow, addedRow] });
+		await useConnectionsStore().load({ force: true });
+		await flushPromises();
+		expect(shown(view(w, "browse"))).toBe(true);
+	});
+
+	it("stays on Connected after the last added connection is removed", async () => {
+		listConnectors.mockResolvedValue(catalog([notion]));
+		list.mockReset().mockResolvedValue({ connections: [managedRow, addedRow] });
+		const w = mountSettings();
+		await flushPromises();
+		expect(shown(view(w, "connected"))).toBe(true);
+		// A remove reloads the list (useConnectionsPage confirmRemove).
+		list.mockResolvedValue({ connections: [managedRow] });
+		await useConnectionsStore().load({ force: true });
+		await flushPromises();
+		expect(shown(view(w, "connected"))).toBe(true);
 	});
 });
 

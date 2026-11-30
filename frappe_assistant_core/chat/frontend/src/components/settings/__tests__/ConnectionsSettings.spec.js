@@ -148,7 +148,7 @@ describe("ConnectionsSettings", () => {
 		expect(realRouter.resolve(unicode.path).params.server).toBe("Café/日本");
 	});
 
-	it("renders the catalog, then your connections, then the external clients panel", async () => {
+	it("keeps the directory in Browse, and your connections above the external clients panel", async () => {
 		api.connections.list.mockResolvedValue({ connections: rows, ar_unreachable: false });
 		api.connections.listConnectors.mockResolvedValueOnce({
 			supported: true,
@@ -157,12 +157,12 @@ describe("ConnectionsSettings", () => {
 		const w = mount(ConnectionsSettings);
 		await flushPromises();
 
-		const catalog = w.find('[data-test="catalog"]');
-		const yours = w.find('[data-test="your-connections"]');
-		const panel = w.findComponent(ExternalClientsPanel);
-		expect(yours.text()).toContain("Your connections");
+		const browse = w.find('[data-test="browse-view"]');
+		const connected = w.find('[data-test="connected-view"]');
+		expect(browse.find('[data-test="catalog"]').exists()).toBe(true);
+		const yours = connected.find('[data-test="your-connections"]');
+		const panel = connected.findComponent(ExternalClientsPanel);
 		const order = (a, b) => a.element.compareDocumentPosition(b.element);
-		expect(order(catalog, yours) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 		expect(order(yours, panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 	});
 
