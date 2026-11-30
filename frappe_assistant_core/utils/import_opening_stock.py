@@ -23,7 +23,6 @@ from dataclasses import field as dataclass_field
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
 
-import erpnext
 import frappe
 from frappe import _
 from frappe.utils import cint, cstr, flt, getdate
@@ -70,6 +69,7 @@ def setup_problem(company: str, posting_date: str, difference_account: Optional[
         date = getdate(posting_date)
     except Exception:
         return _("'{0}' isn't a date. Give the cut-off date as YYYY-MM-DD.").format(posting_date)
+    import erpnext
     from erpnext.accounts.utils import FiscalYearError, get_fiscal_year
 
     try:
@@ -144,6 +144,8 @@ def setup(
         raise OpeningStockProblem(" ".join(problems))
     for position in range(len(headers)):
         mapping.setdefault(str(position), "Don't Import")
+
+    import erpnext
 
     stock = {
         "company": company,
