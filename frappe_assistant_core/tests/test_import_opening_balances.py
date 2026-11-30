@@ -1579,6 +1579,36 @@ class TestCreating(OpeningBalancesCase):
         self.assertNotIn(spy, frappe.db.before_commit._functions)
         self.assertEqual(getattr(frappe.local, "_webhook_queue", None), queue_before)
 
+    def test_a_failed_entry_leaves_no_webhook_queue_where_there_was_none(self):
+        """A None queue would break every later webhook and batch write in the request."""
+        session, result = self._ready()
+        real = frappe.model.document.Document._submit
+        had_queue = hasattr(frappe.local, "_webhook_queue")
+        queue_before = getattr(frappe.local, "_webhook_queue", None)
+
+        def restore():
+            if had_queue:
+                frappe.local._webhook_queue = queue_before
+            elif hasattr(frappe.local, "_webhook_queue"):
+                del frappe.local._webhook_queue
+
+        self.addCleanup(restore)
+        # A request starts with no webhook queue until something queues a webhook; earlier tests
+        # in this process may have left one, so start as a request does.
+        if had_queue:
+            del frappe.local._webhook_queue
+
+        def refuse(doc, *args, **kwargs):
+            if doc.doctype == "Journal Entry":
+                frappe.local._webhook_queue = [frappe._dict(doc=doc, webhook=frappe._dict())]
+                frappe.throw(frappe._("Refused at submit"))
+            return real(doc, *args, **kwargs)
+
+        with patch.object(frappe.model.document.Document, "_submit", refuse):
+            reply = self._import(session, result)
+        self.assertFalse(reply["success"], reply)
+        self.assertFalse(hasattr(frappe.local, "_webhook_queue"))
+
     def test_folded_profit_and_loss_accounts_are_reported_and_said_in_the_message(self):
         session, result = self._ready(
             [f"{self.bank},100,,", f"{self.expense},30,,", f"{self.capital},,130,"],
