@@ -122,6 +122,12 @@ const routes = [
 				component: () => import("@/components/settings/ConnectionsSettings.vue"),
 			},
 			{
+				path: "connections/:server",
+				name: "SettingsConnection",
+				props: true,
+				component: () => import("@/components/settings/connections/detail/ConnectionDetail.vue"),
+			},
+			{
 				path: "memory",
 				name: "settings-memory",
 				component: () => import("@/components/settings/MemorySettings.vue"),

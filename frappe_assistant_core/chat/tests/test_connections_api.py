@@ -1,10 +1,13 @@
 # frappe_assistant_core/chat/tests/test_connections_api.py
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, create_autospec, patch
 
 import frappe
+from assistant_runtime_sdk import AssistantRuntimeClient
 
-from frappe_assistant_core.chat.api import connections
+from frappe_assistant_core.chat.api import connections, prompts
+from frappe_assistant_core.chat.api.auth import _ar_user_id
+from frappe_assistant_core.tests.base_test import BaseAssistantTest
 
 MOD = "frappe_assistant_core.chat.api.connections"
 # `_is_faco_member` is imported lazily inside `_assert_chat_access()`, so it is
@@ -207,3 +210,42 @@ class TestConnectWizardEndpoints(unittest.TestCase):
                 ):
                     with self.assertRaises(frappe.PermissionError):
                         call()
+
+
+class TestPromptCatalogFollowsConnections(BaseAssistantTest):
+    """get_prompt_templates caches AR's catalog per user for an hour, so a new
+    server's prompts reached the / menu only after that hour without these drops."""
+
+    def setUp(self):
+        super().setUp()
+        for p in (patch(f"{MOD}.is_chat_enabled", return_value=True), patch(FACO_MEMBER, return_value=True)):
+            p.start()
+            self.addCleanup(p.stop)
+        self.client = create_autospec(AssistantRuntimeClient, instance=True)
+        self.client.get_user_mcp_servers.return_value = {"mcp_servers": []}
+        p = patch.object(connections, "_client", return_value=self.client)
+        p.start()
+        self.addCleanup(p.stop)
+        self.key = f"{prompts._CATALOG_CACHE_PREFIX}{_ar_user_id(frappe.session.user)}"
+        self.other_key = f"{prompts._CATALOG_CACHE_PREFIX}someone-else@example.com"
+        self.addCleanup(frappe.cache.delete_value, self.key)
+        self.addCleanup(frappe.cache.delete_value, self.other_key)
+
+    def _assert_catalog_dropped(self, change):
+        # Production fills these keys from get_prompt_templates (prompts.py).
+        frappe.cache.set_value(self.key, {"prompts": [{"name": "stale"}]}, expires_in_sec=3600)
+        frappe.cache.set_value(self.other_key, {"prompts": [{"name": "kept"}]}, expires_in_sec=3600)
+        change()
+        self.assertIsNone(frappe.cache.get_value(self.key))
+        self.assertEqual(frappe.cache.get_value(self.other_key), {"prompts": [{"name": "kept"}]})
+
+    def test_every_connection_change_drops_this_users_catalog(self):
+        changes = {
+            "commit": lambda: connections.commit_connect(handle="h-1", server_name="Acme"),
+            "remove": lambda: connections.remove_connection("Acme"),
+            "enable": lambda: connections.set_connection_enabled("Acme", 1),
+            "add": lambda: connections.add_connection("Acme", "https://acme.example/mcp"),
+        }
+        for name, change in changes.items():
+            with self.subTest(change=name):
+                self._assert_catalog_dropped(change)

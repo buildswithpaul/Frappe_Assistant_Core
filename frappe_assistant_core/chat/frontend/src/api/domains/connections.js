@@ -1,6 +1,8 @@
 import { baseCall, getCall } from "../_core";
 
 const BASE = "frappe_assistant_core.chat.api.connections";
+const CAPABILITIES = "frappe_assistant_core.chat.api.connection_capabilities";
+const CONNECTORS = "frappe_assistant_core.chat.api.connectors";
 
 export const connections = {
 	list: () => getCall(`${BASE}.list_connections`),
@@ -31,4 +33,20 @@ export const connections = {
 	abandonConnect: (handle) => baseCall(`${BASE}.abandon_connect`, { handle }),
 
 	beginReauth: (server_name) => baseCall(`${BASE}.begin_reauth`, { server_name }),
+
+	listSkills: (server_name) => getCall(`${CAPABILITIES}.list_connection_skills`, { server_name }),
+
+	setSkillVisibility: (server_name, blocked_skills) =>
+		baseCall(`${CAPABILITIES}.set_connection_skill_visibility`, { server_name, blocked_skills }),
+
+	listResources: (server_name, { cursor = null, query = null } = {}) =>
+		getCall(`${CAPABILITIES}.list_connection_resources`, { server_name, cursor, query }),
+
+	readResource: (server_name, uri, name = null) =>
+		baseCall(`${CAPABILITIES}.read_connection_resource`, { server_name, uri, name }),
+
+	listConnectors: () => getCall(`${CONNECTORS}.list_connectors`),
+
+	beginConnectorConnect: (connector, app_keys, api_key = null) =>
+		baseCall(`${CONNECTORS}.begin_connector_connect`, { connector, app_keys, api_key }),
 };

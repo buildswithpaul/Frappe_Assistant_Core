@@ -1,73 +1,37 @@
 <template>
 	<div v-if="open" class="slash-menu" role="listbox" aria-label="Templates">
-		<div v-if="pinnedMatches.length > 0" class="menu-section">
-			<div class="section-label">Pinned</div>
-			<button
-				v-for="(t, idx) in pinnedMatches"
-				:key="`p-${t.name}`"
-				:ref="(el) => setRowRef(el, idx)"
-				class="menu-row"
-				:class="{ 'menu-row-active': activeIndex === idx }"
-				role="option"
-				:aria-selected="activeIndex === idx"
-				@mouseenter="activeIndex = idx"
-				@mousedown.prevent="pick(t)"
-			>
-				<span class="row-icon">{{ iconFor(t) }}</span>
-				<span class="row-body">
-					<span class="row-title">{{ t.title || t.name }}</span>
-					<span v-if="t.description" class="row-desc">{{ t.description }}</span>
-				</span>
-				<span class="row-enter" aria-hidden="true">⏎</span>
-			</button>
-		</div>
-
-		<div v-for="group in packGroups" :key="`pg-${group.key}`" class="menu-section">
+		<div v-for="section in sections" :key="section.key" class="menu-section">
 			<div class="section-label">
-				<span class="section-icon">{{ group.icon }}</span>
-				{{ group.label }}
+				<span v-if="section.icon" class="section-icon">{{ section.icon }}</span>
+				{{ section.label }}
 			</div>
 			<button
-				v-for="(t, i) in group.items"
-				:key="`pk-${t.name}`"
-				:ref="(el) => setRowRef(el, group.startIndex + i)"
+				v-for="(t, i) in section.items"
+				:key="`${section.key}-${t.name}`"
+				:ref="(el) => setRowRef(el, section.startIndex + i)"
 				class="menu-row"
-				:class="{ 'menu-row-active': activeIndex === group.startIndex + i }"
+				:class="{ 'menu-row-active': activeIndex === section.startIndex + i }"
 				role="option"
-				:aria-selected="activeIndex === group.startIndex + i"
-				@mouseenter="activeIndex = group.startIndex + i"
+				:aria-selected="activeIndex === section.startIndex + i"
+				@mouseenter="activeIndex = section.startIndex + i"
 				@mousedown.prevent="pick(t)"
 			>
 				<span class="row-icon">{{ iconFor(t) }}</span>
 				<span class="row-body">
-					<span class="row-title">{{ t.title || t.name }}</span>
+					<span class="row-title">{{ promptLabel(t) }}</span>
 					<span v-if="t.description" class="row-desc">{{ t.description }}</span>
 				</span>
 				<span class="row-enter" aria-hidden="true">⏎</span>
 			</button>
 		</div>
 
-		<div v-if="otherMatches.length > 0" class="menu-section">
-			<div class="section-label">Other</div>
-			<button
-				v-for="(t, i) in otherMatches"
-				:key="`o-${t.name}`"
-				:ref="(el) => setRowRef(el, otherStartIndex + i)"
-				class="menu-row"
-				:class="{ 'menu-row-active': activeIndex === otherStartIndex + i }"
-				role="option"
-				:aria-selected="activeIndex === otherStartIndex + i"
-				@mouseenter="activeIndex = otherStartIndex + i"
-				@mousedown.prevent="pick(t)"
-			>
-				<span class="row-icon">{{ iconFor(t) }}</span>
-				<span class="row-body">
-					<span class="row-title">{{ t.title || t.name }}</span>
-					<span v-if="t.description" class="row-desc">{{ t.description }}</span>
-				</span>
-				<span class="row-enter" aria-hidden="true">⏎</span>
-			</button>
-		</div>
+		<button
+			v-if="connections.loaded && !connections.hasExternal"
+			class="connect-hint"
+			@mousedown.prevent="$emit('open-connections')"
+		>
+			Connect GitHub, Notion… to add commands here
+		</button>
 
 		<div v-if="totalCount === 0" class="menu-empty">
 			No templates match <span class="empty-query">{{ query || "…" }}</span>
@@ -91,6 +55,9 @@
 <script setup>
 import { computed, ref, watch, nextTick } from "vue";
 import { useTemplateStore } from "@/stores/templateStore";
+import { useConnectionsStore } from "@/stores/connectionsStore";
+import { promptLabel } from "@/utils/promptLabel";
+import { PACK_META, groupTemplates, toSections } from "./slashGroups";
 import { storeToRefs } from "pinia";
 
 const props = defineProps({
@@ -99,7 +66,7 @@ const props = defineProps({
 	showBrowseAll: { type: Boolean, default: true },
 });
 
-const emit = defineEmits(["pick", "close", "browse-all"]);
+const emit = defineEmits(["pick", "close", "browse-all", "open-connections"]);
 
 const templateStore = useTemplateStore();
 const { templates, pinnedNames } = storeToRefs(templateStore);
@@ -120,97 +87,33 @@ const CATEGORY_ICONS = {
 	manufacturing: "🏭",
 };
 
-const PACK_META = {
-	manufacturing: { label: "Manufacturing Pack", icon: "🏭" },
-	"retail-distribution": { label: "Retail & Distribution Pack", icon: "🛒" },
-	services: { label: "Services Pack", icon: "💼" },
-	healthcare: { label: "Healthcare Pack", icon: "🩺" },
-	construction: { label: "Construction Pack", icon: "🏗️" },
-	education: { label: "Education Pack", icon: "🎓" },
-};
-
 function iconFor(t) {
 	if (t?.pack && PACK_META[t.pack]) return PACK_META[t.pack].icon;
 	return CATEGORY_ICONS[t?.category] || "📋";
 }
 
-function matchesQuery(t, q) {
-	if (!q) return true;
-	const needle = q.toLowerCase();
-	return (
-		(t.title || "").toLowerCase().includes(needle) ||
-		(t.name || "").toLowerCase().includes(needle) ||
-		(t.description || "").toLowerCase().includes(needle)
-	);
-}
+const connections = useConnectionsStore();
 
-const pinnedMatches = computed(() => {
-	const pinnedSet = new Set(pinnedNames.value);
-	return templates.value
-		.filter((t) => pinnedSet.has(t.name) && matchesQuery(t, props.query))
-		.slice(0, 5);
-});
+// Null until the list is known: an unloaded, failed or unreachable list says
+// nothing about which servers work, so no server prompt is withheld on it.
+const usableServers = computed(() =>
+	connections.loaded && !connections.arUnreachable ? connections.usable.map((c) => c.server_name) : null
+);
 
-// Templates that aren't pinned and match the query, partitioned into
-// "pack groups" (one section per active pack the user has) and "other".
-const filteredNonPinned = computed(() => {
-	const pinnedSet = new Set(pinnedNames.value);
-	return templates.value.filter((t) => !pinnedSet.has(t.name) && matchesQuery(t, props.query));
-});
+const sections = computed(() =>
+	toSections(
+		groupTemplates(templates.value, {
+			pinned: pinnedNames.value,
+			usableServers: usableServers.value,
+			managedServers: connections.usable.filter((c) => c.managed).map((c) => c.server_name),
+			query: props.query,
+		})
+	)
+);
 
-const packGroups = computed(() => {
-	const buckets = new Map();
-	for (const t of filteredNonPinned.value) {
-		if (!t.pack) continue;
-		if (!buckets.has(t.pack)) buckets.set(t.pack, []);
-		buckets.get(t.pack).push(t);
-	}
-	const groups = [];
-	let runningIndex = pinnedMatches.value.length;
-	// Sort pack groups by display order from PACK_META
-	const orderedKeys = [...buckets.keys()].sort((a, b) => {
-		const ai = Object.keys(PACK_META).indexOf(a);
-		const bi = Object.keys(PACK_META).indexOf(b);
-		return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
-	});
-	for (const key of orderedKeys) {
-		const items = buckets.get(key).slice(0, 4);
-		const meta = PACK_META[key] || { label: key, icon: "📦" };
-		groups.push({
-			key,
-			label: meta.label,
-			icon: meta.icon,
-			items,
-			startIndex: runningIndex,
-		});
-		runningIndex += items.length;
-	}
-	return groups;
-});
-
-const otherStartIndex = computed(() => {
-	const lastGroup = packGroups.value[packGroups.value.length - 1];
-	if (lastGroup) return lastGroup.startIndex + lastGroup.items.length;
-	return pinnedMatches.value.length;
-});
-
-const otherMatches = computed(() => {
-	return filteredNonPinned.value.filter((t) => !t.pack).slice(0, 5);
-});
-
-const totalCount = computed(() => {
-	const packTotal = packGroups.value.reduce((acc, g) => acc + g.items.length, 0);
-	return pinnedMatches.value.length + packTotal + otherMatches.value.length;
-});
-
-const activeTemplate = computed(() => {
-	const idx = activeIndex.value;
-	if (idx < pinnedMatches.value.length) return pinnedMatches.value[idx];
-	for (const g of packGroups.value) {
-		if (idx < g.startIndex + g.items.length) return g.items[idx - g.startIndex];
-	}
-	return otherMatches.value[idx - otherStartIndex.value];
-});
+const flatRows = computed(() => sections.value.flatMap((s) => s.items));
+const totalCount = computed(() => flatRows.value.length);
+const activeTemplate = computed(() => flatRows.value[activeIndex.value]);
 
 watch(
 	() => props.query,
@@ -221,9 +124,18 @@ watch(
 watch(
 	() => props.open,
 	(v) => {
-		if (v) activeIndex.value = 0;
+		if (!v) return;
+		activeIndex.value = 0;
+		// Prompts come from connected servers; load() dedupes if already loaded or in flight.
+		connections.load();
 	}
 );
+
+// Rows can drop while the menu is open (the connection list arrives); keep the
+// highlight on a row that exists.
+watch(totalCount, (count) => {
+	if (activeIndex.value >= count) activeIndex.value = Math.max(count - 1, 0);
+});
 
 watch(activeIndex, () => {
 	nextTick(() => {
@@ -361,6 +273,24 @@ defineExpose({ move, pickActive });
 
 .menu-row-active .row-enter {
 	opacity: 1;
+}
+
+.connect-hint {
+	display: block;
+	width: 100%;
+	margin-top: 0.25rem;
+	padding: 0.5rem 0.625rem;
+	background: transparent;
+	border: none;
+	border-top: 1px solid var(--ql-border);
+	color: var(--ql-accent);
+	font-size: 0.75rem;
+	text-align: left;
+	cursor: pointer;
+}
+
+.connect-hint:hover {
+	text-decoration: underline;
 }
 
 .menu-empty {

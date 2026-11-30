@@ -44,6 +44,7 @@
 			isUserSetupComplete
 		"
 		@suggestion="(s) => $emit('suggestion', s)"
+		@use-template="(t) => $emit('use-template', t)"
 		@navigate="(r) => $emit('navigate', r)"
 		@open-session="(id) => $emit('open-session', id)"
 	>
@@ -116,6 +117,7 @@ defineEmits([
 	"user-connected",
 	"feature-tour-complete",
 	"suggestion",
+	"use-template",
 	"navigate",
 	"open-session",
 	"toggle-block",

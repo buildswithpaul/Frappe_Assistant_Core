@@ -164,3 +164,54 @@ describe("CapabilityReview when the probe got no answer", () => {
 		expect(w.text()).toContain("This server exposes no tools.");
 	});
 });
+
+describe("CapabilityReview shows everything the server offers", () => {
+	const withExtras = {
+		...CAPS,
+		tools: [
+			{ name: "a", execution: { taskSupport: "optional" } },
+			{ name: "b", execution: { taskSupport: "required" } },
+			{ name: "c", execution: { taskSupport: "forbidden" } },
+			{ name: "d" },
+		],
+		skills: [{ name: "s1" }, { name: "s2" }, { name: "s3" }],
+	};
+
+	it("renders all four counts", () => {
+		const w = mountReview({ capabilities: withExtras });
+		expect(w.find('[data-test="tool-count"]').text()).toBe("4 tools");
+		expect(w.find('[data-test="skill-count"]').text()).toBe(
+			"Adds 3 skills the assistant reads first"
+		);
+		expect(w.find('[data-test="prompt-count"]').text()).toContain("1");
+		expect(w.find('[data-test="resource-count"]').text()).toContain("1");
+		expect(w.find('[data-test="context-cost"]').text()).toBe(
+			"Adds 14 tools to every conversation."
+		);
+	});
+
+	it("shows no skills line when AR sends no skills", () => {
+		// An older AR's _session_payload has no `skills` key at all.
+		const w = mountReview({ capabilities: CAPS });
+		expect(w.find('[data-test="skill-count"]').exists()).toBe(false);
+	});
+
+	it("counts the tools that run in the background", () => {
+		const w = mountReview({ capabilities: withExtras });
+		expect(w.find('[data-test="background-count"]').text()).toBe("2 run in background");
+	});
+
+	it("hides the background count when no tool supports it", () => {
+		const w = mountReview({ capabilities: CAPS });
+		expect(w.find('[data-test="background-count"]').exists()).toBe(false);
+	});
+
+	it("does not crash when capabilities is null", () => {
+		// Connector sessions carry `apps` and a null `capabilities`.
+		const w = mountReview({ capabilities: null });
+		expect(w.find('[data-test="skill-count"]').exists()).toBe(false);
+		expect(w.find('[data-test="context-cost"]').text()).toBe(
+			"Adds 0 tools to every conversation."
+		);
+	});
+});
