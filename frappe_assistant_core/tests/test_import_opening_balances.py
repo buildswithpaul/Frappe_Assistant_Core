@@ -1544,6 +1544,7 @@ class TestCreating(OpeningBalancesCase):
     def test_a_failed_entry_leaves_no_commit_callbacks_or_webhooks_behind(self):
         session, result = self._ready()
         real = frappe.model.document.Document._submit
+        had_queue = hasattr(frappe.local, "_webhook_queue")
         queue_before = getattr(frappe.local, "_webhook_queue", None)
 
         def spy():
@@ -1554,7 +1555,12 @@ class TestCreating(OpeningBalancesCase):
                 functions = getattr(frappe.db, name)._functions
                 while spy in functions:
                     functions.remove(spy)
-            frappe.local._webhook_queue = queue_before
+            # Absent before means absent after: a None queue left on frappe.local breaks every later
+            # batch write in the process (document_batch copies it with list()).
+            if had_queue:
+                frappe.local._webhook_queue = queue_before
+            elif hasattr(frappe.local, "_webhook_queue"):
+                del frappe.local._webhook_queue
 
         self.addCleanup(cleanup)
 
