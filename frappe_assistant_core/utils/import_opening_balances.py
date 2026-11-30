@@ -1029,8 +1029,10 @@ def create(session) -> None:
         name: list(getattr(frappe.db, name)._functions)
         for name in ("before_commit", "after_commit", "before_rollback", "after_rollback")
     }
-    webhook_queue = getattr(frappe.local, "_webhook_queue", None)
-    webhook_queue = list(webhook_queue) if webhook_queue else None
+    # Absent stays absent: a None queue left on frappe.local breaks every later webhook and batch
+    # write in the request, which find the attribute and append to or copy it.
+    had_webhook_queue = hasattr(frappe.local, "_webhook_queue")
+    webhook_queue = list(getattr(frappe.local, "_webhook_queue", None) or [])
     frappe.db.savepoint(CREATE_SAVEPOINT)
     try:
         entry = build_entry(balances, ready)
@@ -1067,7 +1069,10 @@ def create(session) -> None:
             manager = getattr(frappe.db, name)
             manager._functions.clear()
             manager._functions.extend(functions)
-        frappe.local._webhook_queue = webhook_queue
+        if had_webhook_queue:
+            frappe.local._webhook_queue = webhook_queue
+        elif hasattr(frappe.local, "_webhook_queue"):
+            del frappe.local._webhook_queue
         frappe.clear_messages()
         message = _("ERPNext refused the opening entry: {0}").format(dry_run._message_of(e))
         session.reload()  # drop what the failed attempt put on the document
