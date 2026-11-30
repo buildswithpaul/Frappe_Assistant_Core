@@ -623,7 +623,13 @@ class TestParties(OpeningInvoicesCase):
                 if field not in data:
                     data[field] = frappe.db.get_value(link, {"is_group": 0})
             filled.append({**document, "data": data})
-        return self._run("create_document", {"documents": filled, "import_session": session})
+        reply = self._run("create_document", {"documents": filled, "import_session": session})
+        if not reply.get("success"):  # TEMP DIAGNOSTIC for PR #461 shard ordering; remove before merge
+            for row in frappe.get_all(
+                "Error Log", fields=["error"], order_by="creation desc", limit=1, ignore_permissions=True
+            ):
+                print("TEMP-DIAG", row.error)
+        return reply
 
     def test_plan_lists_the_missing_customer(self):
         session, result = self._missing(f"New Cust {self.tag}")
