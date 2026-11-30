@@ -1,0 +1,12 @@
+{
+ "test_import_chart_apply.py": 773,
+ "test_import_chart.py": 232,
+ "test_run_migration_plan.py": 153,
+ "test_import_chart_category.py": 77,
+ "test_import_party_groups.py": 28,
+ "test_import_live_followups.py": 27,
+ "test_import_chart_access.py": 19,
+ "test_import_opening_balances.py": 18,
+ "test_import_run_keys.py": 17,
+ "test_import_plan_keys.py": 16
+}
