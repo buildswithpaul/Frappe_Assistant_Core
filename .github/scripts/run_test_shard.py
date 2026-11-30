@@ -11,18 +11,17 @@ Usage, from the bench's sites directory:
 """
 
 import json
-import os
 import sys
+from pathlib import Path
 
 from frappe.parallel_test_runner import ParallelTestRunner, get_all_tests
 
 SECONDS_PER_TEST = 0.4
-SLOW_SECONDS = json.load(open(os.path.join(os.path.dirname(__file__), "test_weights.json")))
+SLOW_SECONDS = json.loads((Path(__file__).parent / "test_weights.json").read_text())
 
 
 def cost(test):
-    with open(os.path.join(*test)) as f:
-        count = f.read().count("def test_")
+    count = Path(*test).read_text().count("def test_")
     return count * SECONDS_PER_TEST + SLOW_SECONDS.get(test[-1], 0)
 
 

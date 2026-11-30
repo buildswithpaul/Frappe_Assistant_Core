@@ -53,6 +53,10 @@ def _db_insert(values: dict) -> frappe.model.document.Document:
 class TestLiveCodeInChildRowsAndConditions(BaseAssistantTest):
     @classmethod
     def setUpClass(cls):
+        # The rollback removes the ToDo field, setter, workflow and notification below, but not
+        # ToDo's cached meta: the next ToDo insert would name a column that never existed.
+        # Registered first, so it runs after the rollback.
+        cls.addClassCleanup(frappe.clear_cache, doctype="ToDo")
         super().setUpClass()
         for doctype, field, names in (
             ("Workflow State", "workflow_state_name", ("Pending", "Approved")),
