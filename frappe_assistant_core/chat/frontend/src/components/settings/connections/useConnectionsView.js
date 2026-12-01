@@ -7,7 +7,7 @@ export const VIEWS = ["connected", "browse"];
 const asView = (value) => (VIEWS.includes(value) ? value : "");
 
 /**
- * Which half of Settings → Connections is showing: the user's connections or
+ * Which half of Connections is showing: the user's connections or
  * the directory of apps. A choice lives in the route query (?view=) so a
  * refresh or a shared link keeps it; without one the page picks once, when it
  * first knows enough, and then leaves the view to the user.

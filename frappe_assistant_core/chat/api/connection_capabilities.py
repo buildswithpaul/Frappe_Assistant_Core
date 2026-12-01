@@ -270,7 +270,7 @@ def read_connection_resource(server_name: str, uri: str, name: str | None = None
     if failure:
         reason = failure["error"]
         if failure["action_required"]:
-            reason = f"{reason} {_('Reconnect {0} in Settings, Connections to read it.').format(server_name)}"
+            reason = f"{reason} {_('Reconnect {0} in Connections to read it.').format(server_name)}"
         return _read_result(server_name, uri, refused=reason)
 
     mime_type = _normalise_mime(payload.get("mimeType"))

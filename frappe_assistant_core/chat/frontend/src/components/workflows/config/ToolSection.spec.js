@@ -10,7 +10,7 @@ const stubs = { global: { stubs: { RouterLink: RouterLinkStub } } };
 describe("ToolSection", () => {
 	it("links to Settings -> Connections when no server is connected", () => {
 		const w = mount(ToolSection, { props: { discoveryState: "no-servers" }, ...stubs });
-		expect(w.findComponent(RouterLinkStub).props("to")).toBe("/settings/connections");
+		expect(w.findComponent(RouterLinkStub).props("to")).toBe("/connections");
 		expect(w.text()).not.toContain("Workspace");
 	});
 
@@ -42,7 +42,7 @@ describe("ToolSection server failures", () => {
 		});
 		expect(w.text()).toContain("Main Frappe Site");
 		expect(w.text()).toContain("sign-in expired");
-		expect(w.findComponent(RouterLinkStub).props("to")).toBe("/settings/connections");
+		expect(w.findComponent(RouterLinkStub).props("to")).toBe("/connections");
 	});
 
 	it("does not repeat an expired server under the reconnect empty state", () => {

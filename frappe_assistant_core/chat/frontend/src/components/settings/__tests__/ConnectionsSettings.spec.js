@@ -131,17 +131,17 @@ describe("ConnectionsSettings", () => {
 		await w.findAllComponents(ConnectionCard)[1].vm.$emit("open", "R&D / Notion");
 
 		const target = push.mock.calls[0][0];
-		expect(target).toEqual({ name: "SettingsConnection", params: { server: "R&D / Notion" } });
+		expect(target).toEqual({ name: "connection", params: { server: "R&D / Notion" } });
 		// The real route table decides the URL: "/" must be escaped or the name
 		// splits into two segments. "&" is legal in a path segment, so vue-router
 		// leaves it as is. Resolving the URL back must return the original name.
 		const { path } = realRouter.resolve(target);
-		expect(path).toBe("/settings/connections/R&D%20%2F%20Notion");
+		expect(path).toBe("/connections/R&D%20%2F%20Notion");
 		expect(realRouter.resolve(path).params.server).toBe("R&D / Notion");
 
 		// Non-ASCII names must survive the same round trip.
 		const unicode = realRouter.resolve({
-			name: "SettingsConnection",
+			name: "connection",
 			params: { server: "Café/日本" },
 		});
 		expect(unicode.path).not.toContain("/日本");

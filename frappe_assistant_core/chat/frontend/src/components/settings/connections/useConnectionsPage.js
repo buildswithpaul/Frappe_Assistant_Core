@@ -8,7 +8,7 @@ import { __ } from "@/utils/i18n";
 import { isEnabled } from "./detail/connectionStatus";
 
 /**
- * Orchestration for Settings → Connections: loading, row actions, the add
+ * Orchestration for Connections: loading, row actions, the add
  * wizard and the edit form. The list itself lives in connectionsStore so the
  * detail view and the chat pickers see the same rows.
  */
@@ -287,7 +287,7 @@ export function useConnectionsPage() {
 	// Params carry the raw name: vue-router encodes it, so "R&D / Notion" reaches
 	// the URL as one segment and the detail view reads it back decoded.
 	function openDetail(serverName) {
-		router.push({ name: "SettingsConnection", params: { server: serverName } });
+		router.push({ name: "connection", params: { server: serverName } });
 	}
 
 	onMounted(async () => {

@@ -70,7 +70,7 @@ describe("ConnectWizard entry and checking", () => {
 		// payload's reauth_server_name, so nothing about it survives in this tab.
 		navigateTo.mockReset();
 		vi.stubGlobal("location", {
-			href: "https://fac.example/copilot/settings/connections",
+			href: "https://fac.example/copilot/connections",
 			assign: navigateTo,
 		});
 	});
@@ -162,7 +162,7 @@ describe("ConnectWizard away and return", () => {
 		// payload's reauth_server_name, so nothing about it survives in this tab.
 		navigateTo.mockReset();
 		vi.stubGlobal("location", {
-			href: "https://fac.example/copilot/settings/connections",
+			href: "https://fac.example/copilot/connections",
 			assign: navigateTo,
 		});
 	});
@@ -278,7 +278,7 @@ describe("ConnectWizard commit", () => {
 		// payload's reauth_server_name, so nothing about it survives in this tab.
 		navigateTo.mockReset();
 		vi.stubGlobal("location", {
-			href: "https://fac.example/copilot/settings/connections",
+			href: "https://fac.example/copilot/connections",
 			assign: navigateTo,
 		});
 	});
@@ -352,7 +352,7 @@ describe("ConnectWizard reauthorization", () => {
 		// payload's reauth_server_name, so nothing about it survives in this tab.
 		navigateTo.mockReset();
 		vi.stubGlobal("location", {
-			href: "https://fac.example/copilot/settings/connections",
+			href: "https://fac.example/copilot/connections",
 			assign: navigateTo,
 		});
 	});

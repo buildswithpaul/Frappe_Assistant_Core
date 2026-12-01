@@ -17,7 +17,7 @@
 		</ul>
 		<p v-if="othersToAsk.length" class="s-hint" data-test="ask-runtime-user">
 			{{
-				__("Ask {0} to set these to Always allow in Settings → Connections.", [othersToAsk.join(", ")])
+				__("Ask {0} to set these to Always allow in Connections.", [othersToAsk.join(", ")])
 			}}
 		</p>
 		<p v-if="note" class="s-hint">{{ note }}</p>

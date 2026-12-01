@@ -55,7 +55,7 @@ const nudge = computed(() => {
 		return { text: __("{0} is connected — try /{1}", [server, name]), template };
 	}
 	if (!connections.hasExternal && catalogOffersConnector.value) {
-		return { text: __("Connect the tools you use"), path: "/settings/connections" };
+		return { text: __("Connect the tools you use"), path: "/connections" };
 	}
 	return null;
 });

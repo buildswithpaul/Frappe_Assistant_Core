@@ -55,7 +55,7 @@ describe("ConnectNudge", () => {
 		const w = await mountNudge({ catalog: { supported: true, connectors: [connector] } });
 		expect(w.text()).toContain("Connect the tools you use");
 		await w.get('[data-test="connect-nudge-action"]').trigger("click");
-		expect(w.emitted("navigate")).toEqual([["/settings/connections"]]);
+		expect(w.emitted("navigate")).toEqual([["/connections"]]);
 	});
 
 	it("renders one nudge when a connection with a prompt and a catalog both exist", async () => {

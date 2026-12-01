@@ -25,7 +25,7 @@ async function mountRail({ path = "/chat", props = {}, user = {}, pages = [] } =
 	Object.assign(usePagesStore(), { pages, loaded: true });
 	const router = createRouter({
 		history: createMemoryHistory(),
-		routes: ["/", "/chat", "/chat/:id", "/chat/project/:projectId", "/knowledge", "/agents", "/pages", "/pages/:name", "/analytics", "/settings"].map((p) => ({
+		routes: ["/", "/chat", "/chat/:id", "/chat/project/:projectId", "/knowledge", "/agents", "/pages", "/pages/:name", "/connections", "/connections/:server", "/analytics", "/settings"].map((p) => ({
 			path: p,
 			component: Blank,
 		})),
@@ -126,9 +126,21 @@ describe("NavRail", () => {
 		expect(item(w, "pages").classes()).toContain("active");
 	});
 
+	it("shows Connections to every member, right before Usage", async () => {
+		const w = await mountRail({ user: { isAdmin: false, memoryEnabled: false, workflowsEnabled: false } });
+		expect(item(w, "connections").attributes("href")).toBe("/connections");
+		const order = w.findAll(".rail-item").map((i) => i.attributes("data-test"));
+		expect(order.indexOf("rail-usage")).toBe(order.indexOf("rail-connections") + 1);
+	});
+
+	it("marks Connections active on a connection's page", async () => {
+		const w = await mountRail({ path: "/connections/Notion" });
+		expect(item(w, "connections").classes()).toContain("active");
+	});
+
 	it("gives every item an aria-label and a title", async () => {
 		const w = await mountRail({ pages: [{ name: "x" }] });
-		for (const name of ["chat", "knowledge", "agents", "pages", "usage", "desk"]) {
+		for (const name of ["chat", "knowledge", "agents", "pages", "connections", "usage", "desk"]) {
 			expect(item(w, name).attributes("aria-label"), name).toBeTruthy();
 			expect(item(w, name).attributes("title"), name).toBeTruthy();
 		}
