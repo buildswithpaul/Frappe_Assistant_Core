@@ -8,11 +8,11 @@ import {
 	COACH_STOPS,
 } from "./featureCatalog";
 
-const ALL = ["agents", "knowledge", "pages", "templates"];
+const ALL = ["agents", "knowledge", "pages", "connections", "templates"];
 
 describe("availableFeatures", () => {
 	it("leaves out Agents without workflows and Knowledge without memory", () => {
-		expect(availableFeatures({}).map((f) => f.id)).toEqual(["pages", "templates"]);
+		expect(availableFeatures({}).map((f) => f.id)).toEqual(["pages", "connections", "templates"]);
 		expect(availableFeatures({ workflowsEnabled: true, memoryEnabled: true }).map((f) => f.id)).toEqual(ALL);
 	});
 });
@@ -22,6 +22,7 @@ describe("featureForPath", () => {
 		expect(featureForPath("/knowledge")).toBe("knowledge");
 		expect(featureForPath("/agents/WF-1")).toBe("agents");
 		expect(featureForPath("/pages/sales")).toBe("pages");
+		expect(featureForPath("/connections/Notion")).toBe("connections");
 		expect(featureForPath("/agentsx")).toBe(null);
 		expect(featureForPath("/chat")).toBe(null);
 		expect(featureForPath(undefined)).toBe(null);

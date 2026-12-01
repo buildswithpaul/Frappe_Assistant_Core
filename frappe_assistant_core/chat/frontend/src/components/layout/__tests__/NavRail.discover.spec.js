@@ -53,7 +53,7 @@ async function mountRail({ state = {}, switches = {}, discovery = POWERS, notifi
 	useNotificationStore().notifications = notifications.map((n) => ({ ...n }));
 	const router = createRouter({
 		history: createMemoryHistory(),
-		routes: ["/chat", "/chat/:sessionId", "/knowledge", "/agents", "/analytics", "/settings/home"].map((path) => ({
+		routes: ["/chat", "/chat/:sessionId", "/knowledge", "/agents", "/connections", "/analytics", "/settings/home"].map((path) => ({
 			path,
 			component: { template: "<div />" },
 		})),
@@ -79,6 +79,15 @@ describe("NavRail dots on features not opened yet", () => {
 		expect(dot(w, "knowledge").exists()).toBe(true);
 		expect(dot(w, "agents").exists()).toBe(true);
 		expect(w.find('[data-test="rail-knowledge"]').attributes("aria-label")).toBe("Knowledge Base (new for you)");
+	});
+
+	it("shows a dot on Connections until the user opens it", async () => {
+		const w = await mountRail();
+		expect(dot(w, "connections").exists()).toBe(true);
+		expect(w.find('[data-test="rail-connections"]').attributes("aria-label")).toBe("Connections (new for you)");
+		useDiscoveryStore().markRoute("/connections/Notion");
+		await flushPromises();
+		expect(dot(w, "connections").exists()).toBe(false);
 	});
 
 	it("drops the dot once the feature was opened, and remembers it on the user's preferences", async () => {

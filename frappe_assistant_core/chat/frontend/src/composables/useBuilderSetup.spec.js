@@ -72,6 +72,6 @@ describe("useBuilderSetup", () => {
 		preflight.check = vi.fn().mockResolvedValue([{ tool: "send_email" }]);
 		await allowTool({ tool: "send_email", user: "me" });
 		expect(stuckTools.value).toEqual(["send_email"]);
-		expect(writeNote.value).toContain("Settings → Connections");
+		expect(writeNote.value).toContain("Connections");
 	});
 });

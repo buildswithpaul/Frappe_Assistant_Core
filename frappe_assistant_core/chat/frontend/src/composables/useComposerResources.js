@@ -50,9 +50,9 @@ export function useComposerResources({ addFiles, plusOpen }) {
 		plusOpen.value = false;
 		pickerServer.value = null;
 		if (server) {
-			router?.push({ name: "SettingsConnection", params: { server } });
+			router?.push({ name: "connection", params: { server } });
 		} else {
-			router?.push({ name: "SettingsConnections" });
+			router?.push({ name: "connections" });
 		}
 	}
 

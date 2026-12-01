@@ -48,7 +48,7 @@ export function useBuilderSetup({
 	 * Approve one of the signed-in user's own write tools. AR may store the
 	 * preference under a server-prefixed name this page cannot see, so the
 	 * re-check decides: a tool that still reads as not allowed falls back to
-	 * the Settings → Connections instruction.
+	 * the Connections instruction.
 	 */
 	async function allowTool(warning) {
 		writeNote.value = "";
@@ -57,7 +57,7 @@ export function useBuilderSetup({
 			const after = await preflight.check();
 			if (after.some((w) => w.tool === warning.tool)) {
 				stuckTools.value = [...stuckTools.value, warning.tool];
-				writeNote.value = __("{0} still won't run unattended. Set it to Always allow in Settings → Connections.", [
+				writeNote.value = __("{0} still won't run unattended. Set it to Always allow in Connections.", [
 					warning.tool,
 				]);
 			}

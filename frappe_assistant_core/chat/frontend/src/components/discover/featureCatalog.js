@@ -1,6 +1,6 @@
 /**
  * Feature discovery: the features the rail dots and the Your FAC panel can point to
- * (Agents, Knowledge, Pages, Prompt templates), with the moving preview and the
+ * (Agents, Knowledge, Pages, Connections, Prompt templates), with the moving preview and the
  * "Give it a try" target for each. Pure: no Vue, no network.
  *
  * The rule behind it: chat stays chat. Features are shown here, never pushed
@@ -69,6 +69,23 @@ export const FEATURES = [
 		],
 		note: () => __("FAC writes the question for you; you press send"),
 		tryIt: { prompt: () => __("Show sales by customer for the last 3 months and save it as a Page.") },
+	},
+	{
+		id: "connections",
+		capability: null,
+		routePrefix: "/connections",
+		title: () => __("Connections"),
+		blurb: () => __("Your other apps, in the same chat"),
+		popupTitle: () => __("Connect the apps you work in"),
+		popupBody: () =>
+			__("Sign in to apps like Notion, Linear or Asana, and FAC can read and act in them alongside ERPNext."),
+		uses: () => [
+			__("Turn this week's overdue invoices into Linear tasks"),
+			__("Add a follow-up for this order to Asana"),
+			__("Write the meeting notes to Notion"),
+		],
+		note: () => __("You choose what each app may do"),
+		tryIt: { route: "/connections" },
 	},
 	{
 		id: "templates",

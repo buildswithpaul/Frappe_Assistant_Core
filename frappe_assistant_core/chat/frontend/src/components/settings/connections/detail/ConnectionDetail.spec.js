@@ -172,7 +172,7 @@ describe("ConnectionDetail", () => {
 		await w.findComponent({ name: "ConfirmModal" }).vm.$emit("confirm");
 		await flushPromises();
 		expect(api.connections.remove).toHaveBeenCalledWith("Acme");
-		expect(replace).toHaveBeenCalledWith({ name: "SettingsConnections" });
+		expect(replace).toHaveBeenCalledWith({ name: "connections" });
 	});
 
 	it("stays when the removal fails", async () => {
@@ -181,7 +181,7 @@ describe("ConnectionDetail", () => {
 		await w.find('[data-test="remove"]').trigger("click");
 		await w.findComponent({ name: "ConfirmModal" }).vm.$emit("confirm");
 		await flushPromises();
-		expect(replace).not.toHaveBeenCalledWith({ name: "SettingsConnections" });
+		expect(replace).not.toHaveBeenCalledWith({ name: "connections" });
 	});
 
 	it("shows the connection's name, host and status in the header", async () => {

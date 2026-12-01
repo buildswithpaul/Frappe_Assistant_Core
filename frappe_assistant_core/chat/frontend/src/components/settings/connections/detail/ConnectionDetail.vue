@@ -11,7 +11,7 @@
 			<router-link
 				class="connection-detail__link"
 				data-test="back"
-				:to="{ name: 'SettingsConnections' }"
+				:to="{ name: 'connections' }"
 			>
 				Back to connections
 			</router-link>
@@ -21,7 +21,7 @@
 			<router-link
 				class="connection-detail__link"
 				data-test="back"
-				:to="{ name: 'SettingsConnections' }"
+				:to="{ name: 'connections' }"
 			>
 				&larr; Connections
 			</router-link>
@@ -155,7 +155,7 @@ const activeTab = computed(() => visibleTabs.value.find((tab) => tab.key === act
 
 // Once the connection is gone there is nothing left to show here.
 async function removeAndLeave() {
-	if (await confirmRemove()) router.replace({ name: "SettingsConnections" });
+	if (await confirmRemove()) router.replace({ name: "connections" });
 }
 
 function selectTab(key) {
