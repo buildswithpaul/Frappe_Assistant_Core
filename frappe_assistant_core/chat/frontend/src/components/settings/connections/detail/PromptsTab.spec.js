@@ -93,6 +93,35 @@ describe("PromptsTab", () => {
 		expect(w.emitted("reconnect")[0]).toEqual(["GitHub"]);
 	});
 
+	describe("the managed connection", () => {
+		// AR's merge_core_prompts swaps the site's FAC core prompts for its platform copies,
+		// so they arrive as server "platform" with is_core, while the count includes them.
+		const SITE = "Main Frappe Site";
+		const MANAGED_TEMPLATES = [
+			{ name: `${SITE}:territory_review`, title: "Territory Review", server: SITE },
+			{ name: "platform:sales_analysis", title: "Sales Analysis", server: "platform", is_core: true },
+			{ name: "platform:plan_prompt", title: "Plan Prompt", server: "platform" },
+			{ name: "Notion:summarise", title: "summarise", server: "Notion" },
+		];
+		const titles = (w) => w.findAll('[data-test="prompt-row"]').map((r) => r.find(".prompts-tab__name").text());
+
+		it("lists the site's FAC core prompts AR serves in their place", () => {
+			const w = mountTab(MANAGED_TEMPLATES, { server_name: SITE, managed: 1 });
+			expect(titles(w)).toEqual(["Territory Review", "Sales Analysis"]);
+		});
+
+		it("Try opens a core prompt by the name the chat knows it by", async () => {
+			const w = mountTab(MANAGED_TEMPLATES, { server_name: SITE, managed: 1 });
+			await w.findAll('[data-test="try"]')[1].trigger("click");
+			expect(push).toHaveBeenCalledWith({ path: "/", query: { template: "platform:sales_analysis" } });
+		});
+
+		it("keeps core prompts off any other connection", () => {
+			const w = mountTab(MANAGED_TEMPLATES, { server_name: SITE });
+			expect(titles(w)).toEqual(["Territory Review"]);
+		});
+	});
+
 	it("says so when the server offers no prompts", () => {
 		const w = mountTab(TEMPLATES.slice(1));
 		expect(w.find('[data-test="empty"]').text()).toBe("GitHub offers no prompts.");
