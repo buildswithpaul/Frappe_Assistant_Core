@@ -47,6 +47,7 @@ import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { useTemplateStore } from "@/stores/templateStore";
 import { promptLabel } from "@/utils/promptLabel";
+import { PLATFORM_SERVER } from "@/components/chat/slashGroups";
 import { needsReauth } from "./connectionStatus";
 
 const props = defineProps({
@@ -59,10 +60,14 @@ const router = useRouter();
 const templateStore = useTemplateStore();
 
 // AR sets `server` on every server prompt, so this never shows another
-// server's (or a built-in) template.
-const prompts = computed(() =>
-	templateStore.templates.filter((t) => t.server === props.connection.server_name)
-);
+// server's (or a built-in) template. On the managed connection AR replaces the
+// site's FAC core prompts with its platform copies (server "platform", is_core),
+// which the connection's prompt count still includes.
+const isSitePrompt = (t) =>
+	t.server === props.connection.server_name ||
+	(Boolean(props.connection.managed) && t.server === PLATFORM_SERVER && Boolean(t.is_core));
+
+const prompts = computed(() => templateStore.templates.filter(isSitePrompt));
 
 // Templates are fetched lazily: until the first fetch settles an empty list
 // means "not loaded yet", not "no prompts".
