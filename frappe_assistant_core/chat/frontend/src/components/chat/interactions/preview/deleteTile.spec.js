@@ -38,8 +38,14 @@ describe("deleteTile: a connected app's delete", () => {
 	it("shows a long id whole and takes the first Id-ending key when the noun's own is absent", () => {
 		const longId = "AAMkAGI2THVSAAA=".repeat(6);
 		expect(deleteTile(appBlock("Outlook", "delete_message", { messageId: longId })).identifier).toBe(longId);
-		expect(deleteTile(appBlock("Acme", "delete_widget", { widget_ref: "x", folder_id: "f-9", id: "z" })).identifier).toBe("f-9");
+		expect(deleteTile(appBlock("Acme", "delete_widget", { widget_ref: "x", folder_id: "f-9" })).identifier).toBe("f-9");
 		expect(deleteTile(appBlock("Acme", "delete_widget", { id: "z" })).identifier).toBe("z");
+	});
+
+	it("takes a bare id over an Id-ending key, which names the item's owner or container", () => {
+		// Gmail's delete takes the mailbox as userId and the message as id.
+		expect(deleteTile(appBlock("Gmail", "delete_message", { userId: "me", id: "m1" })).identifier).toBe("m1");
+		expect(deleteTile(appBlock("Acme", "delete_widget", { folder_id: "f-9", id: "z" })).identifier).toBe("z");
 	});
 
 	it("falls back to the label only when the input has no id", () => {

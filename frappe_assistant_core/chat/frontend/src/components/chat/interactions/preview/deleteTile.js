@@ -16,13 +16,14 @@ const isObject = (value) => value !== null && typeof value === "object" && !Arra
 const hasText = (value) => typeof value === "string" && value.trim() !== "";
 const asText = (value) => (value == null ? "" : String(value));
 
-const ID_KEY = /(Id|_id)$|^id$/;
+const ID_KEY = /(Id|_id)$/;
 
 // The id the tool acts on, whole: its noun's own key (delete_event takes eventId, though calendarId
-// may come first), else the first key that ends in Id or _id, else `id`.
+// may come first), else a bare `id`, else the first key that ends in Id or _id. A bare id outranks
+// the rest because those usually name the item's owner or container (Gmail sends userId: "me").
 function appItemId(appTool, input) {
 	const noun = String(appTool).toLowerCase().replace(/^(delete|trash)_/, "");
-	const own = [`${noun}Id`, `${noun}_id`].map((key) => asText(input[key])).find(hasText);
+	const own = [`${noun}Id`, `${noun}_id`, "id"].map((key) => asText(input[key])).find(hasText);
 	if (own) return own;
 	const key = Object.keys(input).find((candidate) => ID_KEY.test(candidate) && hasText(asText(input[candidate])));
 	return key ? asText(input[key]) : "";
