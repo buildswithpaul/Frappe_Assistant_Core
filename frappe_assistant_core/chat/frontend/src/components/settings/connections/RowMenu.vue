@@ -13,7 +13,12 @@
 		>
 			<span aria-hidden="true">⋯</span>
 		</button>
-		<div v-if="open" class="row-menu__menu" role="menu" :aria-label="label" data-test="row-menu">
+		<div
+			v-if="open"
+			ref="menu"
+			class="row-menu__menu"
+			:class="{ 'row-menu__menu--start': alignStart }"
+			role="menu" :aria-label="label" data-test="row-menu">
 			<button
 				v-for="item in items"
 				:key="item.key"
@@ -45,6 +50,9 @@ const activeMenu = ref(null);
 import { nextTick, onBeforeUnmount, watch } from "vue";
 import { eventWithin } from "@/utils/eventPath";
 
+// The closest the panel may come to the viewport's left edge, in px.
+const EDGE_GAP = 8;
+
 const props = defineProps({
 	// [{ key, label, danger? }]; the label is already translated by the caller.
 	items: { type: Array, required: true },
@@ -57,8 +65,11 @@ const emit = defineEmits(["select"]);
 
 const root = ref(null);
 const trigger = ref(null);
+const menu = ref(null);
 const itemEls = ref([]);
 const open = ref(false);
+// The panel hangs from the trigger's right edge; a trigger near the left edge flips it to hang from the left.
+const alignStart = ref(false);
 const self = Symbol("row-menu");
 
 function focusItem(index) {
@@ -67,9 +78,11 @@ function focusItem(index) {
 }
 
 async function openMenu() {
+	alignStart.value = false;
 	open.value = true;
 	activeMenu.value = self;
 	await nextTick();
+	if (menu.value && menu.value.getBoundingClientRect().left < EDGE_GAP) alignStart.value = true;
 	focusItem(0);
 }
 
@@ -175,11 +188,17 @@ onBeforeUnmount(() => {
 	right: 0;
 	z-index: 20;
 	min-width: 10rem;
+	max-width: calc(100vw - 1rem);
 	padding: 0.25rem;
 	background: var(--ql-surface);
 	border: 1px solid var(--ql-border);
 	border-radius: 0.5rem;
 	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+}
+
+.row-menu__menu--start {
+	right: auto;
+	left: 0;
 }
 
 .row-menu__item {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import { nextTick } from "vue";
 import RowMenu from "./RowMenu.vue";
@@ -120,5 +120,51 @@ describe("RowMenu", () => {
 		expect(first.find('[role="menu"]').exists()).toBe(false);
 		first.unmount();
 		second.unmount();
+	});
+});
+
+describe("RowMenu panel placement", () => {
+	afterEach(() => vi.restoreAllMocks());
+
+	// jsdom does no layout: say where the panel would land when it hangs from the trigger's right edge.
+	const panelLeftAt = (left) =>
+		vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function rect() {
+			const flipped = this.classList.contains("row-menu__menu--start");
+			return { left: this.classList.contains("row-menu__menu") && !flipped ? left : 24, right: 0, top: 0, bottom: 0, width: 0, height: 0 };
+		});
+
+	it("hangs from the trigger's right edge when the panel fits", async () => {
+		panelLeftAt(200);
+		const w = mountMenu();
+		await w.find(TRIGGER).trigger("click");
+		await nextTick();
+		expect(w.find('[role="menu"]').classes()).not.toContain("row-menu__menu--start");
+		w.unmount();
+	});
+
+	it("flips to hang from the left when the panel would run off the left edge", async () => {
+		panelLeftAt(-120);
+		const w = mountMenu();
+		await w.find(TRIGGER).trigger("click");
+		await nextTick();
+		await nextTick();
+		expect(w.find('[role="menu"]').classes()).toContain("row-menu__menu--start");
+		w.unmount();
+	});
+
+	it("forgets the flip the next time it opens", async () => {
+		panelLeftAt(-120);
+		const w = mountMenu();
+		await w.find(TRIGGER).trigger("click");
+		await nextTick();
+		await nextTick();
+		await w.find(TRIGGER).trigger("click");
+		vi.restoreAllMocks();
+		panelLeftAt(200);
+		await w.find(TRIGGER).trigger("click");
+		await nextTick();
+		await nextTick();
+		expect(w.find('[role="menu"]').classes()).not.toContain("row-menu__menu--start");
+		w.unmount();
 	});
 });

@@ -1,6 +1,6 @@
 <template>
 	<!-- Clicks here must not open the detail view. -->
-	<div class="row-actions" @click.stop>
+	<div class="row-actions" :class="{ 'row-actions--compact': compact }" @click.stop>
 		<RowMenu
 			v-if="compact"
 			:items="menuItems"
@@ -150,7 +150,8 @@ const menuItems = computed(() =>
 }
 
 @media (max-width: 640px) {
-	.row-actions {
+	/* The full row's actions drop under it; a compact row's ⋯ stays on the row's right edge. */
+	.row-actions:not(.row-actions--compact) {
 		justify-content: flex-start;
 	}
 }
