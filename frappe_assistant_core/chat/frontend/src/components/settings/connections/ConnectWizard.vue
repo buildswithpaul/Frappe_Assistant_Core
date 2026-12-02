@@ -1,5 +1,9 @@
 <template>
-	<WizardShell :eyebrow="eyebrow" :error="error" @close="requestClose">
+	<DrawerShell ref="shell" :labelledby="headingId" data-test="connect-wizard" @close="requestClose">
+		<template #header>
+			<WizardHeader :state="state" :title="eyebrow" :heading-id="headingId" />
+		</template>
+
 		<EntryStep
 			v-if="state === 'entry'"
 			:busy="busy"
@@ -33,9 +37,11 @@
 		<WizardOutcome
 			v-else-if="state === 'away'"
 			data-test="away"
+			data-step-heading
+			tabindex="-1"
 			tone="waiting"
-			title="Taking you to sign in"
-			:detail="`Finish at ${awayTarget} and you'll land back here.`"
+			:title="__('Taking you to sign in')"
+			:detail="__('Finish at {0} and you\'ll land back here.', [awayTarget])"
 		/>
 
 		<!-- Only settleAuthorized() sets state to 'review', and it commits a
@@ -54,35 +60,34 @@
 		<WizardOutcome
 			v-else-if="state === 'added'"
 			data-test="added"
+			data-step-heading
+			tabindex="-1"
 			tone="done"
-			:title="`${addedName} is connected`"
-			detail="All its tools are on — narrow them from the connection's Tools button."
+			:title="__('{0} is connected', [addedName])"
+			:detail="__('All its tools are on — narrow them from the connection\'s Tools button.')"
 		/>
 
-		<!-- Back leads to the URL field, which a reconnect has no use for:
-		     AR takes the endpoint from the row, not from the user. Sits below
-		     the shell's error slot, so a failed check reads message-then-exit. -->
-		<template #footer>
-			<button
-				v-if="state === 'checking' && !busy && !reauthName"
-				type="button"
-				class="connect-wizard__back"
-				data-test="back"
-				@click="backToEntry"
-			>
-				<svg viewBox="0 0 12 12" class="connect-wizard__back-glyph" aria-hidden="true">
-					<path d="M7 3 4 6l3 3" />
-				</svg>
-				Back
-			</button>
+		<WizardError v-if="error">{{ error }}</WizardError>
+
+		<!-- Back leads to the URL field, which a reconnect has no use for: AR takes the endpoint from
+		     the row, not from the user. -->
+		<template v-if="state === 'checking' && !busy && !reauthName" #footer>
+			<Button variant="ghost" size="md" icon-left="lucide-chevron-left" data-test="back" @click="backToEntry">
+				{{ __("Back") }}
+			</Button>
 		</template>
-	</WizardShell>
+	</DrawerShell>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, useId } from "vue";
+import { Button } from "frappe-ui";
 import { api } from "@/api/client";
-import WizardShell from "./wizard/WizardShell.vue";
+import { __ } from "@/utils/i18n";
+import DrawerShell from "./catalog/drawer/DrawerShell.vue";
+import { useStepFocus } from "./catalog/drawer/useStepFocus";
+import WizardError from "./wizard/WizardError.vue";
+import WizardHeader from "./wizard/WizardHeader.vue";
 import EntryStep from "./wizard/EntryStep.vue";
 import PreflightSteps from "./wizard/PreflightSteps.vue";
 import CheckingStep from "./wizard/CheckingStep.vue";
@@ -114,6 +119,11 @@ const addedName = ref("");
 const error = ref("");
 const busy = ref(false);
 const committed = ref(false);
+// Set once the user dismisses the panel: focus stays where the page put it.
+let closed = false;
+const headingId = useId();
+const shell = ref(null);
+useStepFocus({ state, shell, titleId: headingId, isClosed: () => closed });
 
 // What the SESSION says this flow is. `null` means no payload has spoken yet;
 // "" means a payload said reauth_server_name was null, i.e. an ordinary add.
@@ -137,7 +147,7 @@ const reauthName = computed(() =>
 
 // Names the flow, not the step — each step titles itself in the body.
 const eyebrow = computed(() =>
-	reauthName.value ? `Reconnect · ${reauthName.value}` : "New connection"
+	reauthName.value ? __("Reconnect · {0}", [reauthName.value]) : __("New connection")
 );
 
 // The host alone, not the whole URL: it is the "am I talking to the right
@@ -150,7 +160,7 @@ const endpointHost = computed(() => {
 	}
 });
 
-const awayTarget = computed(() => auth.value.authorization_server || "the authorization server");
+const awayTarget = computed(() => auth.value.authorization_server || __("the authorization server"));
 
 function stopReveal() {
 	if (revealTimer) {
@@ -194,10 +204,10 @@ function validateUrl(url) {
 	try {
 		parsed = new URL(url);
 	} catch {
-		return "Enter a valid endpoint URL.";
+		return __("Enter a valid endpoint URL.");
 	}
 	if (parsed.protocol !== "https:") {
-		return "The endpoint URL must start with https://.";
+		return __("The endpoint URL must start with https://.");
 	}
 	return "";
 }
@@ -229,7 +239,7 @@ async function start(credentials = null) {
 		applyPayload(payload);
 		await routeAfterPreflight();
 	} catch (err) {
-		error.value = err?.message || "Couldn't reach that server.";
+		error.value = err?.message || __("Couldn't reach that server.");
 		state.value = "entry";
 	} finally {
 		busy.value = false;
@@ -255,7 +265,7 @@ async function startReauth() {
 	} catch (err) {
 		// Stay in `checking`: the preflight rows and the error belong together,
 		// and falling back to `entry` would hand a reconnect a blank URL field.
-		error.value = err?.message || "Couldn't start that reconnection.";
+		error.value = err?.message || __("Couldn't start that reconnection.");
 	} finally {
 		busy.value = false;
 	}
@@ -266,7 +276,7 @@ async function routeAfterPreflight() {
 	if (failure) {
 		// A failed step is the end of the road, and its next_action is a
 		// concrete instruction — never a traceback.
-		error.value = failure.next_action || failure.detail || "That server didn't pass the checks.";
+		error.value = failure.next_action || failure.detail || __("That server didn't pass the checks.");
 		return;
 	}
 	if ((auth.value.scheme || "none") === "none") {
@@ -293,7 +303,7 @@ async function settleAuthorized(session) {
 		return;
 	}
 	if (!capabilities.value) {
-		error.value = "We couldn't read what that server offers.";
+		error.value = __("We couldn't read what that server offers.");
 		return;
 	}
 	state.value = "review";
@@ -304,7 +314,7 @@ async function loadReview() {
 	try {
 		const session = await api.connections.getConnectSession(handle.value);
 		if (session?.status === "Failed") {
-			error.value = session.error_message || "That connection couldn't be completed.";
+			error.value = session.error_message || __("That connection couldn't be completed.");
 			state.value = "entry";
 			return;
 		}
@@ -313,7 +323,7 @@ async function loadReview() {
 		// the end mid-animation.
 		await settleAuthorized(session);
 	} catch (err) {
-		error.value = err?.message || "Couldn't read that connect session.";
+		error.value = err?.message || __("Couldn't read that connect session.");
 	} finally {
 		busy.value = false;
 	}
@@ -331,7 +341,7 @@ async function resume() {
 		endpointUrl.value = session?.endpoint_url || endpointUrl.value;
 		applyPayload(session, true);
 		if (session?.status === "Failed") {
-			error.value = session.error_message || "That connection couldn't be completed.";
+			error.value = session.error_message || __("That connection couldn't be completed.");
 			state.value = "entry";
 			return;
 		}
@@ -351,7 +361,7 @@ async function resume() {
 		// completed. Title Case with spaces — the doctype Select values verbatim.
 		state.value = "needs_auth";
 	} catch (err) {
-		error.value = err?.message || "That sign-in link has expired. Start again.";
+		error.value = err?.message || __("That sign-in link has expired. Start again.");
 		state.value = "entry";
 	} finally {
 		busy.value = false;
@@ -362,7 +372,7 @@ function leaveForAuth() {
 	// authorize_url is stored on the session as Small Text and returned by
 	// _session_payload, so a resumed flow has a real link here, not null.
 	if (!authorizeUrl.value) {
-		error.value = "That server didn't give us a sign-in link.";
+		error.value = __("That server didn't give us a sign-in link.");
 		return;
 	}
 	// Nothing to park before the tab leaves. The reconnect intent lives on the
@@ -398,7 +408,7 @@ async function commit({ server_name }) {
 		state.value = "added";
 		emit("added", server_name);
 	} catch (err) {
-		error.value = err?.message || "Couldn't add that connection.";
+		error.value = err?.message || __("Couldn't add that connection.");
 	} finally {
 		busy.value = false;
 	}
@@ -410,6 +420,7 @@ function backToEntry() {
 }
 
 function requestClose() {
+	closed = true;
 	if (handle.value && !committed.value) {
 		api.connections.abandonConnect(handle.value).catch(() => {});
 	}
@@ -428,36 +439,8 @@ onMounted(() => {
 	}
 });
 
-onBeforeUnmount(stopReveal);
+onBeforeUnmount(() => {
+	closed = true;
+	stopReveal();
+});
 </script>
-
-<style scoped>
-.connect-wizard__back {
-	display: inline-flex;
-	align-items: center;
-	align-self: flex-start;
-	gap: 0.25rem;
-	padding: 0;
-	background: none;
-	border: none;
-	font: inherit;
-	font-size: 0.8125rem;
-	font-weight: 500;
-	color: var(--ql-text-secondary);
-	cursor: pointer;
-}
-
-.connect-wizard__back:hover {
-	color: var(--ql-text);
-}
-
-.connect-wizard__back-glyph {
-	width: 0.75rem;
-	height: 0.75rem;
-	fill: none;
-	stroke: currentColor;
-	stroke-width: 1.6;
-	stroke-linecap: round;
-	stroke-linejoin: round;
-}
-</style>

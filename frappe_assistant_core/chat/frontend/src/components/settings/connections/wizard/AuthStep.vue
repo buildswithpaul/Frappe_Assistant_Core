@@ -7,7 +7,7 @@
 				</svg>
 			</span>
 			<div class="auth-step__identity">
-				<h3 class="auth-step__title" data-test="auth-server-name">
+				<h3 class="auth-step__title" data-test="auth-server-name" data-step-heading tabindex="-1">
 					<strong class="auth-step__name">{{ verdictLead }}</strong> looks good — it needs
 					you to sign in.
 				</h3>

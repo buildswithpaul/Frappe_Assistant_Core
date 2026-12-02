@@ -469,3 +469,83 @@ describe("ConnectWizard reauthorization", () => {
 		expect(commitConnect).not.toHaveBeenCalled();
 	});
 });
+
+describe("ConnectWizard as the side panel", () => {
+	const opened = [];
+	// Attached: focus, and the panel's document-level keys, only exist in a real document.
+	const open = (props = {}) => {
+		const w = mount(ConnectWizard, { props: { stepDelayMs: 0, ...props }, attachTo: document.body });
+		opened.push(w);
+		return w;
+	};
+	const stepOf = (w) => w.find('[aria-current="step"]').attributes("data-step");
+
+	beforeEach(() => {
+		beginConnect.mockReset();
+		getConnectSession.mockReset();
+		commitConnect.mockReset().mockResolvedValue({ success: true });
+		abandonConnect.mockReset().mockResolvedValue({ success: true });
+		vi.stubGlobal("location", { href: "https://fac.example/copilot/connections", assign: navigateTo });
+	});
+
+	afterEach(() => {
+		opened.splice(0).forEach((w) => w.unmount());
+		vi.unstubAllGlobals();
+	});
+
+	it("opens as the side panel with the stepper", () => {
+		const w = open();
+		expect(w.find('[role="dialog"]').exists()).toBe(true);
+		expect(w.find('[data-test="connect-wizard"]').attributes("data-layout")).toBe("side");
+		expect(w.findAll('[data-test="stepper"] li').map((li) => li.attributes("data-step"))).toEqual([
+			"address",
+			"signin",
+			"review",
+		]);
+		expect(stepOf(w)).toBe("address");
+	});
+
+	it("the stepper follows the wizard state", async () => {
+		beginConnect.mockResolvedValue({
+			handle: "h-1",
+			preflight: PREFLIGHT_OAUTH,
+			authorize_url: "https://auth.acme.example/authorize?x=1",
+			redirect_uri: "https://ar.example.com/cb",
+		});
+		const w = open();
+		await check(w);
+		expect(w.find('[data-test="auth-step"]').exists()).toBe(true);
+		expect(stepOf(w)).toBe("signin");
+		await w.find('[data-test="connect"]').trigger("click");
+		expect(stepOf(w)).toBe("signin");
+
+		getConnectSession.mockResolvedValue({ status: "Authorized", preflight: PREFLIGHT_OAUTH, capabilities: CAPS });
+		const resumed = open({ initialHandle: "h-2" });
+		await flushPromises();
+		expect(stepOf(resumed)).toBe("review");
+		await resumed.find('[data-test="add"]').trigger("click");
+		await flushPromises();
+		// Added is past the last step: all three read as done.
+		expect(resumed.find('[aria-current="step"]').exists()).toBe(false);
+		expect(resumed.findAll('[data-state="done"]')).toHaveLength(3);
+	});
+
+	it("a step change lands focus on the new step's heading", async () => {
+		beginConnect.mockResolvedValue({
+			handle: "h-1",
+			preflight: PREFLIGHT_OAUTH,
+			authorize_url: "https://auth.acme.example/authorize?x=1",
+			redirect_uri: "https://ar.example.com/cb",
+		});
+		const w = open();
+		await w.find('[data-test="endpoint-url"]').setValue("https://acme.example/mcp");
+		// As a user does: the Check button holds focus when the form is submitted, and the step
+		// change unmounts it.
+		w.find("button[type='submit']").element.focus();
+		await w.find("form").trigger("submit");
+		await flushPromises();
+		expect(w.find('[data-test="auth-step"]').exists()).toBe(true);
+		expect(document.activeElement).toBe(w.find('[data-step-heading]').element);
+		expect(document.activeElement.tagName).toBe("H3");
+	});
+});
