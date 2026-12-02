@@ -256,7 +256,7 @@ describe("ConnectorDrawer", () => {
 		expect(w.html()).not.toContain("secret");
 	});
 
-	it("keeps Escape and Tab working after the key step gives way to review", async () => {
+	it("Test and add hands focus to Review's lead, and Escape and Tab still work", async () => {
 		beginConnectorConnect.mockResolvedValue({ handle: "h-2", authorize_url: null });
 		getConnectSession.mockResolvedValue({
 			status: "Authorized",
@@ -268,9 +268,11 @@ describe("ConnectorDrawer", () => {
 		w.find('[data-test="test-and-add"]').element.focus();
 		await w.find('[data-test="key-step"]').trigger("submit");
 		await flushPromises();
-		// The focused submit went with the key step: focus is on <body> now.
+		// The focused button went with the key step; Review's lead says what happened instead of <body>.
 		expect(w.find('[data-test="review-step"]').exists()).toBe(true);
-		expect(document.activeElement).toBe(document.body);
+		expect(document.activeElement.textContent).toBe(
+			"Notion Labs granted what these apps need. Add them and FAC can use them in your next conversation."
+		);
 
 		document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
 		expect(w.find('[role="dialog"]').element.contains(document.activeElement)).toBe(true);
@@ -280,14 +282,15 @@ describe("ConnectorDrawer", () => {
 		expect(w.emitted("close")).toHaveLength(1);
 	});
 
-	it("keeps Escape working after Try again removes itself", async () => {
+	it("Try again after a failed sign-in hands focus to the panel's title, and Escape still works", async () => {
 		getConnectSession.mockResolvedValue({ status: "Failed", error_message: "Access was denied." });
 		const w = mountDrawer({ connector: google, handle: "h-4" });
 		await flushPromises();
 		const retry = w.find('[data-test="try-again"]');
 		retry.element.focus();
 		await retry.trigger("click");
-		expect(document.activeElement).toBe(document.body);
+		await flushPromises();
+		expect(document.activeElement).toBe(w.find('[data-test="drawer-title"]').element);
 		document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 		expect(w.emitted("close")).toHaveLength(1);
 	});
@@ -677,6 +680,102 @@ describe("ConnectorDrawer", () => {
 			expect(abandonConnect).toHaveBeenCalledWith("h-back");
 			expect(step(w, "choose")).toBe("current");
 			expect(tickedApps(w)).toContain("sheets");
+		});
+	});
+
+	// A step change unmounts the footer button that was pressed. Without a focus move, focus falls to
+	// <body> and a screen reader says nothing about the new step.
+	describe("focus follows the step", () => {
+		const opened = [];
+		const open = (props) => {
+			const w = mountDrawer(props);
+			opened.push(w);
+			return w;
+		};
+		// As a user does: the button holds focus when it is pressed.
+		const press = async (w, testId) => {
+			const button = w.find(`[data-test="${testId}"]`);
+			button.element.focus();
+			await button.trigger("click");
+			await flushPromises();
+		};
+		const title = (w) => w.find('[data-test="drawer-title"]').element;
+
+		afterEach(() => opened.splice(0).forEach((w) => w.unmount()));
+
+		it("first open leaves focus on the panel, where DrawerShell put it", async () => {
+			const w = open({ connector: google, chosenAppKey: "sheets" });
+			await flushPromises();
+			expect(document.activeElement).toBe(w.find('[role="dialog"]').element);
+		});
+
+		it("Add to FAC hands focus to the Done heading", async () => {
+			getConnectSession.mockResolvedValue({
+				status: "Authorized",
+				connector: "google-workspace",
+				apps: [sessionApp("sheets", "Sheets", true, 4)],
+			});
+			commitConnect.mockResolvedValue({ mcp_server_names: ["Sheets"] });
+			// Back from the vendor: the ?connect= handle reopens the panel at Review.
+			const w = open({ connector: google, handle: "h-focus-done" });
+			await flushPromises();
+			await press(w, "add");
+			expect(document.activeElement).toBe(w.find('[data-test="added"] h3').element);
+			expect(document.activeElement.textContent).toBe("Sheets is connected");
+		});
+
+		it("Continue hands focus to the sign-in step, and Back to the panel's title on Choose", async () => {
+			vi.stubGlobal("stop", vi.fn());
+			beginConnectorConnect.mockResolvedValue({ handle: "h-focus-back", authorize_url: "https://accounts.google.com/a" });
+			const w = open({ connector: google, chosenAppKey: "sheets" });
+			await press(w, "continue");
+			expect(document.activeElement).toBe(w.find('[data-test="away"]').element);
+			await press(w, "back");
+			expect(document.activeElement).toBe(title(w));
+		});
+
+		it("Continue on an older AR hands focus to the message that says so", async () => {
+			beginConnectorConnect.mockResolvedValue({ supported: false });
+			const w = open({ connector: google });
+			await press(w, "continue");
+			expect(document.activeElement).toBe(w.find('[data-test="unsupported"]').element);
+		});
+
+		it("Try again hands focus to the panel's title, though the step stays Choose", async () => {
+			beginConnectorConnect.mockRejectedValueOnce(new Error("Connector is disabled."));
+			const w = open({ connector: google, chosenAppKey: "sheets" });
+			await press(w, "continue");
+			expect(step(w, "choose")).toBe("current");
+			await press(w, "try-again");
+			expect(document.activeElement).toBe(title(w));
+		});
+
+		it("a failed resume leaves focus alone: its alert speaks", async () => {
+			getConnectSession.mockResolvedValue({ status: "Failed", error_message: "Access was denied." });
+			const w = open({ connector: google, handle: "h-focus-failed" });
+			await flushPromises();
+			expect(w.find('[role="alert"]').exists()).toBe(true);
+			expect(document.activeElement).toBe(w.find('[role="dialog"]').element);
+		});
+
+		it("closed while adding, a commit that lands later leaves focus where the page put it", async () => {
+			getConnectSession.mockResolvedValue({
+				status: "Authorized",
+				connector: "google-workspace",
+				apps: [sessionApp("gmail", "Gmail", true, 5)],
+			});
+			let resolveCommit;
+			commitConnect.mockReturnValue(new Promise((resolve) => (resolveCommit = resolve)));
+			const w = open({ connector: google, handle: "h-focus-closed" });
+			await flushPromises();
+			await w.find('[data-test="add"]').trigger("click");
+			await w.find('[data-test="close"]').trigger("click");
+			// useConnectionsPage.closeAddPanel hands focus back to the card that opened the panel.
+			const card = document.body.appendChild(document.createElement("button"));
+			card.focus();
+			resolveCommit({ mcp_server_names: ["Gmail"] });
+			await flushPromises();
+			expect(document.activeElement).toBe(card);
 		});
 	});
 

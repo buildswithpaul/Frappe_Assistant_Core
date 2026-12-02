@@ -2,7 +2,7 @@
 	<div class="panel-hero" data-test="drawer-header">
 		<ConnectorLogo :icon="icon" :fallback-icon="fallbackIcon" :title="title" :size="56" />
 		<div class="panel-hero__names">
-			<h2 :id="headingId" class="panel-hero__title" data-test="drawer-title">{{ title }}</h2>
+			<h2 :id="headingId" class="panel-hero__title" data-test="drawer-title" tabindex="-1">{{ title }}</h2>
 			<p v-if="via || publisher || badge" class="panel-hero__meta">
 				<span v-if="via" class="panel-hero__via" data-test="drawer-via">
 					<ConnectorLogo v-if="viaIcon" :icon="viaIcon" :title="via" :size="16" />
@@ -61,6 +61,16 @@ defineProps({
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	color: var(--ql-text);
+}
+
+/* The drawer focuses the title when a step returns to Choose: a ring for a keyboard user only. */
+.panel-hero__title:focus {
+	outline: none;
+}
+
+.panel-hero__title:focus-visible {
+	outline: 2px solid var(--ql-accent);
+	outline-offset: 2px;
 }
 
 .panel-hero__meta {
