@@ -107,4 +107,18 @@ describe("RowMenu", () => {
 		expect(w.find(TRIGGER).attributes("disabled")).toBeDefined();
 		w.unmount();
 	});
+
+	it("opening one menu closes any other that is open", async () => {
+		// Two rows each render a RowMenu; a user opens one, then the other's ⋯.
+		const first = mountMenu();
+		const second = mountMenu();
+		await first.find(TRIGGER).trigger("click");
+		expect(first.find('[role="menu"]').exists()).toBe(true);
+		await second.find(TRIGGER).trigger("click");
+		await nextTick();
+		expect(second.find('[role="menu"]').exists()).toBe(true);
+		expect(first.find('[role="menu"]').exists()).toBe(false);
+		first.unmount();
+		second.unmount();
+	});
 });

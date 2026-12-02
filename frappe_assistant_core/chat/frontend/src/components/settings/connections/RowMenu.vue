@@ -32,8 +32,17 @@
 	</div>
 </template>
 
+<script>
+import { ref } from "vue";
+
+// Shared by every RowMenu (a plain <script> runs once per module, not per instance). The root's
+// @click.stop keeps one menu's trigger click from reaching another's document listener, so menus
+// close each other through this instead.
+const activeMenu = ref(null);
+</script>
+
 <script setup>
-import { nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { nextTick, onBeforeUnmount, watch } from "vue";
 import { eventWithin } from "@/utils/eventPath";
 
 const props = defineProps({
@@ -50,6 +59,7 @@ const root = ref(null);
 const trigger = ref(null);
 const itemEls = ref([]);
 const open = ref(false);
+const self = Symbol("row-menu");
 
 function focusItem(index) {
 	const count = itemEls.value.length;
@@ -58,6 +68,7 @@ function focusItem(index) {
 
 async function openMenu() {
 	open.value = true;
+	activeMenu.value = self;
 	await nextTick();
 	focusItem(0);
 }
@@ -65,6 +76,7 @@ async function openMenu() {
 function close({ restoreFocus = true } = {}) {
 	if (!open.value) return;
 	open.value = false;
+	if (activeMenu.value === self) activeMenu.value = null;
 	if (restoreFocus) trigger.value?.focus();
 }
 
@@ -105,12 +117,19 @@ function onDocumentClick(event) {
 	if (!eventWithin(event, root.value)) close({ restoreFocus: false });
 }
 
+watch(activeMenu, (current) => {
+	if (current !== self && open.value) close({ restoreFocus: false });
+});
+
 watch(open, (isOpen) => {
 	if (isOpen) document.addEventListener("click", onDocumentClick);
 	else document.removeEventListener("click", onDocumentClick);
 });
 
-onBeforeUnmount(() => document.removeEventListener("click", onDocumentClick));
+onBeforeUnmount(() => {
+	document.removeEventListener("click", onDocumentClick);
+	if (activeMenu.value === self) activeMenu.value = null;
+});
 </script>
 
 <style scoped>

@@ -188,3 +188,50 @@ describe("ConnectionCard opening the detail page", () => {
 		expect(w.findAll("button button, a button, button a")).toHaveLength(0);
 	});
 });
+
+describe("ConnectionCard compact (inside a connector group)", () => {
+	const compact = (extra = {}) => mount(ConnectionCard, { props: { connection: { ...ACME, ...extra }, compact: true } });
+	const pick = async (w, key) => {
+		await w.find('[data-test="row-menu-trigger"]').trigger("click");
+		await w.find(`[data-test="${key}"]`).trigger("click");
+	};
+
+	it("hides the hostname, shows the status dot and the tool count", () => {
+		const w = compact();
+		expect(w.find(".connection-row__host").exists()).toBe(false);
+		expect(w.find(".connection-row__dot").exists()).toBe(true);
+		expect(w.find('[data-test="tool-count"]').text()).toBe("12 tools");
+	});
+
+	it("keeps the standalone row's hostname and buttons when not compact", () => {
+		const w = card(ACME);
+		expect(w.find(".connection-row__host").text()).toBe("acme.example");
+		expect(w.find('[data-test="row-menu-trigger"]').exists()).toBe(false);
+		for (const k of ["toggle", "remove", "test"]) expect(w.find(`[data-test="${k}"]`).exists()).toBe(true);
+	});
+
+	it.each(["toggle", "remove", "test"])("menu %s emits the same event as the button, with the server name", async (key) => {
+		const w = compact();
+		await pick(w, key);
+		expect(w.emitted(key)).toEqual([["Acme"]]);
+		expect(w.emitted("open")).toBeUndefined();
+	});
+
+	it("the menu offers Edit for a hand-entered row and emits edit", async () => {
+		const w = compact({ auth_type: "APIKey" });
+		await pick(w, "edit");
+		expect(w.emitted("edit")).toEqual([["Acme"]]);
+	});
+
+	it("the menu withholds Edit from a wizard-built row", async () => {
+		const w = compact();
+		await w.find('[data-test="row-menu-trigger"]').trigger("click");
+		expect(w.find('[data-test="edit"]').exists()).toBe(false);
+	});
+
+	it("labels the toggle Enable on a disabled row", async () => {
+		const w = compact({ enabled: false });
+		await w.find('[data-test="row-menu-trigger"]').trigger("click");
+		expect(w.find('[data-test="toggle"]').text()).toBe("Enable");
+	});
+});
