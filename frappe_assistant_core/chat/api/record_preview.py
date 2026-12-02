@@ -11,6 +11,8 @@ Nothing is returned that the user could not read in the Desk: the record is chec
 permission, and each field is checked against the user's permission level for it.
 """
 
+import json
+
 import frappe
 from frappe import _
 from frappe.model import no_value_fields
@@ -21,9 +23,17 @@ MAX_IDENTIFYING = 3
 
 
 def _requested_fields(fields: str | list | None) -> list[str]:
+    """The field names asked for: a list, or a JSON string of one (a GET query sends a string)."""
     if isinstance(fields, str):
-        fields = frappe.parse_json(fields) if fields.strip() else []
-    return [f for f in (fields or []) if isinstance(f, str)]
+        try:
+            fields = json.loads(fields) if fields.strip() else []
+        except ValueError:
+            frappe.throw(_("fields must be a JSON list of field names"), frappe.ValidationError)
+    if fields is None:
+        return []
+    if not isinstance(fields, list) or not all(isinstance(f, str) for f in fields):
+        frappe.throw(_("fields must be a JSON list of field names"), frappe.ValidationError)
+    return fields
 
 
 def _identifying(doc) -> list[dict]:
@@ -36,8 +46,16 @@ def _identifying(doc) -> list[dict]:
         value = doc.get(fieldname) if df else None
         if df is None or value in (None, "") or not _readable(doc, df):
             continue
-        out.append({"label": _(df.label or fieldname), "value": frappe.format_value(value, df, doc=doc)})
+        out.append({"label": _(df.label or fieldname), "value": _display_value(doc, df, value)})
     return out[:MAX_IDENTIFYING]
+
+
+def _display_value(doc, df, value):
+    """The value formatted for display, except one Frappe has masked: its placeholder is text, and
+    formatting it as a Currency or Float would turn it into "0.00"."""
+    if df.fieldname in (doc.flags.get("masked_fieldnames") or ()):
+        return value
+    return frappe.format_value(value, df, doc=doc)
 
 
 def _readable(doc, df) -> bool:

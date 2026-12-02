@@ -24,21 +24,30 @@ class TestRecordPreview(BaseAssistantTest):
             }
         ).insert()
 
+    def tearDown(self):
+        # A Property Setter changes the doctype's cached meta, and Customize Form's changes are
+        # rolled back with the test transaction: leave no cached copy behind for the next test.
+        for doctype in ("Customer", "Sales Invoice"):
+            frappe.clear_cache(doctype=doctype)
+        super().tearDown()
+
     def _act_as(self, user: str) -> None:
         # nosemgrep: frappe-setuser — the preview must be computed as the restricted user
         frappe.set_user(user)
         self.addCleanup(frappe.set_user, "Administrator")
 
-    def test_readable_record_returns_title_status_and_identifying_values(self):
+    def test_readable_record_returns_title_and_docstatus_and_no_values_unasked(self):
         result = record_preview("Customer", self.customer.name)
 
         self.assertEqual(result["doctype_label"], "Customer")
         self.assertEqual(result["title"], self.customer.customer_name)
         self.assertEqual(result["docstatus"], 0)
         self.assertEqual(result["values"], {})
+        # Customer has no party or total field, so it has nothing to identify itself by.
+        self.assertEqual(result["identifying"], [])
 
-    def test_party_and_total_are_identifying_and_total_is_formatted(self):
-        # A Sales Order is built field by field: a submittable transaction needs items and
+    def _make_invoice(self) -> str:
+        # A Sales Invoice is built field by field: a submittable transaction needs items and
         # taxes to insert, and the preview only reads what is stored.
         meta = frappe.get_meta("Sales Invoice")
         self.assertTrue(meta.has_field("customer") and meta.has_field("grand_total"))
@@ -49,8 +58,10 @@ class TestRecordPreview(BaseAssistantTest):
         doc.name = "SINV-PREVIEW"
         doc.db_insert()
         self.addCleanup(frappe.db.delete, "Sales Invoice", {"name": "SINV-PREVIEW"})
+        return doc.name
 
-        result = record_preview("Sales Invoice", "SINV-PREVIEW")
+    def test_party_and_total_are_identifying_and_total_is_formatted(self):
+        result = record_preview("Sales Invoice", self._make_invoice())
 
         self.assertEqual(result["status"], "Draft")
         labels = [row["label"] for row in result["identifying"]]
@@ -99,26 +110,27 @@ class TestRecordPreview(BaseAssistantTest):
         self.assertEqual(result["values"]["customer_type"], "Company")
 
     def _set_customer_property(self, fieldname: str, prop: str, value: str, property_type: str) -> None:
+        self._set_property("Customer", fieldname, prop, value, property_type)
+
+    def _set_property(self, doctype: str, fieldname: str, prop: str, value: str, property_type: str) -> None:
         # An administrator changes a field in Customize Form, which stores this Property Setter.
         frappe.make_property_setter(
             {
-                "doctype": "Customer",
-                "doc_type": "Customer",
+                "doctype": doctype,
+                "doc_type": doctype,
                 "fieldname": fieldname,
                 "property": prop,
                 "value": value,
                 "property_type": property_type,
             }
         )
-        frappe.clear_cache(doctype="Customer")
-        self.addCleanup(self._remove_customer_property, fieldname, prop)
+        frappe.clear_cache(doctype=doctype)
+        self.addCleanup(self._remove_property, doctype, fieldname, prop)
 
     @staticmethod
-    def _remove_customer_property(fieldname: str, prop: str) -> None:
-        frappe.db.delete(
-            "Property Setter", {"doc_type": "Customer", "field_name": fieldname, "property": prop}
-        )
-        frappe.clear_cache(doctype="Customer")
+    def _remove_property(doctype: str, fieldname: str, prop: str) -> None:
+        frappe.db.delete("Property Setter", {"doc_type": doctype, "field_name": fieldname, "property": prop})
+        frappe.clear_cache(doctype=doctype)
 
     def test_masked_field_comes_back_masked(self):
         if not hasattr(frappe.get_meta("Customer"), "get_masked_fields"):
@@ -130,7 +142,33 @@ class TestRecordPreview(BaseAssistantTest):
 
         result = record_preview("Customer", self.customer.name, ["customer_type"])
 
-        self.assertNotEqual(result["values"]["customer_type"], "Company")
+        # Frappe's placeholder for a masked value of any type without its own pattern.
+        self.assertEqual(result["values"]["customer_type"], "XXXXXXXX")
+
+    def test_masked_currency_in_identifying_is_the_placeholder_not_zero(self):
+        if not hasattr(frappe.get_meta("Sales Invoice"), "get_masked_fields"):
+            self.skipTest("This Frappe has no field masking")
+        # grand_total is a Currency and one of the identifying values; formatting its masked
+        # placeholder as a number would read "0.00", which is a false total on an approval card.
+        invoice = self._make_invoice()
+        self._set_property("Sales Invoice", "grand_total", "mask", "1", "Check")
+        self._act_as(self.make_throwaway_user("sales", roles=("Accounts User",)))
+
+        result = record_preview("Sales Invoice", invoice)
+
+        totals = [row for row in result["identifying"] if row["label"] == "Grand Total"]
+        self.assertEqual([row["value"] for row in totals], ["XXXXXXXX"])
+
+    def test_fields_that_are_not_a_json_list_of_names_are_refused_not_a_500(self):
+        # Frappe's own type check turns away a dict or a number before the endpoint runs.
+        for bad in ("not json", "{broken", '{"a": 1}', "7", ["territory", 3]):
+            with self.subTest(fields=bad), self.assertRaises(frappe.ValidationError):
+                record_preview("Customer", self.customer.name, bad)
+
+    def test_blank_or_missing_fields_mean_none_requested(self):
+        for blank in (None, "", "  ", "[]", []):
+            with self.subTest(fields=blank):
+                self.assertEqual(record_preview("Customer", self.customer.name, blank)["values"], {})
 
     def test_title_field_above_the_users_permlevel_falls_back_to_the_name(self):
         # Customize Form raises the title field's permission level; the user cannot read it.
