@@ -9,7 +9,7 @@
  * `get_message_preview`, and `read(input)` → `{ to, cc, subject, body }` from the tool input
  * (`to`/`subject` null or empty when the server preview resolves them).
  */
-import DOMPurify from "dompurify";
+import { htmlPreviewReport } from "./htmlPreview";
 
 const list = (value) => (Array.isArray(value) ? value.filter(Boolean) : []);
 
@@ -45,18 +45,10 @@ export function isMessageTool(name) {
 	return Boolean(name) && Object.hasOwn(MESSAGE_TOOLS, name);
 }
 
-const escapeText = (text) =>
-	text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>");
+const isMarkup = (text) => /<[a-z][\s\S]*>/i.test(text);
 
-// Formatting only. Anything else could hide text from the card (class, hidden, style) or fetch a
-// URL the model chose (img, video poster, svg image), so the preview drops it and says so.
-const PREVIEW_TAGS = [
-	"p", "br", "a", "b", "strong", "i", "em", "u", "s", "ul", "ol", "li", "blockquote",
-	"h1", "h2", "h3", "h4", "table", "thead", "tbody", "tr", "th", "td", "span", "div", "pre", "code", "hr",
-];
-const PREVIEW_ATTRS = ["href", "colspan", "rowspan"];
-
-// Link text can say anything; show the real address after it.
+// Link text can say anything; show the real address after it. DOMParser builds an inert document
+// (no script runs, nothing loads), and the result is sanitised after this.
 function revealLinks(html) {
 	const doc = new DOMParser().parseFromString(`<body>${html}</body>`, "text/html");
 	for (const link of doc.querySelectorAll("a[href]")) {
@@ -81,13 +73,14 @@ function countDropped(removed) {
 }
 
 /**
- * Model-written body → `{ html, hiddenCount }` for the approval card. Plain text keeps its line
- * breaks. The email itself is sent unchanged, so `hiddenCount` (elements and attributes the
- * preview dropped) lets the card say that part of it is not shown.
+ * Model-written body → `{ html, text, hiddenCount }` for the approval card: markup as `html`, through
+ * htmlPreview's strict allowlist (formatting only: anything that could hide text, restyle the card
+ * or fetch a URL is dropped), else plain `text` for the card to show as text. The email itself is
+ * sent unchanged, so `hiddenCount` (elements and attributes dropped) lets the card say so.
  */
 export function renderMessageBody(body) {
 	const text = String(body || "");
-	const source = /<[a-z][\s\S]*>/i.test(text) ? text : escapeText(text);
-	const html = DOMPurify.sanitize(source, { ALLOWED_TAGS: PREVIEW_TAGS, ALLOWED_ATTR: PREVIEW_ATTRS });
-	return { html: revealLinks(html), hiddenCount: countDropped(DOMPurify.removed) };
+	if (!isMarkup(text)) return { html: "", text, hiddenCount: 0 };
+	const { html, removed } = htmlPreviewReport(revealLinks(text));
+	return { html, text: "", hiddenCount: countDropped(removed) };
 }

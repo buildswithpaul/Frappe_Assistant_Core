@@ -12,10 +12,10 @@ import { MESSAGE_TOOLS, isMessageTool } from "@/utils/messageTools";
 import { humanToolName, toolVerb } from "@/utils/toolLabel";
 import { approvalLevel, baseToolName, isCustomisationRisk } from "@/utils/toolNames";
 import { approvalHeadline, trustLabel } from "./approvalHeadline";
-import { isValidateOnly, writeConsequence } from "./customisation";
+import { goesLiveFields, isValidateOnly, writeConsequence } from "./customisation";
 import { editedFields } from "./edits";
 import { documentCount, flattenInput } from "./helpers";
-import { isEventInput, previewKind, recipientsOf } from "./preview/previewKind";
+import { ITEM_LABEL_KEYS, isEventInput, isTrashTool, previewKind, recipientsOf } from "./preview/previewKind";
 
 const WRITE_TOOLS = ["create_document", "update_document", "delete_document", "document_action"];
 // FAC's own tools that ask by name; AR never prefixes them. Leveled and customisation writes are
@@ -27,7 +27,25 @@ const MANAGED_TOOLS = new Set([
 	"run_migration_plan",
 	...Object.keys(MESSAGE_TOOLS),
 ]);
-const ITEM_LABEL_KEYS = ["summary", "title", "subject", "name"];
+// The Delete button names an app's item only from this list: a tool name is its app's own text, and
+// no app-authored words shape a button (spec §3). Anything else says "Delete".
+const DELETE_VERBS = {
+	message: () => __("Delete message"),
+	email: () => __("Delete email"),
+	draft: () => __("Delete draft"),
+	event: () => __("Delete event"),
+	file: () => __("Delete file"),
+	folder: () => __("Delete folder"),
+	document: () => __("Delete document"),
+	spreadsheet: () => __("Delete spreadsheet"),
+	presentation: () => __("Delete presentation"),
+	label: () => __("Delete label"),
+	contact: () => __("Delete contact"),
+	task: () => __("Delete task"),
+	comment: () => __("Delete comment"),
+	page: () => __("Delete page"),
+	record: () => __("Delete record"),
+};
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const hasText = (value) => typeof value === "string" && value.trim() !== "";
@@ -117,20 +135,30 @@ function appMessage(block) {
 	};
 }
 
-function appDelete(block) {
+// The item an app's delete or trash tool names, when it is one DELETE_VERBS knows; else null.
+function deleteNoun(appTool) {
+	const noun = String(appTool).toLowerCase().replace(/^(delete|trash)_/, "");
+	return Object.hasOwn(DELETE_VERBS, noun) ? noun : null;
+}
+
+function appDeleteTitle(block, noun) {
 	const input = inputOf(block);
-	const trash = block.app_tool.startsWith("trash_");
-	const item = humanToolName(block.app_tool.replace(/^(delete|trash)_/, "")).toLowerCase();
 	const label = ITEM_LABEL_KEYS.map((key) => input[key]).find(hasText);
-	let title = label ? __("Delete {0} “{1}”", [item, label]) : appAction(block);
-	if (isEventInput(input)) title = __("Delete {0} from your calendar", [label]);
+	if (isEventInput(input)) return __("Delete {0} from your calendar", [label]);
+	if (!label) return appAction(block);
+	return noun ? __("Delete {0} “{1}”", [noun, label]) : __("Delete “{0}”", [label]);
+}
+
+function appDelete(block) {
+	const trash = isTrashTool(block.app_tool);
+	const noun = deleteNoun(block.app_tool);
 	return {
-		title,
+		title: appDeleteTitle(block, noun),
 		consequence: trash
 			? __("FACO will move this to the trash in {0}", [block.app])
 			: __("FACO will delete this in your {0} account", [block.app]),
 		risk: red(trash ? __("Moves to trash") : __("Can't be undone")),
-		primaryVerb: __("Delete {0}", [item]),
+		primaryVerb: noun ? DELETE_VERBS[noun]() : __("Delete"),
 		secondaryVerb: __("Keep it"),
 		destructive: true,
 	};
@@ -180,6 +208,14 @@ function changeRisk(input) {
 	return amber(fields.size === 1 ? __("Changes 1 field") : __("Changes {0} fields", [fields.size]));
 }
 
+// "Change ToDo TD-1" (spec §5.4); a go-live or a check keeps approvalHeadline's own sentence.
+function changeTitle(block) {
+	const { doctype, name, docname } = flattenInput(inputOf(block));
+	const id = name ?? docname;
+	if (!hasText(doctype) || goesLiveFields(block.tool_name, block.input).length) return approvalHeadline(block);
+	return id != null && id !== "" ? __("Change {0} {1}", [doctype, id]) : __("Change {0}", [doctype]);
+}
+
 function deleteVerb(input) {
 	const doctype = flattenInput(input).doctype;
 	const noun = hasText(doctype) ? doctype.trim().split(/\s+/).pop().toLowerCase() : "";
@@ -200,7 +236,11 @@ function managedFrame(block, preview) {
 		};
 	}
 	if (tool === "update_document" && !isValidateOnly(tool, input)) {
-		return { risk: managedRisk(block) || changeRisk(input) || r2, primaryVerb: __("Save changes") };
+		return {
+			title: changeTitle(block),
+			risk: managedRisk(block) || changeRisk(input) || r2,
+			primaryVerb: __("Save changes"),
+		};
 	}
 	const submit = tool === "document_action" && String(input.action || "").trim().toLowerCase() === "submit";
 	return { risk: managedRisk(block) || r2, primaryVerb: submit ? __("Submit") : __("Approve") };

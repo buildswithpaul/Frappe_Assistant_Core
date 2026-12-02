@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 
-import { htmlPreview } from "./htmlPreview";
+import { htmlPreview, htmlPreviewReport } from "./htmlPreview";
 
 // Parse the result the way the card renders it, so assertions are on the DOM, not substrings.
 function render(html) {
@@ -55,5 +55,17 @@ describe("htmlPreview", () => {
 
 	it("tolerates empty input", () => {
 		expect(htmlPreview(null)).toBe("");
+	});
+});
+
+describe("htmlPreviewReport", () => {
+	it("returns the same HTML as htmlPreview, plus what that call dropped", () => {
+		const html = '<p>x</p><img src="https://t.example/p.gif"><b class="hidden">y</b>';
+		const report = htmlPreviewReport(html);
+		expect(report.html).toBe(htmlPreview(html));
+		expect(report.removed.map((entry) => entry.element?.nodeName || entry.attribute?.name)).toEqual(
+			expect.arrayContaining(["IMG", "class"]),
+		);
+		expect(htmlPreviewReport("<p>plain</p>").removed.filter((entry) => entry.attribute)).toEqual([]);
 	});
 });

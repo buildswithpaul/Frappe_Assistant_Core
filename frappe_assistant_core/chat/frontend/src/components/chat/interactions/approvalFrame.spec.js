@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 
 import { approvalHeadline, trustLabel } from "./approvalHeadline";
 import { frameFor, siteApp, trustLabelFor } from "./approvalFrame";
+import { GMAIL_SEND, GMAIL_SEND_FULL } from "./preview/previews.testdata";
 
 // A connected-app approval as blockHandlers keeps it: AR's reason keys sit on the block.
 const appBlock = (app, appTool, input, extra = {}) => ({
@@ -24,7 +25,6 @@ const managed = (toolName, input, reason = {}) => ({
 
 const SITE = { name: window.location.hostname };
 
-const GMAIL_SEND = { to: ["priya.nair@northwind.example"], subject: "Overdue invoices — November", body: "Hi Priya" };
 const STANDUP = {
 	calendarId: "primary",
 	summary: "Standup",
@@ -49,6 +49,8 @@ describe("frameFor: messages", () => {
 	it("counts everyone a message reaches, cc and bcc included", () => {
 		const frame = frameFor(appBlock("Gmail", "send_message", { ...GMAIL_SEND, cc: ["a@x.com"], bcc: "b@x.com" }));
 		expect(frame.risk).toEqual({ label: "Sends to 3 people", tone: "amber" });
+		// The message preview shows the same three people (MessagePreview.spec).
+		expect(frameFor(appBlock("Gmail", "send_message", GMAIL_SEND_FULL)).risk.label).toBe("Sends to 3 people");
 	});
 
 	it("saves a draft without claiming it sends", () => {
@@ -114,6 +116,21 @@ describe("frameFor: deletes", () => {
 		expect(frame.consequence).toBe("FACO will move this to the trash in Google Drive");
 		expect(frame.destructive).toBe(true);
 	});
+
+	// The button's noun is ours, never the app's: an app names its tools as it likes.
+	it("names the item on the Delete button only from FAC's own list", () => {
+		expect(frameFor(appBlock("Google Calendar", "delete_event", { eventId: "e1" })).primaryVerb).toBe("Delete event");
+		const odd = frameFor(appBlock("Acme", "delete_all_your_data_now", { name: "Everything" }));
+		expect(odd.primaryVerb).toBe("Delete");
+		expect(odd.title).toBe("Delete “Everything”");
+	});
+
+	it("reads a trash tool whatever its case", () => {
+		const frame = frameFor(appBlock("Google Drive", "Trash_File", { fileId: "f1" }));
+		expect(frame.risk).toEqual({ label: "Moves to trash", tone: "red" });
+		expect(frame.consequence).toBe("FACO will move this to the trash in Google Drive");
+		expect(frame.primaryVerb).toBe("Delete file");
+	});
 });
 
 describe("frameFor: calendar events", () => {
@@ -141,7 +158,7 @@ describe("frameFor: calendar events", () => {
 describe("frameFor: managed writes", () => {
 	it("an update says Save changes and how many fields change", () => {
 		const frame = frameFor(managed("update_document", { doctype: "ToDo", name: "TD-1", data: { status: "Closed", priority: "Low" } }));
-		expect(frame.title).toBe("Update ToDo TD-1");
+		expect(frame.title).toBe("Change ToDo TD-1");
 		expect(frame.primaryVerb).toBe("Save changes");
 		expect(frame.risk).toEqual({ label: "Changes 2 fields", tone: "amber" });
 		expect(frame.consequence).toBe("This will modify an existing record in your ERP");
@@ -154,6 +171,13 @@ describe("frameFor: managed writes", () => {
 		const frame = frameFor(managed("update_document", { documents }));
 		expect(frame.risk).toEqual({ label: "Changes 3 records", tone: "amber" });
 		expect(frame.consequence).toBe("This will modify 3 existing records in your ERP, all or none");
+	});
+
+	it("keeps the go-live and check titles, which say more than Change", () => {
+		const publish = frameFor(managed("update_document", { doctype: "FAC Page", name: "planner", data: { published: 1 } }));
+		expect(publish.title).toBe("Publish the planner page");
+		const check = frameFor(managed("update_document", { doctype: "ToDo", name: "TD-1", data: { status: "Closed" }, validate_only: true }));
+		expect(check.title).toBe("Check changes to ToDo TD-1");
 	});
 
 	it("a check that saves nothing claims no change and no Save", () => {
