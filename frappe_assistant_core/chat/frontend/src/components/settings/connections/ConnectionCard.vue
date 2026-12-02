@@ -80,6 +80,7 @@ import { capabilityCounts, countLabel, hasCountFields } from "./detail/capabilit
 import {
 	endpointHost,
 	isEnabled as connectionEnabled,
+	needsAttention as connectionNeedsAttention,
 	needsReauth as connectionNeedsReauth,
 	statusClass,
 	statusLabel as connectionStatusLabel,
@@ -119,7 +120,7 @@ const needsReauth = computed(() => connectionNeedsReauth(props.connection));
 
 // Only raise the strip when the user can act. A managed row that reports an
 // expired token recovers on its own; the status chip already says so.
-const needsAttention = computed(() => needsReauth.value || props.connection.status === "Error");
+const needsAttention = computed(() => connectionNeedsAttention(props.connection));
 
 const attentionText = computed(() => {
 	if (needsReauth.value) {
