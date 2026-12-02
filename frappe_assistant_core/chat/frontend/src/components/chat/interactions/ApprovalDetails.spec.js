@@ -92,6 +92,21 @@ describe("ApprovalDetails field list", () => {
 		expect(window.__pwned).toBeUndefined();
 	});
 
+	it("shows a link's real address beside its text", () => {
+		const body = '<p><a href="https://evil.test/x">Open invoice</a></p>';
+		const box = mountDetails(appBlock("Gmail", "create_draft", { subject: "Hi", body })).find('[data-test="field-html"]');
+		expect(box.text()).toContain("Open invoice");
+		expect(box.text()).toContain("https://evil.test/x");
+	});
+
+	it("says when part of the value is not shown", () => {
+		const body = "<p>Hi</p><style>p{display:none}</style>";
+		const wrapper = mountDetails(appBlock("Gmail", "create_draft", { subject: "Hi", body }));
+		expect(wrapper.find('[data-test="field-hidden"]').text()).toMatch(/not shown here but will be sent/);
+		const plain = mountDetails(appBlock("Gmail", "create_draft", { subject: "Hi", body: "<p>Hi</p>" }));
+		expect(plain.find('[data-test="field-hidden"]').exists()).toBe(false);
+	});
+
 	it("test_managed_card_unchanged_order", () => {
 		const block = managedBlock("create_document", {
 			doctype: "Customer",
