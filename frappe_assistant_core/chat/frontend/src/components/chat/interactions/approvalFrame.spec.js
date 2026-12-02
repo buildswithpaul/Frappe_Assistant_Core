@@ -33,6 +33,18 @@ const STANDUP = {
 	timeZone: "Asia/Kolkata",
 };
 
+describe("frameFor: the app chip's logo", () => {
+	it("an app card's chip carries the app's logo", () => {
+		const block = appBlock("Gmail", "send_message", GMAIL_SEND, { app_icon: "https://cdn.example.com/gmail.svg" });
+		expect(frameFor(block).app).toEqual({ name: "Gmail", logo: "https://cdn.example.com/gmail.svg" });
+		expect(frameFor(appBlock("Gmail", "send_message", GMAIL_SEND)).app.logo).toBeNull();
+	});
+
+	it("a FAC card's chip has no logo", () => {
+		expect(frameFor(managed("create_document", { doctype: "ToDo" })).app).toEqual(SITE);
+	});
+});
+
 describe("frameFor: messages", () => {
 	it("test_frame_for_gmail_send: names the first recipient, says Send email and who it reaches", () => {
 		const frame = frameFor(appBlock("Gmail", "send_message", GMAIL_SEND));
@@ -40,7 +52,7 @@ describe("frameFor: messages", () => {
 		expect(frame.primaryVerb).toBe("Send email");
 		expect(frame.secondaryVerb).toBe("Don't send");
 		expect(frame.risk).toEqual({ label: "Sends to 1 person", tone: "amber" });
-		expect(frame.app).toEqual({ name: "Gmail" });
+		expect(frame.app).toEqual({ name: "Gmail", logo: null });
 		expect(frame.consequence).toBe("FACO will send this from your Gmail account");
 		expect(frame.destructive).toBe(false);
 		expect(frame.kind).toBe("message");
@@ -164,7 +176,7 @@ describe("frameFor: calendar events", () => {
 		expect(frame.primaryVerb).toBe("Add event");
 		expect(frame.secondaryVerb).toBe("Not now");
 		expect(frame.risk).toBeNull();
-		expect(frame.app).toEqual({ name: "Google Calendar" });
+		expect(frame.app).toEqual({ name: "Google Calendar", logo: null });
 		expect(frame.consequence).toBe("FACO will add this to your Google Calendar");
 	});
 

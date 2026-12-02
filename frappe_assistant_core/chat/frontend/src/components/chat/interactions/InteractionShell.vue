@@ -7,7 +7,7 @@
 		<header class="ix-head">
 			<div v-if="app || risk || !decided" class="ix-meta">
 				<span v-if="app" class="ix-app" data-test="ix-app">
-					<img v-if="app.logo" class="ix-app-logo" :src="app.logo" alt="" />
+					<img v-if="app.logo && !logoFailed" class="ix-app-logo" :src="app.logo" alt="" @error="logoFailed = true" />
 					<span v-else class="ix-app-logo" aria-hidden="true">{{ initial }}</span>
 					<span class="ix-app-name">{{ app.name }}</span>
 				</span>
@@ -37,7 +37,7 @@
 </template>
 
 <script setup>
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import { __ } from "@/utils/i18n";
 
 const props = defineProps({
@@ -54,6 +54,10 @@ const props = defineProps({
 	variant: { type: String, default: "ledger" },
 	decided: { type: Boolean, default: false },
 });
+
+// A logo that fails to load (a dead URL) shows the letter tile instead.
+const logoFailed = ref(false);
+watch(() => props.app?.logo, () => (logoFailed.value = false));
 
 const tone = computed(() => (props.risk?.tone === "red" ? "ix-tone-red" : "ix-tone-amber"));
 const initial = computed(() => String(props.app?.name || "").trim().charAt(0).toUpperCase());

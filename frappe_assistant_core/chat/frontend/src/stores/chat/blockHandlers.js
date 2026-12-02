@@ -9,6 +9,7 @@ import { ref, watch } from "vue";
 import { generateBlockId, findActiveMessage } from "./utils";
 import { INTERNAL_TOOLS } from "@/utils/internalTools";
 import { canTrust } from "@/utils/toolNames";
+import { httpsIconUrl } from "@/utils/iconUrl";
 import { mergeChanges, usableChanges } from "./changes";
 import { SUGGESTED_REPLIES_BLOCK, suggestedReplies } from "./suggestedReplies";
 
@@ -391,6 +392,7 @@ export function createBlockHandlers({
 			description: reason.description,
 			// A connected app's tool (AR reason keys); an older AR sends none, and the card falls back.
 			app: reason.app || null,
+			app_icon: httpsIconUrl(reason.app_icon),
 			app_tool: reason.app_tool || null,
 			required: Array.isArray(reason.required) ? reason.required : [],
 			// "app_confirmation": the app's own prompt, relayed by AR.

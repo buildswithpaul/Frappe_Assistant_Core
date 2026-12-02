@@ -90,9 +90,20 @@ describe.each(Object.entries(PATHS))("app approval keys survive %s", (_name, run
 		const blocks = await run(store, [emailCard()]);
 		const frame = frameFor(blocks[0]);
 
-		expect(frame.app).toEqual({ name: "Gmail" });
+		expect(frame.app).toEqual({ name: "Gmail", logo: null });
 		expect(frame.consequence).toContain("Gmail");
 		expect(frame.kind).toBe("message");
+	});
+
+	it("app_icon survives completion and reload", async () => {
+		const card = reasonBlock(
+			"gmail_send_email",
+			{ type: "approval", action: "Send", app: "Gmail", app_tool: "send_email", app_icon: "https://cdn.example.com/gmail.svg" },
+			{ input: { to: ["priya@example.com"] } },
+		);
+		const blocks = await run(store, [card]);
+
+		expect(frameFor(blocks[0]).app.logo).toBe("https://cdn.example.com/gmail.svg");
 	});
 
 	it("still renders an app confirmation as AppConfirmationCard", async () => {

@@ -23,6 +23,15 @@ describe("InteractionShell header", () => {
 		expect(logo.attributes("alt")).toBe("");
 	});
 
+	it("falls back to the initial when the logo fails to load", async () => {
+		const wrapper = mountShell({ app: { name: "Gmail", logo: "https://cdn.example.com/gmail.svg" } });
+		await wrapper.find('[data-test="ix-app"] img').trigger("error");
+		expect(wrapper.find('[data-test="ix-app"] img').exists()).toBe(false);
+		expect(wrapper.find('[data-test="ix-app"] .ix-app-logo').text()).toBe("G");
+		await wrapper.setProps({ app: { name: "Gmail", logo: "https://cdn.example.com/other.svg" } });
+		expect(wrapper.find('[data-test="ix-app"] img').exists()).toBe(true);
+	});
+
 	it("shows no chip when there is no app", () => {
 		expect(mountShell().find('[data-test="ix-app"]').exists()).toBe(false);
 	});
