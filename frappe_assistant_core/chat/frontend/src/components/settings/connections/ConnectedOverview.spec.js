@@ -45,6 +45,43 @@ describe("ConnectedOverview", () => {
 		expect(carries).not.toMatch(/\d/);
 	});
 
+	// Every FAC Cloud user has the managed "Main Frappe Site" row, and AR leaves its counts null until
+	// it is probed (mcp_servers.py nulls them while last_probed_at is blank), so this is the usual state.
+	const MANAGED = row("Main Frappe Site", { managed: true, tool_count: null });
+
+	it("the managed site row, unmeasured, does not hide the total and the total is not worded as whole", () => {
+		const w = mountOverview([MANAGED, GMAIL, DRIVE]);
+		expect(statText(w, "tools")).toBe("25 tools from apps");
+		expect(w.find('[data-test="carries"]').text()).toContain(
+			"25 tools from your apps, plus this site's own, reach every conversation.",
+		);
+	});
+
+	it("the managed site row alone gives a line without a number", () => {
+		const w = mountOverview([MANAGED]);
+		expect(stat(w, "tools").exists()).toBe(false);
+		const carries = w.find('[data-test="carries"]').text();
+		expect(carries).toContain("This site's own tools reach every conversation.");
+		expect(carries).not.toMatch(/\d/);
+	});
+
+	it("an unmeasured app beside the managed row still hides the total", () => {
+		const w = mountOverview([MANAGED, GMAIL, { ...GITHUB, tool_count: null }]);
+		expect(stat(w, "tools").exists()).toBe(false);
+	});
+
+	it("needs you counts one per sign-in, errors included, as the amber edges do", () => {
+		const expired = { connector: "google-workspace", status: "Token Expired" };
+		const w = mountOverview([
+			{ ...GMAIL, ...expired },
+			{ ...DRIVE, ...expired },
+			{ ...GITHUB, status: "Error" },
+			XERO,
+			row("Fine", { tool_count: 1 }),
+		]);
+		expect(statText(w, "needs-you")).toBe("3 needs you");
+	});
+
 	it("an unmeasured app that is switched off does not hide the total", () => {
 		const w = mountOverview([GMAIL, { ...GITHUB, tool_count: null, enabled: false }]);
 		expect(statText(w, "tools")).toBe("14 tools");

@@ -37,7 +37,7 @@ import { computed } from "vue";
 import { __ } from "@/utils/i18n";
 import ExternalClientsPanel from "./ExternalClientsPanel.vue";
 import { capabilityCounts } from "./detail/capabilityCounts";
-import { isEnabled, needsReauth } from "./detail/connectionStatus";
+import { isEnabled, needsAttention } from "./detail/connectionStatus";
 
 // The Connected tab's right-hand column: what the person has connected, what that adds to every
 // conversation, and how other apps reach this site.
@@ -53,31 +53,53 @@ const emit = defineEmits(["fine-tune"]);
 
 const rows = computed(() => props.entries.flatMap((entry) => (entry.kind === "group" ? entry.rows : [entry.row])));
 
+const toolCount = (row) => capabilityCounts(row).find((item) => item.key === "tools").count;
+
 // Every switched-on app's tools reach each conversation. One unmeasured app (AR has not probed it
-// yet) makes any total an undercount, so then there is no number at all.
+// yet) makes any total an undercount, so then there is no number at all. The exception is the
+// managed site row: AR leaves its counts null until something probes it, which on a fresh
+// connection is never, so the total sums what is measured and is worded as a part, never the whole.
 const toolTotal = computed(() => {
-	const counts = rows.value
-		.filter(isEnabled)
-		.map((row) => capabilityCounts(row).find((item) => item.key === "tools").count);
-	return counts.includes(null) ? null : counts.reduce((sum, count) => sum + count, 0);
+	const enabled = rows.value.filter(isEnabled);
+	if (enabled.some((row) => !row.managed && toolCount(row) === null)) return { count: null, partial: false };
+	const partial = enabled.some((row) => row.managed && toolCount(row) === null);
+	const count = enabled.reduce((sum, row) => sum + (toolCount(row) ?? 0), 0);
+	return { count: partial && count === 0 ? null : count, partial };
 });
 
 const stats = computed(() => {
 	const apps = rows.value.length;
 	const signIns = props.entries.length;
-	const needsYou = rows.value.filter(needsReauth).length;
-	const tools = toolTotal.value;
+	const needsYou = props.entries.filter((entry) =>
+		(entry.kind === "group" ? entry.rows : [entry.row]).some(needsAttention),
+	).length;
+	const { count: tools, partial } = toolTotal.value;
+	const toolsLabel = partial
+		? tools === 1
+			? __("tool from apps")
+			: __("tools from apps")
+		: tools === 1
+			? __("tool")
+			: __("tools");
 	return [
 		{ key: "apps", value: apps, label: apps === 1 ? __("app") : __("apps") },
 		{ key: "sign-ins", value: signIns, label: signIns === 1 ? __("sign-in") : __("sign-ins") },
-		...(tools === null ? [] : [{ key: "tools", value: tools, label: tools === 1 ? __("tool") : __("tools") }]),
+		...(tools === null ? [] : [{ key: "tools", value: tools, label: toolsLabel }]),
 		{ key: "needs-you", value: needsYou, label: __("needs you"), warning: needsYou > 0 },
 	];
 });
 
 const carriesText = computed(() => {
-	const tools = toolTotal.value;
-	if (tools === null) return __("Tools from your apps reach every conversation.");
+	const { count: tools, partial } = toolTotal.value;
+	if (tools === null) {
+		return partial
+			? __("This site's own tools reach every conversation.")
+			: __("Tools from your apps reach every conversation.");
+	}
+	if (partial) {
+		if (tools === 1) return __("1 tool from your apps, plus this site's own, reaches every conversation.");
+		return __("{0} tools from your apps, plus this site's own, reach every conversation.", [tools]);
+	}
 	if (tools === 1) return __("1 tool from your apps reaches every conversation.");
 	return __("{0} tools from your apps reach every conversation.", [tools]);
 });
