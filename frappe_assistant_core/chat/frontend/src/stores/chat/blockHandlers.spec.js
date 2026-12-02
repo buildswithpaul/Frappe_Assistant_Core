@@ -66,6 +66,17 @@ describe("handleApprovalRequired", () => {
 		});
 	});
 
+	it("keeps the allow and deny labels AR sent, and null when it sent none", () => {
+		const msgs = [{ role: "assistant", isStreaming: true, blocks: [], _requestId: "req-1" }];
+		const handlers = makeHandlers(msgs);
+		handlers.handleApprovalRequired(approvalEvent({ allow_label: "Autoriser une fois", deny_label: "Ne pas autoriser" }));
+		expect(msgs[0].blocks[0]).toMatchObject({ allow_label: "Autoriser une fois", deny_label: "Ne pas autoriser" });
+
+		const older = [{ role: "assistant", isStreaming: true, blocks: [], _requestId: "req-1" }];
+		makeHandlers(older).handleApprovalRequired(approvalEvent({}));
+		expect(older[0].blocks[0]).toMatchObject({ allow_label: null, deny_label: null });
+	});
+
 	it("leaves them empty when an older AR sends none", () => {
 		const msgs = [{ role: "assistant", isStreaming: true, blocks: [], _requestId: "req-1" }];
 		makeHandlers(msgs).handleApprovalRequired(approvalEvent({}));

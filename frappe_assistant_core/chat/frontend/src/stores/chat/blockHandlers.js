@@ -395,6 +395,9 @@ export function createBlockHandlers({
 			required: Array.isArray(reason.required) ? reason.required : [],
 			// "app_confirmation": the app's own prompt, relayed by AR.
 			ar_kind: reason.ar_kind || null,
+			// The exact answers AR grants or refuses on, already translated by AR.
+			allow_label: reason.allow_label || null,
+			deny_label: reason.deny_label || null,
 			// Common
 			interrupts: interrupts,
 			action: reason.action || reason.question || "",
