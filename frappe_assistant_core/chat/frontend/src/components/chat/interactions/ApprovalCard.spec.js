@@ -266,6 +266,34 @@ describe("ApprovalCard preview-first bodies", () => {
 		expect(wrapper.find(".approval-table").exists()).toBe(false);
 	});
 
+	// A card decided while its siblings still wait stays an ApprovalCard (pending, with a decision),
+	// and a snapshot of the turn carries that decision onto a fresh block (carryCardDecisions). By
+	// then the record may already hold what was approved, or be gone.
+	it("a decided update shows what was approved, without asking for the record again", async () => {
+		recordPreview.mockResolvedValue({ ...TODO_RECORD, values: { status: "Closed" } });
+		const block = {
+			id: "u3",
+			tool_name: "update_document",
+			input: { doctype: "ToDo", name: "TD-1", data: { status: "Closed" } },
+			interrupts,
+			decision: { resolution: "approved" },
+		};
+		const wrapper = mount(ApprovalCard, { props: { block } });
+		await flushPromises();
+		expect(recordPreview).not.toHaveBeenCalled();
+		expect(rowText(wrapper.find('[data-test="change-row"]'))).toBe("Status → Closed");
+		expect(wrapper.find(".change-same").exists()).toBe(false);
+	});
+
+	it("a decided delete names its record, without asking for it again", async () => {
+		recordPreview.mockResolvedValue(INVOICE_RECORD);
+		const wrapper = mount(ApprovalCard, { props: { block: { ...invoiceDelete, decision: { resolution: "approved" } } } });
+		await flushPromises();
+		expect(recordPreview).not.toHaveBeenCalled();
+		expect(wrapper.find('[data-test="delete-identifier"]').text()).toBe("ACC-SINV-2026-00412");
+		expect(wrapper.find(".record-details").text()).toBe("Sales Invoice");
+	});
+
 	it("keeps the full field list for an update the preview can't show whole", () => {
 		const block = { id: "u2", tool_name: "update_document", input: { doctype: "Server Script", name: "SS-1", data: { script: "pass" } }, interrupts };
 		const wrapper = mount(ApprovalCard, { props: { block } });

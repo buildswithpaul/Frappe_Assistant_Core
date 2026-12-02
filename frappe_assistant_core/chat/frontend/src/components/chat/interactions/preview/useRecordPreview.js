@@ -3,13 +3,17 @@ import { api } from "@/api/client";
 import { flattenInput } from "../helpers";
 import { updateChanges } from "./updateChanges";
 
+// Decided: the user's click sets `decision`; AR's resume then sets `status` to the resolution.
+const isDecided = (block) => Boolean(block.decision) || (block.status != null && block.status !== "pending");
+
 /**
  * The record FAC's own delete or update names, as it is now: `{doctype, name, fields}` to ask
  * record_preview for, or null for anything else. A connected app's tool (even another FAC site's
- * delete_document) names a record this site cannot read.
+ * delete_document) names a record this site cannot read. A decided card asks for nothing: the
+ * record may already hold what was approved, or be gone, so it keeps the call's own values.
  */
 export function recordTarget(block, kind) {
-	if (!block || block.app_tool || !["delete", "update"].includes(kind)) return null;
+	if (!block || block.app_tool || isDecided(block) || !["delete", "update"].includes(kind)) return null;
 	const { doctype, name, docname } = flattenInput(block.input || {});
 	const id = name ?? docname;
 	if (typeof doctype !== "string" || !doctype || id == null || id === "") return null;

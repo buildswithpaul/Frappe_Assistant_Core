@@ -15,7 +15,14 @@ import { approvalHeadline, trustLabel } from "./approvalHeadline";
 import { goesLiveFields, isValidateOnly, writeConsequence } from "./customisation";
 import { editedFields } from "./edits";
 import { documentCount, flattenInput } from "./helpers";
-import { ITEM_LABEL_KEYS, isEventInput, isTrashTool, previewKind, recipientsOf } from "./preview/previewKind";
+import {
+	ITEM_LABEL_KEYS,
+	isEventInput,
+	isTrashTool,
+	previewKind,
+	recipientsOf,
+	uniqueRecipients,
+} from "./preview/previewKind";
 
 const WRITE_TOOLS = ["create_document", "update_document", "delete_document", "document_action"];
 // FAC's own tools that ask by name; AR never prefixes them. Leveled and customisation writes are
@@ -107,7 +114,7 @@ function facMessage(block, preview) {
 	const entry = MESSAGE_TOOLS[block.tool_name];
 	const draft = entry.read(inputOf(block));
 	const named = draft.to || [];
-	const reach = [...(named.length ? named : preview?.to || []), ...(draft.cc || [])];
+	const reach = uniqueRecipients([...(named.length ? named : preview?.to || []), ...(draft.cc || [])]);
 	return {
 		title: named.length ? messageTitle("send", named[0], true) : preview?.title || __(entry.sendLabel),
 		consequence: preview?.context || "",
