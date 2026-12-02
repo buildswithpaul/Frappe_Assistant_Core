@@ -651,6 +651,9 @@ describe("ConnectorDrawer", () => {
 			expect(w.find('[data-test="app-picker"]').exists()).toBe(false);
 			expect(w.find('[data-test="allow-list"]').exists()).toBe(false);
 
+			// There is no way forward to number, so the stepper is not drawn.
+			expect(w.find('[data-test="stepper"]').exists()).toBe(false);
+
 			const key = mountDrawer({ connector: { ...notion, plan_allowed: false, plan_reason: "" } });
 			expect(key.find('[data-test="locked"]').text()).toContain("Not on your plan");
 			expect(key.find('[data-test="key-step"]').exists()).toBe(false);
@@ -706,6 +709,20 @@ describe("ConnectorDrawer", () => {
 		it("first open leaves focus on the panel, where DrawerShell put it", async () => {
 			const w = open({ connector: google, chosenAppKey: "sheets" });
 			await flushPromises();
+			expect(document.activeElement).toBe(w.find('[role="dialog"]').element);
+		});
+
+		it("a sign-in's return opens on Review with focus still on the panel, not a ring round its lead", async () => {
+			getConnectSession.mockResolvedValue({
+				status: "Authorized",
+				connector: "google-workspace",
+				apps: [sessionApp("sheets", "Sheets", true, 4)],
+			});
+			// Production: AR's callback returns to ?connect=<handle>, so the panel mounts in `loading`
+			// and reads the session; no button is pressed, so nothing is unmounted under focus.
+			const w = open({ connector: google, handle: "h-focus-resume" });
+			await flushPromises();
+			expect(w.find('[data-test="review-step"]').exists()).toBe(true);
 			expect(document.activeElement).toBe(w.find('[role="dialog"]').element);
 		});
 

@@ -1,5 +1,5 @@
 <template>
-	<section class="connector-group" :class="{ 'needs-attention': attentionCount }" data-test="connector-group">
+	<section class="connector-group" :class="{ 'needs-attention': attentionCount }" data-test="connector-group" :data-slug="slug">
 		<header class="connector-group__head">
 			<ConnectorLogo :icon="icon" :title="title" :size="40" />
 			<div class="connector-group__text">
@@ -60,6 +60,8 @@ import { isEnabled, needsAttention, needsReauth } from "./detail/connectionStatu
 
 // A catalog connector with several connected apps: one card, one sign-in, the apps as its rows.
 const props = defineProps({
+	// The connector's slug: the page finds this card again by it when focus has to come back.
+	slug: { type: String, default: "" },
 	title: { type: String, required: true },
 	icon: { type: String, default: null },
 	rows: { type: Array, required: true },

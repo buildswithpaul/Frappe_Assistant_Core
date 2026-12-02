@@ -30,6 +30,7 @@
 		<template v-for="entry in entries" v-else :key="entry.key">
 			<ConnectorGroup
 				v-if="entry.kind === 'group'"
+				:slug="entry.slug"
 				:title="entry.title"
 				:icon="entry.icon"
 				:rows="entry.rows"

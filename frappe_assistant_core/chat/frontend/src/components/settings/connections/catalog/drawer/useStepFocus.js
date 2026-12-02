@@ -8,6 +8,9 @@ import { nextTick, watch } from "vue";
 //   titleId     the id of the heading the panel is labelled by
 //   isClosed    () => boolean; a panel already dismissed leaves focus where the page put it
 //   skip        (next) => boolean; states whose own alert speaks for itself (a failed resume)
+// A panel that goes from `loading` to Review or Done has been opened by a sign-in's return from the
+// vendor, with no button pressed: nothing was unmounted under focus, which DrawerShell put on the
+// panel, so it stays there (a programmatic focus on the lead would draw a ring round it).
 // Returns focusStep, for a caller whose step stays put but whose focused control went (Try again).
 export function useStepFocus({ state, shell, titleId, isClosed, skip = () => false }) {
 	async function focusStep() {
@@ -17,8 +20,9 @@ export function useStepFocus({ state, shell, titleId, isClosed, skip = () => fal
 		(heading || document.getElementById(titleId))?.focus();
 	}
 
-	watch(state, (next) => {
-		if (!skip(next)) focusStep();
+	watch(state, (next, previous) => {
+		const resumed = previous === "loading" && (next === "review" || next === "added");
+		if (!resumed && !skip(next)) focusStep();
 	});
 
 	return { focusStep };
