@@ -9,15 +9,13 @@ answering that it has no such endpoint, reads as ``supported: False`` so the UI 
 hide the catalog.
 """
 
-from urllib.parse import urlsplit
-
 import frappe
 from frappe import _
 
 from frappe_assistant_core.chat.api.auth import _ar_user_id
 from frappe_assistant_core.chat.api.connection_capabilities import _call_or_none
 from frappe_assistant_core.chat.api.connections import _assert_chat_access, _client
-from frappe_assistant_core.chat.cloud_url import get_fac_cloud_url
+from frappe_assistant_core.chat.icon_url import public_icon_url
 
 
 @frappe.whitelist(methods=["GET"])
@@ -29,19 +27,18 @@ def list_connectors() -> dict:
     if payload is None:
         return {"supported": False, "connectors": []}
     rows = payload.get("connectors") or []
-    return {"supported": True, "connectors": [{**row, "icon": _icon_url(row.get("icon"))} for row in rows]}
+    return {"supported": True, "connectors": [_with_public_icons(row) for row in rows]}
 
 
-def _icon_url(icon: str | None) -> str | None:
-    """An icon the SPA can load: AR's site-relative file path made absolute on the AR
-    host, an absolute https URL kept, anything else (http, javascript:, data:) None."""
-    icon = (icon or "").strip() if isinstance(icon, str) else ""
-    if not icon:
-        return None
-    parts = urlsplit(icon)
-    if parts.scheme or parts.netloc:
-        return icon if parts.scheme == "https" and parts.netloc else None
-    return f"{get_fac_cloud_url()}/{icon.lstrip('/')}"
+def _with_public_icons(row: dict) -> dict:
+    """The connector row with its own icon and each app's icon made loadable by the SPA."""
+    row = {**row, "icon": public_icon_url(row.get("icon"))}
+    if isinstance(row.get("apps"), list):
+        row["apps"] = [
+            {**app, "icon": public_icon_url(app.get("icon"))} if isinstance(app, dict) else app
+            for app in row["apps"]
+        ]
+    return row
 
 
 def _parse_app_keys(app_keys: list | str) -> list[str]:

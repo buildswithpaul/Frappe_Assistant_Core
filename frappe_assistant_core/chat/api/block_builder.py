@@ -24,6 +24,8 @@ from typing import Any
 
 import frappe
 
+from frappe_assistant_core.chat.icon_url import public_icon_url
+
 # Tools whose execution is internal plumbing — rendered as slim indicators,
 # not full expandable cards. `delegate` is one: the plan rail shows the
 # delegated work; `propose_build_plan` is another: its card shows the plan. Must match the frontend's INTERNAL_TOOLS
@@ -405,6 +407,9 @@ class BlockBuilder:
         # AR's connected-app keys. The live socket path lifts them to the block's top level under
         # these names (blockHandlers.js); the rebuilt block must carry them too.
         block.update({key: reason[key] for key in APP_REASON_KEYS if reason.get(key) is not None})
+        app_icon = public_icon_url(reason.get("app_icon"))
+        if app_icon is not None:
+            block["app_icon"] = app_icon
         self.blocks.append(block)
 
     def add_text(self, content: str) -> None:
