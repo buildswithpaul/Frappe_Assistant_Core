@@ -5,7 +5,7 @@
 		<div v-else-if="reauthNeeded" class="tools-tab__reauth" data-test="reauth-prompt">
 			<p class="tools-tab__notice">
 				{{
-					__("Reconnect {0} to see its tools — its access has expired.", [
+					__("{0}'s access has expired. Sign in again to see its tools.", [
 						connection.server_name,
 					])
 				}}

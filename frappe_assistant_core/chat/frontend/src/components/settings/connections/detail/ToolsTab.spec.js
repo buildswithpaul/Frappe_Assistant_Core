@@ -398,6 +398,7 @@ describe("ToolsTab", () => {
 		const w = await mountTab();
 		expect(w.find('[data-test="reauth-prompt"]').exists()).toBe(true);
 		expect(w.find('[data-test="error"]').exists()).toBe(false);
+		expect(w.find('[data-test="reauth-prompt"] p').text()).toBe("Acme's access has expired. Sign in again to see its tools.");
 		expect(w.find('[data-test="reauth-reconnect"]').text()).toBe("Sign in again");
 		await w.find('[data-test="reauth-reconnect"]').trigger("click");
 		expect(w.emitted("reconnect")[0]).toEqual(["Acme"]);

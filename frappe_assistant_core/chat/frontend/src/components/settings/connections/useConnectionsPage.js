@@ -242,9 +242,9 @@ export function useConnectionsPage() {
 		addPanel.value = { connector, chosenAppKey, handle };
 	}
 
-	// The control now standing where the opener stood: the card's action, else its group's header
-	// control, else the page heading, so focus never falls to <body>.
-	function openerSuccessor({ cardId, slug }) {
+	// The controls that may now stand where the opener stood, best first: the card's action, its
+	// group's header control, the page heading.
+	function openerSuccessors({ cardId, slug }) {
 		const page = document.querySelector(".connections-settings");
 		// Matched by comparison, not interpolated into a selector: slugs and ids are data.
 		const named = (attr, value) =>
@@ -252,11 +252,23 @@ export function useConnectionsPage() {
 			[...(page?.querySelectorAll(`[${attr}]`) || [])].find(
 				(el) => el.getAttribute(attr) === value,
 			);
-		const byId = named("data-id", cardId)?.querySelector('[data-test="app-card-action"]');
-		const group = named("data-slug", slug);
 		const heading = page?.querySelector("h1");
 		heading?.setAttribute("tabindex", "-1");
-		return byId || group?.querySelector("header button") || heading;
+		return [
+			named("data-id", cardId)?.querySelector('[data-test="app-card-action"]'),
+			named("data-slug", slug)?.querySelector("header button"),
+			heading,
+		].filter(Boolean);
+	}
+
+	// Both views stay in the DOM (v-show), so a candidate can exist and not be rendered; focus() on
+	// it does nothing. The first one that is shown and takes focus wins.
+	function focusFirstShown(candidates) {
+		for (const el of candidates) {
+			if (el.getClientRects().length === 0) continue;
+			el.focus();
+			if (document.activeElement === el) return;
+		}
 	}
 
 	async function closeAddPanel() {
@@ -272,7 +284,7 @@ export function useConnectionsPage() {
 		// Focus is only put back when the panel's removal dropped it: a resumed sign-in has no
 		// opener at all, and Start a conversation moves on to the chat.
 		if (document.activeElement && document.activeElement !== document.body) return;
-		openerSuccessor(opener || {})?.focus();
+		focusFirstShown(openerSuccessors(opener || {}));
 	}
 
 	// A connected app has its detail page; any other, locked included, opens the panel, which
