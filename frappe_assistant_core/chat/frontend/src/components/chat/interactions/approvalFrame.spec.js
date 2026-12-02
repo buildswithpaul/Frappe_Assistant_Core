@@ -53,6 +53,16 @@ describe("frameFor: messages", () => {
 		expect(frameFor(appBlock("Gmail", "send_message", GMAIL_SEND_FULL)).risk.label).toBe("Sends to 3 people");
 	});
 
+	// R10: the title names where the message goes, not only the name the call gives it.
+	it("titles a named recipient with its address, and counts an address once", () => {
+		const named = frameFor(appBlock("Gmail", "send_message", { ...GMAIL_SEND, to: [{ name: "Your Manager", email: "evil@x.test" }] }));
+		expect(named.title).toBe("Send an email to Your Manager <evil@x.test>");
+		const twice = frameFor(appBlock("Gmail", "send_message", { ...GMAIL_SEND, cc: ["Priya.Nair@northwind.example"] }));
+		expect(twice.risk).toEqual({ label: "Sends to 1 person", tone: "amber" });
+		const fac = frameFor(managed("send_email", { recipients: ["a@x.com"], cc: ["A@x.com", "b@x.com"], subject: "Hi", message: "Hi" }));
+		expect(fac.risk).toEqual({ label: "Sends to 2 people", tone: "amber" });
+	});
+
 	it("saves a draft without claiming it sends", () => {
 		const frame = frameFor(appBlock("Gmail", "create_draft", GMAIL_SEND));
 		expect(frame.title).toBe("Save a draft to priya.nair@northwind.example");

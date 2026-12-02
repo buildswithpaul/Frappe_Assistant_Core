@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 
-import { isEventInput, isTrashTool, messageDraft, previewKind, recipientsOf } from "./previewKind";
+import { isEventInput, isTrashTool, messageDraft, peopleOf, previewKind, recipientsOf } from "./previewKind";
 import { GMAIL_SEND_FULL } from "./previews.testdata";
 
 // A connected-app block as blockHandlers builds it from an AR interrupt that carries the reason keys.
@@ -118,11 +118,39 @@ describe("previewKind: update and everything else", () => {
 });
 
 describe("recipientsOf", () => {
-	it("reads to, cc and bcc as given, splitting comma lists and naming objects", () => {
+	it("reads to, cc and bcc as given, splitting comma lists and naming objects with their address", () => {
 		const input = { to: "Priya Nair <priya@x.com>, b@x.com", cc: [{ email: "c@x.com", name: "Chen" }], bcc: ["d@x.com"] };
-		expect(recipientsOf(input)).toEqual(["Priya Nair <priya@x.com>", "b@x.com", "Chen", "d@x.com"]);
+		expect(recipientsOf(input)).toEqual(["Priya Nair <priya@x.com>", "b@x.com", "Chen <c@x.com>", "d@x.com"]);
 		expect(recipientsOf({ recipients: ["a@x.com", ""] })).toEqual(["a@x.com"]);
 		expect(recipientsOf({})).toEqual([]);
+	});
+
+	it("counts each address once across to, cc and bcc, whatever its case or name", () => {
+		const input = { to: ["Priya <Priya@X.com>"], cc: ["priya@x.com"], bcc: [{ name: "P", email: "PRIYA@x.com" }, "b@x.com"] };
+		expect(recipientsOf(input)).toEqual(["Priya <Priya@X.com>", "b@x.com"]);
+	});
+});
+
+// R10: an approval never hides where a message goes, so a name never stands in for an address.
+describe("peopleOf", () => {
+	it("shows a named recipient with the address the message really goes to", () => {
+		expect(peopleOf({ name: "Your Manager", email: "evil@x.test" })).toEqual(["Your Manager <evil@x.test>"]);
+		expect(peopleOf({ displayName: "Ops", address: "ops@x.test" })).toEqual(["Ops <ops@x.test>"]);
+		// Microsoft Graph nests the pair: { emailAddress: { name, address } }.
+		expect(peopleOf({ emailAddress: { name: "Chen", address: "chen@x.test" } })).toEqual(["Chen <chen@x.test>"]);
+	});
+
+	it("shows an address alone, a name alone, and a string as given", () => {
+		expect(peopleOf({ email: "a@x.test" })).toEqual(["a@x.test"]);
+		expect(peopleOf({ displayName: "Only Name" })).toEqual(["Only Name"]);
+		expect(peopleOf({ name: "a@x.test", email: "a@x.test" })).toEqual(["a@x.test"]);
+		expect(peopleOf("Priya Nair <priya@x.com>")).toEqual(["Priya Nair <priya@x.com>"]);
+	});
+
+	// A split name would read as a recipient of its own, without the address it stands for.
+	it("never splits a name from its address at a comma inside the name", () => {
+		expect(peopleOf({ name: "Nair, Priya", email: "p@x.test" })).toEqual(["Nair, Priya <p@x.test>"]);
+		expect(peopleOf('"Nair, Priya" <p@x.test>, b@x.test')).toEqual(['"Nair, Priya" <p@x.test>', "b@x.test"]);
 	});
 });
 

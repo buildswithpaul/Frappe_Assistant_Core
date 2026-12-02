@@ -27,18 +27,45 @@ const isObject = (value) => value !== null && typeof value === "object" && !Arra
 const hasText = (value) => typeof value === "string" && value.trim() !== "";
 const hasValue = (value) => hasText(value) || (Array.isArray(value) && value.length > 0) || isObject(value);
 
-/** The people one recipient value names, each as given: a comma list split, an object by its name. */
-export function peopleOf(value) {
-	if (Array.isArray(value)) return value.flatMap(peopleOf);
-	if (isObject(value)) return peopleOf(value.name || value.displayName || value.email || value.address || value.emailAddress);
-	if (!hasText(value)) return [];
-	return value.split(",").map((part) => part.trim()).filter(Boolean);
+// A recipient object as "Name <address>": the name alone could hide where the message goes (R10).
+// Microsoft Graph nests the pair as { emailAddress: { name, address } }.
+function personOf(value) {
+	if (isObject(value.emailAddress)) return personOf(value.emailAddress);
+	const name = [value.name, value.displayName].find(hasText)?.trim();
+	const address = [value.email, value.address, value.emailAddress].find(hasText)?.trim();
+	if (name && address && name !== address) return `${name} <${address}>`;
+	return address || name || "";
 }
 
-/** Everyone a message input names (to, recipients, email, then cc and bcc), each as given. */
+// The commas that separate addresses: not one inside a quoted name ("Nair, Priya" <p@x.com>).
+const LIST_COMMA = /,(?=(?:[^"]*"[^"]*")*[^"]*$)/;
+
+/** The people one recipient value names: a string as given (a comma list split), an object by personOf. */
+export function peopleOf(value) {
+	if (Array.isArray(value)) return value.flatMap(peopleOf);
+	if (isObject(value)) return [personOf(value)].filter(Boolean);
+	if (!hasText(value)) return [];
+	return value.split(LIST_COMMA).map((part) => part.trim()).filter(Boolean);
+}
+
+// Who a shown recipient reaches: the address in "Name <address>", else the text, in any case.
+const reachKey = (person) => (/<([^<>]+)>\s*$/.exec(person)?.[1] ?? person).trim().toLowerCase();
+
+/** Each recipient once, by address and in any case, keeping the first way it was written. */
+export function uniqueRecipients(people) {
+	const seen = new Set();
+	return people.filter((person) => {
+		const key = reachKey(person);
+		if (seen.has(key)) return false;
+		seen.add(key);
+		return true;
+	});
+}
+
+/** Everyone a message input names (to, recipients, email, then cc and bcc), each address once. */
 export function recipientsOf(input) {
 	if (!isObject(input)) return [];
-	return [...RECIPIENT_KEYS, ...COPY_KEYS].flatMap((key) => peopleOf(input[key]));
+	return uniqueRecipients([...RECIPIENT_KEYS, ...COPY_KEYS].flatMap((key) => peopleOf(input[key])));
 }
 
 /** A connected app's message call as its preview reads it: the envelope, subject, body and file count. */

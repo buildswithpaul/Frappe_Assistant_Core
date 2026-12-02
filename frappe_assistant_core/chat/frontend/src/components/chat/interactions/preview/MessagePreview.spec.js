@@ -36,6 +36,12 @@ describe("MessagePreview: a Gmail send", () => {
 		expect(wrapper().text()).not.toContain("From");
 	});
 
+	// R10: the envelope shows where the message goes, not only the name the call gives it.
+	it("shows a named recipient with its address", () => {
+		const draft = messageDraft({ to: [{ name: "Your Manager", email: "evil@x.test" }], cc: [{ email: "a@x.test" }], body: "Hi" });
+		expect(envelope(mount(MessagePreview, { props: draft }))).toEqual({ To: "Your Manager <evil@x.test>", Cc: "a@x.test" });
+	});
+
 	it("leads with the subject in the display serif", () => {
 		const subject = wrapper().find(".message-subject");
 		expect(subject.text()).toBe("Overdue invoices — November");

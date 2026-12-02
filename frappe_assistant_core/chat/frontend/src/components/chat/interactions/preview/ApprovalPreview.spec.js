@@ -15,6 +15,7 @@ vi.mock("@/api/client", () => ({
 
 import ApprovalPreview from "./ApprovalPreview.vue";
 import { previewKind } from "./previewKind";
+import { recordTarget } from "./useRecordPreview";
 import {
 	CALENDAR_CREATE_EVENT,
 	DELETE_INVOICE,
@@ -108,5 +109,20 @@ describe("ApprovalPreview: a connected app's action", () => {
 		expect(wrapper.find('[data-test="delete-identifier"]').text()).toBe("Q4 plan.xlsx");
 		expect(wrapper.find('[data-test="delete-consequence"]').text()).toBe("Moves to trash");
 		expect(recordPreview).not.toHaveBeenCalled();
+	});
+});
+
+describe("recordTarget", () => {
+	it("names the record and the fields to read while the card waits", () => {
+		const block = managedBlock("update_document", UPDATE_TODO);
+		expect(recordTarget(block, "update")).toEqual({ doctype: "ToDo", name: "TD-1", fields: ["status", "priority"] });
+	});
+
+	// blockHandlers sets `decision` on the user's click, then `status` to the resolution once AR resumes.
+	it("asks for nothing once the card is decided or resolved", () => {
+		const block = managedBlock("delete_document", DELETE_INVOICE);
+		expect(recordTarget({ ...block, decision: { resolution: "rejected" } }, "delete")).toBeNull();
+		expect(recordTarget({ ...block, status: "approved" }, "delete")).toBeNull();
+		expect(recordTarget({ ...block, status: "pending" }, "delete")).not.toBeNull();
 	});
 });
