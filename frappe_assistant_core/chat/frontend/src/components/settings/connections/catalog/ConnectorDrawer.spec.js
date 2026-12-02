@@ -635,6 +635,32 @@ describe("ConnectorDrawer", () => {
 			expect(abandonConnect).not.toHaveBeenCalled();
 		});
 
+		it("Done keeps the stepper once the catalog reload marks the added app connected", async () => {
+			getConnectSession.mockResolvedValue({
+				status: "Authorized",
+				connector: "google-workspace",
+				apps: [sessionApp("sheets", "Sheets", true, 4)],
+			});
+			commitConnect.mockResolvedValue({ mcp_server_names: ["Sheets"] });
+			const only = { ...google, apps: google.apps.filter((app) => app.app_key === "sheets") };
+			const w = mountDrawer({ connector: only, handle: "h-stepper-done" });
+			await flushPromises();
+			await w.find('[data-test="add"]').trigger("click");
+			await flushPromises();
+			// Production: onConnectorAdded reloads the catalog while Done shows, and panelConnector
+			// then hands the drawer the connector with its last app connected.
+			await w.setProps({ connector: { ...only, apps: only.apps.map((app) => ({ ...app, state: "connected" })) } });
+			expect(w.find('[data-test="added"]').exists()).toBe(true);
+			expect(w.find('[data-test="stepper"]').exists()).toBe(true);
+		});
+
+		it("a resumed sign-in keeps the stepper while the catalog has not arrived", () => {
+			getConnectSession.mockReturnValue(new Promise(() => {}));
+			// Production: ?connect= opens the panel on the slug alone (routeConnectHandle).
+			const w = mountDrawer({ connector: { slug: "google-workspace", title: "google-workspace", apps: [] }, handle: "h-stepper-slug" });
+			expect(w.find('[data-test="stepper"]').exists()).toBe(true);
+		});
+
 		it("a locked connector explains the plan and offers no Continue", () => {
 			// AR lists a connector the plan excludes with plan_allowed false (RuntimeGate), and its
 			// card still opens the panel (useConnectionsPage openApp).

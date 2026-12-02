@@ -201,8 +201,11 @@ const steps = computed(() => [
 	{ key: "away", label: __("Sign in with {0}", [vendor.value]) },
 	{ key: "review", label: __("Review") },
 ]);
-// A locked or empty Choose has no path through the steps to show.
-const showStepper = computed(() => chooseMode.value !== "locked" && chooseMode.value !== "none");
+// A locked or empty Choose has no path through the steps to show. Only Choose: once past it the
+// catalog reload marks the added apps connected, which reads as "nothing to add" while Done shows.
+const showStepper = computed(
+	() => state.value !== "choose" || (chooseMode.value !== "locked" && chooseMode.value !== "none"),
+);
 const stepKey = computed(() => STEP_OF_STATE[state.value] || "choose");
 
 const grantedApps = computed(() => sessionApps.value.filter((app) => app.granted));

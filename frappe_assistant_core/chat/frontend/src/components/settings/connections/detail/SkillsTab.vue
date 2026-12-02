@@ -4,7 +4,7 @@
 
 		<div v-else-if="reauthNeeded" class="skills-tab__reauth" data-test="reauth-prompt">
 			<p class="skills-tab__notice">
-				{{ __("Reconnect {0} to see its skills — its access has expired.", [connection.server_name]) }}
+				{{ __("{0}'s access has expired. Sign in again to see its skills.", [connection.server_name]) }}
 			</p>
 			<button
 				type="button"
@@ -12,7 +12,7 @@
 				data-test="reauth-reconnect"
 				@click="$emit('reconnect', connection.server_name)"
 			>
-				{{ __("Reconnect") }}
+				{{ __("Sign in again") }}
 			</button>
 		</div>
 

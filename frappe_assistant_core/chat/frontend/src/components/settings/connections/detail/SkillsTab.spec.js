@@ -208,11 +208,13 @@ describe("SkillsTab", () => {
 		expect(w.find('[data-test="skills-tab"]').exists()).toBe(false);
 	});
 
-	it("offers Reconnect, not an error, on an expired connection, without listing", async () => {
+	it("offers Sign in again, not an error, on an expired connection, without listing", async () => {
 		// AR marks the row Token Expired after a failed refresh; a probe cannot succeed.
 		const w = await mountTab({ ...CONNECTION, status: "Token Expired" });
 		expect(w.find('[data-test="reauth-prompt"]').exists()).toBe(true);
 		expect(w.find('[data-test="error"]').exists()).toBe(false);
+		expect(w.find('[data-test="reauth-prompt"] p').text()).toBe("GitHub's access has expired. Sign in again to see its skills.");
+		expect(w.find('[data-test="reauth-reconnect"]').text()).toBe("Sign in again");
 		await w.find('[data-test="reauth-reconnect"]').trigger("click");
 		expect(api.connections.listSkills).not.toHaveBeenCalled();
 		expect(w.emitted("reconnect")[0]).toEqual(["GitHub"]);

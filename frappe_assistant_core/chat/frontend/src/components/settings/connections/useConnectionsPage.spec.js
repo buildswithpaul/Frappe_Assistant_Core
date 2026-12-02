@@ -93,6 +93,15 @@ describe("useConnectionsPage add panel", () => {
 	const google = { slug: "google-workspace", title: "Google Workspace", apps: [{ app_key: "gmail" }] };
 	const entry = (over = {}) => ({ appKey: "gmail", serverName: null, connector: google, ...over });
 
+	// jsdom has no layout, so every element reports no client rects; the browser reports none only
+	// for an element that is not rendered. Elements under [data-hidden] stand for the v-show'd view.
+	beforeEach(() => {
+		vi.spyOn(HTMLElement.prototype, "getClientRects").mockImplementation(function () {
+			return this.closest("[data-hidden]") ? [] : [{}];
+		});
+	});
+	afterEach(() => vi.restoreAllMocks());
+
 	beforeEach(() => {
 		setActivePinia(createPinia());
 		vi.clearAllMocks();
@@ -172,6 +181,17 @@ describe("useConnectionsPage add panel", () => {
 		add.remove();
 		await page.closeAddPanel();
 		expect(document.activeElement).toBe(document.getElementById("menu"));
+	});
+
+	it("closing skips a group header that sits in the hidden view and takes the page heading", async () => {
+		const page = await mountPage();
+		// Production: a resumed sign-in that added 2+ apps builds the group in the Connected view,
+		// which is display: none while Browse is the view shown.
+		document.body.innerHTML =
+			'<div class="connections-settings"><h1>Connections</h1><div data-hidden><section data-slug="google-workspace"><header><button id="menu">⋯</button></header></section></div></div>';
+		page.openAddPanel({ connector: google, handle: "h1" });
+		await page.closeAddPanel();
+		expect(document.activeElement).toBe(document.querySelector("h1"));
 	});
 
 	it("closing a resumed sign-in's panel, which had no opener, focuses the page heading", async () => {
