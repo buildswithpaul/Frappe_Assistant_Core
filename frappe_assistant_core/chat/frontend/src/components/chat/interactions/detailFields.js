@@ -1,0 +1,41 @@
+// The plain field list of an approval card, in the order a person reads a form (approval-cards
+// spec §5.3): what the tool requires first, then what it sets, then the empty and default values.
+import { isTextList } from "./helpers";
+
+const HTML_RE = /<\/?[a-z][a-z0-9-]*(\s[^<>]*)?\/?>/i;
+
+/** Empty or default: "", null, [], {} and false say nothing a person needs to approve. */
+export function isEmptyValue(value) {
+	if (value === null || value === undefined || value === "" || value === false) return true;
+	if (Array.isArray(value)) return value.length === 0;
+	return typeof value === "object" && Object.keys(value).length === 0;
+}
+
+/** True for a string carrying markup, which a card shows rendered (and sanitised), not as source. */
+export function looksLikeHtml(value) {
+	return typeof value === "string" && HTML_RE.test(value);
+}
+
+/** A list of plain text as one line: ["a@x.com", "b@x.com"] → "a@x.com, b@x.com". */
+export function inlineList(value) {
+	return isTextList(value) ? value.join(", ") : null;
+}
+
+/**
+ * A connected app's fields, ordered: the keys in `required` first, then the others that have a
+ * value, both in input order, then the empty ones. `primary` is what shows at first (at least
+ * `primaryCount`, and every required field); `overflow` waits behind "Show all fields". Without
+ * `required` (an older AR) the order is input order.
+ */
+export function orderAppFields(fields, required = [], primaryCount = 4) {
+	const entries = Object.entries(fields || {});
+	const asked = new Set(Array.isArray(required) ? required : []);
+	const lead = entries.filter(([k]) => asked.has(k));
+	const set = entries.filter(([k, v]) => !asked.has(k) && !isEmptyValue(v));
+	const empty = entries.filter(([k, v]) => !asked.has(k) && isEmptyValue(v));
+	const shown = [...lead, ...set];
+	const cut = Math.max(primaryCount, lead.length);
+	const primary = shown.slice(0, cut);
+	const overflow = [...shown.slice(cut), ...empty];
+	return { primary, overflow, overflowCount: overflow.length };
+}

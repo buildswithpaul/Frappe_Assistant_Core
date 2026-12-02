@@ -430,8 +430,8 @@ describe("ApprovalCard for customisations", () => {
 		const wrapper = mount(ApprovalCard, { props: { block } });
 		const code = wrapper.findAllComponents(CodePreview).map((c) => [c.props("label"), c.props("language")]);
 		expect(code).toEqual([
-			["Raw Commands", "django"],
-			["Format Data", "json"],
+			["Raw commands", "django"],
+			["Format data", "json"],
 		]);
 	});
 
@@ -810,7 +810,7 @@ describe("ApprovalCard plain-language copy and trust", () => {
 	])("flags a rename sent as %s on a prefixed update tool", (_label, input) => {
 		const wrapper = mount(ApprovalCard, { props: { block: { id: "c7", tool_name: "erp_update_document", input, interrupts } } });
 		expect(wrapper.find("[data-test='rename-notice']").exists()).toBe(true);
-		expect(wrapper.findAll(".field-key").map((k) => k.text())).toEqual(["Desk Access"]);
+		expect(wrapper.findAll(".field-key").map((k) => k.text())).toEqual(["Desk access"]);
 	});
 
 	it("shows no rename notice when the update restates the same name or does not rename", () => {
@@ -919,7 +919,7 @@ describe("ApprovalCard field conditions", () => {
 		const wrapper = card(conditionInput);
 		await flushPromises();
 		const code = wrapper.findComponent(CodePreview);
-		expect(code.props("label")).toBe("Depends On: when Base Grand Total is over 100000");
+		expect(code.props("label")).toBe("Depends on: when Base grand total is over 100000");
 		expect(code.props("code")).toBe("eval:doc.base_grand_total > 100000");
 		expect(code.props("language")).toBe("javascript");
 		expect(wrapper.text()).toContain(NOTICE);
@@ -939,7 +939,7 @@ describe("ApprovalCard field conditions", () => {
 		const wrapper = card({ doctype: "Custom Field", data: { dt: "Sales Order", depends_on: "eval:doc.a > 1 && doc.b" } });
 		await flushPromises();
 		const code = wrapper.findComponent(CodePreview);
-		expect(code.props("label")).toBe("Depends On: Has a condition");
+		expect(code.props("label")).toBe("Depends on: Has a condition");
 		expect(code.props("code")).toBe("eval:doc.a > 1 && doc.b");
 	});
 
@@ -1025,7 +1025,7 @@ describe("ApprovalCard with several records", () => {
 		expect(recordTables(wrapper)).toEqual([
 			{
 				doctype: "Customer Group (3)",
-				columns: ["Customer Group Name", "Parent Customer Group"],
+				columns: ["Customer group name", "Parent customer group"],
 				rows: [
 					["Group 1", "All Customer Groups"],
 					["Group 2", "All Customer Groups"],
@@ -1060,7 +1060,7 @@ describe("ApprovalCard with several records", () => {
 		});
 
 		const [table] = recordTables(wrapper);
-		expect(table.columns).toEqual(["__newname", "Customer Group Name", "Parent Customer Group", "_assign"]);
+		expect(table.columns).toEqual(["__newname", "Customer group name", "Parent customer group", "_assign"]);
 		expect(table.rows[0]).toEqual(["Retail-01", "Retail", "All Customer Groups", '["a@x.com"]']);
 	});
 
@@ -1146,9 +1146,9 @@ describe("ApprovalCard with several records", () => {
 		const tables = recordTables(wrapper);
 		expect(tables.map((t) => t.doctype)).toEqual(["Customer Group (6)", "Territory (3)", "UOM (12)"]);
 		expect(tables.map((t) => t.columns)).toEqual([
-			["Customer Group Name", "Parent Customer Group"],
-			["Territory Name", "Parent Territory"],
-			["Uom Name", "Must Be Whole Number"],
+			["Customer group name", "Parent customer group"],
+			["Territory name", "Parent territory"],
+			["Uom name", "Must be whole number"],
 		]);
 		expect(tables.map((t) => t.rows.length)).toEqual([6, 3, 12]);
 		expect(tables[0].rows.map((r) => r[0])).toEqual(["Group 1", "Group 2", "Group 3", "Group 4", "Group 5", "Group 6"]);
@@ -1211,7 +1211,7 @@ describe("ApprovalCard with several records", () => {
 		);
 
 		const [table] = recordTables(wrapper);
-		expect(table.columns).toEqual(["Name", "Territory", "Credit Limit"]);
+		expect(table.columns).toEqual(["Name", "Territory", "Credit limit"]);
 		expect(table.rows).toEqual([
 			["C-1", "Karnataka", "0"],
 			["C-2", "Kerala", ""],
@@ -1227,9 +1227,9 @@ describe("ApprovalCard with several records", () => {
 		});
 
 		const [groups, segments] = recordTables(wrapper);
-		expect(groups.columns[0]).toBe("Customer Group Name");
+		expect(groups.columns[0]).toBe("Customer group name");
 		expect(groups.rows[0][0]).toBe("Hospitals");
-		expect(segments.columns[0]).toBe("Market Segment");
+		expect(segments.columns[0]).toBe("Market segment");
 		expect(segments.rows[0][0]).toBe("Healthcare");
 	});
 
@@ -1379,7 +1379,7 @@ describe("ApprovalCard on an update that empties or replaces a child table", () 
 				},
 			},
 		});
-		expect(wrapper.find(".table-replaced").text()).toBe("Customer Groups: Replaces all its rows with 2");
+		expect(wrapper.find(".table-replaced").text()).toBe("Customer groups: Replaces all its rows with 2");
 		expect(wrapper.findAll(".value-lines li").map((li) => li.text())).toEqual(["Retail", "Export"]);
 	});
 
@@ -1402,7 +1402,7 @@ describe("ApprovalCard on an update that empties or replaces a child table", () 
 	it("shows a batch record's bare values beside the warning", () => {
 		const documents = [{ doctype: "Pricing Rule", name: "PR-1", data: { customer_groups: ["Retail", "Export"] } }];
 		const [table] = recordTables(recordsCard({ documents }, "update_document", interrupts));
-		const cell = table.rows[0][table.columns.indexOf("Customer Groups")];
+		const cell = table.rows[0][table.columns.indexOf("Customer groups")];
 		expect(cell).toContain("Replaces all its rows with 2");
 		expect(cell).toContain("Retail");
 	});
@@ -1445,7 +1445,7 @@ describe("ApprovalCard for run_python_code", () => {
 		const wrapper = mount(ApprovalCard, {
 			props: { block: pythonBlock({ code: script, return_variables: ["counts"] }) },
 		});
-		expect(wrapper.text()).toContain("Return Variables");
+		expect(wrapper.text()).toContain("Return variables");
 		expect(wrapper.text()).toContain("counts");
 	});
 
@@ -1520,7 +1520,7 @@ describe("ApprovalCard code in child rows and HTML fields", () => {
 		await flushPromises();
 		expect(currentCode).toHaveBeenCalledWith("DocType", "Visit", ["fields"]);
 		const code = wrapper.findAllComponents(CodePreview);
-		expect(code.map((c) => c.props("label"))).toEqual(["Fields, row 1: Depends On"]);
+		expect(code.map((c) => c.props("label"))).toEqual(["Fields, row 1: Depends on"]);
 		expect(wrapper.find(".diff-del").text()).toContain("'Open'");
 		expect(wrapper.find(".diff-add").text()).toContain("'Closed'");
 		const table = wrapper.find("table.child-table").text();
@@ -1566,7 +1566,7 @@ describe("ApprovalCard opening a dormant DocType", () => {
 		expect(section.exists()).toBe(true);
 		const code = section.findAllComponents(CodePreview).map((c) => [c.props("label"), c.props("code")]);
 		expect(code).toEqual([
-			["Custom Field region: Depends On", "eval:doc.status == 'Open'"],
+			["Custom Field region: Depends on", "eval:doc.status == 'Open'"],
 			["Custom Field banner: Options", "<div>{{ doc.status }}</div>"],
 		]);
 	});

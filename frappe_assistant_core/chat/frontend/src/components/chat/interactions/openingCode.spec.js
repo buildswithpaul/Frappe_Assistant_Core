@@ -34,7 +34,7 @@ describe("openingCodeBlocks", () => {
 			{ source: "Property Setter", name: "ps1", field: "notes", key: "options", code: "<b>x</b>" },
 		]);
 		expect(blocks.map((b) => [b.label, b.language, b.code])).toEqual([
-			["Custom Field region: Depends On", "javascript", "eval:doc.x"],
+			["Custom Field region: Depends on", "javascript", "eval:doc.x"],
 			["Property Setter notes: Options", "xml", "<b>x</b>"],
 		]);
 		expect(openingCodeBlocks(null)).toEqual([]);
