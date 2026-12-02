@@ -10,7 +10,7 @@
 import { __ } from "@/utils/i18n";
 import { MESSAGE_TOOLS, isMessageTool } from "@/utils/messageTools";
 import { humanToolName, toolVerb } from "@/utils/toolLabel";
-import { approvalLevel, baseToolName, isCustomisationRisk } from "@/utils/toolNames";
+import { approvalLevel, baseToolName, isCustomisationRisk, reasonField } from "@/utils/toolNames";
 import { approvalHeadline, trustLabel } from "./approvalHeadline";
 import { goesLiveFields, isValidateOnly, writeConsequence } from "./customisation";
 import { editedFields } from "./edits";
@@ -55,6 +55,8 @@ const DELETE_VERBS = {
 	record: () => __("Delete record"),
 };
 
+const appToolOf = (block) => reasonField(block, "app_tool");
+const blockApp = (block) => reasonField(block, "app");
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const hasText = (value) => typeof value === "string" && value.trim() !== "";
 const inputOf = (block) => (isObject(block.input) ? block.input : {});
@@ -70,17 +72,17 @@ export function siteApp() {
 }
 
 function isManaged(block) {
-	if (block.app_tool) return false;
+	if (appToolOf(block)) return false;
 	return MANAGED_TOOLS.has(block.tool_name) || Boolean(approvalLevel(block)) || isCustomisationRisk(block);
 }
 
 // Another FAC site's record write reads best in FAC's own words: "Create ToDo “Call Blue Harbor”".
 function isFacWrite(block) {
-	return WRITE_TOOLS.includes(block.app_tool) && Boolean(flattenInput(inputOf(block)).doctype);
+	return WRITE_TOOLS.includes(appToolOf(block)) && Boolean(flattenInput(inputOf(block)).doctype);
 }
 
 function appOf(block) {
-	if (block.app) return { name: block.app };
+	if (blockApp(block)) return { name: blockApp(block) };
 	return isManaged(block) ? siteApp() : null;
 }
 
@@ -108,7 +110,7 @@ function messageTitle(action, who, email) {
 	return email ? __("Send an email to {0}", [who]) : __("Send a message to {0}", [who]);
 }
 
-const appAction = (block) => __("{0} in {1}", [humanToolName(block.app_tool), block.app]);
+const appAction = (block) => __("{0} in {1}", [humanToolName(appToolOf(block)), blockApp(block)]);
 
 // FAC's message tools: who the call names, else the server preview's title and recipients.
 function facMessage(block, preview) {
@@ -127,7 +129,7 @@ function facMessage(block, preview) {
 
 function appMessage(block) {
 	const input = inputOf(block);
-	const { kind: action, verb } = toolVerb(block.app_tool);
+	const { kind: action, verb } = toolVerb(appToolOf(block));
 	const people = recipientsOf(input);
 	const email = hasText(input.subject) || people.some((who) => who.includes("@"));
 	const sendVerb = email ? __("Send email") : __("Send message");
@@ -135,8 +137,8 @@ function appMessage(block) {
 		title: people.length ? messageTitle(action, people[0], email) : appAction(block),
 		consequence:
 			action === "draft"
-				? __("FACO will save this as a draft in {0}", [block.app])
-				: __("FACO will send this from your {0} account", [block.app]),
+				? __("FACO will save this as a draft in {0}", [blockApp(block)])
+				: __("FACO will send this from your {0} account", [blockApp(block)]),
 		risk: reachRisk(action, reachCount(people)),
 		primaryVerb: action === "send" ? sendVerb : verb,
 		secondaryVerb: action === "draft" ? __("Not now") : __("Don't send"),
@@ -158,13 +160,13 @@ function appDeleteTitle(block, noun) {
 }
 
 function appDelete(block) {
-	const trash = isTrashTool(block.app_tool);
-	const noun = deleteNoun(block.app_tool);
+	const trash = isTrashTool(appToolOf(block));
+	const noun = deleteNoun(appToolOf(block));
 	return {
 		title: appDeleteTitle(block, noun),
 		consequence: trash
-			? __("FACO will move this to the trash in {0}", [block.app])
-			: __("FACO will delete this in your {0} account", [block.app]),
+			? __("FACO will move this to the trash in {0}", [blockApp(block)])
+			: __("FACO will delete this in your {0} account", [blockApp(block)]),
 		risk: red(trash ? __("Moves to trash") : __("Can't be undone")),
 		primaryVerb: noun ? DELETE_VERBS[noun]() : __("Delete"),
 		secondaryVerb: __("Keep it"),
@@ -175,26 +177,26 @@ function appDelete(block) {
 function appGeneric(block) {
 	return {
 		title: appAction(block),
-		consequence: __("FACO will do this in your {0} account", [block.app]),
-		primaryVerb: toolVerb(block.app_tool).verb,
+		consequence: __("FACO will do this in your {0} account", [blockApp(block)]),
+		primaryVerb: toolVerb(appToolOf(block)).verb,
 	};
 }
 
 function appEvent(block) {
 	const { summary, title } = inputOf(block);
 	const name = [summary, title].find(hasText);
-	const { kind, verb } = toolVerb(block.app_tool);
+	const { kind, verb } = toolVerb(appToolOf(block));
 	if (kind === "create") {
 		return {
 			title: __("Add {0} to your calendar", [name]),
-			consequence: __("FACO will add this to your {0}", [block.app]),
+			consequence: __("FACO will add this to your {0}", [blockApp(block)]),
 			primaryVerb: __("Add event"),
 		};
 	}
 	if (kind === "update") {
 		return {
 			title: __("Change {0} in your calendar", [name]),
-			consequence: __("FACO will change this event in {0}", [block.app]),
+			consequence: __("FACO will change this event in {0}", [blockApp(block)]),
 			primaryVerb: verb,
 		};
 	}
@@ -271,14 +273,14 @@ export function frameFor(block, preview = null) {
 		destructive: false,
 	};
 	if (isManaged(block) || isFacWrite(block)) return { ...frame, ...managedFrame(block, preview) };
-	if (!block.app_tool) return frame;
+	if (!appToolOf(block)) return frame;
 	return { ...frame, ...(APP_FRAMES[kind] || appGeneric)(block) };
 }
 
 /** The "don't ask again" label: an app tool names its action and its app, as AR trusts it. */
 export function trustLabelFor(block) {
-	if (block.app && block.app_tool) {
-		return __("Don't ask again for {0} in {1}", [humanToolName(block.app_tool), block.app]);
+	if (blockApp(block) && appToolOf(block)) {
+		return __("Don't ask again for {0} in {1}", [humanToolName(appToolOf(block)), blockApp(block)]);
 	}
 	return trustLabel(block.tool_name);
 }

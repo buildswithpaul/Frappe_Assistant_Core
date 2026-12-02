@@ -103,7 +103,7 @@ import OpeningCode from "./OpeningCode.vue";
 import CodePreview from "./CodePreview.vue";
 import GoesLiveBox from "./GoesLiveBox.vue";
 import DetailField from "./DetailField.vue";
-import { baseToolName } from "@/utils/toolNames";
+import { baseToolName, reasonField } from "@/utils/toolNames";
 import { headlineKeys } from "./approvalHeadline";
 import { describeCondition } from "./conditions";
 import { goesLiveAudience, goesLiveFields, renameKeys, writesCondition } from "./customisation";
@@ -165,7 +165,7 @@ const hasContent = computed(() => Object.keys(flat.value).length > 0 || liveFiel
 const doctype = computed(() => flat.value.doctype);
 // A connected app's tool (AR sends app_tool): its fields read as a form, required ones first. FAC's
 // own doctype tools keep their headline and field logic.
-const isApp = computed(() => Boolean(props.block.app_tool));
+const isApp = computed(() => Boolean(reasonField(props.block, "app_tool")));
 
 // Code and child tables always show in full; only the plain fields fold behind "Show all fields".
 const codeRows = computed(() =>
@@ -220,7 +220,7 @@ const plainFields = computed(() =>
 // An app's empty and default values wait behind "Show all fields"; elsewhere blanks are dropped above.
 const fieldSplit = computed(() =>
 	isApp.value
-		? orderAppFields(plainFields.value, props.block.required)
+		? orderAppFields(plainFields.value, reasonField(props.block, "required") ?? [])
 		: splitDetailFields(plainFields.value, 4),
 );
 const visibleRows = computed(() =>

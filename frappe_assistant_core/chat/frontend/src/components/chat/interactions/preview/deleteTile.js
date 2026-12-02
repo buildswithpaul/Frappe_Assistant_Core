@@ -4,6 +4,7 @@
  */
 
 import { __ } from "@/utils/i18n";
+import { reasonField } from "@/utils/toolNames";
 import { flattenInput } from "../helpers";
 import { ITEM_LABEL_KEYS, isTrashTool } from "./previewKind";
 
@@ -38,12 +39,13 @@ export function deleteTile(block, record = null) {
 	const input = isObject(block?.input) ? block.input : {};
 	const flat = flattenInput(input);
 	const doctype = hasText(flat.doctype) ? flat.doctype : "";
-	if (block?.app_tool) {
+	const appTool = reasonField(block, "app_tool");
+	if (appTool) {
 		const label = ITEM_LABEL_KEYS.map((key) => input[key]).find(hasText);
 		return {
-			identifier: label || appItemId(block.app_tool, input),
+			identifier: label || appItemId(appTool, input),
 			details: doctype ? [doctype] : [],
-			trash: isTrashTool(block.app_tool),
+			trash: isTrashTool(appTool),
 		};
 	}
 	const identifier = asText(flat.name ?? flat.docname);
