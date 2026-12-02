@@ -74,10 +74,26 @@ function guestCount(input) {
 	return new Set(keys.filter(hasText).map((key) => key.trim().toLowerCase())).size;
 }
 
+// The last day an all-day event covers, as a date string. Google's end date is exclusive (3-5 Dec
+// arrives as start 3, end 6), as is an end at midnight; any other end time is that day itself.
+function lastAllDayDate(endText) {
+	const match = WALL_TIME.exec(String(endText ?? "").trim());
+	if (!match) return null;
+	const [, year, month, day, hour = "00", minute = "00", second = "00"] = match;
+	const exclusive = Number(hour) + Number(minute) + Number(second) === 0;
+	const last = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day) - (exclusive ? 1 : 0)));
+	return last.toISOString().slice(0, 10);
+}
+
 function whenLine(start, end, allDay, zone, locale) {
 	const format = (options) => new Intl.DateTimeFormat(locale, { ...options, timeZone: zone });
 	const weekday = format({ weekday: "short" }).format(start);
-	if (allDay) return `${weekday} · ${__("All day")}`;
+	if (allDay) {
+		const range = end && end > start ? format({ month: "short", day: "numeric" }).formatRange(start, end) : "";
+		// One day keeps its weekday; a span names its days instead.
+		const sameDay = !range || format({ dateStyle: "short" }).format(start) === format({ dateStyle: "short" }).format(end);
+		return `${sameDay ? weekday : range} · ${__("All day")}`;
+	}
 	const day = format({ year: "numeric", month: "numeric", day: "numeric" });
 	let time = format(TIME).format(start);
 	if (end && end > start) {
@@ -111,6 +127,7 @@ export function eventView(input, { zone: userZone, locale } = {}) {
 	const allDay = source.allDay === true || DATE_ONLY.test(String(start.text).trim());
 	const format = (options) => new Intl.DateTimeFormat(locale, { ...options, timeZone: zone }).format(startAt);
 	view.tile = { month: format({ month: "short" }), day: format({ day: "numeric" }) };
-	view.when = whenLine(startAt, toInstant(end.text, zone), allDay, zone, locale);
+	const endAt = allDay ? toInstant(lastAllDayDate(end.text), zone) : toInstant(end.text, zone);
+	view.when = whenLine(startAt, endAt, allDay, zone, locale);
 	return view;
 }

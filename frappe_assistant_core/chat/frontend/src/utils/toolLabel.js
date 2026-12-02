@@ -1,20 +1,26 @@
 import { __ } from "@/utils/i18n";
 
-// A tool name's words as a person reads them: "add_crm_activity" → "Add CRM Activity".
-const ACRONYMS = new Set(["crm", "pdf", "sql", "mcp", "api", "url", "hd", "id"]);
+// Words that stay upper case wherever a name is read as words: "add_crm_activity" → "Add CRM Activity",
+// "calendar_id" → "Calendar ID".
+const ACRONYMS = new Set([
+	"crm", "pdf", "sql", "mcp", "api", "url", "hd", "id", "html", "cc", "bcc", "uom", "gst", "po", "sku",
+]);
 
 export function titleWord(word) {
 	if (ACRONYMS.has(word.toLowerCase())) return word.toUpperCase();
 	return word.charAt(0).toUpperCase() + word.slice(1);
 }
 
-/** A fieldname as a form would label it: "default_currency" → "Default currency". */
+/** A fieldname as a form would label it: "default_currency" → "Default currency", "calendarId" → "Calendar ID". */
 export function fieldLabel(name) {
 	const words = String(name ?? "")
 		.replace(/([a-z0-9])([A-Z])/g, "$1 $2")
 		.replace(/[_\s]+/g, " ")
 		.trim()
-		.toLowerCase();
+		.toLowerCase()
+		.split(" ")
+		.map((word) => (ACRONYMS.has(word) ? word.toUpperCase() : word))
+		.join(" ");
 	return words.charAt(0).toUpperCase() + words.slice(1);
 }
 

@@ -20,9 +20,24 @@ const PREVIEW_CONFIG = {
 	FORBID_ATTR: ["style", "background", "poster", "srcset", "class", "id", "src"],
 };
 
-/** Sanitized HTML for previewing tool-supplied markup inside an approval card. */
+// A link in a preview opens in a new tab and never hands that page this one (window.opener).
+function openLinkSafely(node) {
+	if (node.tagName !== "A" || !node.hasAttribute("href")) return;
+	node.setAttribute("target", "_blank");
+	node.setAttribute("rel", "noopener noreferrer");
+}
+
+/**
+ * Sanitized HTML for previewing tool-supplied markup inside an approval card. The link hook is
+ * installed for this call only: DOMPurify is shared, and every other caller keeps its own links.
+ */
 export function htmlPreview(html) {
-	return DOMPurify.sanitize(html || "", PREVIEW_CONFIG);
+	DOMPurify.addHook("afterSanitizeAttributes", openLinkSafely);
+	try {
+		return DOMPurify.sanitize(html || "", PREVIEW_CONFIG);
+	} finally {
+		DOMPurify.removeHook("afterSanitizeAttributes", openLinkSafely);
+	}
 }
 
 /**

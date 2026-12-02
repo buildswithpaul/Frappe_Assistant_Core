@@ -1,4 +1,5 @@
-import { describe, it, expect } from "vitest";
+import DOMPurify from "dompurify";
+import { describe, it, expect, vi } from "vitest";
 
 import { htmlPreview, htmlPreviewReport } from "./htmlPreview";
 
@@ -67,5 +68,39 @@ describe("htmlPreviewReport", () => {
 			expect.arrayContaining(["IMG", "class"]),
 		);
 		expect(htmlPreviewReport("<p>plain</p>").removed.filter((entry) => entry.attribute)).toEqual([]);
+	});
+});
+
+describe("htmlPreview links", () => {
+	it("opens every link in a new tab with noopener noreferrer", () => {
+		const host = render('<p><a href="https://example.com/a">one</a> <a href="/b" target="_self" rel="opener">two</a></p>');
+		const links = [...host.querySelectorAll("a")];
+		expect(links).toHaveLength(2);
+		for (const link of links) {
+			expect(link.getAttribute("target")).toBe("_blank");
+			expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+		}
+	});
+
+	it("leaves an anchor with no href alone", () => {
+		const anchor = render('<a name="top">x</a>').querySelector("a");
+		expect(anchor.hasAttribute("target")).toBe(false);
+	});
+
+	it("does not leave the hook installed on the shared DOMPurify", () => {
+		htmlPreview("<a href='https://example.com'>x</a>");
+		// Another caller of the same DOMPurify keeps its links as written.
+		const other = DOMPurify.sanitize('<a href="https://example.com">x</a>');
+		expect(other).not.toContain("target");
+		expect(other).not.toContain("noopener");
+	});
+
+	it("removes the hook even when sanitizing throws", () => {
+		const spy = vi.spyOn(DOMPurify, "sanitize").mockImplementationOnce(() => {
+			throw new Error("boom");
+		});
+		expect(() => htmlPreview("<a href='https://x.test'>x</a>")).toThrow("boom");
+		spy.mockRestore();
+		expect(DOMPurify.sanitize('<a href="https://example.com">x</a>')).not.toContain("noopener");
 	});
 });

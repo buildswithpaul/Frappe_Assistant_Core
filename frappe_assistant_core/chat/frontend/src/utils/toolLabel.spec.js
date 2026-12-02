@@ -23,6 +23,30 @@ describe("fieldLabel", () => {
 	});
 });
 
+describe("fieldLabel acronyms", () => {
+	it("keeps the allowlisted acronyms upper case, wherever they sit", () => {
+		expect(fieldLabel("calendarId")).toBe("Calendar ID");
+		expect(fieldLabel("content_html")).toBe("Content HTML");
+		expect(fieldLabel("html_body")).toBe("HTML body");
+		expect(fieldLabel("pdf_url")).toBe("PDF URL");
+		expect(fieldLabel("cc")).toBe("CC");
+		expect(fieldLabel("bcc")).toBe("BCC");
+		for (const [name, label] of [["api_key", "API key"], ["uom", "UOM"], ["gst_rate", "GST rate"], ["customer_po", "Customer PO"], ["sku", "SKU"]]) {
+			expect(fieldLabel(name)).toBe(label);
+		}
+	});
+
+	it("leaves a word that only contains an acronym alone", () => {
+		expect(fieldLabel("provider")).toBe("Provider");
+		expect(fieldLabel("idle_time")).toBe("Idle time");
+		expect(fieldLabel("position")).toBe("Position");
+	});
+
+	it("reaches a connected app's tool name too", () => {
+		expect(humanToolName("get_event_by_id")).toBe("Get event by ID");
+	});
+});
+
 describe("humanToolName", () => {
 	it("splits snake_case and camelCase into sentence case", () => {
 		expect(humanToolName("create_event")).toBe("Create event");

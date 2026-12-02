@@ -29,7 +29,7 @@ describe("describeCondition", () => {
 	});
 
 	it("reads a bare field as set", () => {
-		expect(describeCondition("eval:doc.customer_po")).toBe("when Customer po is set");
+		expect(describeCondition("eval:doc.customer_po")).toBe("when Customer PO is set");
 	});
 
 	it("never guesses at anything else", () => {
