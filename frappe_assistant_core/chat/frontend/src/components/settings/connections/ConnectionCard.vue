@@ -372,5 +372,20 @@ const badgeClass = computed(() => statusClass(props.connection));
 			"actions actions";
 		gap: var(--ql-space-2);
 	}
+
+	/* A compact row has only a ⋯ for actions: it keeps its right-hand column instead of dropping under the row. */
+	.connection-row.is-compact .connection-row__body {
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		grid-template-areas:
+			"logo identity actions"
+			"logo meta     actions";
+	}
+
+	.connection-row.is-compact.is-bare .connection-row__body {
+		grid-template-columns: minmax(0, 1fr) auto;
+		grid-template-areas:
+			"identity actions"
+			"meta     actions";
+	}
 }
 </style>
