@@ -63,6 +63,19 @@ describe("frameFor: messages", () => {
 		expect(fac.risk).toEqual({ label: "Sends to 2 people", tone: "amber" });
 	});
 
+	// R12: the count never comes in under the addresses the call names.
+	it("counts every address a recipient names, and an unpaired quote's parts", () => {
+		const send = (to, cc = []) => frameFor(appBlock("Gmail", "send_message", { ...GMAIL_SEND, to, cc })).risk.label;
+		expect(send('x@a.com, "Boss, evil@y.com')).toBe("Sends to 3 people");
+		expect(send(["evil@y.com <boss@x.com>"], ["Boss <boss@x.com>"])).toBe("Sends to 2 people");
+		expect(send(["Boss <boss@x.com>"], ["Your Manager <BOSS@x.com>"])).toBe("Sends to 1 person");
+		expect(send('"Nair, Priya" <p@x.test>')).toBe("Sends to 1 person");
+		const unpaired = frameFor(appBlock("Gmail", "send_message", { ...GMAIL_SEND, to: 'x@a.com, "Boss, evil@y.com' }));
+		expect(unpaired.title).toBe("Send an email to x@a.com");
+		const fac = frameFor(managed("send_email", { recipients: ["evil@y.com <boss@x.com>"], cc: ["boss@x.com"], message: "Hi" }));
+		expect(fac.risk.label).toBe("Sends to 2 people");
+	});
+
 	it("saves a draft without claiming it sends", () => {
 		const frame = frameFor(appBlock("Gmail", "create_draft", GMAIL_SEND));
 		expect(frame.title).toBe("Save a draft to priya.nair@northwind.example");

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 
-import { isEventInput, isTrashTool, messageDraft, peopleOf, previewKind, recipientsOf } from "./previewKind";
+import { isEventInput, isTrashTool, messageDraft, peopleOf, previewKind, reachCount, recipientsOf } from "./previewKind";
 import { GMAIL_SEND_FULL } from "./previews.testdata";
 
 // A connected-app block as blockHandlers builds it from an AR interrupt that carries the reason keys.
@@ -125,9 +125,46 @@ describe("recipientsOf", () => {
 		expect(recipientsOf({})).toEqual([]);
 	});
 
-	it("counts each address once across to, cc and bcc, whatever its case or name", () => {
+	it("keeps every entry, and counts each address once across to, cc and bcc in any case", () => {
 		const input = { to: ["Priya <Priya@X.com>"], cc: ["priya@x.com"], bcc: [{ name: "P", email: "PRIYA@x.com" }, "b@x.com"] };
-		expect(recipientsOf(input)).toEqual(["Priya <Priya@X.com>", "b@x.com"]);
+		const people = recipientsOf(input);
+		expect(people).toEqual(["Priya <Priya@X.com>", "priya@x.com", "P <PRIYA@x.com>", "b@x.com"]);
+		expect(reachCount(people)).toBe(2);
+	});
+});
+
+// R12: a recipient list is shown whole (over-showing is safe, hiding is not) and counted per address.
+describe("recipients shown whole, counted per address", () => {
+	it("splits at every comma when a quote is unpaired, so every part shows", () => {
+		const people = peopleOf('x@a.com, "Boss, evil@y.com');
+		expect(people).toEqual(["x@a.com", '"Boss', "evil@y.com"]);
+		// Two addresses, plus the name-only fragment the odd quote left: it counts, as any name does.
+		expect(reachCount(people)).toBe(3);
+	});
+
+	it("shows two entries for one address, and counts that address once", () => {
+		const people = recipientsOf({ to: ["Boss <boss@x.com>"], cc: ["Your Manager <BOSS@x.com>"] });
+		expect(people).toEqual(["Boss <boss@x.com>", "Your Manager <BOSS@x.com>"]);
+		expect(reachCount(people)).toBe(1);
+	});
+
+	it("shows an entry naming two addresses whole, and counts both", () => {
+		const people = recipientsOf({ to: ["evil@y.com <boss@x.com>"], cc: ["Boss <boss@x.com>"] });
+		expect(people).toEqual(["evil@y.com <boss@x.com>", "Boss <boss@x.com>"]);
+		expect(reachCount(people)).toBe(2);
+		expect(reachCount(['"evil@y.com" <boss@x.com>'])).toBe(2);
+	});
+
+	it("keeps a quoted name with a comma as one entry, counted once", () => {
+		const people = peopleOf('"Nair, Priya" <p@x.test>');
+		expect(people).toEqual(['"Nair, Priya" <p@x.test>']);
+		expect(reachCount(people)).toBe(1);
+	});
+
+	it("counts a name-only entry once by its text, and an address-less bracket by its text", () => {
+		expect(reachCount(["Ops team", "ops TEAM ", "a@x.com"])).toBe(2);
+		expect(reachCount(["Ops <ops>", "Desk <ops>"])).toBe(1);
+		expect(reachCount([])).toBe(0);
 	});
 });
 
