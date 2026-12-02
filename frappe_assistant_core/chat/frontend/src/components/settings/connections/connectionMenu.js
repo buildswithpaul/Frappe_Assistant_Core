@@ -1,8 +1,8 @@
 import { __ } from "@/utils/i18n";
 
 /**
- * The ⋯ menu of a compact connection row, in the order of the standalone row's buttons.
- * Each key is the event the matching button emits, so a menu pick cannot diverge from a click.
+ * The ⋯ menu of a connection row. Each key is the event the page handles for that row, so a
+ * menu pick cannot diverge from the page's other controls.
  * The managed row can only be tested: it is not the user's to disable, edit or remove.
  */
 export function connectionMenuItems({ managed, enabled, handEntered }) {

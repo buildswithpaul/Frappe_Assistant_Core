@@ -42,15 +42,18 @@ const MIXED = [
 	{ name: "send", description: "Send a message", read_only: false },
 	{ name: "post", description: "Post an update", read_only: false },
 ];
-
-const ConfirmModal = {
-	name: "ConfirmModal",
-	props: ["open", "title"],
-	emits: ["confirm", "cancel"],
-	template: `<div v-if="open" data-test="confirm"><h3>{{ title }}</h3>
-		<button data-test="confirm-ok" @click="$emit('confirm')" />
-		<button data-test="confirm-cancel" @click="$emit('cancel')" /></div>`,
-};
+// Stands in for the page's one confirmation dialog (ConfirmDialog.vue); a panel that imported
+// another confirm component would show up as the real one and find no stub.
+vi.mock("../ConfirmDialog.vue", () => ({
+	default: {
+		name: "ConfirmDialog",
+		props: ["open", "title"],
+		emits: ["confirm", "cancel"],
+		template: `<div v-if="open" data-test="confirm"><h3>{{ title }}</h3>
+			<button data-test="confirm-ok" @click="$emit('confirm')" />
+			<button data-test="confirm-cancel" @click="$emit('cancel')" /></div>`,
+	},
+}));
 
 // The page's arrangement in miniature: one useToolSettings instance read by both the tab and the
 // access-level panel (ConnectionDetail does the same and re-reads on a status change).
@@ -69,7 +72,7 @@ const Host = defineComponent({
 });
 
 const mountTab = async (connection = CONNECTION) => {
-	const w = mount(Host, { props: { connection }, global: { stubs: { ConfirmModal } } });
+	const w = mount(Host, { props: { connection } });
 	await flushPromises();
 	return w;
 };
@@ -388,13 +391,14 @@ describe("ToolsTab", () => {
 		expect(w.text()).not.toContain("Supports background tasks");
 	});
 
-	it("offers Reconnect, not an error, when the probe says the access expired", async () => {
+	it("offers Sign in again, not an error, when the probe says the access expired", async () => {
 		// AR flips the row to Token Expired only after a probe fails to refresh, so
 		// the row can still read Active when the tab mounts.
 		api.connections.test.mockResolvedValue({ success: false, needs_reauth: true });
 		const w = await mountTab();
 		expect(w.find('[data-test="reauth-prompt"]').exists()).toBe(true);
 		expect(w.find('[data-test="error"]').exists()).toBe(false);
+		expect(w.find('[data-test="reauth-reconnect"]').text()).toBe("Sign in again");
 		await w.find('[data-test="reauth-reconnect"]').trigger("click");
 		expect(w.emitted("reconnect")[0]).toEqual(["Acme"]);
 	});

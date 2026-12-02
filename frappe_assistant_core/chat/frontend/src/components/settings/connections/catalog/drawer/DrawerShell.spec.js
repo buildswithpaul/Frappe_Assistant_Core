@@ -116,7 +116,7 @@ describe("DrawerShell", () => {
 
 	describe("a frappe-ui overlay a step opens", () => {
 		// A step that asks before it acts: its button opens a frappe-ui Dialog through v-model, as
-		// RemoveConfirmDialog is opened from the page. main.js installs the page's portal host.
+		// ConfirmDialog is opened from the page. main.js installs the page's portal host.
 		const StepWithDialog = {
 			setup() {
 				const open = ref(false);

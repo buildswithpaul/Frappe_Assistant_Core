@@ -40,7 +40,7 @@ const mountDetail = async (server) => {
 	const w = mount(ConnectionDetail, {
 		props: { server },
 		global: {
-			stubs: { RouterLink: { template: "<a><slot /></a>" }, RemoveConfirmDialog: true, ConnectWizard: true },
+			stubs: { RouterLink: { template: "<a><slot /></a>" }, ConfirmDialog: true, ConnectWizard: true },
 		},
 	});
 	await flushPromises();

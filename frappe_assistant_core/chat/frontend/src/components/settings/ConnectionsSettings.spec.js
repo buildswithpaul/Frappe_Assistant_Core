@@ -77,7 +77,7 @@ const mountSettings = () =>
 		global: {
 			stubs: {
 				ConnectWizard: true,
-				RemoveConfirmDialog: true,
+				ConfirmDialog: true,
 				ExternalClientsPanel: true,
 			},
 		},
@@ -413,6 +413,15 @@ describe("ConnectionsSettings view, before and after the page knows", () => {
 		expect(connectedCount(w).exists()).toBe(false);
 	});
 
+	it("leaves the count off while AR is unreachable, as the list says the connections are unavailable", async () => {
+		listConnectors.mockResolvedValue(catalog([notion]));
+		// Production: the FAC list endpoint answers ar_unreachable when AR cannot be reached, with no rows.
+		list.mockReset().mockResolvedValue({ connections: [], ar_unreachable: true });
+		const w = mountSettings();
+		await flushPromises();
+		expect(connectedCount(w).exists()).toBe(false);
+	});
+
 	it("stays on Browse after the user adds a connection from it", async () => {
 		listConnectors.mockResolvedValue(catalog([notion]));
 		list.mockReset().mockResolvedValue({ connections: [managedRow] });
@@ -483,7 +492,7 @@ describe("the Connections page title", () => {
 					"router-view": routerView,
 					ConnectWizard: true,
 					ExternalClientsPanel: true,
-					RemoveConfirmDialog: true,
+					ConfirmDialog: true,
 				},
 			},
 		});

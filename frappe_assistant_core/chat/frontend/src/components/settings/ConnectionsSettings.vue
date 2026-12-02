@@ -3,7 +3,7 @@
 		<ConnectionsHeader
 			v-model:query="query"
 			:view="view"
-			:connected-count="loading || loadError ? null : connections.length"
+			:connected-count="loading || loadError || arUnreachable ? null : connections.length"
 			:browse-available="browseAvailable"
 			@update:view="setView"
 			@connect-url="openWizard"
@@ -81,10 +81,12 @@
 			@close="closeWizard"
 		/>
 
-		<RemoveConfirmDialog
+		<ConfirmDialog
 			:open="Boolean(removeTarget || removeGroup)"
 			:title="removeGroup ? __('Remove {0}?', [removeGroup.title]) : __('Remove this connection?')"
 			:message="removeMessage"
+			:confirm-label="__('Remove')"
+			destructive
 			@confirm="confirmRemove"
 			@cancel="cancelRemove"
 		/>
@@ -102,7 +104,7 @@ import ConnectedList from "./connections/ConnectedList.vue";
 import ConnectedOverview from "./connections/ConnectedOverview.vue";
 import ConnectionForm from "./connections/ConnectionForm.vue";
 import ConnectWizard from "./connections/ConnectWizard.vue";
-import RemoveConfirmDialog from "./connections/RemoveConfirmDialog.vue";
+import ConfirmDialog from "./connections/ConfirmDialog.vue";
 import ConnectorCatalog from "./connections/catalog/ConnectorCatalog.vue";
 import ConnectorDrawer from "./connections/catalog/ConnectorDrawer.vue";
 import CustomUrlTile from "./connections/catalog/CustomUrlTile.vue";
@@ -111,8 +113,8 @@ import { useConnectionsPage } from "./connections/useConnectionsPage";
 import { useConnectionsView } from "./connections/useConnectionsView";
 
 // The root carries the page's frappe-ui scope: its components, and the FAC markup between them,
-// take frappe-ui's base rules from here. Only DrawerShell keeps a scope of its own, as it
-// teleports to body.
+// take frappe-ui's base rules from here. DrawerShell stays in place (position: fixed, not
+// teleported) and carries the scope itself; overlays opened from the page use the page's portal host.
 
 const router = useRouter();
 const userStore = useUserStore();

@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { ref } from "vue";
 import { INTERNAL_TOOLS, createBlockHandlers } from "./blockHandlers";
 
@@ -243,5 +243,19 @@ describe("recordInteractionDecision with don't-ask-again", () => {
 			{ interruptId: "i-a", response: "trust" },
 			{ interruptId: "i-b", response: "rejected" },
 		]);
+	});
+});
+
+describe("handleToolCancelled", () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	it("words a cancel that carries no message through the page's translator", () => {
+		// Production: the page defines window.__ when a translation dictionary is loaded.
+		vi.stubGlobal("__", (text) => `«${text}»`);
+		const msgs = [{ role: "assistant", isStreaming: true, blocks: [], _requestId: "req-1" }];
+		const handlers = makeHandlers(msgs);
+		handlers.handleToolCallStart({ tool_id: "tu-1", tool_name: "run_script", input: {} });
+		handlers.handleToolCancelled({ tool_id: "tu-1" });
+		expect(msgs[0].blocks.find((b) => b.id === "tu-1").result.message).toBe("«Tool execution was cancelled»");
 	});
 });

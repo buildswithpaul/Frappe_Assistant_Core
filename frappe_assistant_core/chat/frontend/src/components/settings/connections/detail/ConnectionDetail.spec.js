@@ -81,7 +81,7 @@ const mountDetail = async (server) => {
 		global: {
 			stubs: {
 				RouterLink: { props: ["to"], template: "<a><slot /></a>" },
-				RemoveConfirmDialog: true,
+				ConfirmDialog: true,
 				ConnectWizard: true,
 			},
 		},
@@ -183,7 +183,7 @@ describe("ConnectionDetail", () => {
 	it("leaves for the list after a confirmed removal", async () => {
 		const w = await mountDetail("Acme");
 		await w.find('[data-test="remove"]').trigger("click");
-		await w.findComponent({ name: "RemoveConfirmDialog" }).vm.$emit("confirm");
+		await w.findComponent({ name: "ConfirmDialog" }).vm.$emit("confirm");
 		await flushPromises();
 		expect(api.connections.remove).toHaveBeenCalledWith("Acme");
 		expect(replace).toHaveBeenCalledWith({ name: "connections" });
@@ -193,7 +193,7 @@ describe("ConnectionDetail", () => {
 		api.connections.remove.mockRejectedValueOnce(new Error("nope"));
 		const w = await mountDetail("Acme");
 		await w.find('[data-test="remove"]').trigger("click");
-		await w.findComponent({ name: "RemoveConfirmDialog" }).vm.$emit("confirm");
+		await w.findComponent({ name: "ConfirmDialog" }).vm.$emit("confirm");
 		await flushPromises();
 		expect(replace).not.toHaveBeenCalledWith({ name: "connections" });
 	});

@@ -13,12 +13,11 @@
 			@choose="chooseLevel"
 		/>
 
-		<ConfirmModal
+		<ConfirmDialog
 			:open="Boolean(pendingLevel)"
 			:title="confirmTitle"
 			:message="__('Every tool that makes changes will follow the level you chose.')"
 			:confirm-label="__('Replace')"
-			:cancel-label="__('Cancel')"
 			@confirm="confirmLevel"
 			@cancel="pendingLevel = null"
 		/>
@@ -27,8 +26,8 @@
 
 <script setup>
 import { computed, ref } from "vue";
-import ConfirmModal from "@/components/common/ConfirmModal.vue";
 import { __ } from "@/utils/i18n";
+import ConfirmDialog from "../ConfirmDialog.vue";
 import AccessLevelCard from "./AccessLevelCard.vue";
 import { levelWrites } from "./accessLevel";
 

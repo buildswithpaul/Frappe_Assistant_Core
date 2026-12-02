@@ -16,7 +16,7 @@
 				data-test="reauth-reconnect"
 				@click="$emit('reconnect', connection.server_name)"
 			>
-				{{ __("Reconnect") }}
+				{{ __("Sign in again") }}
 			</button>
 		</div>
 
