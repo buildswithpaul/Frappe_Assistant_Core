@@ -4,6 +4,7 @@ from unittest.mock import ANY, create_autospec, patch
 import frappe
 from assistant_runtime_sdk import ARAPIError, AssistantRuntimeClient
 
+from frappe_assistant_core.chat import icon_url
 from frappe_assistant_core.chat.api import connectors
 from frappe_assistant_core.chat.tests.test_connection_capabilities import missing_method
 from frappe_assistant_core.tests.base_test import BaseAssistantTest
@@ -50,11 +51,25 @@ class TestConnectorsApi(BaseAssistantTest):
         self.client.list_connectors.return_value = {
             "connectors": [{"slug": str(i), "icon": icon} for i, icon in enumerate(cases)]
         }
-        with patch.object(connectors, "get_fac_cloud_url", return_value="https://ar.example"):
+        with patch.object(icon_url, "get_fac_cloud_url", return_value="https://ar.example"):
             listed = connectors.list_connectors()["connectors"]
         for row, (icon, expected) in zip(listed, cases.items()):
             with self.subTest(icon=icon):
                 self.assertEqual(row["icon"], expected)
+
+    def test_app_icons_resolve_and_unsafe_ones_drop(self):
+        # AR's catalog sends each app's icon as a site-relative path; a hostile catalog could send others.
+        icons = ["/files/g.svg", "https://cdn.example/g.svg", "http://x/g.svg", "javascript:alert(1)", None]
+        apps = [{"key": str(i), "icon": icon} for i, icon in enumerate(icons)]
+        self.client.list_connectors.return_value = {
+            "connectors": [{"slug": "a", "apps": apps}, {"slug": "b"}, {"slug": "c", "apps": [{"key": "k"}]}]
+        }
+        with patch.object(icon_url, "get_fac_cloud_url", return_value="https://ar.example"):
+            rows = connectors.list_connectors()["connectors"]
+        expected = ["https://ar.example/files/g.svg", "https://cdn.example/g.svg", None, None, None]
+        self.assertEqual([app["icon"] for app in rows[0]["apps"]], expected)
+        self.assertNotIn("apps", rows[1])
+        self.assertIsNone(rows[2]["apps"][0]["icon"])
 
     def test_an_ar_without_the_catalog_reads_unsupported(self):
         self.client.list_connectors.side_effect = ARAPIError("not found", status_code=404)
