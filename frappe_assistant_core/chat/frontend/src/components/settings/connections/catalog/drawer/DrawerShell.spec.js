@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
+import { h } from "vue";
+import { Dialog } from "frappe-ui";
+import { installFrappeUiPortal } from "@/plugins/frappeUiPortal";
 import DrawerShell from "./DrawerShell.vue";
 
 const mountShell = () =>
@@ -97,6 +100,23 @@ describe("DrawerShell", () => {
 	it("sits inside the frappe-ui scope, which the panel's controls are styled by", () => {
 		const w = mountShell();
 		expect(w.find('[data-test="drawer"]').classes()).toContain("fac-fui");
+	});
+
+	it("opens a frappe-ui overlay from a step inside the drawer's layer, not under it", async () => {
+		// A step may use frappe-ui's Dialog, Dropdown or Tooltip, which teleport to the portal host
+		// main.js installs; that host sits under the drawer's z-index, so the overlay opened behind it.
+		const w = mount(DrawerShell, {
+			props: { labelledby: "drawer-title" },
+			slots: { default: () => h(Dialog, { open: true, title: "Remove this connection?" }) },
+			global: { plugins: [{ install: installFrappeUiPortal }] },
+			attachTo: document.body,
+		});
+		await flushPromises();
+		const overlay = [...document.querySelectorAll('[role="dialog"]')].find((el) => el !== w.find('[role="dialog"]').element);
+		expect(overlay.textContent).toContain("Remove this connection?");
+		expect(w.find('[data-test="drawer"]').element.contains(overlay)).toBe(true);
+		expect(w.find('[role="dialog"]').element.contains(overlay)).toBe(false);
+		w.unmount();
 	});
 
 	describe("motion", () => {
