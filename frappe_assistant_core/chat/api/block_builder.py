@@ -41,6 +41,10 @@ INTERNAL_TOOLS = frozenset(
     }
 )
 
+# Keys AR puts in an approval's reason for a connected app's tool or confirmation; each is copied to
+# the interaction block under the same name.
+APP_REASON_KEYS = ("app", "app_tool", "required", "ar_kind", "allow_label", "deny_label", "allow_value")
+
 MAX_EMIT_RESULT_CHARS = 8000
 _TRUNCATION_SUFFIX = "\n\n…[truncated — full result available on reload]"
 # Keys that drive client-side rendering (tool_call block result + generated-document
@@ -383,23 +387,25 @@ class BlockBuilder:
         reason = interrupts[0].get("reason", {}) if interrupts else {}
         interaction_type = reason.get("type", "approval")
 
-        self.blocks.append(
-            {
-                "type": "interaction",
-                "id": tool_id,
-                "interactionType": interaction_type,
-                "tool_name": tool_name or "",
-                "input": tool_input or {},
-                "question": reason.get("question") or reason.get("action", ""),
-                "options": reason.get("options", []),
-                "description": reason.get("description"),
-                "interrupts": interrupts,
-                "action": reason.get("action") or reason.get("question", ""),
-                "status": "pending",
-                "isExpanded": False,
-                "startTime": _now_iso(),
-            }
-        )
+        block = {
+            "type": "interaction",
+            "id": tool_id,
+            "interactionType": interaction_type,
+            "tool_name": tool_name or "",
+            "input": tool_input or {},
+            "question": reason.get("question") or reason.get("action", ""),
+            "options": reason.get("options", []),
+            "description": reason.get("description"),
+            "interrupts": interrupts,
+            "action": reason.get("action") or reason.get("question", ""),
+            "status": "pending",
+            "isExpanded": False,
+            "startTime": _now_iso(),
+        }
+        # AR's connected-app keys. The live socket path lifts them to the block's top level under
+        # these names (blockHandlers.js); the rebuilt block must carry them too.
+        block.update({key: reason[key] for key in APP_REASON_KEYS if reason.get(key) is not None})
+        self.blocks.append(block)
 
     def add_text(self, content: str) -> None:
         """Add text content, merging consecutive text into one block."""

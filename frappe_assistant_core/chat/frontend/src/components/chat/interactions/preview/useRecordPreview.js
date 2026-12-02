@@ -1,5 +1,6 @@
 import { ref } from "vue";
 import { api } from "@/api/client";
+import { reasonField } from "@/utils/toolNames";
 import { flattenInput } from "../helpers";
 import { updateChanges } from "./updateChanges";
 
@@ -13,7 +14,7 @@ const isDecided = (block) => Boolean(block.decision) || (block.status != null &&
  * record may already hold what was approved, or be gone, so it keeps the call's own values.
  */
 export function recordTarget(block, kind) {
-	if (!block || block.app_tool || isDecided(block) || !["delete", "update"].includes(kind)) return null;
+	if (!block || reasonField(block, "app_tool") || isDecided(block) || !["delete", "update"].includes(kind)) return null;
 	const { doctype, name, docname } = flattenInput(block.input || {});
 	const id = name ?? docname;
 	if (typeof doctype !== "string" || !doctype || id == null || id === "") return null;

@@ -7,6 +7,7 @@
  */
 
 import { isMessageTool } from "@/utils/messageTools";
+import { reasonField } from "@/utils/toolNames";
 import { updateChanges } from "./updateChanges";
 
 // A connected app's own tool names (AR's reason.app_tool) that send, draft or answer a message.
@@ -128,7 +129,7 @@ function isAppMessage(appTool, input) {
 export function previewKind(block) {
 	if (!block) return null;
 	const input = isObject(block.input) ? block.input : {};
-	const appTool = String(block.app_tool || "").toLowerCase();
+	const appTool = String(reasonField(block, "app_tool") || "").toLowerCase();
 	// FAC's own tools arrive unprefixed and with no app_tool; a second FAC connection's
 	// `prod_delete_document` is another site's record, which this site cannot preview.
 	const managed = !appTool;
