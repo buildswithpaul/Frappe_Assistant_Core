@@ -23,7 +23,9 @@ const open = async (w) => {
 	return w;
 };
 
-const row = (w, name) => w.findAll('[data-test="tool-row"]').find((r) => r.text().startsWith(name));
+// Rows show readable names, so find them by the raw name each one carries in its title.
+const row = (w, name) =>
+	w.findAll('[data-test="tool-row"]').find((r) => r.find('[data-test="tool-name"]').attributes("title") === name);
 
 describe("FineTuneTools", () => {
 	it("starts collapsed and summarises the exceptions", () => {
@@ -101,5 +103,49 @@ describe("FineTuneTools", () => {
 		expect(w.find('[data-test="group-switch-change"]').exists()).toBe(false);
 		await w.find('[data-test="filter"]').setValue("  ");
 		expect(w.find('[data-test="group-switch-change"]').exists()).toBe(true);
+	});
+
+	describe("readable tool rows", () => {
+		const RAW = "apply_sensitive_thread_label";
+		const readable = (description) => {
+			const tools = [{ name: RAW, description, read_only: false, background: false }];
+			const state = { [RAW]: { kind: "change", on: true, asks: false } };
+			return open(mountList({ tools, state }));
+		};
+
+		it("shows a readable name, with the raw name in title and aria-label", async () => {
+			const w = await readable("Apply a label.");
+			const name = w.find('[data-test="tool-name"]');
+			expect(name.text()).toBe("Apply sensitive thread label");
+			expect(name.attributes("title")).toBe(RAW);
+			expect(w.find('[data-test="tool-switch"]').attributes("aria-label")).toBe(
+				`Use Apply sensitive thread label (${RAW})`
+			);
+		});
+
+		it("shows the first plain sentence of the description", async () => {
+			const w = await readable("Apply a `label` to a thread. Needs the thread id.");
+			expect(w.find('[data-test="tool-description"]').text()).toBe("Apply a label to a thread.");
+		});
+
+		it("renders no description line when nothing is left of it", async () => {
+			const w = await readable("``");
+			expect(w.find('[data-test="tool-description"]').exists()).toBe(false);
+		});
+
+		it("filters on the raw name and the raw description", async () => {
+			const many = Array.from({ length: 13 }, (_, i) => ({
+				name: `tool_${i}`,
+				description: i === 3 ? "Needs the `zebra` flag." : "",
+				read_only: true,
+				background: false,
+			}));
+			const state = Object.fromEntries(many.map((t) => [t.name, { kind: "read", on: true, asks: false }]));
+			const w = await open(mountList({ tools: many, state }));
+			await w.find('[data-test="filter"]').setValue("tool_7");
+			expect(w.findAll('[data-test="tool-row"]')).toHaveLength(1);
+			await w.find('[data-test="filter"]').setValue("`zebra`");
+			expect(w.findAll('[data-test="tool-row"]')).toHaveLength(1);
+		});
 	});
 });
