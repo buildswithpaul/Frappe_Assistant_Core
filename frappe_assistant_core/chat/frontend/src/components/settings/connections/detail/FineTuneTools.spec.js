@@ -72,6 +72,35 @@ describe("FineTuneTools", () => {
 		expect(w.findAll('[data-test="tool-row"]')).toHaveLength(1);
 	});
 
+	describe("the filter", () => {
+		const filler = Array.from({ length: 12 }, (_, i) => ({
+			name: `tool_${i}`,
+			description: "",
+			read_only: true,
+			background: false,
+		}));
+		const calendar = { name: "list_calendar_events", description: null, read_only: true, background: false };
+		const many = [...filler, calendar];
+		const state = Object.fromEntries(many.map((t) => [t.name, { kind: "read", on: true, asks: false }]));
+		const filtered = async (text) => {
+			const w = await open(mountList({ tools: many, state }));
+			await w.find('[data-test="filter"]').setValue(text);
+			return w;
+		};
+
+		it("matches the readable name a row shows, not only the raw one", async () => {
+			const w = await filtered("calendar events");
+			expect(w.findAll('[data-test="tool-row"]')).toHaveLength(1);
+			expect(w.find('[data-test="tool-name"]').text()).toBe("List calendar events");
+		});
+
+		it("copes with a tool whose description is null", async () => {
+			const w = await filtered("zzz");
+			expect(w.findAll('[data-test="tool-row"]')).toHaveLength(0);
+			expect(w.text()).toContain("No tool matches");
+		});
+	});
+
 	it("emits a switch change and keeps showing the stored state", async () => {
 		const w = await open(mountList());
 		const input = row(w, "post").find('[data-test="tool-switch"]');

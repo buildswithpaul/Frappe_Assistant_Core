@@ -67,6 +67,7 @@
 <script setup>
 import { computed, ref } from "vue";
 import { __ } from "@/utils/i18n";
+import { humanToolName } from "@/utils/toolLabel";
 import FineTuneRow from "./FineTuneRow.vue";
 
 const FILTER_THRESHOLD = 12;
@@ -103,7 +104,9 @@ function matchesQuery(tool) {
 	return (
 		!needle ||
 		tool.name.toLowerCase().includes(needle) ||
-		tool.description.toLowerCase().includes(needle)
+		// The row shows the readable name, so that is what the person types.
+		humanToolName(tool.name).toLowerCase().includes(needle) ||
+		(tool.description ?? "").toLowerCase().includes(needle)
 	);
 }
 
