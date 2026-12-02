@@ -1,7 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { defineComponent } from "vue";
+
+const route = vi.hoisted(() => ({ query: {} }));
+const push = vi.hoisted(() => vi.fn());
 
 vi.mock("@/api/client", () => {
 	const api = {
@@ -9,6 +12,7 @@ vi.mock("@/api/client", () => {
 			list: vi.fn(),
 			remove: vi.fn().mockResolvedValue({ success: true }),
 			setEnabled: vi.fn().mockResolvedValue({ success: true }),
+			getConnectSession: vi.fn(),
 		},
 		templates: { getAll: vi.fn() },
 	};
@@ -16,11 +20,12 @@ vi.mock("@/api/client", () => {
 });
 vi.mock("vue-router", async (importOriginal) => ({
 	...(await importOriginal()),
-	useRoute: () => ({ query: {} }),
-	useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+	useRoute: () => route,
+	useRouter: () => ({ replace: vi.fn(), push }),
 }));
 
 import api from "@/api/client";
+import { useConnectionsStore } from "@/stores/connectionsStore";
 import { useTemplateStore } from "@/stores/templateStore";
 import { useConnectionsPage } from "./useConnectionsPage";
 
@@ -80,4 +85,78 @@ describe("useConnectionsPage keeps the prompt catalog current", () => {
 			expect(templateStore.templates).toEqual([githubPrompt]);
 		});
 	}
+});
+
+describe("useConnectionsPage add panel", () => {
+	const google = { slug: "google-workspace", title: "Google Workspace", apps: [{ app_key: "gmail" }] };
+	const entry = (over = {}) => ({ appKey: "gmail", serverName: null, connector: google, ...over });
+
+	beforeEach(() => {
+		setActivePinia(createPinia());
+		vi.clearAllMocks();
+		route.query = {};
+		api.connections.list.mockResolvedValue({ connections: [] });
+	});
+
+	afterEach(() => {
+		document.body.innerHTML = "";
+	});
+
+	it("opens on the connector and the app that was chosen", async () => {
+		const page = await mountPage();
+		page.openAddPanel({ connector: google, chosenAppKey: "gmail" });
+		expect(page.addPanel.value).toEqual({ connector: google, chosenAppKey: "gmail", handle: null });
+		page.closeAddPanel();
+		expect(page.addPanel.value).toBeNull();
+	});
+
+	it("an app card opens the panel, or the detail page when the app is already connected", async () => {
+		const page = await mountPage();
+		page.openApp(entry());
+		expect(page.addPanel.value).toMatchObject({ connector: google, chosenAppKey: "gmail" });
+		expect(push).not.toHaveBeenCalled();
+
+		page.closeAddPanel();
+		page.openApp(entry({ serverName: "Gmail" }));
+		expect(page.addPanel.value).toBeNull();
+		expect(push).toHaveBeenCalledWith({ name: "connection", params: { server: "Gmail" } });
+	});
+
+	it("a locked app still opens the panel, which is where its plan is explained", async () => {
+		const page = await mountPage();
+		page.openApp(entry({ connector: { ...google, plan_allowed: false }, locked: true }));
+		expect(page.addPanel.value.connector.slug).toBe("google-workspace");
+	});
+
+	it("closing returns focus to the control that opened the panel", async () => {
+		const page = await mountPage();
+		const opener = document.body.appendChild(document.createElement("button"));
+		opener.focus();
+		page.openAddPanel({ connector: google });
+		// The panel takes focus on mount (DrawerShell).
+		const inside = document.body.appendChild(document.createElement("button"));
+		inside.focus();
+		await page.closeAddPanel();
+		expect(document.activeElement).toBe(opener);
+	});
+
+	it("closing without a known opener leaves focus alone instead of throwing", async () => {
+		// Safari does not focus a clicked button, so the opener can be <body>.
+		const page = await mountPage();
+		page.openAddPanel({ connector: google });
+		await expect(page.closeAddPanel()).resolves.toBeUndefined();
+	});
+
+	it("a resumed sign-in opens the panel on review before the catalog loads", async () => {
+		// AR's callback returns to ?connect=<handle>; the catalog request has not answered yet.
+		route.query = { connect: "h1" };
+		api.connections.getConnectSession.mockResolvedValue({ status: "Authorized", connector: "google-workspace" });
+		const page = await mountPage();
+		expect(useConnectionsStore().connectors).toEqual([]);
+		expect(page.addPanel.value.handle).toBe("h1");
+		expect(page.panelConnector.value.apps).toEqual([]);
+		// Once the catalog answers, the panel reads the connector from it.
+		useConnectionsStore().connectors = [google];
+		expect(page.panelConnector.value.apps).toHaveLength(1);
+	});
 });

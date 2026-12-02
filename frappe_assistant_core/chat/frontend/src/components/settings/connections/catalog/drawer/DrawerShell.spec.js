@@ -14,6 +14,7 @@ const mountShell = () =>
 
 describe("DrawerShell", () => {
 	afterEach(() => {
+		vi.unstubAllGlobals();
 		document.body.innerHTML = "";
 		document.body.style.overflow = "";
 	});
@@ -91,5 +92,35 @@ describe("DrawerShell", () => {
 		expect(document.body.style.overflow).toBe("hidden");
 		w.unmount();
 		expect(document.body.style.overflow).toBe("auto");
+	});
+
+	it("sits inside the frappe-ui scope, which the panel's controls are styled by", () => {
+		const w = mountShell();
+		expect(w.find('[data-test="drawer"]').classes()).toContain("fac-fui");
+	});
+
+	describe("motion", () => {
+		// The browser reports the user's setting through matchMedia; jsdom has none.
+		const preferReducedMotion = (reduce) =>
+			vi.stubGlobal("matchMedia", (query) => ({
+				matches: reduce && query === "(prefers-reduced-motion: reduce)",
+				addEventListener: () => {},
+				removeEventListener: () => {},
+			}));
+
+		it("the panel slides in unless the user prefers reduced motion", () => {
+			preferReducedMotion(false);
+			expect(mountShell().find('[data-test="drawer"]').attributes("data-motion")).toBe("slide");
+			document.body.innerHTML = "";
+			preferReducedMotion(true);
+			const w = mountShell();
+			expect(w.find('[data-test="drawer"]').attributes("data-motion")).toBe("none");
+			// Still a working dialog: only the slide is off.
+			expect(w.find('[role="dialog"]').exists()).toBe(true);
+		});
+
+		it("slides when the browser cannot say what the user prefers", () => {
+			expect(mountShell().find('[data-test="drawer"]').attributes("data-motion")).toBe("slide");
+		});
 	});
 });

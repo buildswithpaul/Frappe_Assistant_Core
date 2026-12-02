@@ -105,8 +105,19 @@
 			class="connections-view"
 			data-test="browse-view"
 		>
-			<ConnectorCatalog @custom="openWizard" />
+			<ConnectorCatalog @open-app="openApp" @custom="openWizard" />
 		</div>
+
+		<!-- Page level, so it outlives a tab switch and a resumed sign-in can open it unasked. -->
+		<ConnectorDrawer
+			v-if="addPanel"
+			:key="addPanel.handle || `${addPanel.connector.slug}:${addPanel.chosenAppKey ?? ''}`"
+			:connector="panelConnector"
+			:handle="addPanel.handle || ''"
+			:chosen-app-key="addPanel.chosenAppKey"
+			@added="onConnectorAdded"
+			@close="closeAddPanel"
+		/>
 
 		<ConnectWizard
 			v-if="wizardOpen"
@@ -140,6 +151,7 @@ import ConnectionForm from "./connections/ConnectionForm.vue";
 import ExternalClientsPanel from "./connections/ExternalClientsPanel.vue";
 import ConnectWizard from "./connections/ConnectWizard.vue";
 import ConnectorCatalog from "./connections/catalog/ConnectorCatalog.vue";
+import ConnectorDrawer from "./connections/catalog/ConnectorDrawer.vue";
 import CustomUrlTile from "./connections/catalog/CustomUrlTile.vue";
 import ConnectionsViewSwitch from "./connections/ConnectionsViewSwitch.vue";
 import ConfirmModal from "@/components/common/ConfirmModal.vue";
@@ -168,7 +180,11 @@ const {
 	wizardOpen,
 	wizardHandle,
 	wizardReauth,
-	drawerHandle,
+	addPanel,
+	panelConnector,
+	closeAddPanel,
+	openApp,
+	onConnectorAdded,
 	reload,
 	testConnection,
 	toggleEnabled,
@@ -187,9 +203,12 @@ const {
 const { view, setView, browseAvailable } = useConnectionsView();
 
 // A connector's OAuth return lands on Browse, where its sign-in began.
-watch(drawerHandle, (handle) => {
-	if (handle) setView("browse");
-});
+watch(
+	() => addPanel.value?.handle,
+	(handle) => {
+		if (handle) setView("browse");
+	}
+);
 
 // The catalog (loaded once by ConnectorCatalog into the store) supplies each
 // group's icon and title; a retired connector falls back to its slug.

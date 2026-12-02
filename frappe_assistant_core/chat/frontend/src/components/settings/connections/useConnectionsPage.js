@@ -1,4 +1,4 @@
-import { computed, onMounted, ref } from "vue";
+import { computed, nextTick, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import api from "@/api/client";
 import { useToast } from "@/composables/useToast";
@@ -23,9 +23,11 @@ export function useConnectionsPage() {
 	const wizardHandle = ref("");
 	const wizardReauth = ref("");
 
-	// A ?connect= sign-in that belongs to a catalog connector reopens its drawer.
-	const drawerHandle = ref("");
-	const drawerConnector = ref("");
+	// The add-an-app panel: { connector, chosenAppKey, handle } while open. A ?connect= sign-in
+	// that belongs to a catalog connector reopens it (handle set), without any click.
+	const addPanel = ref(null);
+	// Where focus goes back to when the panel closes; null when nothing was focused.
+	let panelOpener = null;
 
 	const busy = ref(null);
 	const removeTarget = ref(null);
@@ -234,15 +236,50 @@ export function useConnectionsPage() {
 		await reload();
 	}
 
-	function onConnectorAdded(serverNames) {
+	// The panel's connector, read from the catalog when it has answered, so app states stay
+	// current; a resumed sign-in opened before the catalog loaded has only a slug until then.
+	const panelConnector = computed(() => {
+		const connector = addPanel.value?.connector;
+		return store.connectors.find((c) => c.slug === connector?.slug) || connector || null;
+	});
+
+	// Opened from a card, focus is on the card's button; Safari does not focus a clicked
+	// button, and a resumed sign-in opens with no click at all, so those have no opener.
+	function openAddPanel({ connector, chosenAppKey = null, handle = null }) {
+		if (!addPanel.value) {
+			const active = document.activeElement;
+			panelOpener = active && active !== document.body ? active : null;
+		}
+		addPanel.value = { connector, chosenAppKey, handle };
+	}
+
+	async function closeAddPanel() {
+		const opener = panelOpener;
+		panelOpener = null;
+		addPanel.value = null;
+		// After the panel has left the DOM, or its own focus handling would win.
+		await nextTick();
+		if (opener?.isConnected) opener.focus();
+	}
+
+	// A connected app has its detail page; any other, locked included, opens the panel, which
+	// is where a locked app's plan is explained.
+	function openApp(entry) {
+		if (entry.serverName) openDetail(entry.serverName);
+		else openAddPanel({ connector: entry.connector, chosenAppKey: entry.appKey });
+	}
+
+	async function onConnectorAdded(serverNames) {
+		closeAddPanel();
 		refreshTemplates();
+		await store.load({ force: true });
 		const count = serverNames?.length || 0;
 		if (count > 1) showSuccess(__("Added {0} apps.", [count]));
 		else showSuccess(count === 1 ? __("Added 1 app.") : __("Connected."));
 	}
 
 	// The session says which flow started it: a connector's sign-in goes back
-	// to its drawer, anything else (or a session that can't be read) to the
+	// to its panel, anything else (or a session that can't be read) to the
 	// wizard, which reports the problem itself.
 	async function routeConnectHandle(handle) {
 		let session = null;
@@ -252,8 +289,11 @@ export function useConnectionsPage() {
 			// The wizard re-reads the session and shows why it failed.
 		}
 		if (session?.connector) {
-			drawerConnector.value = session.connector;
-			drawerHandle.value = handle;
+			// The catalog may not have loaded yet: the panel opens on the slug alone and
+			// panelConnector swaps in the catalog's entry when it arrives.
+			const slug = session.connector;
+			const connector = store.connectors.find((c) => c.slug === slug) || { slug, title: slug, apps: [] };
+			openAddPanel({ connector, handle });
 			return;
 		}
 		wizardHandle.value = handle;
@@ -299,7 +339,7 @@ export function useConnectionsPage() {
 		if (!handle) return;
 		// Reconstruct the modal the OAuth round trip left behind, then drop the
 		// param: left in place, a refresh would resume a session already spent.
-		// Awaited, so a view change the resumed drawer makes builds on the cleaned query.
+		// Awaited, so a view change the resumed panel makes builds on the cleaned query.
 		const { connect, ...rest } = route.query;
 		await router.replace({ query: rest });
 		await routeConnectHandle(String(handle));
@@ -326,8 +366,11 @@ export function useConnectionsPage() {
 		wizardOpen,
 		wizardHandle,
 		wizardReauth,
-		drawerHandle,
-		drawerConnector,
+		addPanel,
+		panelConnector,
+		openAddPanel,
+		closeAddPanel,
+		openApp,
 		onConnectorAdded,
 		reload,
 		testConnection,

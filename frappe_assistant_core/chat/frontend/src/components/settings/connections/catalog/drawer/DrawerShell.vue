@@ -1,5 +1,11 @@
 <template>
-	<div class="drawer-shell" :data-layout="layout" data-test="drawer" @click.self="$emit('close')">
+	<div
+		:class="['drawer-shell', FUI_SCOPE]"
+		:data-layout="layout"
+		:data-motion="motion"
+		data-test="drawer"
+		@click.self="$emit('close')"
+	>
 		<aside
 			ref="panelRef"
 			class="drawer-shell__panel"
@@ -32,11 +38,14 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { FUI_SCOPE } from "@/constants/frappeUiScope";
 import { __ } from "@/utils/i18n";
 import { useIsMobile } from "@/composables/useIsMobile";
 
-// The drawer's furniture: scrim, panel, close control, focus trap, Escape and
-// the page scroll lock. A side panel on desktop, a bottom sheet up to 640 px.
+// The drawer's furniture: blurred backdrop, panel, close control, focus trap, Escape and
+// the page scroll lock. A floating side panel on desktop, a bottom sheet up to 640 px. The root
+// carries the frappe-ui scope, so whatever a step puts inside (Button, Checkbox…) is styled.
+// Shared by the add-an-app panel and the Connect by URL wizard.
 defineProps({
 	// The id of the heading the header slot renders.
 	labelledby: { type: String, default: "" },
@@ -50,6 +59,9 @@ const FOCUSABLE =
 const panelRef = ref(null);
 const { isMobile } = useIsMobile(641);
 const layout = computed(() => (isMobile.value ? "sheet" : "side"));
+
+// Said once, when the panel opens: a user who changes the setting mid-panel gets it next time.
+const motion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "none" : "slide";
 
 let pageOverflow = "";
 
@@ -102,29 +114,42 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .drawer-shell {
+	--drawer-ease: cubic-bezier(0.32, 0.72, 0, 1);
 	position: fixed;
 	inset: 0;
 	display: flex;
 	justify-content: flex-end;
 	/* The scrim every settings overlay uses (WizardShell, MemberDrawer): theme-neutral. */
 	background: rgba(0, 0, 0, 0.45);
+	-webkit-backdrop-filter: blur(1.5px);
+	backdrop-filter: blur(1.5px);
 	z-index: 1200;
 }
 
+/* Floating, 8px clear of the window edges, as in the approved mockup. */
 .drawer-shell__panel {
 	display: flex;
 	flex-direction: column;
-	width: 420px;
-	max-width: 100%;
-	height: 100%;
+	width: min(480px, calc(100% - 16px));
+	margin: 8px;
+	height: calc(100% - 16px);
 	overflow: hidden;
 	background: var(--ql-surface);
-	border-left: 1px solid var(--ql-border);
-	animation: drawer-in-side 0.18s ease-out;
+	border: 1px solid var(--ql-border);
+	border-radius: 16px;
+	box-shadow: 0 28px 72px rgba(0, 0, 0, 0.2), 0 4px 14px rgba(0, 0, 0, 0.08);
 }
 
 .drawer-shell__panel:focus {
 	outline: none;
+}
+
+.drawer-shell[data-motion="slide"] {
+	animation: drawer-fade 0.25s ease-out;
+}
+
+.drawer-shell[data-motion="slide"] .drawer-shell__panel {
+	animation: drawer-in-side 0.38s var(--drawer-ease);
 }
 
 .drawer-shell[data-layout="sheet"] {
@@ -136,12 +161,14 @@ onBeforeUnmount(() => {
 	height: auto;
 	max-height: 85vh;
 	max-height: 85dvh;
-	border-left: none;
-	border-top: 1px solid var(--ql-border);
+	margin: 0;
+	border-width: 1px 0 0;
 	border-radius: var(--ql-radius-xl) var(--ql-radius-xl) 0 0;
-	animation-name: drawer-in-sheet;
 }
 
+.drawer-shell[data-layout="sheet"][data-motion="slide"] .drawer-shell__panel {
+	animation-name: drawer-in-sheet;
+}
 .drawer-shell__header {
 	display: flex;
 	align-items: flex-start;
@@ -201,23 +228,21 @@ onBeforeUnmount(() => {
 	overscroll-behavior: contain;
 }
 
+@keyframes drawer-fade {
+	from {
+		opacity: 0;
+	}
+}
+
 @keyframes drawer-in-side {
 	from {
-		transform: translateX(24px);
-		opacity: 0;
+		transform: translateX(calc(100% + 24px));
 	}
 }
 
 @keyframes drawer-in-sheet {
 	from {
-		transform: translateY(24px);
-		opacity: 0;
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.drawer-shell__panel {
-		animation: none;
+		transform: translateY(100%);
 	}
 }
 </style>
