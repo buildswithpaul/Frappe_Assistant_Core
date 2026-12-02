@@ -64,7 +64,7 @@
 
 <script setup>
 import { computed } from "vue";
-import { __, __around } from "@/utils/i18n";
+import { __, MARK, splitAround } from "@/utils/i18n";
 import ManualClientFields from "./ManualClientFields.vue";
 
 const props = defineProps({
@@ -91,7 +91,7 @@ const identityMeta = computed(() => {
 	return parts.join(" · ");
 });
 
-const verdictParts = __around("{0} looks good — it needs you to sign in.");
+const verdictParts = splitAround(__("{0} looks good — it needs you to sign in.", [MARK]));
 const scopes = computed(() => props.auth?.scopes || []);
 
 const connectLabel = computed(() => (props.busy ? __("Opening…") : __("Connect to {0}", [serverLabel.value])));
