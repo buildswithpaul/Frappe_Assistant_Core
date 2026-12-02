@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
+import { defineComponent, h, onMounted, watch } from "vue";
 import { createPinia, setActivePinia } from "pinia";
 
 vi.mock("@/api/client", () => {
@@ -19,7 +20,9 @@ vi.mock("@/api/client", () => {
 
 import api from "@/api/client";
 import { useToast } from "@/composables/useToast";
+import AccessLevelPanel from "./AccessLevelPanel.vue";
 import ToolsTab from "./ToolsTab.vue";
+import { useToolSettings } from "./useToolSettings";
 
 // A list_connections row: AR assistant_runtime/api/users/mcp_servers.py:357 parses
 // `blocked_tools` into a list; `managed` and `slug` come with it.
@@ -49,8 +52,24 @@ const ConfirmModal = {
 		<button data-test="confirm-cancel" @click="$emit('cancel')" /></div>`,
 };
 
+// The page's arrangement in miniature: one useToolSettings instance read by both the tab and the
+// access-level panel (ConnectionDetail does the same and re-reads on a status change).
+const Host = defineComponent({
+	props: { connection: { type: Object, required: true } },
+	emits: ["saved", "reconnect"],
+	setup(props, { emit }) {
+		const settings = useToolSettings(() => props.connection, { onSaved: () => emit("saved") });
+		onMounted(settings.refresh);
+		watch(() => props.connection.status, settings.refresh);
+		return () => [
+			h(AccessLevelPanel, { settings }),
+			h(ToolsTab, { connection: props.connection, settings, onReconnect: (name) => emit("reconnect", name) }),
+		];
+	},
+});
+
 const mountTab = async (connection = CONNECTION) => {
-	const w = mount(ToolsTab, { props: { connection }, global: { stubs: { ConfirmModal } } });
+	const w = mount(Host, { props: { connection }, global: { stubs: { ConfirmModal } } });
 	await flushPromises();
 	return w;
 };
