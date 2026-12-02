@@ -121,7 +121,7 @@
 
 <script setup>
 import { computed, reactive, ref } from "vue";
-import { __ } from "@/utils/i18n";
+import { __, __around } from "@/utils/i18n";
 import { isBackgroundTool } from "../detail/backgroundTools";
 
 const RESERVED_NAME = "Main Frappe Site";
@@ -158,8 +158,7 @@ const probeError = computed(() => props.capabilities?.error || "");
 
 const toolCount = computed(() => props.capabilities?.tool_count ?? tools.value.length);
 const toolLabel = (n) => (n === 1 ? __("1 tool") : __("{0} tools", [n]));
-// The sentence is one translation; the figure keeps its emphasis by splitting around a marker.
-const costParts = computed(() => __("Adds {0} to every conversation.", ["\u0001"]).split("\u0001"));
+const costParts = __around("Adds {0} to every conversation.");
 const toolPhrase = computed(() => toolLabel(toolCount.value));
 const countLabel = (list, one, many) => (list.length === 1 ? one : many.replace("{0}", list.length));
 const skillLabel = computed(() => countLabel(skills.value || [], __("1 skill"), __("{0} skills")));

@@ -16,3 +16,14 @@ export function __(text, args) {
 	}
 	return fill(text, args);
 }
+
+const MARK = "\u0001";
+
+/**
+ * A sentence with one emphasised part, translated as a whole: `text` holds a single {0} where the
+ * emphasised part goes, and the result is [before, after] to render around it. Keeps the sentence
+ * one translation unit, so a language can put the part anywhere in it.
+ */
+export function __around(text) {
+	return __(text, [MARK]).split(MARK);
+}

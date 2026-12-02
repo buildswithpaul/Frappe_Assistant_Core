@@ -37,6 +37,12 @@ describe("AuthStep with DCR", () => {
 		expect(w.find('[data-test="auth-server-name"]').text()).toContain("Acme Tasks");
 	});
 
+	it("sets the name in bold, followed by the rest of the headline", () => {
+		const heading = mountDcr().find('[data-test="auth-server-name"]');
+		expect(heading.find("strong").text()).toBe("Acme Tasks");
+		expect(heading.text()).toBe("Acme Tasks looks good — it needs you to sign in.");
+	});
+
 	it("names the authorization server and the scopes it wants", () => {
 		const w = mountDcr();
 		expect(w.find('[data-test="auth-server"]').text()).toContain("https://auth.acme.example");

@@ -8,7 +8,7 @@
 			</span>
 			<div class="auth-step__identity">
 				<h3 class="auth-step__title" data-test="auth-server-name" data-step-heading tabindex="-1">
-					<strong class="auth-step__name">{{ verdictLead }}</strong> {{ __("looks good — it needs you to sign in.") }}
+					{{ verdictParts[0] }}<strong class="auth-step__name">{{ verdictLead }}</strong>{{ verdictParts[1] }}
 				</h3>
 				<p v-if="identityMeta" class="auth-step__meta">{{ identityMeta }}</p>
 			</div>
@@ -64,7 +64,7 @@
 
 <script setup>
 import { computed } from "vue";
-import { __ } from "@/utils/i18n";
+import { __, __around } from "@/utils/i18n";
 import ManualClientFields from "./ManualClientFields.vue";
 
 const props = defineProps({
@@ -91,6 +91,7 @@ const identityMeta = computed(() => {
 	return parts.join(" · ");
 });
 
+const verdictParts = __around("{0} looks good — it needs you to sign in.");
 const scopes = computed(() => props.auth?.scopes || []);
 
 const connectLabel = computed(() => (props.busy ? __("Opening…") : __("Connect to {0}", [serverLabel.value])));
