@@ -43,6 +43,7 @@ vi.mock("vue-router", () => ({
 }));
 
 import ConnectionsSettings from "@/components/settings/ConnectionsSettings.vue";
+import ConnectionsView from "@/views/ConnectionsView.vue";
 import { useConnectionsStore } from "@/stores/connectionsStore";
 
 // FAC chat/api/connectors.py:32 wraps AR's catalog._listing items (assistant_runtime
@@ -369,5 +370,22 @@ describe("ConnectionsSettings reconnect", () => {
 		// No URL is passed: begin_mcp_reauth reads the endpoint off the row, so
 		// a reconnect cannot retarget the connection at a different server.
 		expect(wizard.props("initialUrl")).toBe("");
+	});
+});
+
+describe("the Connections page title", () => {
+	it("test_title_appears_once", async () => {
+		list.mockResolvedValue({ connections: [managedRow, addedRow] });
+		// The /connections route: FullPageShell shows the title, ConnectionsSettings fills the router-view.
+		const w = mount(ConnectionsView, {
+			global: {
+				stubs: { NavigationSidebar: true, "router-view": ConnectionsSettings, ConnectWizard: true, ExternalClientsPanel: true, ConnectorDrawer: true, ConfirmModal: true },
+			},
+		});
+		await flushPromises();
+		const titles = w.findAll("*").filter((el) => el.element.children.length === 0 && el.text() === "Connections");
+		expect(titles).toHaveLength(1);
+		expect(titles[0].classes()).toContain("page-title");
+		expect(w.find(".connections-title").exists()).toBe(false);
 	});
 });

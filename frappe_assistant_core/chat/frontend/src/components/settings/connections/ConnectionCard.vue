@@ -1,7 +1,7 @@
 <template>
 	<div
 		class="connection-row"
-		:class="{ 'needs-attention': needsAttention, 'is-managed': connection.managed, 'is-bare': !showLogo }"
+		:class="{ 'needs-attention': needsAttention, 'is-managed': connection.managed, 'is-bare': !showLogo, 'is-compact': compact }"
 		data-test="connection-card"
 		@click="openRow"
 	>
@@ -28,21 +28,32 @@
 			</div>
 
 			<p class="connection-row__meta">
-				<span class="connection-row__host" :title="connection.endpoint_url">{{ host }}</span>
+				<span v-if="!compact" class="connection-row__host" :title="connection.endpoint_url">{{
+					host
+				}}</span>
 				<span class="connection-row__status" :class="badgeClass" data-test="status">
 					<span class="connection-row__dot" aria-hidden="true"></span>{{ statusLabel }}
 				</span>
+				<span v-if="compact && toolCountLabel" data-test="tool-count">{{ toolCountLabel }}</span>
 				<span v-if="hiddenCount">{{ __("{0} hidden", [countLabel(hiddenCount, "tool", "tools")]) }}</span>
 			</p>
 
-			<p v-if="showCounts" class="connection-row__counts" data-test="counts">
+			<p v-if="showCounts && !compact" class="connection-row__counts" data-test="counts">
 				<span v-if="!measuredCounts.length">{{ __("not measured yet") }}</span>
 				<span v-for="item in measuredCounts" v-else :key="item.key">{{ item.label }}</span>
 			</p>
 
 			<!-- Clicks here must not open the detail view. Test comes last so it forms one
 			     aligned column down the ledger; Remove is not a peer of Test. -->
-			<div class="connection-row__actions" @click.stop>
+			<RowMenu
+				v-if="compact"
+				class="connection-row__menu"
+				:items="menuItems"
+				:label="__('Actions for {0}', [connection.server_name])"
+				:disabled="busy"
+				@select="onMenuSelect"
+			/>
+			<div v-else class="connection-row__actions" @click.stop>
 				<template v-if="!connection.managed">
 					<button
 						type="button"
@@ -111,6 +122,7 @@
 import { computed } from "vue";
 import { __ } from "@/utils/i18n";
 import ConnectorLogo from "./catalog/ConnectorLogo.vue";
+import RowMenu from "./RowMenu.vue";
 import { capabilityCounts, countLabel, hasCountFields } from "./detail/capabilityCounts";
 import {
 	endpointHost,
@@ -126,6 +138,8 @@ const props = defineProps({
 	icon: { type: String, default: null },
 	// Rows inside a connector group sit under that connector's own logo.
 	showLogo: { type: Boolean, default: true },
+	// Inside a group: no hostname, a tool count, and the actions fold into a menu.
+	compact: { type: Boolean, default: false },
 	busy: { type: Boolean, default: false },
 });
 
@@ -173,6 +187,27 @@ const measuredCounts = computed(() =>
 		(item) => item.count !== null && (item.count > 0 || item.key === "tools")
 	)
 );
+
+const toolCountLabel = computed(() => {
+	const tools = capabilityCounts(props.connection).find((item) => item.key === "tools");
+	return tools?.count == null ? "" : countLabel(tools.count, "tool", "tools");
+});
+
+// Same actions as the standalone row's buttons, in the same order; each key is
+// the event the button emits, so a menu pick cannot diverge from a click.
+const menuItems = computed(() => {
+	if (props.connection.managed) return [{ key: "test", label: __("Test") }];
+	return [
+		{ key: "toggle", label: isEnabled.value ? __("Disable") : __("Enable") },
+		...(isHandEntered.value ? [{ key: "edit", label: __("Edit") }] : []),
+		{ key: "remove", label: __("Remove"), danger: true },
+		{ key: "test", label: __("Test") },
+	];
+});
+
+function onMenuSelect(key) {
+	emit(key, props.connection.server_name);
+}
 
 const hiddenCount = computed(() => (props.connection.blocked_tools || []).length);
 const statusLabel = computed(() => connectionStatusLabel(props.connection));
@@ -431,6 +466,15 @@ const badgeClass = computed(() => statusClass(props.connection));
 
 .connection-row__reconnect:hover:not(:disabled) {
 	background: color-mix(in srgb, var(--ql-warning) 12%, transparent);
+}
+
+.connection-row__menu {
+	grid-area: actions;
+}
+
+.connection-row.is-compact .connection-row__body {
+	min-height: 52px;
+	padding-block: var(--ql-space-3);
 }
 
 @media (prefers-reduced-motion: reduce) {

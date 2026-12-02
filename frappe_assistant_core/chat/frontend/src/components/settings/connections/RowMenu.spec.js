@@ -1,0 +1,110 @@
+import { describe, expect, it } from "vitest";
+import { mount } from "@vue/test-utils";
+import { nextTick } from "vue";
+import RowMenu from "./RowMenu.vue";
+
+const ITEMS = [
+	{ key: "toggle", label: "Disable" },
+	{ key: "remove", label: "Remove", danger: true },
+];
+
+const TRIGGER = '[data-test="row-menu-trigger"]';
+
+function mountMenu(options = {}) {
+	return mount(RowMenu, { props: { items: ITEMS, label: "Actions for Acme" }, attachTo: document.body, ...options });
+}
+
+describe("RowMenu", () => {
+	it("labels the ⋯ button and opens a role=menu of role=menuitem", async () => {
+		const w = mountMenu();
+		expect(w.find(TRIGGER).attributes("aria-label")).toBe("Actions for Acme");
+		expect(w.find(TRIGGER).attributes("aria-expanded")).toBe("false");
+		expect(w.find('[role="menu"]').exists()).toBe(false);
+		await w.find(TRIGGER).trigger("click");
+		expect(w.find(TRIGGER).attributes("aria-expanded")).toBe("true");
+		expect(w.findAll('[role="menuitem"]').map((i) => i.text())).toEqual(["Disable", "Remove"]);
+		w.unmount();
+	});
+
+	it("moves focus with Down and Up, wrapping, starting on the first item", async () => {
+		const w = mountMenu();
+		await w.find(TRIGGER).trigger("click");
+		await nextTick();
+		const [first, second] = w.findAll('[role="menuitem"]').map((i) => i.element);
+		expect(document.activeElement).toBe(first);
+		// A real key press is dispatched on the focused item and bubbles to the menu.
+		const press = (key) => new Promise((r) => { document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })); r(nextTick()); });
+		await press("ArrowDown");
+		expect(document.activeElement).toBe(second);
+		await press("ArrowDown");
+		expect(document.activeElement).toBe(first);
+		await press("ArrowUp");
+		expect(document.activeElement).toBe(second);
+		w.unmount();
+	});
+
+	it("Enter selects the focused item once and closes", async () => {
+		const w = mountMenu();
+		await w.find(TRIGGER).trigger("click");
+		await nextTick();
+		await w.findAll('[role="menuitem"]')[1].trigger("keydown", { key: "Enter" });
+		expect(w.emitted("select")).toEqual([["remove"]]);
+		expect(w.find('[role="menu"]').exists()).toBe(false);
+		w.unmount();
+	});
+
+	it("a click on an item emits select with its key", async () => {
+		const w = mountMenu();
+		await w.find(TRIGGER).trigger("click");
+		await w.find('[data-test="toggle"]').trigger("click");
+		expect(w.emitted("select")).toEqual([["toggle"]]);
+		w.unmount();
+	});
+
+	it("Escape closes the menu and returns focus to the ⋯ button", async () => {
+		const w = mountMenu();
+		await w.find(TRIGGER).trigger("click");
+		await nextTick();
+		await w.findAll('[role="menuitem"]')[0].trigger("keydown", { key: "Escape" });
+		expect(w.find('[role="menu"]').exists()).toBe(false);
+		expect(document.activeElement).toBe(w.find(TRIGGER).element);
+		expect(w.emitted("select")).toBeUndefined();
+		w.unmount();
+	});
+
+	it("a click outside closes it, and a click inside does not", async () => {
+		const w = mountMenu();
+		await w.find(TRIGGER).trigger("click");
+		await w.find('[role="menu"]').trigger("click");
+		expect(w.find('[role="menu"]').exists()).toBe(true);
+		document.body.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+		await nextTick();
+		expect(w.find('[role="menu"]').exists()).toBe(false);
+		w.unmount();
+	});
+
+	it("inside a shadow root, the ⋯ click is not outside but a click elsewhere is", async () => {
+		// The Desk widget mounts the SPA in a shadow root; there the document sees the host as target.
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const mountEl = document.createElement("div");
+		host.attachShadow({ mode: "open" }).appendChild(mountEl);
+		const elsewhere = document.createElement("div");
+		mountEl.parentNode.appendChild(elsewhere);
+		const w = mount(RowMenu, { props: { items: ITEMS, label: "Actions" }, attachTo: mountEl });
+		const click = (el) => el.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+		click(w.find(TRIGGER).element);
+		await nextTick();
+		expect(w.find('[role="menu"]').exists()).toBe(true);
+		click(elsewhere);
+		await nextTick();
+		expect(w.find('[role="menu"]').exists()).toBe(false);
+		w.unmount();
+	});
+
+	it("a disabled menu cannot be opened", async () => {
+		const w = mountMenu({ props: { items: ITEMS, label: "Actions", disabled: true } });
+		expect(w.find(TRIGGER).attributes("disabled")).toBeDefined();
+		w.unmount();
+	});
+});
