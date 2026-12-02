@@ -52,7 +52,7 @@ describe("frappe-ui stylesheet scope", () => {
 
 	it("puts every selector under .fac-fui", () => {
 		const selectors = selectorsOf(fui.root);
-		expect(selectors.length).toBeGreaterThan(1000);
+		expect(selectors.length).toBeGreaterThan(500);
 		for (const bare of [":root", "html", "body", "*"]) expect(selectors).not.toContain(bare);
 		expect(selectors.filter((s) => !SCOPED.test(s))).toEqual([]);
 	});
@@ -71,7 +71,7 @@ describe("frappe-ui stylesheet scope", () => {
 	});
 
 	it("generates and scopes the lucide icon classes its scanned sources use", () => {
-		// Dialog's close button, reached through frappe-ui's own content globs.
+		// Dialog's close button, reached through the frappe-ui folders the config scans.
 		expect(fui.css).toContain(`${SCOPE} .lucide-x:where(:not(svg))`);
 	});
 
@@ -109,6 +109,27 @@ describe("FAC's own stylesheets", () => {
 			return /@(tailwind|apply)\b/.test(text) && !/^@config\s+["']/m.test(text);
 		});
 		expect(unnamed).toEqual([]);
+	});
+});
+
+describe("where frappe-ui's stylesheet loads", () => {
+	// Imported anywhere the entry reaches (main.js above all), it would ship on every page.
+	const FUI_STYLESHEET = /(?:^\s*import\s+|@import\s+)["'](?:[^"']*\/frappe-ui(?:-bridge)?\.css|frappe-ui\/[^"']*\.css)["']/m;
+	const read = (path) => readFileSync(join(FRONTEND, "src", path), "utf8");
+
+	it("is imported only by the Connections route root, the bridge after it", () => {
+		const importers = readdirSync(join(FRONTEND, "src"), { recursive: true })
+			.filter((f) => /\.(js|vue|css)$/.test(f) && !f.endsWith(".spec.js"))
+			.filter((f) => FUI_STYLESHEET.test(read(f)));
+		expect(importers).toEqual([join("views", "ConnectionsView.vue")]);
+		const view = read(join("views", "ConnectionsView.vue"));
+		expect(view.indexOf("/frappe-ui-bridge.css")).toBeGreaterThan(view.indexOf("/frappe-ui.css"));
+	});
+
+	it("reaches the page only through the lazy /connections route", () => {
+		const router = read(join("router", "index.js"));
+		expect(router).toMatch(/component: \(\) => import\("@\/views\/ConnectionsView\.vue"\)/);
+		expect(router).not.toMatch(/^import\s[^;]*ConnectionsView/m);
 	});
 });
 

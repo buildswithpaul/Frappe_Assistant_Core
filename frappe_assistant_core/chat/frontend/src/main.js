@@ -8,13 +8,10 @@ import { registerServiceWorker } from "./utils/serviceWorker";
 
 // Quiet Ledger styles — single token system.
 // Order matters: fonts (@font-face) → tailwind (base/components/utilities) →
-// quiet-ledger (tokens, set on :root) → frappe-ui (scoped to .fac-fui) → its bridge onto
-// the Quiet Ledger tokens → robot (mascot animations).
+// quiet-ledger (tokens, set on :root) → robot (mascot animations).
 import "./styles/fonts.css";
 import "./styles/tailwind.css";
 import "./styles/quiet-ledger.css";
-import "./styles/frappe-ui.css";
-import "./styles/frappe-ui-bridge.css";
 import "./styles/robot.css";
 
 // NOTE: The `?action=verify_email&verify_token=...` deep link is captured
