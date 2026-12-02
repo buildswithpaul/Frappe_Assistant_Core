@@ -8,8 +8,7 @@
 			</span>
 			<div class="auth-step__identity">
 				<h3 class="auth-step__title" data-test="auth-server-name" data-step-heading tabindex="-1">
-					<strong class="auth-step__name">{{ verdictLead }}</strong> looks good — it needs
-					you to sign in.
+					<strong class="auth-step__name">{{ verdictLead }}</strong> {{ __("looks good — it needs you to sign in.") }}
 				</h3>
 				<p v-if="identityMeta" class="auth-step__meta">{{ identityMeta }}</p>
 			</div>
@@ -17,18 +16,18 @@
 
 		<dl class="auth-step__facts">
 			<div class="auth-step__fact">
-				<dt class="auth-step__key">Authorization server</dt>
+				<dt class="auth-step__key">{{ __("Authorization server") }}</dt>
 				<dd class="auth-step__value" data-test="auth-server">
-					{{ auth.authorization_server || "Not advertised" }}
+					{{ auth.authorization_server || __("Not advertised") }}
 				</dd>
 			</div>
 			<div class="auth-step__fact">
-				<dt class="auth-step__key">Scopes requested</dt>
+				<dt class="auth-step__key">{{ __("Scopes requested") }}</dt>
 				<dd class="auth-step__value auth-step__scopes" data-test="auth-scopes">
 					<span v-for="scope in scopes" :key="scope" class="auth-step__scope">
 						{{ scope }}
 					</span>
-					<span v-if="!scopes.length" class="auth-step__none">None requested</span>
+					<span v-if="!scopes.length" class="auth-step__none">{{ __("None requested") }}</span>
 				</dd>
 			</div>
 		</dl>
@@ -65,6 +64,7 @@
 
 <script setup>
 import { computed } from "vue";
+import { __ } from "@/utils/i18n";
 import ManualClientFields from "./ManualClientFields.vue";
 
 const props = defineProps({
@@ -77,10 +77,10 @@ const props = defineProps({
 
 defineEmits(["connect", "credentials"]);
 
-const serverLabel = computed(() => props.serverInfo?.name || "this server");
+const serverLabel = computed(() => props.serverInfo?.name || __("this server"));
 
 // Same name, sentence-initial: the verdict headline opens with it.
-const verdictLead = computed(() => props.serverInfo?.name || "This server");
+const verdictLead = computed(() => props.serverInfo?.name || __("This server"));
 
 // What the probe read back off `initialize` — the user's confirmation that the
 // URL they pasted is the server they meant.
@@ -93,7 +93,7 @@ const identityMeta = computed(() => {
 
 const scopes = computed(() => props.auth?.scopes || []);
 
-const connectLabel = computed(() => (props.busy ? "Opening…" : `Connect to ${serverLabel.value}`));
+const connectLabel = computed(() => (props.busy ? __("Opening…") : __("Connect to {0}", [serverLabel.value])));
 </script>
 
 <style scoped>

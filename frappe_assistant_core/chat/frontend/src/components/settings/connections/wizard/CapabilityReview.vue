@@ -9,19 +9,19 @@
 		     The spans are butted together on purpose: this reads as one
 		     sentence, and is asserted as one. -->
 		<p class="capability-review__cost" data-test="context-cost">
-			<span class="capability-review__cost-verb">Adds </span
+			<span class="capability-review__cost-verb">{{ costParts[0] }}</span
 			><span class="capability-review__cost-figure">{{ toolPhrase }}</span
-			><span class="capability-review__cost-tail"> to every conversation.</span>
+			><span class="capability-review__cost-tail">{{ costParts[1] }}</span>
 		</p>
 
 		<!-- Skills arrive only from an AR that knows them; an older AR omits the
 		     key, and then this line is not shown rather than shown as zero. -->
 		<p v-if="skills" class="capability-review__skills" data-test="skill-count">
-			Adds {{ skills.length }} {{ skillNoun }} the assistant reads first
+			{{ __("Adds {0} the assistant reads first", [skillLabel]) }}
 		</p>
 
 		<label class="capability-review__field">
-			<span class="capability-review__label">Name this connection</span>
+			<span class="capability-review__label">{{ __("Name this connection") }}</span>
 			<input
 				v-model="name"
 				data-test="server-name"
@@ -33,17 +33,17 @@
 
 		<section class="capability-review__section">
 			<div class="capability-review__section-head">
-				<h4 class="capability-review__section-title">Tools</h4>
+				<h4 class="capability-review__section-title">{{ __("Tools") }}</h4>
 				<p class="capability-review__counts">
-					<span data-test="tool-count">{{ tools.length }} {{ toolNoun }}</span>
+					<span data-test="tool-count">{{ toolLabel(tools.length) }}</span>
 					<span aria-hidden="true">·</span>
 					<span v-if="backgroundCount" data-test="background-count"
-						>{{ backgroundCount }} run in background</span
+						>{{ __("{0} run in background", [backgroundCount]) }}</span
 					>
 					<span v-if="backgroundCount" aria-hidden="true">·</span>
-					<span data-test="resource-count">{{ resources.length }} {{ resourceNoun }}</span>
+					<span data-test="resource-count">{{ resourceLabel }}</span>
 					<span aria-hidden="true">·</span>
-					<span data-test="prompt-count">{{ prompts.length }} {{ promptNoun }}</span>
+					<span data-test="prompt-count">{{ promptLabel }}</span>
 				</p>
 			</div>
 
@@ -85,10 +85,10 @@
 			     nothing about what is behind it, and saying otherwise sends the
 			     user looking for a fault on the wrong side. -->
 			<p v-else-if="unmeasured" class="capability-review__empty" data-test="probe-failed">
-				We couldn't read this server's tools.
+				{{ __("We couldn't read this server's tools.") }}
 				<span v-if="probeError" data-test="probe-error">{{ probeError }}</span>
 			</p>
-			<p v-else class="capability-review__empty">This server exposes no tools.</p>
+			<p v-else class="capability-review__empty">{{ __("This server exposes no tools.") }}</p>
 		</section>
 
 		<p v-if="error" class="capability-review__error" role="alert" data-test="review-error">
@@ -103,7 +103,7 @@
 				:disabled="saving"
 				@click="$emit('cancel')"
 			>
-				Cancel
+				{{ __("Cancel") }}
 			</button>
 			<button
 				type="button"
@@ -113,7 +113,7 @@
 				@click="add"
 			>
 				<span v-if="saving" class="capability-review__spinner" aria-hidden="true"></span>
-				{{ saving ? "Adding…" : "Add connection" }}
+				{{ saving ? __("Adding…") : __("Add connection") }}
 			</button>
 		</div>
 	</div>
@@ -121,6 +121,7 @@
 
 <script setup>
 import { computed, reactive, ref } from "vue";
+import { __ } from "@/utils/i18n";
 import { isBackgroundTool } from "../detail/backgroundTools";
 
 const RESERVED_NAME = "Main Frappe Site";
@@ -146,7 +147,7 @@ const skills = computed(() => props.capabilities?.skills ?? null);
 const backgroundCount = computed(() => tools.value.filter(isBackgroundTool).length);
 
 const headline = computed(() =>
-	props.suggestedName ? `${props.suggestedName} is ready to add` : "This server is ready to add"
+	props.suggestedName ? __("{0} is ready to add", [props.suggestedName]) : __("This server is ready to add")
 );
 
 // `measured` is false when the probe never got an answer — a refusal, not an
@@ -156,12 +157,14 @@ const unmeasured = computed(() => props.capabilities?.measured === false);
 const probeError = computed(() => props.capabilities?.error || "");
 
 const toolCount = computed(() => props.capabilities?.tool_count ?? tools.value.length);
-const toolPhrase = computed(() => `${toolCount.value} ${toolCount.value === 1 ? "tool" : "tools"}`);
-
-const toolNoun = computed(() => (tools.value.length === 1 ? "tool" : "tools"));
-const skillNoun = computed(() => (skills.value?.length === 1 ? "skill" : "skills"));
-const resourceNoun = computed(() => (resources.value.length === 1 ? "resource" : "resources"));
-const promptNoun = computed(() => (prompts.value.length === 1 ? "prompt" : "prompts"));
+const toolLabel = (n) => (n === 1 ? __("1 tool") : __("{0} tools", [n]));
+// The sentence is one translation; the figure keeps its emphasis by splitting around a marker.
+const costParts = computed(() => __("Adds {0} to every conversation.", ["\u0001"]).split("\u0001"));
+const toolPhrase = computed(() => toolLabel(toolCount.value));
+const countLabel = (list, one, many) => (list.length === 1 ? one : many.replace("{0}", list.length));
+const skillLabel = computed(() => countLabel(skills.value || [], __("1 skill"), __("{0} skills")));
+const resourceLabel = computed(() => countLabel(resources.value, __("1 resource"), __("{0} resources")));
+const promptLabel = computed(() => countLabel(prompts.value, __("1 prompt"), __("{0} prompts")));
 
 function toggle(toolName) {
 	expanded[toolName] = !expanded[toolName];
@@ -169,15 +172,15 @@ function toggle(toolName) {
 
 function validate(serverName) {
 	if (!serverName) {
-		return "Give this connection a name.";
+		return __("Give this connection a name.");
 	}
 	// Exact, case-sensitive: AR grants managed status only on this precise
 	// string, so a near-miss is not a security concern and must not read as one.
 	if (serverName === RESERVED_NAME) {
-		return `"${RESERVED_NAME}" is reserved for your managed Frappe site connection. Choose a different name.`;
+		return __("\"{0}\" is reserved for your managed Frappe site connection. Choose a different name.", [RESERVED_NAME]);
 	}
 	if (props.existingNames.includes(serverName)) {
-		return `You already have a connection named "${serverName}".`;
+		return __("You already have a connection named \"{0}\".", [serverName]);
 	}
 	return "";
 }
