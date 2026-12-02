@@ -12,6 +12,7 @@
 			:batch-info="batchInfo"
 			@approve="(blockId, responses) => emit('approve', blockId, responses)"
 			@reject="(blockId, responses) => emit('reject', blockId, responses)"
+			@ask-for-changes="requestComposerFocus"
 		/>
 		<BuildPlanCard
 			v-else-if="isBuildPlan"

@@ -32,7 +32,7 @@
 					<template v-else>{{ displayValue(key, value) }}</template>
 				</span>
 			</template>
-			<template v-if="fieldSplit.overflowCount > 0">
+			<template v-if="fieldSplit.overflowCount > 0 && !expanded">
 				<span class="field-more">{{ __("+ {0} more", [fieldSplit.overflowCount]) }}</span>
 				<button
 					type="button"
@@ -142,11 +142,13 @@ import { rowCodeCells, rowsWithoutCode } from "./rowCode";
 
 const props = defineProps({
 	block: { type: Object, required: true },
+	// Opened from a preview's "Show all fields": every field at once, with no second toggle.
+	expanded: { type: Boolean, default: false },
 });
 // True while the code that goes live is loading: the card must not be approved unseen.
 const emit = defineEmits(["blocking"]);
 
-const showAllFields = ref(false);
+const showAllFields = ref(props.expanded);
 const {
 	current: currentCode,
 	failed: currentCodeFailed,

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 
-import { isEventInput, previewKind, recipientsOf } from "./previewKind";
+import { isEventInput, isTrashTool, messageDraft, previewKind, recipientsOf } from "./previewKind";
+import { GMAIL_SEND_FULL } from "./previews.testdata";
 
 // A connected-app block as blockHandlers builds it from an AR interrupt that carries the reason keys.
 const appBlock = (appTool, input, app = "Gmail") => ({
@@ -98,6 +99,16 @@ describe("previewKind: update and everything else", () => {
 		);
 	});
 
+	// Each of these keeps its full field list: a diff, a notice, a child table or a record list.
+	it("is not an update the preview can't show whole", () => {
+		const update = (input) => previewKind({ tool_name: "update_document", input });
+		expect(update({ doctype: "Server Script", name: "SS-1", data: { script: "pass" } })).toBeNull();
+		expect(update({ doctype: "Sales Order", name: "SO-1", data: { items: [{ item_code: "A" }] } })).toBeNull();
+		expect(update({ documents: [{ doctype: "ToDo", name: "a", data: { status: "Closed" } }] })).toBeNull();
+		expect(update({ doctype: "ToDo", name: "TD-1", data: { status: "Closed" }, validate_only: true })).toBeNull();
+		expect(update({ doctype: "ToDo", name: "TD-1", edits: [{ field: "description", find: "a", replace: "b" }] })).toBeNull();
+	});
+
 	it("is null for an app's own update tool and for ordinary writes", () => {
 		expect(previewKind(appBlock("update_file", { fileId: "f1", name: "Q4" }, "Google Drive"))).toBeNull();
 		expect(previewKind({ tool_name: "create_document", input: { doctype: "ToDo", data: {} } })).toBeNull();
@@ -112,5 +123,35 @@ describe("recipientsOf", () => {
 		expect(recipientsOf(input)).toEqual(["Priya Nair <priya@x.com>", "b@x.com", "Chen", "d@x.com"]);
 		expect(recipientsOf({ recipients: ["a@x.com", ""] })).toEqual(["a@x.com"]);
 		expect(recipientsOf({})).toEqual([]);
+	});
+});
+
+describe("messageDraft", () => {
+	it("reads a Gmail send: who it goes to, the subject, the body and how many files it carries", () => {
+		expect(messageDraft(GMAIL_SEND_FULL)).toEqual({
+			to: ["priya.nair@northwind.example"],
+			cc: ["accounts@northwind.example"],
+			bcc: ["arjun@fac.example"],
+			subject: "Overdue invoices — November",
+			body: GMAIL_SEND_FULL.body,
+			attachments: 2,
+		});
+	});
+
+	it("prefers an HTML body and reads the other recipient keys", () => {
+		const draft = messageDraft({ recipients: "a@x.com, b@x.com", body: "plain", htmlBody: "<p>rich</p>" });
+		expect(draft.to).toEqual(["a@x.com", "b@x.com"]);
+		expect(draft.body).toBe("<p>rich</p>");
+		expect(draft.attachments).toBe(0);
+		expect(messageDraft(null)).toEqual({ to: [], cc: [], bcc: [], subject: "", body: "", attachments: 0 });
+	});
+});
+
+describe("isTrashTool", () => {
+	it("is true for trash_ in any case, and false for a delete", () => {
+		expect(isTrashTool("trash_file")).toBe(true);
+		expect(isTrashTool("Trash_File")).toBe(true);
+		expect(isTrashTool("delete_file")).toBe(false);
+		expect(isTrashTool(null)).toBe(false);
 	});
 });

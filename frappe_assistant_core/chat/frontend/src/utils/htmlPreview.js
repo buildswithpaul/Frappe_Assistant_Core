@@ -24,3 +24,12 @@ const PREVIEW_CONFIG = {
 export function htmlPreview(html) {
 	return DOMPurify.sanitize(html || "", PREVIEW_CONFIG);
 }
+
+/**
+ * htmlPreview, plus what that same call dropped (DOMPurify's removal log), so a card can say that
+ * part of what will be sent is not shown.
+ */
+export function htmlPreviewReport(html) {
+	const clean = htmlPreview(html);
+	return { html: clean, removed: [...DOMPurify.removed] };
+}

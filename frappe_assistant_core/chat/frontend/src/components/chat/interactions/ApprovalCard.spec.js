@@ -5,8 +5,10 @@ const messagePreview = vi.fn();
 const currentCode = vi.fn();
 const fieldPlacement = vi.fn();
 const codeGoingLive = vi.fn();
+const recordPreview = vi.fn();
 vi.mock("@/api/client", () => ({
 	api: {
+		records: { preview: (...a) => recordPreview(...a) },
 		tools: {
 			messagePreview: (...a) => messagePreview(...a),
 			currentCode: (...a) => currentCode(...a),
@@ -18,6 +20,7 @@ vi.mock("@/api/client", () => ({
 
 import ApprovalCard from "@/components/chat/interactions/ApprovalCard.vue";
 import CodePreview from "@/components/chat/interactions/CodePreview.vue";
+import { GMAIL_SEND_FULL, INVOICE_RECORD, TODO_RECORD } from "@/components/chat/interactions/preview/previews.testdata";
 
 const interrupts = [{ id: "i1", reason: { type: "approval" } }];
 
@@ -30,9 +33,18 @@ function emailBlock(input = {}) {
 	};
 }
 
+// The decision buttons; "Change it in chat" and "Show all fields" are not decisions.
 function buttons(wrapper) {
-	return wrapper.findAll("button").map((b) => b.text());
+	return wrapper.findAll(".ix-actions-end button").map((b) => b.text());
 }
+
+// A change row as a person reads it: "Status Open → Closed", or "Status → Closed" with no value now.
+const rowText = (row) =>
+	[".change-label", ".change-before", ".change-arrow", ".change-after"]
+		.map((selector) => row.find(selector))
+		.filter((part) => part.exists())
+		.map((part) => part.text())
+		.join(" ");
 
 beforeEach(() => {
 	messagePreview.mockReset();
@@ -42,6 +54,8 @@ beforeEach(() => {
 	fieldPlacement.mockRejectedValue(new Error("not fetched"));
 	codeGoingLive.mockReset();
 	codeGoingLive.mockResolvedValue([]);
+	recordPreview.mockReset();
+	recordPreview.mockRejectedValue(new Error("not fetched"));
 });
 
 describe("ApprovalCard for a message tool", () => {
@@ -50,10 +64,11 @@ describe("ApprovalCard for a message tool", () => {
 		const wrapper = mount(ApprovalCard, { props: { block: emailBlock() } });
 		await flushPromises();
 		expect(messagePreview).toHaveBeenCalledWith("send_email", {});
-		expect(wrapper.findComponent({ name: "EmailPreview" }).exists()).toBe(true);
+		expect(wrapper.findComponent({ name: "MessagePreview" }).exists()).toBe(true);
 		expect(wrapper.find(".approval-table").exists()).toBe(false);
 		expect(buttons(wrapper)).toEqual(["Don't send", "Send email"]);
 		expect(wrapper.find(".trust-choice").text()).toBe("Don't ask again for Send Email");
+		expect(wrapper.find('[data-test="change-in-chat"]').exists()).toBe(true);
 		await wrapper.find(".ql-btn-approve").trigger("click");
 		expect(wrapper.emitted("approve")[0]).toEqual(["t1", [{ interruptId: "i1", response: "approve" }]]);
 	});
@@ -115,6 +130,7 @@ describe("ApprovalCard for a message tool", () => {
 		expect(wrapper.text()).toContain("Only Helpdesk agents can send replies.");
 		expect(buttons(wrapper)).toEqual(["Dismiss"]);
 		expect(wrapper.find(".trust-choice").exists()).toBe(false);
+		expect(wrapper.find('[data-test="change-in-chat"]').exists()).toBe(false);
 		await wrapper.find("button").trigger("click");
 		expect(wrapper.emitted("reject")[0]).toEqual(["t3", [{ interruptId: "i1", response: "rejected" }]]);
 	});
@@ -207,6 +223,75 @@ describe("ApprovalCard frame for a connected app", () => {
 		expect(wrapper.find(".ql-btn-approve").classes()).toContain("ql-btn-danger");
 		expect(wrapper.find(".ix-card").classes()).toContain("ix-destructive");
 		expect(wrapper.find('[data-test="ix-app"]').text()).toContain(window.location.hostname);
+	});
+});
+
+describe("ApprovalCard preview-first bodies", () => {
+	const gmailFull = {
+		id: "g3",
+		tool_name: "gmail_send_message",
+		app: "Gmail",
+		app_tool: "send_message",
+		required: ["to"],
+		input: GMAIL_SEND_FULL,
+		interrupts: [{ id: "i1", reason: { type: "approval", app: "Gmail", app_tool: "send_message", required: ["to"] } }],
+	};
+	const invoiceDelete = { id: "d2", tool_name: "delete_document", input: { doctype: "Sales Invoice", name: "ACC-SINV-2026-00412" }, interrupts };
+
+	it("shows the email itself, and the frame counts the same people the envelope names", () => {
+		const wrapper = mount(ApprovalCard, { props: { block: gmailFull } });
+		expect(wrapper.findComponent({ name: "MessagePreview" }).exists()).toBe(true);
+		expect(wrapper.findAll(".envelope-value").map((v) => v.text())).toHaveLength(3);
+		expect(wrapper.find('[data-test="ix-risk"]').text()).toBe("Sends to 3 people");
+		expect(wrapper.find(".ix-card").classes()).toContain("ix-preview");
+	});
+
+	// Task 8's empty 12px band: ApprovalDetails' wrapper with every row in the title.
+	it("shows the record a delete removes instead of an empty field list", async () => {
+		recordPreview.mockResolvedValue(INVOICE_RECORD);
+		const wrapper = mount(ApprovalCard, { props: { block: invoiceDelete } });
+		await flushPromises();
+		expect(wrapper.find('[data-test="delete-identifier"]').text()).toBe("ACC-SINV-2026-00412");
+		expect(wrapper.find(".approval-details").exists()).toBe(false);
+		expect(wrapper.find(".approval-description").exists()).toBe(false);
+	});
+
+	it("shows before and after for an update, titled Change", async () => {
+		recordPreview.mockResolvedValue(TODO_RECORD);
+		const block = { id: "u1", tool_name: "update_document", input: { doctype: "ToDo", name: "TD-1", data: { status: "Closed" } }, interrupts };
+		const wrapper = mount(ApprovalCard, { props: { block } });
+		await flushPromises();
+		expect(wrapper.find(".approval-title").text()).toBe("Change ToDo TD-1");
+		expect(rowText(wrapper.find('[data-test="change-row"]'))).toBe("Status Open → Closed");
+		expect(wrapper.find(".approval-table").exists()).toBe(false);
+	});
+
+	it("keeps the full field list for an update the preview can't show whole", () => {
+		const block = { id: "u2", tool_name: "update_document", input: { doctype: "Server Script", name: "SS-1", data: { script: "pass" } }, interrupts };
+		const wrapper = mount(ApprovalCard, { props: { block } });
+		expect(wrapper.find('[data-test="update-preview"]').exists()).toBe(false);
+		expect(wrapper.find(".code-preview").exists()).toBe(true);
+		expect(wrapper.find(".ix-card").classes()).not.toContain("ix-preview");
+		expect(wrapper.find('[data-test="change-in-chat"]').exists()).toBe(false);
+	});
+
+	it("offers Change it in chat beside the trust toggle, and asks for the composer", async () => {
+		const wrapper = mount(ApprovalCard, { props: { block: gmailFull } });
+		const start = wrapper.find(".ix-actions-start");
+		const link = start.find('[data-test="change-in-chat"]');
+		expect(link.text()).toBe("Change it in chat");
+		expect(start.find(".trust-choice").exists()).toBe(true);
+		await link.trigger("click");
+		expect(wrapper.emitted("ask-for-changes")).toHaveLength(1);
+		expect(wrapper.emitted("approve")).toBeUndefined();
+		expect(wrapper.emitted("reject")).toBeUndefined();
+	});
+
+	it("drops the link once the card is decided, and never shows it on a ledger card", () => {
+		const decided = mount(ApprovalCard, { props: { block: { ...gmailFull, decision: { resolution: "approved" } } } });
+		expect(decided.find('[data-test="change-in-chat"]').exists()).toBe(false);
+		const todo = { id: "t9", tool_name: "create_document", input: { doctype: "ToDo", data: { description: "x" } }, interrupts };
+		expect(mount(ApprovalCard, { props: { block: todo } }).find('[data-test="change-in-chat"]').exists()).toBe(false);
 	});
 });
 
@@ -681,8 +766,8 @@ describe("ApprovalCard plain-language copy and trust", () => {
 	it("rename update card flags the rename and does not list it as a change", () => {
 		const input = { doctype: "Server Script", name: "Old Script", data: { name: "New Script", script: "pass" } };
 		const wrapper = mount(ApprovalCard, { props: { block: { id: "c6", tool_name: "update_document", input, interrupts } } });
-		// The title names the record ("Update Server Script Old Script"), so no rows repeat it.
-		expect(wrapper.find(".approval-title").text()).toBe("Update Server Script Old Script");
+		// The title names the record ("Change Server Script Old Script"), so no rows repeat it.
+		expect(wrapper.find(".approval-title").text()).toBe("Change Server Script Old Script");
 		expect(wrapper.findAll(".field-key").map((k) => k.text())).toEqual([]);
 		expect(wrapper.text()).not.toContain("New Script");
 		expect(wrapper.find("[data-test='rename-notice']").text()).toBe(
@@ -1304,7 +1389,7 @@ describe("ApprovalCard blank values", () => {
 		const update = mount(ApprovalCard, {
 			props: { block: { id: "b2", tool_name: "update_document", input: { doctype: "ToDo", name: "TD-1", data: { description: "" } }, interrupts } },
 		});
-		expect(update.findAll(".field-key").map((k) => k.text())).toEqual(["Description"]);
+		expect(rowText(update.find('[data-test="change-row"]'))).toBe("Description → —");
 	});
 });
 

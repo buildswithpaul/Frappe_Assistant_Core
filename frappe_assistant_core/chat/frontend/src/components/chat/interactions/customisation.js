@@ -29,6 +29,11 @@ const CUSTOMISATION_DOCTYPES = new Set([
 	"FAC Page",
 ]);
 
+/** True for a doctype whose records change how the site behaves (code, fields, workflows, access). */
+export function isCustomisationDoctype(doctype) {
+	return CUSTOMISATION_DOCTYPES.has(doctype);
+}
+
 const startsWithVowel = (word) => /^[aeiou]/i.test(word);
 
 function serverScriptEventSentence(event, doctype) {

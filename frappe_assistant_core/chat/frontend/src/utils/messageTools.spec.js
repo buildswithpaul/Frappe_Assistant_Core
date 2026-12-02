@@ -55,12 +55,20 @@ describe("MESSAGE_TOOLS.send_crm_email", () => {
 });
 
 describe("renderMessageBody", () => {
-	it("renders plain text with line breaks", () => {
-		expect(renderMessageBody("a\nb").html).toContain("a<br>b");
+	it("returns plain text as text, with its line breaks, and no HTML", () => {
+		expect(renderMessageBody("a\nb")).toEqual({ html: "", text: "a\nb", hiddenCount: 0 });
 	});
 
-	it("escapes plain text instead of treating it as markup", () => {
-		expect(renderMessageBody("1 < 2 & 3\nok").html).toContain("1 &lt; 2 &amp; 3<br>ok");
+	it("never reads plain text as markup", () => {
+		expect(renderMessageBody("1 < 2 & 3\nok")).toEqual({ html: "", text: "1 < 2 & 3\nok", hiddenCount: 0 });
+	});
+
+	it("sanitises HTML with the strict preview allowlist", () => {
+		const { html, text } = renderMessageBody('<p>x</p><style>p{color:red}</style><table background="https://t.example/b"><tr><td>c</td></tr></table>');
+		expect(text).toBe("");
+		expect(html).toContain("<p>x</p>");
+		expect(html).not.toContain("style");
+		expect(html).not.toContain("t.example");
 	});
 
 	it("strips scripts and images", () => {

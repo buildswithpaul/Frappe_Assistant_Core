@@ -15,30 +15,47 @@
 			<div v-else-if="message.blockedReason.value !== null" class="approval-description">
 				{{ message.blockedReason.value }}
 			</div>
-			<EmailPreview v-else :preview="message.preview.value" v-bind="message.fields.value" />
+			<MessagePreview v-else :preview="message.preview.value" v-bind="message.fields.value" />
 		</template>
 
-		<div v-else-if="toolDescription" class="approval-description">{{ toolDescription }}</div>
+		<!-- B: the email, event, record or change itself, with every field one click away -->
+		<ApprovalPreview v-else-if="frame.kind" :block="block" :kind="frame.kind" @blocking="codeLoading = $event" />
 
-		<!-- An import: its file, new or updated records, rows left out, submitting, the mapping (#34415) -->
-		<ImportApprovalSummary v-if="isImport && block.input" :input="block.input" />
-		<!-- An opening entry: its totals and its balancing line (#34433) -->
-		<OpeningBalancesApprovalSummary v-else-if="isOpeningBalances && block.input" :input="block.input" />
+		<template v-else>
+			<div v-if="toolDescription" class="approval-description">{{ toolDescription }}</div>
 
-		<!-- Several records in one call: each one, so the user sees what they approve -->
-		<RecordTables v-if="recordCount" :input="block.input" :tool-name="block.tool_name" />
+			<!-- An import: its file, new or updated records, rows left out, submitting, the mapping (#34415) -->
+			<ImportApprovalSummary v-if="isImport && block.input" :input="block.input" />
+			<!-- An opening entry: its totals and its balancing line (#34433) -->
+			<OpeningBalancesApprovalSummary v-else-if="isOpeningBalances && block.input" :input="block.input" />
 
-		<ApprovalDetails v-if="!message.entry.value" :block="block" @blocking="codeLoading = $event" />
+			<!-- Several records in one call: each one, so the user sees what they approve -->
+			<RecordTables v-if="recordCount" :input="block.input" :tool-name="block.tool_name" />
+
+			<ApprovalDetails :block="block" @blocking="codeLoading = $event" />
+		</template>
 
 		<template #actions-start>
 			<div v-if="hasDecision" class="decided-banner" role="status">
 				<span class="decided-label">{{ decidedLabel }}</span>
 				<span v-if="batchInfo" class="decided-batch">{{ batchInfo }}</span>
 			</div>
-			<label v-else-if="offerTrust" class="trust-choice">
-				<input v-model="dontAskAgain" type="checkbox" :disabled="submitting || message.loading.value" />
-				{{ trustText }}
-			</label>
+			<template v-else>
+				<!-- A B card's quiet way out: the composer, to say what to change instead -->
+				<button
+					v-if="frame.kind && canGoAhead"
+					type="button"
+					class="change-in-chat"
+					data-test="change-in-chat"
+					@click="emit('ask-for-changes')"
+				>
+					{{ __("Change it in chat") }}
+				</button>
+				<label v-if="offerTrust" class="trust-choice">
+					<input v-model="dontAskAgain" type="checkbox" :disabled="submitting || message.loading.value" />
+					{{ trustText }}
+				</label>
+			</template>
 		</template>
 
 		<template v-if="!hasDecision" #actions>
@@ -80,11 +97,12 @@ import { computed, ref } from "vue";
 import { __ } from "@/utils/i18n";
 import { baseToolName, canTrust } from "@/utils/toolNames";
 import ApprovalDetails from "./ApprovalDetails.vue";
-import EmailPreview from "./EmailPreview.vue";
 import ImportApprovalSummary from "./ImportApprovalSummary.vue";
 import OpeningBalancesApprovalSummary from "./OpeningBalancesApprovalSummary.vue";
 import InteractionShell from "./InteractionShell.vue";
 import RecordTables from "./RecordTables.vue";
+import ApprovalPreview from "./preview/ApprovalPreview.vue";
+import MessagePreview from "./preview/MessagePreview.vue";
 import { frameFor, trustLabelFor } from "./approvalFrame";
 import { documentCount } from "./helpers";
 import { useMessagePreview } from "./useMessagePreview";
@@ -94,7 +112,8 @@ const props = defineProps({
 	submitting: { type: Boolean, default: false },
 	batchInfo: { type: String, default: null },
 });
-const emit = defineEmits(["approve", "reject"]);
+// ask-for-changes: "Change it in chat" wants the composer (InteractionCard focuses it).
+const emit = defineEmits(["approve", "reject", "ask-for-changes"]);
 
 const hasDecision = computed(() => Boolean(props.block.decision));
 // AR always asks about customisation and R3 writes, so they get no "don't ask again".
@@ -111,9 +130,9 @@ const message = useMessagePreview(() => props.block);
 // The header and the buttons' words; a message tool's server preview fills in what its call leaves out.
 const frame = computed(() => frameFor(props.block, message.preview.value));
 
-const offerTrust = computed(
-	() => trustAllowed.value && !message.failed.value && message.blockedReason.value === null,
-);
+// A message that can't load or can't be sent offers only its way out: no trust, no change.
+const canGoAhead = computed(() => !message.failed.value && message.blockedReason.value === null);
+const offerTrust = computed(() => trustAllowed.value && canGoAhead.value);
 const trustText = computed(() => trustLabelFor(props.block));
 const isImport = computed(() => baseToolName(props.block.tool_name) === "start_import");
 const isOpeningBalances = computed(() => baseToolName(props.block.tool_name) === "import_opening_balances");
@@ -184,6 +203,27 @@ function handleReject() {
 
 .decided-batch {
 	color: var(--ql-text-secondary);
+}
+
+.change-in-chat {
+	padding: 0;
+	border: none;
+	background: transparent;
+	font: inherit;
+	font-size: 12.5px;
+	color: var(--ql-accent);
+	cursor: pointer;
+}
+
+.change-in-chat:hover {
+	color: var(--ql-accent-hover);
+	text-decoration: underline;
+}
+
+.change-in-chat:focus-visible {
+	outline: 2px solid var(--ql-accent);
+	outline-offset: 2px;
+	border-radius: 4px;
 }
 
 .trust-choice {
