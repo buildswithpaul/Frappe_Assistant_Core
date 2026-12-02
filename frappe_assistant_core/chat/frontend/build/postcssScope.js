@@ -8,29 +8,43 @@
  * expanded the stylesheet's directives into rules.
  *
  *   :root                     -> .fac-fui
+ *   [data-theme="dark"]       -> [data-theme="dark"]:not(.high-contrast) .fac-fui
  *   [data-theme="dark"] x     -> [data-theme="dark"]:not(.high-contrast) .fac-fui x
  *   html, body                -> dropped
  *   anything else             -> .fac-fui anything-else
  *
  * `themeExcept` keeps a theme rule from applying while that class is on <html>; FAC's
  * high-contrast class outranks the dark theme, as it does in quiet-ledger.css.
+ *
+ * `weightless` is for a base layer: it puts what the scoping adds inside :where(), so the rules
+ * keep their own specificity and FAC's utilities still beat them inside the scope.
+ *
+ *   [data-theme="dark"] x     -> [data-theme="dark"]:not(:where(.high-contrast)) :where(.fac-fui) x
+ *   anything else             -> :where(.fac-fui) anything-else
+ *
+ * The theme variables on the scope element itself keep their selectors either way: they style
+ * nothing, and the bridge stylesheet restates those exact selectors to override them.
  */
 // A theme attribute on <html> leads the selector; group 2 is the rest of that compound.
 const THEME = /^(?:html|:root)?\[data-theme=["']?([\w-]+)["']?\]([^\s>+~]*)/;
 const PAGE_ONLY = new Set(["html", "body"]);
 
-export function postcssScope({ file, scope, themeExcept }) {
+export function postcssScope({ file, scope, themeExcept, weightless = false }) {
 	const themeGuard = themeExcept ? `:not(${themeExcept})` : "";
+	const descendantGuard = themeExcept && weightless ? `:not(:where(${themeExcept}))` : themeGuard;
+	const prefix = weightless ? `:where(${scope})` : scope;
 
 	function rewrite(selector) {
 		if (selector === scope || selector.startsWith(`${scope} `)) return selector;
 		if (selector === ":root") return scope;
 		const theme = selector.match(THEME);
 		if (theme) {
+			const html = `[data-theme="${theme[1]}"]${theme[2]}`;
 			const rest = selector.slice(theme[0].length);
-			return `[data-theme="${theme[1]}"]${theme[2]}${themeGuard} ${scope}${rest}`;
+			if (!rest) return `${html}${themeGuard} ${scope}`;
+			return `${html}${descendantGuard} ${prefix}${rest}`;
 		}
-		return `${scope} ${selector}`;
+		return `${prefix} ${selector}`;
 	}
 
 	return {
