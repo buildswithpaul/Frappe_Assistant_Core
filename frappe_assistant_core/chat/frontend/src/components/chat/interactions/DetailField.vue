@@ -9,7 +9,11 @@
 	>
 		<ConditionValue v-if="condition" :expression="value" />
 		<!-- Markup is shown rendered and sanitised, in a bounded box, never as page HTML -->
-		<span v-else-if="rendered" class="field-html" data-test="field-html" v-html="rendered"></span>
+		<template v-else-if="rendered.html">
+			<!-- eslint-disable-next-line vue/no-v-html -- renderMessageBody: links revealed, then htmlPreview's allowlist -->
+			<span class="field-html" data-test="field-html" v-html="rendered.html"></span>
+			<span v-if="hiddenNote" class="field-hidden" data-test="field-hidden">{{ hiddenNote }}</span>
+		</template>
 		<LongValue v-else-if="isLongValue(value)" :value="value" />
 		<template v-else>{{ listText ?? displayValue(fieldKey, value) }}</template>
 	</span>
@@ -18,8 +22,9 @@
 <script setup>
 // One row of an approval card's field list: its label and its value, read the way a form shows it.
 import { computed } from "vue";
+import { __ } from "@/utils/i18n";
 import { fieldLabel } from "@/utils/toolLabel";
-import { htmlPreview } from "@/utils/htmlPreview";
+import { renderMessageBody } from "@/utils/messageTools";
 import ConditionValue from "./ConditionValue.vue";
 import LongValue from "./LongValue.vue";
 import { inlineList, looksLikeHtml } from "./detailFields";
@@ -34,7 +39,18 @@ const props = defineProps({
 	app: { type: Boolean, default: false },
 });
 
-const rendered = computed(() => (props.app && looksLikeHtml(props.value) ? htmlPreview(props.value) : ""));
+// The same pipeline as an email body (MessagePreview): links show their address, and what the
+// allowlist drops is said, since the value is sent as written.
+const rendered = computed(() =>
+	props.app && looksLikeHtml(props.value) ? renderMessageBody(props.value) : { html: "", hiddenCount: 0 },
+);
+const hiddenNote = computed(() => {
+	const count = rendered.value.hiddenCount;
+	if (!count) return "";
+	return count === 1
+		? __("1 part of this value is not shown here but will be sent.")
+		: __("{0} parts of this value are not shown here but will be sent.", [count]);
+});
 const listText = computed(() => (props.app ? inlineList(props.value) : null));
 </script>
 
@@ -64,6 +80,14 @@ const listText = computed(() => (props.app ? inlineList(props.value) : null));
 	max-height: 12rem;
 	overflow: auto;
 	font-weight: 400;
+}
+
+.field-hidden {
+	display: block;
+	margin-top: 4px;
+	font-size: 12px;
+	font-weight: 400;
+	color: var(--ql-text-secondary);
 }
 
 @container (max-width: 380px) {
