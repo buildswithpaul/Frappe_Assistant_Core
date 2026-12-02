@@ -7,7 +7,7 @@
  */
 
 import { __ } from "@/utils/i18n";
-import { titleWord } from "@/utils/toolLabel";
+import { fieldLabel, titleWord } from "@/utils/toolLabel";
 import { baseToolName } from "@/utils/toolNames";
 
 // A longer value folds to its first PREVIEW_LEN characters, with a control that shows it all.
@@ -334,7 +334,7 @@ export function formatToolName(name) {
 }
 
 export function formatKey(key) {
-	return key.replace(/_/g, " ").replace(/\b\w/g, (l) => l.toUpperCase());
+	return fieldLabel(key);
 }
 
 export function formatValue(value) {
