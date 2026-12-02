@@ -360,7 +360,7 @@ describe("ConnectorDrawer", () => {
 	});
 
 	it("names the connector when a resumed one has no publisher", async () => {
-		// ConnectorCatalog's fallback for a slug the catalog no longer lists.
+		// useConnectionsPage's slug-only connector, for a slug the catalog no longer lists.
 		getConnectSession.mockResolvedValue({
 			status: "Authorized",
 			connector: "acme",
@@ -429,7 +429,7 @@ describe("ConnectorDrawer", () => {
 	});
 
 	it("a resumed connector missing from the catalog does not claim every app is connected", async () => {
-		// ConnectorCatalog's slug-only fallback (apps: []) after a ?connect= resume fails.
+		// useConnectionsPage's slug-only connector (apps: []) after a ?connect= resume fails.
 		getConnectSession.mockResolvedValue({ status: "Failed", error_message: "Access was denied." });
 		const w = mountDrawer({ connector: { slug: "acme", title: "acme", apps: [] }, handle: "h-10" });
 		await flushPromises();
@@ -455,8 +455,8 @@ describe("ConnectorDrawer", () => {
 	});
 
 	it("replaced without a close, it abandons its uncommitted session once", async () => {
-		// ConnectorCatalog keys the drawer by handle, so a resumed sign-in unmounts
-		// an open drawer without requestClose (ConnectorCatalog.vue drawer :key).
+		// ConnectionsSettings keys the drawer by handle, so a resumed sign-in unmounts
+		// an open drawer without requestClose (ConnectionsSettings.vue drawer :key).
 		getConnectSession.mockResolvedValue({
 			status: "Authorized",
 			connector: "google-workspace",
