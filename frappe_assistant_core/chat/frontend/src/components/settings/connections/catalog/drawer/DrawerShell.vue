@@ -37,7 +37,7 @@
 				<slot name="footer" />
 			</footer>
 		</aside>
-		<div ref="overlayLayer" />
+		<div ref="overlayLayer" data-test="overlay-layer" />
 	</div>
 </template>
 
@@ -85,6 +85,9 @@ let pageOverflow = "";
 function onKeydown(event) {
 	const panel = panelRef.value;
 	if (!panel) return;
+	// An open overlay keeps its own keys: Escape closes it (not the drawer) and its trap holds Tab.
+	// Closing it returns focus to the control in the panel that opened it.
+	if (overlayLayer.value?.contains(event.target)) return;
 	if (event.key === "Escape") {
 		// Captured first, so the settings page under the drawer never sees it.
 		event.stopPropagation();
