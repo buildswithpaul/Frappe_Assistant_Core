@@ -13,6 +13,9 @@ export default defineConfig({
 		// kit, and PageView's spec reads the page box's containment from its computed style.
 		css: { include: [/mockup_kit\.css/, /PageView\.vue/] },
 		include: ["src/**/*.spec.js"],
+		// frappe-ui ships untranspiled source with extensionless imports, which Node's own loader
+		// cannot resolve; inlining runs it through Vite like the app build does.
+		server: { deps: { inline: ["frappe-ui"] } },
 	},
 	server: { fs: { allow: fsAllow } },
 	resolve: {

@@ -67,10 +67,6 @@ export default defineConfig({
 	server: { fs: { allow: fsAllow } },
 	build: {
 		rolldownOptions: {
-			// frappe-ui internally imports ~icons/lucide/* (unplugin-icons) in some
-			// components (Toast, etc.). When lucideIcons is disabled these can't be
-			// resolved — mark them as external so the build doesn't fail.
-			external: (id) => id.startsWith("~icons/"),
 			output: {
 				// Use proper naming for long-term caching
 				chunkFileNames: "assets/[name].[hash].js",
