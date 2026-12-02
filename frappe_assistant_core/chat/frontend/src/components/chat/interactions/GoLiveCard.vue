@@ -14,7 +14,8 @@
 		class="go-live-card"
 		:title="__('{0} changes go live', [blocks.length])"
 		:subtitle="__('Approving switches these on for the people they reach. Each one\'s code is one click away.')"
-		icon="golive"
+		:app="site"
+		:risk="risk"
 		:decided="allDecided"
 	>
 		<ul class="glc-list">
@@ -37,27 +38,26 @@
 			</li>
 		</ul>
 
-		<template #actions>
+		<template #actions-start>
 			<span v-if="allDecided" class="glc-status" role="status">
 				{{ submitting ? __("Submitting…") : __("Decided") }}
 			</span>
-			<template v-else>
-				<button type="button" class="glc-review" :disabled="submitting" @click="reviewing = true">
-					{{ __("Review each") }}
-				</button>
-				<span class="glc-spacer" aria-hidden="true"></span>
-				<button type="button" class="ql-btn ql-btn-reject" :disabled="submitting" @click="decideAll('reject')">
-					{{ __("Reject all") }}
-				</button>
-				<button
-					type="button"
-					class="ql-btn ql-btn-approve"
-					:disabled="submitting || blockingIds.size > 0"
-					@click="decideAll('approve')"
-				>
-					{{ __("Approve all") }}
-				</button>
-			</template>
+			<button v-else type="button" class="glc-review" :disabled="submitting" @click="reviewing = true">
+				{{ __("Review each") }}
+			</button>
+		</template>
+		<template v-if="!allDecided" #actions>
+			<button type="button" class="ql-btn ql-btn-reject ql-btn-ghost" :disabled="submitting" @click="decideAll('reject')">
+				{{ __("Reject all") }}
+			</button>
+			<button
+				type="button"
+				class="ql-btn ql-btn-approve"
+				:disabled="submitting || blockingIds.size > 0"
+				@click="decideAll('approve')"
+			>
+				{{ __("Approve all") }}
+			</button>
 		</template>
 	</InteractionShell>
 </template>
@@ -68,6 +68,7 @@ import { __ } from "@/utils/i18n";
 import InteractionCard from "../InteractionCard.vue";
 import ApprovalDetails from "./ApprovalDetails.vue";
 import InteractionShell from "./InteractionShell.vue";
+import { setupRisk, siteApp } from "./approvalFrame";
 import { approvalHeadline } from "./approvalHeadline";
 
 const props = defineProps({
@@ -84,6 +85,10 @@ const openIds = ref(new Set());
 const blockingIds = ref(new Set());
 
 const allDecided = computed(() => props.blocks.every((b) => b.decision));
+
+// Switching customisation code on is a change to this site's setup.
+const site = siteApp();
+const risk = setupRisk();
 
 const RESPONSE = { approve: "approve", reject: "rejected" };
 
@@ -190,12 +195,8 @@ function decisionLabel(block) {
 	outline-offset: 2px;
 }
 
-.glc-spacer {
-	flex: 1;
-}
-
 .glc-status {
 	font-size: 13px;
-	color: var(--ql-text-muted);
+	color: var(--ql-text-secondary);
 }
 </style>

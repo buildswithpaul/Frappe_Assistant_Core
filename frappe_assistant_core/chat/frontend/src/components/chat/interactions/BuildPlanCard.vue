@@ -4,7 +4,8 @@
 		:class="{ 'plan-decided': decided }"
 		:title="__('Build plan')"
 		:subtitle="countLabel"
-		icon="plan"
+		:app="site"
+		:risk="risk"
 		:decided="decided"
 	>
 		<div class="plan-body">
@@ -33,11 +34,11 @@
 		</div>
 
 		<template #actions>
+			<button class="ql-btn ql-btn-reject ql-btn-ghost" :disabled="locked" @click="emit('ask-for-changes')">
+				{{ __("Ask for changes") }}
+			</button>
 			<button class="ql-btn ql-btn-approve" :disabled="locked" @click="approve">
 				{{ __("Approve plan") }}
-			</button>
-			<button class="ql-btn ql-btn-reject" :disabled="locked" @click="emit('ask-for-changes')">
-				{{ __("Ask for changes") }}
 			</button>
 		</template>
 	</InteractionShell>
@@ -47,6 +48,7 @@
 import { computed } from "vue";
 
 import { __ } from "@/utils/i18n";
+import { setupRisk, siteApp } from "./approvalFrame";
 import { actionLabel, approvalResponses, changeRecord, groupChanges, planOf } from "./buildPlan";
 import InteractionShell from "./InteractionShell.vue";
 import MockupFrame from "./mockup/MockupFrame.vue";
@@ -61,6 +63,10 @@ const plan = computed(() => planOf(props.block));
 const groups = computed(() => groupChanges(plan.value.changes));
 const decided = computed(() => Boolean(props.block.decision));
 const locked = computed(() => props.submitting || decided.value);
+
+// A build plan changes this site's setup.
+const site = siteApp();
+const risk = setupRisk();
 
 const countLabel = computed(() => {
 	const n = plan.value.changes.length;

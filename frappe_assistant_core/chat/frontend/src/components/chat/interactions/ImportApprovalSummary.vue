@@ -77,7 +77,7 @@ onMounted(async () => {
 	padding: 0 16px;
 	font-size: 13px;
 }
-.import-approval dt { color: var(--ql-text-muted); font-weight: 500; }
+.import-approval dt { color: var(--ql-text-secondary); font-weight: 500; }
 .import-approval dd { margin: 0; overflow-wrap: anywhere; color: var(--ql-text); }
 .ia-mapping { grid-column: 1 / -1; }
 .ia-submit { color: var(--ql-warning, #b36b00); font-weight: 600; }
@@ -85,6 +85,6 @@ onMounted(async () => {
 .ia-samples { margin: 4px 0 0; padding-left: 16px; }
 .ia-samples li { margin: 2px 0; }
 .ia-record { font-weight: 600; margin-right: 6px; }
-.ia-change { display: inline-block; margin-right: 10px; color: var(--ql-text-muted); }
-.ia-more { color: var(--ql-text-muted); }
+.ia-change { display: inline-block; margin-right: 10px; color: var(--ql-text-secondary); }
+.ia-more { color: var(--ql-text-secondary); }
 </style>

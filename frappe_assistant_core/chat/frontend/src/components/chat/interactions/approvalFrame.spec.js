@@ -1,0 +1,224 @@
+import { describe, it, expect } from "vitest";
+
+import { approvalHeadline, trustLabel } from "./approvalHeadline";
+import { frameFor, siteApp, trustLabelFor } from "./approvalFrame";
+
+// A connected-app approval as blockHandlers keeps it: AR's reason keys sit on the block.
+const appBlock = (app, appTool, input, extra = {}) => ({
+	id: "t1",
+	tool_name: `${app.toLowerCase().replace(/ /g, "_")}_${appTool}`,
+	app,
+	app_tool: appTool,
+	required: [],
+	input,
+	interrupts: [{ id: "i1", reason: { type: "approval", app, app_tool: appTool, required: [] } }],
+	...extra,
+});
+
+const managed = (toolName, input, reason = {}) => ({
+	id: "m1",
+	tool_name: toolName,
+	input,
+	interrupts: [{ id: "i1", reason: { type: "approval", ...reason } }],
+});
+
+const SITE = { name: window.location.hostname };
+
+const GMAIL_SEND = { to: ["priya.nair@northwind.example"], subject: "Overdue invoices — November", body: "Hi Priya" };
+const STANDUP = {
+	calendarId: "primary",
+	summary: "Standup",
+	startTime: "2026-12-03T10:00:00",
+	endTime: "2026-12-03T10:30:00",
+	timeZone: "Asia/Kolkata",
+};
+
+describe("frameFor: messages", () => {
+	it("test_frame_for_gmail_send: names the first recipient, says Send email and who it reaches", () => {
+		const frame = frameFor(appBlock("Gmail", "send_message", GMAIL_SEND));
+		expect(frame.title).toBe("Send an email to priya.nair@northwind.example");
+		expect(frame.primaryVerb).toBe("Send email");
+		expect(frame.secondaryVerb).toBe("Don't send");
+		expect(frame.risk).toEqual({ label: "Sends to 1 person", tone: "amber" });
+		expect(frame.app).toEqual({ name: "Gmail" });
+		expect(frame.consequence).toBe("FACO will send this from your Gmail account");
+		expect(frame.destructive).toBe(false);
+		expect(frame.kind).toBe("message");
+	});
+
+	it("counts everyone a message reaches, cc and bcc included", () => {
+		const frame = frameFor(appBlock("Gmail", "send_message", { ...GMAIL_SEND, cc: ["a@x.com"], bcc: "b@x.com" }));
+		expect(frame.risk).toEqual({ label: "Sends to 3 people", tone: "amber" });
+	});
+
+	it("saves a draft without claiming it sends", () => {
+		const frame = frameFor(appBlock("Gmail", "create_draft", GMAIL_SEND));
+		expect(frame.title).toBe("Save a draft to priya.nair@northwind.example");
+		expect(frame.primaryVerb).toBe("Save draft");
+		expect(frame.secondaryVerb).toBe("Not now");
+		expect(frame.risk).toBeNull();
+	});
+
+	it("a reply in a thread with nobody named reads as the app's action", () => {
+		const frame = frameFor(appBlock("Gmail", "reply", { threadId: "t-9", body: "Thanks" }));
+		expect(frame.title).toBe("Reply in Gmail");
+		expect(frame.primaryVerb).toBe("Reply");
+		expect(frame.risk).toEqual({ label: "Sends a message", tone: "amber" });
+	});
+
+	it("FAC's send_email names its recipient and keeps its own button", () => {
+		const frame = frameFor(managed("send_email", { recipients: ["a@x.com"], subject: "Hello", message: "Hi" }));
+		expect(frame.title).toBe("Send an email to a@x.com");
+		expect(frame.primaryVerb).toBe("Send email");
+		expect(frame.secondaryVerb).toBe("Don't send");
+		expect(frame.app).toEqual(SITE);
+	});
+
+	it("a helpdesk reply takes its title, context and recipient from the server preview", () => {
+		const block = managed("reply_to_helpdesk_ticket", { ticket: "12", message: "<p>Hi</p>" });
+		expect(frameFor(block).title).toBe("Send reply");
+		const frame = frameFor(block, { title: "Send reply on 12", context: "Wrong tax", to: ["c@x.com"] });
+		expect(frame.title).toBe("Send reply on 12");
+		expect(frame.consequence).toBe("Wrong tax");
+		expect(frame.primaryVerb).toBe("Send reply");
+		expect(frame.risk).toEqual({ label: "Sends to 1 person", tone: "amber" });
+	});
+});
+
+describe("frameFor: deletes", () => {
+	it("test_frame_for_delete_document: today's headline, Delete invoice, a red Can't be undone", () => {
+		const frame = frameFor(managed("delete_document", { doctype: "Sales Invoice", name: "ACC-SINV-2026-00412" }));
+		expect(frame.title).toBe("Delete Sales Invoice ACC-SINV-2026-00412");
+		expect(frame.primaryVerb).toBe("Delete invoice");
+		expect(frame.secondaryVerb).toBe("Keep it");
+		expect(frame.risk).toEqual({ label: "Can't be undone", tone: "red" });
+		expect(frame.destructive).toBe(true);
+		expect(frame.app).toEqual(SITE);
+		expect(frame.consequence).toBe("This will permanently delete a record from your ERP");
+	});
+
+	it("an app delete names the item by its title, or falls back to the app's action", () => {
+		const titled = frameFor(appBlock("Gmail", "delete_message", { messageId: "m1", subject: "Lunch" }));
+		expect(titled.title).toBe("Delete message “Lunch”");
+		expect(titled.primaryVerb).toBe("Delete message");
+		const bare = frameFor(appBlock("Google Calendar", "delete_event", { calendarId: "primary", eventId: "e1" }));
+		expect(bare.title).toBe("Delete event in Google Calendar");
+		expect(bare.primaryVerb).toBe("Delete event");
+		expect(bare.risk).toEqual({ label: "Can't be undone", tone: "red" });
+	});
+
+	it("a trash tool says it moves to the trash", () => {
+		const frame = frameFor(appBlock("Google Drive", "trash_file", { fileId: "f1" }));
+		expect(frame.primaryVerb).toBe("Delete file");
+		expect(frame.risk).toEqual({ label: "Moves to trash", tone: "red" });
+		expect(frame.consequence).toBe("FACO will move this to the trash in Google Drive");
+		expect(frame.destructive).toBe(true);
+	});
+});
+
+describe("frameFor: calendar events", () => {
+	it("test_frame_for_calendar_create: Add Standup to your calendar, Add event", () => {
+		const frame = frameFor(appBlock("Google Calendar", "create_event", STANDUP));
+		expect(frame.title).toBe("Add Standup to your calendar");
+		expect(frame.primaryVerb).toBe("Add event");
+		expect(frame.secondaryVerb).toBe("Not now");
+		expect(frame.risk).toBeNull();
+		expect(frame.app).toEqual({ name: "Google Calendar" });
+		expect(frame.consequence).toBe("FACO will add this to your Google Calendar");
+	});
+
+	it("changes and deletes an event by its title", () => {
+		const update = frameFor(appBlock("Google Calendar", "update_event", { ...STANDUP, eventId: "e1" }));
+		expect(update.title).toBe("Change Standup in your calendar");
+		expect(update.primaryVerb).toBe("Save changes");
+		const remove = frameFor(appBlock("Google Calendar", "delete_event", { ...STANDUP, eventId: "e1" }));
+		expect(remove.title).toBe("Delete Standup from your calendar");
+		expect(remove.primaryVerb).toBe("Delete event");
+		expect(remove.destructive).toBe(true);
+	});
+});
+
+describe("frameFor: managed writes", () => {
+	it("an update says Save changes and how many fields change", () => {
+		const frame = frameFor(managed("update_document", { doctype: "ToDo", name: "TD-1", data: { status: "Closed", priority: "Low" } }));
+		expect(frame.title).toBe("Update ToDo TD-1");
+		expect(frame.primaryVerb).toBe("Save changes");
+		expect(frame.risk).toEqual({ label: "Changes 2 fields", tone: "amber" });
+		expect(frame.consequence).toBe("This will modify an existing record in your ERP");
+		const one = frameFor(managed("update_document", { doctype: "ToDo", name: "TD-1", data: { status: "Closed" } }));
+		expect(one.risk.label).toBe("Changes 1 field");
+	});
+
+	it("an update of several records counts the records", () => {
+		const documents = [{ doctype: "ToDo", name: "a" }, { doctype: "ToDo", name: "b" }, { doctype: "ToDo", name: "c" }];
+		const frame = frameFor(managed("update_document", { documents }));
+		expect(frame.risk).toEqual({ label: "Changes 3 records", tone: "amber" });
+		expect(frame.consequence).toBe("This will modify 3 existing records in your ERP, all or none");
+	});
+
+	it("a check that saves nothing claims no change and no Save", () => {
+		const frame = frameFor(managed("update_document", { doctype: "ToDo", name: "TD-1", data: { status: "Closed" }, validate_only: true }));
+		expect(frame.primaryVerb).toBe("Approve");
+		expect(frame.risk).toBeNull();
+	});
+
+	it("R3 is a red High impact; Submit names the action", () => {
+		const frame = frameFor(managed("document_action", { doctype: "Sales Invoice", name: "SI-1", action: "submit" }, { level: "R3" }));
+		expect(frame.title).toBe("Submit Sales Invoice SI-1");
+		expect(frame.primaryVerb).toBe("Submit");
+		expect(frame.risk).toEqual({ label: "High impact", tone: "red" });
+		expect(frame.destructive).toBe(false);
+	});
+
+	it("R2 is an amber Check before approving, with the generic Approve", () => {
+		const frame = frameFor(managed("create_document", { doctype: "Note", data: { title: "First" } }, { level: "R2" }));
+		expect(frame.title).toBe("Create Note “First”");
+		expect(frame.primaryVerb).toBe("Approve");
+		expect(frame.secondaryVerb).toBe("Not now");
+		expect(frame.risk).toEqual({ label: "Check before approving", tone: "amber" });
+		expect(frame.app).toEqual(SITE);
+	});
+
+	it("a customisation says it changes the site's setup", () => {
+		const block = managed("create_document", { doctype: "Server Script", data: { script: "x" } }, { risk: "customisation" });
+		expect(frameFor(block).risk).toEqual({ label: "Changes your site's setup", tone: "amber" });
+	});
+
+	it("an ordinary create has no pill", () => {
+		expect(frameFor(managed("create_document", { doctype: "ToDo", data: { description: "x" } })).risk).toBeNull();
+	});
+});
+
+describe("frameFor: other app tools and older AR", () => {
+	it("titles any other app tool as its action in the app", () => {
+		const frame = frameFor(appBlock("Google Drive", "create_file", { name: "Q4 plan", contentMimeType: "text/csv" }));
+		expect(frame.title).toBe("Create file in Google Drive");
+		expect(frame.primaryVerb).toBe("Create");
+		expect(frame.secondaryVerb).toBe("Not now");
+		expect(frame.risk).toBeNull();
+		expect(frame.consequence).toBe("FACO will do this in your Google Drive account");
+	});
+
+	// An AR before the reason keys sends the prefixed tool name and nothing else about the app.
+	it("an app tool from an older AR gets no chip and today's title", () => {
+		const gmail = { id: "o1", tool_name: "gmail_send_message", input: GMAIL_SEND, interrupts: [{ id: "i1", reason: { type: "approval" } }] };
+		const frame = frameFor(gmail);
+		expect(frame.app).toBeNull();
+		expect(frame.title).toBe(approvalHeadline(gmail));
+		expect(frame.primaryVerb).toBe("Approve");
+		const calendar = { ...gmail, tool_name: "google_calendar_create_event", input: STANDUP };
+		expect(frameFor(calendar).app).toBeNull();
+		expect(frameFor(calendar).title).toBe(approvalHeadline(calendar));
+	});
+});
+
+describe("trustLabelFor and siteApp", () => {
+	it("names the app tool and its app, and keeps today's label for FAC's tools", () => {
+		expect(trustLabelFor(appBlock("Gmail", "send_message", GMAIL_SEND))).toBe("Don't ask again for Send message in Gmail");
+		expect(trustLabelFor(managed("create_document", {}))).toBe(trustLabel("create_document"));
+	});
+
+	it("names this site by its host", () => {
+		expect(siteApp()).toEqual(SITE);
+	});
+});

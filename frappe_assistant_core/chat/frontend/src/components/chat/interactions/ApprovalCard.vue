@@ -2,9 +2,12 @@
 	<InteractionShell
 		class="approval-card"
 		:class="{ 'card-decided': hasDecision }"
-		:title="title"
-		:subtitle="subtitle"
-		:icon="icon"
+		:title="frame.title"
+		:subtitle="frame.consequence"
+		:app="frame.app"
+		:risk="frame.risk"
+		:destructive="frame.destructive"
+		:variant="frame.kind ? 'preview' : 'ledger'"
 		:decided="hasDecision"
 	>
 		<template v-if="message.entry.value">
@@ -27,14 +30,20 @@
 
 		<ApprovalDetails v-if="!message.entry.value" :block="block" @blocking="codeLoading = $event" />
 
-		<template #actions>
+		<template #actions-start>
 			<div v-if="hasDecision" class="decided-banner" role="status">
 				<span class="decided-label">{{ decidedLabel }}</span>
 				<span v-if="batchInfo" class="decided-batch">{{ batchInfo }}</span>
 			</div>
+			<label v-else-if="offerTrust" class="trust-choice">
+				<input v-model="dontAskAgain" type="checkbox" :disabled="submitting || message.loading.value" />
+				{{ trustText }}
+			</label>
+		</template>
 
+		<template v-if="!hasDecision" #actions>
 			<button
-				v-else-if="message.blockedReason.value !== null"
+				v-if="message.blockedReason.value !== null"
 				class="ql-btn ql-btn-reject"
 				:disabled="submitting"
 				@click="handleReject"
@@ -43,26 +52,23 @@
 			</button>
 
 			<template v-else>
-				<label v-if="!message.failed.value && trustAllowed" class="trust-choice">
-					<input v-model="dontAskAgain" type="checkbox" :disabled="submitting || message.loading.value" />
-					{{ trustText }}
-				</label>
+				<button
+					class="ql-btn ql-btn-reject ql-btn-ghost"
+					:disabled="submitting"
+					:aria-busy="clicked === 'reject' && submitting ? 'true' : null"
+					@click="handleReject"
+				>
+					{{ frame.secondaryVerb }}
+				</button>
 				<button
 					v-if="!message.failed.value"
 					class="ql-btn ql-btn-approve"
+					:class="{ 'ql-btn-danger': frame.destructive }"
 					:disabled="submitting || message.loading.value || codeLoading"
 					:aria-busy="clicked === 'approve' && submitting ? 'true' : null"
 					@click="handleApprove(dontAskAgain && trustAllowed ? 'trust' : 'approve')"
 				>
 					{{ approveLabel }}
-				</button>
-				<button
-					class="ql-btn ql-btn-reject"
-					:disabled="submitting"
-					:aria-busy="clicked === 'reject' && submitting ? 'true' : null"
-					@click="handleReject"
-				>
-					{{ __("Reject") }}
 				</button>
 			</template>
 		</template>
@@ -79,8 +85,7 @@ import ImportApprovalSummary from "./ImportApprovalSummary.vue";
 import OpeningBalancesApprovalSummary from "./OpeningBalancesApprovalSummary.vue";
 import InteractionShell from "./InteractionShell.vue";
 import RecordTables from "./RecordTables.vue";
-import { approvalHeadline, trustLabel } from "./approvalHeadline";
-import { goesLiveFields, writeConsequence } from "./customisation";
+import { frameFor, trustLabelFor } from "./approvalFrame";
 import { documentCount } from "./helpers";
 import { useMessagePreview } from "./useMessagePreview";
 
@@ -103,31 +108,19 @@ const clicked = ref(null);
 
 // Message tools (send_email, reply_to_helpdesk_ticket) show their draft as a message.
 const message = useMessagePreview(() => props.block);
-const title = computed(() =>
-	message.entry.value
-		? message.preview.value?.title || __(message.entry.value.sendLabel)
-		: approvalHeadline(props.block),
-);
-const subtitle = computed(() =>
-	message.entry.value
-		? message.preview.value?.context || ""
-		: consequence.value,
-);
+// The header and the buttons' words; a message tool's server preview fills in what its call leaves out.
+const frame = computed(() => frameFor(props.block, message.preview.value));
 
-const ICON_BY_TOOL = { create_document: "create", update_document: "update", delete_document: "delete" };
-const icon = computed(() => {
-	if (message.entry.value) return "message";
-	if (goesLiveFields(props.block.tool_name, props.block.input).length) return "golive";
-	return ICON_BY_TOOL[baseToolName(props.block.tool_name)] || "action";
-});
-
-const trustText = computed(() => trustLabel(props.block.tool_name));
+const offerTrust = computed(
+	() => trustAllowed.value && !message.failed.value && message.blockedReason.value === null,
+);
+const trustText = computed(() => trustLabelFor(props.block));
 const isImport = computed(() => baseToolName(props.block.tool_name) === "start_import");
 const isOpeningBalances = computed(() => baseToolName(props.block.tool_name) === "import_opening_balances");
 
 const approveLabel = computed(() => {
 	if (clicked.value === "approve" && props.submitting) return __("Approving…");
-	return message.entry.value ? __(message.entry.value.sendLabel) : __("Approve");
+	return frame.value.primaryVerb;
 });
 
 const decidedLabel = computed(() => {
@@ -140,18 +133,6 @@ const decidedLabel = computed(() => {
 
 // Several records in one call (create_document / update_document `documents`).
 const recordCount = computed(() => documentCount(props.block.input));
-
-// Several records: how many, and that they are written all or none.
-const MANY_CONSEQUENCES = {
-	create_document: (count) => __("This will write {0} new records to your ERP, all or none", [count]),
-	update_document: (count) => __("This will modify {0} existing records in your ERP, all or none", [count]),
-};
-
-const consequence = computed(() => {
-	const many = MANY_CONSEQUENCES[baseToolName(props.block.tool_name)];
-	if (many && recordCount.value > 1) return many(recordCount.value);
-	return writeConsequence(props.block.tool_name, props.block.input);
-});
 
 // First sentence of the full MCP tool description so the user sees *what
 // this tool does* before approving. Falls back to null if unavailable.
@@ -202,15 +183,13 @@ function handleReject() {
 }
 
 .decided-batch {
-	color: var(--ql-text-muted);
+	color: var(--ql-text-secondary);
 }
 
 .trust-choice {
-	flex-basis: 100%;
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	padding: 2px 0 6px;
 	font-size: 12.5px;
 	color: var(--ql-text-secondary);
 	cursor: pointer;
