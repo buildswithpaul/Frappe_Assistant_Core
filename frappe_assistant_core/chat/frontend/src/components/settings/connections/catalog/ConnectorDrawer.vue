@@ -120,7 +120,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, useId } from "vue";
 import { Button } from "frappe-ui";
 import { api } from "@/api/client";
 import { __ } from "@/utils/i18n";
@@ -130,6 +130,7 @@ import DoneStep from "./drawer/DoneStep.vue";
 import DrawerShell from "./drawer/DrawerShell.vue";
 import PanelHero from "./drawer/PanelHero.vue";
 import PanelStepper from "./drawer/PanelStepper.vue";
+import { useStepFocus } from "./drawer/useStepFocus";
 import ReviewStep from "./drawer/ReviewStep.vue";
 import { hasAppsToAdd, initialSelection, isKeyConnector, releaseBadge } from "./connectorState";
 import { tryAsking } from "./tryAsking";
@@ -171,6 +172,14 @@ const committing = ref(false);
 let closed = false;
 const headingId = useId();
 const shell = ref(null);
+const { focusStep } = useStepFocus({
+	state,
+	shell,
+	titleId: headingId,
+	isClosed: () => closed,
+	// A failed resume keeps its footer's Close focused, and its alert speaks for itself.
+	skip: (next) => next === "failed",
+});
 
 const title = computed(() => props.connector.title || props.connector.slug);
 // Who the user signs in with, and who grants (or withholds) access.
@@ -334,21 +343,6 @@ function tryAgain() {
 	focusStep();
 }
 
-// A step change unmounts the footer button that was pressed, which would drop focus to <body> and
-// leave a screen reader silent. Focus goes to the new step's [data-step-heading], else the panel's
-// title (Choose). Not on first open, where DrawerShell focuses the panel.
-async function focusStep() {
-	await nextTick();
-	if (closed) return;
-	const heading = shell.value?.$el.querySelector("[data-step-heading]");
-	(heading || document.getElementById(headingId))?.focus();
-}
-
-// A failed resume keeps its footer's Close focused, and its alert speaks for itself.
-watch(state, (next) => {
-	if (next !== "failed") focusStep();
-});
-
 function requestClose() {
 	closed = true;
 	abandon();
@@ -368,17 +362,6 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-/* A step's heading takes focus on a step change: the accent ring for a keyboard user, nothing new
-   for a mouse user. */
-:deep([data-step-heading]:focus) {
-	outline: none;
-}
-
-:deep([data-step-heading]:focus-visible) {
-	outline: 2px solid var(--ql-accent);
-	outline-offset: 2px;
-}
-
 /* The stepper's row, as tall as the close button beside it. */
 .connector-drawer__bar {
 	display: flex;

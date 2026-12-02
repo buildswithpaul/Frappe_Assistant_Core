@@ -124,7 +124,7 @@ onBeforeUnmount(() => {
 	inset: 0;
 	display: flex;
 	justify-content: flex-end;
-	/* The scrim every settings overlay uses (WizardShell, MemberDrawer): theme-neutral. */
+	/* The scrim every settings overlay uses (MemberDrawer): theme-neutral. */
 	background: rgba(0, 0, 0, 0.45);
 	-webkit-backdrop-filter: blur(1.5px);
 	backdrop-filter: blur(1.5px);
@@ -147,6 +147,17 @@ onBeforeUnmount(() => {
 
 .drawer-shell__panel:focus {
 	outline: none;
+}
+
+/* A step's heading takes focus on a step change (useStepFocus): the accent ring for a keyboard
+   user, nothing new for a mouse user. */
+:deep([data-step-heading]:focus) {
+	outline: none;
+}
+
+:deep([data-step-heading]:focus-visible) {
+	outline: 2px solid var(--ql-accent);
+	outline-offset: 2px;
 }
 
 .drawer-shell[data-motion="slide"] {
