@@ -1,5 +1,6 @@
 <template>
-	<div :class="['app-directory', FUI_SCOPE]" data-test="catalog">
+	<!-- Inside the page's frappe-ui scope (ConnectionsSettings' root). -->
+	<div class="app-directory" data-test="catalog">
 		<CategoryChips
 			v-if="showChips"
 			:model-value="activeCategory"
@@ -37,7 +38,6 @@
 
 <script setup>
 import { computed, ref, useId, watch } from "vue";
-import { FUI_SCOPE } from "@/constants/frappeUiScope";
 import { useConnectionsStore } from "@/stores/connectionsStore";
 import { __ } from "@/utils/i18n";
 import CategoryChips, { chipTabId } from "./CategoryChips.vue";
@@ -61,7 +61,9 @@ const panelId = useId();
 
 const entries = computed(() => toAppEntries(store.connectors, store.connections));
 const categories = computed(() => directoryCategories(entries.value));
-const searching = computed(() => Boolean(props.query.trim()));
+// The page always passes a string; a stray null must not take the directory down.
+const queryText = computed(() => String(props.query || "").trim());
+const searching = computed(() => Boolean(queryText.value));
 
 // Search spans every category, so the chips step aside while a query is typed.
 const showChips = computed(() => !searching.value && categories.value.length > 1);
@@ -71,13 +73,13 @@ const activeCategory = computed(() =>
 );
 
 const sections = computed(() =>
-	directorySections(entries.value, { category: activeCategory.value, query: props.query }).filter(
+	directorySections(entries.value, { category: activeCategory.value, query: queryText.value }).filter(
 		(section) => section.apps.length
 	)
 );
 
 const emptyMessage = computed(() =>
-	searching.value && !sections.value.length ? __("No apps match “{0}”.", [props.query.trim()]) : ""
+	searching.value && !sections.value.length ? __("No apps match “{0}”.", [queryText.value]) : ""
 );
 
 // A connection removed or added elsewhere on the page changes which apps are connected, so the

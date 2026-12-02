@@ -1,6 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { flushPromises, mount } from "@vue/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const list = vi.fn();
 const listConnectors = vi.fn();
@@ -45,6 +48,7 @@ vi.mock("vue-router", () => ({
 }));
 
 import ConnectionsSettings from "@/components/settings/ConnectionsSettings.vue";
+import { FUI_SCOPE } from "@/constants/frappeUiScope";
 import ConnectionsView from "@/views/ConnectionsView.vue";
 import { useConnectionsStore } from "@/stores/connectionsStore";
 
@@ -57,6 +61,15 @@ const managedRow = { server_name: "Main Frappe Site", managed: true, status: "Ac
 const addedRow = { server_name: "Acme", managed: false, status: "Active", auth_type: "APIKey" };
 const view = (w, name) => w.find(`[data-test="${name}-view"]`);
 const shown = (wrapper) => wrapper.exists() && wrapper.element.style.display !== "none";
+// The header's view switch is frappe-ui's TabButtons; the Connected count sits in its suffix.
+const tab = (w, value) => w.find(`[data-slot="tab-button"][data-value="${value}"]`);
+const connectedCount = (w) => w.find('[data-test="connected-count"]');
+// A row's ⋯ menu is frappe-ui's Dropdown, which renders its items in a portal on the body.
+async function pickFromRowMenu(w, label) {
+	await w.find('[data-test="row-menu-trigger"]').trigger("click");
+	[...document.querySelectorAll('[role="menuitem"]')].find((item) => item.textContent.trim() === label).click();
+	await flushPromises();
+}
 
 const mountSettings = () =>
 	mount(ConnectionsSettings, {
@@ -64,11 +77,14 @@ const mountSettings = () =>
 		global: {
 			stubs: {
 				ConnectWizard: true,
-				ConfirmModal: true,
+				RemoveConfirmDialog: true,
 				ExternalClientsPanel: true,
 			},
 		},
 	});
+
+// The header listens for "/" on the document, so a page left mounted would answer for the next test.
+enableAutoUnmount(afterEach);
 
 beforeEach(() => {
 	document.body.innerHTML = "";
@@ -111,7 +127,7 @@ describe("ConnectionsSettings add path", () => {
 		});
 		const w = mountSettings();
 		await flushPromises();
-		await w.find('[data-test="edit"]').trigger("click");
+		await pickFromRowMenu(w, "Edit");
 		expect(w.find(".connection-form").exists()).toBe(true);
 		expect(w.findComponent({ name: "ConnectWizard" }).exists()).toBe(false);
 	});
@@ -315,7 +331,8 @@ describe("ConnectionsSettings views", () => {
 		await flushPromises();
 		expect(shown(view(w, "connected"))).toBe(true);
 		expect(shown(view(w, "browse"))).toBe(false);
-		expect(w.find('[data-test="view-connected"]').text()).toBe("Connected · 2");
+		expect(tab(w, "connected").text()).toContain("Connected");
+		expect(connectedCount(w).text()).toBe("2");
 	});
 
 	it("opens on Browse when only the managed site is connected", async () => {
@@ -340,7 +357,7 @@ describe("ConnectionsSettings views", () => {
 		list.mockReset().mockResolvedValue({ connections: [managedRow, addedRow] });
 		const w = mountSettings();
 		await flushPromises();
-		await w.find('[data-test="view-browse"]').trigger("click");
+		await tab(w, "browse").trigger("click");
 		expect(shown(view(w, "browse"))).toBe(true);
 		expect(replace).toHaveBeenLastCalledWith({ query: { view: "browse" } });
 	});
@@ -358,14 +375,14 @@ describe("ConnectionsSettings views", () => {
 		expect(shown(view(w, "browse"))).toBe(true);
 	});
 
-	it("keeps the panel for other apps at the bottom of Connected", async () => {
+	it("keeps the panel for other apps at the foot of Connected's right column", async () => {
 		list.mockReset().mockResolvedValue({ connections: [managedRow, addedRow] });
 		const w = mountSettings();
 		await flushPromises();
-		const connected = view(w, "connected");
-		const panel = connected.findComponent({ name: "ExternalClientsPanel" });
+		const overview = view(w, "connected").find('[data-test="connected-overview"]');
+		const panel = overview.findComponent({ name: "ExternalClientsPanel" });
 		expect(panel.exists()).toBe(true);
-		expect(connected.element.lastElementChild).toBe(panel.element);
+		expect(overview.element.lastElementChild).toBe(panel.element);
 	});
 });
 
@@ -392,7 +409,8 @@ describe("ConnectionsSettings view, before and after the page knows", () => {
 		list.mockReset().mockReturnValue(new Promise(() => {}));
 		const w = mountSettings();
 		await flushPromises();
-		expect(w.find('[data-test="view-connected"]').text()).toBe("Connected");
+		expect(tab(w, "connected").text()).toBe("Connected");
+		expect(connectedCount(w).exists()).toBe(false);
 	});
 
 	it("stays on Browse after the user adds a connection from it", async () => {
@@ -453,18 +471,152 @@ describe("ConnectionsSettings reconnect", () => {
 });
 
 describe("the Connections page title", () => {
-	it("test_title_appears_once", async () => {
-		list.mockResolvedValue({ connections: [managedRow, addedRow] });
-		// The /connections route: FullPageShell shows the title, ConnectionsSettings fills the router-view.
-		const w = mount(ConnectionsView, {
+	afterEach(() => {
+		delete route.name;
+	});
+
+	const mountView = (routerView) =>
+		mount(ConnectionsView, {
 			global: {
-				stubs: { NavigationSidebar: true, "router-view": ConnectionsSettings, ConnectWizard: true, ExternalClientsPanel: true, ConfirmModal: true },
+				stubs: {
+					NavigationSidebar: true,
+					"router-view": routerView,
+					ConnectWizard: true,
+					ExternalClientsPanel: true,
+					RemoveConfirmDialog: true,
+				},
 			},
 		});
+
+	it("test_title_appears_once", async () => {
+		list.mockResolvedValue({ connections: [managedRow, addedRow] });
+		// router/index.js names the list route "connections"; ConnectionsSettings fills its router-view.
+		route.name = "connections";
+		const w = mountView(ConnectionsSettings);
 		await flushPromises();
 		const titles = w.findAll("*").filter((el) => el.element.children.length === 0 && el.text() === "Connections");
 		expect(titles).toHaveLength(1);
-		expect(titles[0].classes()).toContain("page-title");
-		expect(w.find(".connections-title").exists()).toBe(false);
+		expect(titles[0].element.tagName).toBe("H1");
+		expect(titles[0].classes()).toContain("connections-header__title");
+		expect(w.find(".page-title").exists()).toBe(false);
+	});
+
+	it("a connection's own page keeps the title in the bar", async () => {
+		// The detail route ("connection") has no header of its own naming the section.
+		route.name = "connection";
+		const w = mountView({ template: "<div />" });
+		await flushPromises();
+		expect(w.find(".page-title").text()).toBe("Connections");
+	});
+});
+
+describe("ConnectionsSettings header and layout", () => {
+	const search = (w) => w.find('[data-test="search"]');
+	const pressSlash = (target = document.body) => {
+		const event = new KeyboardEvent("keydown", { key: "/", bubbles: true, cancelable: true });
+		target.dispatchEvent(event);
+		return event;
+	};
+
+	beforeEach(() => {
+		setActivePinia(createPinia());
+		replace.mockReset();
+		route.query = {};
+		listConnectors.mockResolvedValue(catalog([notion]));
+		list.mockReset().mockResolvedValue({ connections: [managedRow, addedRow] });
+	});
+
+	it("puts the whole page inside the frappe-ui scope", async () => {
+		const w = mountSettings();
+		await flushPromises();
+		expect(w.classes()).toContain(FUI_SCOPE);
+		expect(w.find('[data-test="connections-header"]').exists()).toBe(true);
+		w.unmount();
+	});
+
+	it("the right column sits beside the list from 1100 px", async () => {
+		const w = mountSettings();
+		await flushPromises();
+		const connected = view(w, "connected");
+		expect(connected.attributes("data-layout")).toBe("columns");
+		const [main, side] = connected.element.children;
+		expect(main.querySelector('[data-test="your-connections"]')).not.toBeNull();
+		expect(side.tagName).toBe("ASIDE");
+		expect(side.dataset.test).toBe("connected-overview");
+		// Vitest blanks stylesheets, so the breakpoint is read from the component's own source.
+		const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "ConnectionsSettings.vue"), "utf8");
+		expect(source).toMatch(
+			/@media \(min-width: 1100px\) \{\s*\.connections-columns \{\s*grid-template-columns: minmax\(0, 1fr\) 320px;/
+		);
+		w.unmount();
+	});
+
+	it("search shows on Browse only", async () => {
+		const w = mountSettings();
+		await flushPromises();
+		expect(shown(view(w, "connected"))).toBe(true);
+		expect(search(w).exists()).toBe(false);
+		await tab(w, "browse").trigger("click");
+		expect(shown(view(w, "browse"))).toBe(true);
+		expect(search(w).exists()).toBe(true);
+		await tab(w, "connected").trigger("click");
+		expect(search(w).exists()).toBe(false);
+		w.unmount();
+	});
+
+	it("what is typed in the search reaches the directory", async () => {
+		route.query = { view: "browse" };
+		const w = mountSettings();
+		await flushPromises();
+		await search(w).setValue("notion");
+		expect(w.findComponent({ name: "ConnectorCatalog" }).props("query")).toBe("notion");
+		w.unmount();
+	});
+
+	it("/ focuses the search on Browse, but not while the person is typing elsewhere", async () => {
+		route.query = { view: "browse" };
+		const w = mountSettings();
+		await flushPromises();
+		const pressed = pressSlash();
+		expect(pressed.defaultPrevented).toBe(true);
+		expect(document.activeElement).toBe(search(w).element);
+
+		const other = document.createElement("textarea");
+		document.body.appendChild(other);
+		other.focus();
+		const typed = pressSlash(other);
+		expect(typed.defaultPrevented).toBe(false);
+		expect(document.activeElement).toBe(other);
+		w.unmount();
+	});
+
+	it("/ is left alone on Connected", async () => {
+		const w = mountSettings();
+		await flushPromises();
+		const pressed = pressSlash();
+		expect(pressed.defaultPrevented).toBe(false);
+		expect(document.activeElement).toBe(document.body);
+		w.unmount();
+	});
+
+	it("Connect by URL in the header opens the wizard", async () => {
+		const w = mountSettings();
+		await flushPromises();
+		await w.find('[data-test="connect-url"]').trigger("click");
+		expect(w.findComponent({ name: "ConnectWizard" }).exists()).toBe(true);
+		w.unmount();
+	});
+
+	it("the search's own clear button empties it and leaves focus in it", async () => {
+		route.query = { view: "browse" };
+		const w = mountSettings();
+		await flushPromises();
+		expect(w.find('[data-test="clear-search"]').exists()).toBe(false);
+		await search(w).setValue("notion");
+		await w.find('[data-test="clear-search"]').trigger("click");
+		expect(search(w).element.value).toBe("");
+		expect(w.findComponent({ name: "ConnectorCatalog" }).props("query")).toBe("");
+		expect(document.activeElement).toBe(search(w).element);
+		w.unmount();
 	});
 });

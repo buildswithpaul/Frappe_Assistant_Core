@@ -3,7 +3,8 @@
 		<NavigationSidebar @open-settings="router.push('/settings')" />
 
 		<main class="main-content">
-			<header class="top-bar">
+			<!-- A page that titles itself needs the bar only for the phone's menu button or actions. -->
+			<header v-if="title || isDrawerWidth || $slots.actions" class="top-bar">
 				<div class="top-bar-content">
 					<div class="top-bar-left">
 						<button

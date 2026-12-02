@@ -15,7 +15,6 @@ vi.mock("@/api/client", () => {
 	return { api, default: api };
 });
 
-import { FUI_SCOPE } from "@/constants/frappeUiScope";
 import { useConnectionsStore } from "@/stores/connectionsStore";
 import ConnectorCatalog from "./ConnectorCatalog.vue";
 
@@ -74,7 +73,6 @@ describe("ConnectorCatalog", () => {
 
 	it("renders Featured then categories", async () => {
 		const w = await mountCatalog();
-		expect(w.find('[data-test="catalog"]').classes()).toContain(FUI_SCOPE);
 		expect(headings(w)).toEqual(["Featured", "Productivity", "Communication", "Developer"]);
 
 		const featured = section(w, "Featured");
@@ -127,6 +125,14 @@ describe("ConnectorCatalog", () => {
 
 		await w.setProps({ query: "" });
 		expect(headings(w)[0]).toBe("Featured");
+	});
+
+	it("a null query reads as no search", async () => {
+		// Production always sends a string (the page's search ref); this pins the guard that keeps a
+		// stray null from throwing in trim() and taking the directory down.
+		const w = await mountCatalog({ query: null });
+		expect(headings(w)[0]).toBe("Featured");
+		expect(w.find('[data-test="no-match"]').text()).toBe("");
 	});
 
 	it("says when no app matches", async () => {

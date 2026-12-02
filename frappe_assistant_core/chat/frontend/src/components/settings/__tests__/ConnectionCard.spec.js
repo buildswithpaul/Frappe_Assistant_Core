@@ -1,6 +1,26 @@
-import { describe, it, expect } from "vitest";
-import { mount } from "@vue/test-utils";
+import { afterEach, describe, it, expect } from "vitest";
+import { enableAutoUnmount, flushPromises, mount as vtuMount } from "@vue/test-utils";
+import { routerKey } from "vue-router";
 import ConnectionCard from "@/components/settings/connections/ConnectionCard.vue";
+
+// Attached, since the ⋯ menu (frappe-ui Dropdown) renders its items in a portal on the body; its
+// router is asked for only to follow an item's `route`, which these items have none of.
+const mount = (component, options) =>
+	vtuMount(component, { ...options, attachTo: document.body, global: { provide: { [routerKey]: null } } });
+const menuItems = () => [...document.querySelectorAll('[role="menuitem"]')];
+const menuLabels = () => menuItems().map((item) => item.textContent.trim());
+const openMenu = (w) => w.find('[data-test="row-menu-trigger"]').trigger("click");
+async function pick(w, label) {
+	await openMenu(w);
+	menuItems()
+		.find((item) => item.textContent.trim() === label)
+		.click();
+	await flushPromises();
+}
+
+// Hooks run last-registered first: unmount each card, then clear what its portal left behind.
+afterEach(() => document.body.replaceChildren());
+enableAutoUnmount(afterEach);
 
 const managed = { server_name: "Main Frappe Site", status: "Active", managed: true };
 const personal = {
@@ -13,10 +33,11 @@ const personal = {
 };
 
 describe("ConnectionCard", () => {
-	it("hides remove and edit on a managed connection", () => {
+	it("hides remove and edit on a managed connection", async () => {
 		const w = mount(ConnectionCard, { props: { connection: managed } });
-		expect(w.find('[data-test="remove"]').exists()).toBe(false);
-		expect(w.find('[data-test="edit"]').exists()).toBe(false);
+		await openMenu(w);
+		expect(menuLabels()).not.toContain("Remove");
+		expect(menuLabels()).not.toContain("Edit");
 	});
 
 	it("labels a managed connection as always on", () => {
@@ -24,15 +45,15 @@ describe("ConnectionCard", () => {
 		expect(w.text()).toContain("Always on");
 	});
 
-	it("offers remove and edit on a personal connection", () => {
+	it("offers remove and edit on a personal connection", async () => {
 		const w = mount(ConnectionCard, { props: { connection: personal } });
-		expect(w.find('[data-test="remove"]').exists()).toBe(true);
-		expect(w.find('[data-test="edit"]').exists()).toBe(true);
+		await openMenu(w);
+		expect(menuLabels()).toEqual(expect.arrayContaining(["Remove", "Edit"]));
 	});
 
 	it("emits remove with the server name", async () => {
 		const w = mount(ConnectionCard, { props: { connection: personal } });
-		await w.find('[data-test="remove"]').trigger("click");
+		await pick(w, "Remove");
 		expect(w.emitted("remove")[0]).toEqual(["Acme CRM"]);
 	});
 
@@ -72,7 +93,7 @@ describe("ConnectionCard capability counts and open", () => {
 
 	it("does not open the detail view when an action button is clicked", async () => {
 		const w = mount(ConnectionCard, { props: { connection: personal } });
-		await w.find('[data-test="test"]').trigger("click");
+		await pick(w, "Test");
 		expect(w.emitted("test")).toHaveLength(1);
 		expect(w.emitted("open")).toBeUndefined();
 	});
@@ -81,10 +102,9 @@ describe("ConnectionCard capability counts and open", () => {
 describe("ConnectionCard compact", () => {
 	const compact = (connection) => mount(ConnectionCard, { props: { connection, compact: true } });
 
-	it("keeps the standalone hostname and buttons without compact", () => {
+	it("keeps the standalone hostname without compact", () => {
 		const w = mount(ConnectionCard, { props: { connection: personal } });
 		expect(w.find(".connection-row__host").exists()).toBe(true);
-		expect(w.find('[data-test="row-menu-trigger"]').exists()).toBe(false);
 	});
 
 	it("shows no hostname, the tool count and a status dot", () => {
@@ -96,9 +116,9 @@ describe("ConnectionCard compact", () => {
 
 	it("each menu action emits the event and payload of today's button", async () => {
 		const w = compact(personal);
-		for (const key of ["toggle", "edit", "remove", "test"]) {
-			await w.find('[data-test="row-menu-trigger"]').trigger("click");
-			await w.find(`[data-test="${key}"]`).trigger("click");
+		const labels = { toggle: "Disable", edit: "Edit", remove: "Remove", test: "Test" };
+		for (const [key, label] of Object.entries(labels)) {
+			await pick(w, label);
 			expect(w.emitted(key)).toEqual([["Acme CRM"]]);
 		}
 		expect(w.emitted("open")).toBeUndefined();
@@ -106,12 +126,15 @@ describe("ConnectionCard compact", () => {
 
 	it("offers only Test on the managed row", async () => {
 		const w = compact(managed);
-		await w.find('[data-test="row-menu-trigger"]').trigger("click");
-		expect(w.findAll('[role="menuitem"]').map((i) => i.text())).toEqual(["Test"]);
+		await openMenu(w);
+		expect(menuLabels()).toEqual(["Test"]);
 	});
 
-	it("keeps the Reconnect strip visible on a row that needs it", () => {
+	it("marks a row that needs signing in again, and leaves the fix to its group's header", () => {
+		// AR marks a row Token Expired when its token refresh fails; ConnectorGroup owns the one fix.
 		const w = compact({ ...personal, status: "Token Expired" });
-		expect(w.find('[data-test="reconnect"]').exists()).toBe(true);
+		expect(w.find('[data-test="connection-card"]').classes()).toContain("needs-attention");
+		expect(w.find('[data-test="attention"]').text()).toContain("Sign in again");
+		expect(w.find('[data-test="reconnect"]').exists()).toBe(false);
 	});
 });
