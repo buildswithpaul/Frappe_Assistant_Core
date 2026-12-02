@@ -202,8 +202,6 @@ const removeMessage = computed(() => {
 	flex-direction: column;
 	gap: var(--ql-space-6);
 	width: 100%;
-	max-width: 1280px;
-	margin: 0 auto;
 	padding: var(--ql-space-6);
 }
 

@@ -551,6 +551,14 @@ describe("ConnectionsSettings header and layout", () => {
 		w.unmount();
 	});
 
+	it("the page takes the window's full width, so Browse keeps adding columns", () => {
+		const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "ConnectionsSettings.vue"), "utf8");
+		const rule = source.match(/\n\.connections-settings \{([^}]*)\}/);
+		expect(rule).not.toBeNull();
+		expect(rule[1]).toMatch(/width: 100%;/);
+		expect(rule[1]).not.toMatch(/max-width/);
+	});
+
 	it("search shows on Browse only", async () => {
 		const w = mountSettings();
 		await flushPromises();

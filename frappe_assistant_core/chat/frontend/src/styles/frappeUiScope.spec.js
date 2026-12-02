@@ -195,6 +195,39 @@ describe("frappe-ui stylesheet scope", () => {
 		expect(fills.filter(outweighs)).not.toEqual([]);
 	});
 
+	it("keeps FAC's focus outline on a focused field, over the forms base's transparent one", () => {
+		// The forms base hides a focused field's outline (2px solid transparent on input:focus and
+		// its kin), which outranks FAC's own :where() focus-visible outline: inside the scope a
+		// keyboard user saw a 1px border change at most. The bridge restates FAC's outline, heavier.
+		const bridge = postcss.parse(readFileSync(join(__dirname, "frappe-ui-bridge.css"), "utf8"));
+		const compare = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+		const hiding = [];
+		base.root.walkDecls("outline", (decl) => {
+			if (!decl.value.includes("transparent")) return;
+			hiding.push(...decl.parent.selectors.filter((s) => /\b(input|select|textarea)\b.*:focus$/.test(s)));
+		});
+		expect(hiding.length).toBeGreaterThan(0);
+		const restoring = [];
+		bridge.walkDecls("outline", (decl) => {
+			if (!decl.value.includes("var(--ql-accent)")) return;
+			restoring.push(...decl.parent.selectors.filter((s) => s.endsWith(":focus-visible")));
+		});
+		expect(restoring.length).toBeGreaterThan(0);
+		const heaviestHiding = hiding.map(specificity).reduce(heavier);
+		for (const selector of restoring) expect(compare(specificity(selector), heaviestHiding)).toBeGreaterThan(0);
+		// frappe-ui's own opt-out (a ghost TextInput's focus-visible utility) still has the last word.
+		// Found by its declaration: the class name written here would put the utility in FAC's build.
+		const optOuts = [];
+		fui.root.walkDecls("outline", (decl) => {
+			if (!decl.value.includes("transparent")) return;
+			optOuts.push(...decl.parent.selectors.filter((s) => s.endsWith(":focus-visible")));
+		});
+		expect(optOuts.length).toBeGreaterThan(0);
+		for (const optOut of optOuts) {
+			for (const selector of restoring) expect(compare(specificity(optOut), specificity(selector))).toBeGreaterThan(0);
+		}
+	});
+
 	it("keeps the scope's class weight on frappe-ui's utilities", () => {
 		// So frappe-ui's utilities beat FAC's same-named ones inside the scope. (No FAC utility is
 		// named in this file: FAC's Tailwind scans specs too and would generate it for every page.)

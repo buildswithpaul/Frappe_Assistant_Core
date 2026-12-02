@@ -197,11 +197,11 @@ function submit() {
 	font-size: 0.8125rem;
 }
 
-/* The page's frappe-ui scope gives form fields its own blue focus ring and a select no arrow:
-   the accent ring here, and the browser's own select back. */
+/* The page's frappe-ui scope gives a focused field a blue ring and a select no arrow: the accent
+   border instead (FAC's focus outline comes from frappe-ui-bridge.css), and the browser's select. */
 .connection-form__input:focus {
 	border-color: var(--ql-accent);
-	box-shadow: 0 0 0 3px var(--ql-accent-soft);
+	box-shadow: none;
 }
 
 select.connection-form__input {
