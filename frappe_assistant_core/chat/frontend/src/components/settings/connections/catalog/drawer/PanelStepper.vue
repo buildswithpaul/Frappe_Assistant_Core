@@ -56,7 +56,9 @@ function stateOf(index) {
 	color: var(--ql-text-secondary);
 }
 
+/* Relative, so the screen-reader "Done" is clipped against its own step. */
 .panel-stepper__step {
+	position: relative;
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;

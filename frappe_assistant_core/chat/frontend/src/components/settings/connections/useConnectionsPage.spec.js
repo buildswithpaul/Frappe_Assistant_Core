@@ -159,4 +159,22 @@ describe("useConnectionsPage add panel", () => {
 		useConnectionsStore().connectors = [google];
 		expect(page.panelConnector.value.apps).toHaveLength(1);
 	});
+
+	it("an addition keeps the panel open on its Done step and re-reads the list", async () => {
+		const page = await mountPage();
+		page.openAddPanel({ connector: google, chosenAppKey: "gmail" });
+		api.connections.list.mockResolvedValue({ connections: [{ server_name: "Gmail", status: "Active" }] });
+		await page.onConnectorAdded(["Gmail"]);
+		expect(page.addPanel.value).toMatchObject({ connector: google, chosenAppKey: "gmail" });
+		expect(page.connections.value.map((c) => c.server_name)).toEqual(["Gmail"]);
+	});
+
+	it("Start a conversation closes the panel and opens a new chat with the question waiting", async () => {
+		const page = await mountPage();
+		page.openAddPanel({ connector: google, chosenAppKey: "gmail" });
+		await page.startConversation("Summarise my unread email from today");
+		expect(page.addPanel.value).toBeNull();
+		// usePromptFromRoute puts ?prompt= in a new chat's composer, unsent.
+		expect(push).toHaveBeenCalledWith({ path: "/chat", query: { prompt: "Summarise my unread email from today" } });
+	});
 });

@@ -50,6 +50,14 @@ const google = {
 		},
 		{ app_key: "calendar", app_name: "Calendar", description: null, permissions: [], state: "connected" },
 		{ app_key: "docs", app_name: "Docs", description: null, permissions: [], state: "connected_manually" },
+		{
+			app_key: "sheets",
+			app_name: "Sheets",
+			description: "Read and update spreadsheets",
+			permissions: ["Read your spreadsheets"],
+			state: "available",
+			selected_by_default: false,
+		},
 	],
 };
 
@@ -82,6 +90,19 @@ const sessionApp = (app_key, app_name, granted, tool_count) => ({
 
 const mountDrawer = (props) => mount(ConnectorDrawer, { props, attachTo: document.body });
 const allowLines = (w) => w.findAll('[data-test="allow-line"]').map((li) => li.text());
+const step = (w, key) => w.find(`[data-test="stepper"] [data-step="${key}"]`).attributes("data-state");
+// The apps whose boxes are ticked, by app key, in listing order.
+const tickedApps = (w) =>
+	w
+		.findAll('[data-test="app-picker"] input[type="checkbox"]')
+		.filter((box) => box.element.checked)
+		.map((box) => box.element.closest('label[data-test^="app-"]').dataset.test.slice("app-".length));
+// AR serves each icon as a full https URL on its host (FAC chat/api/connectors.py).
+const withIcons = (connector) => ({
+	...connector,
+	icon: "https://ar.example/files/workspace.png",
+	apps: connector.apps.map((app) => ({ ...app, icon: `https://ar.example/files/${app.app_key}.png` })),
+});
 
 describe("ConnectorDrawer", () => {
 	let assign;
@@ -165,7 +186,7 @@ describe("ConnectorDrawer", () => {
 
 	it("lists what the ticked apps ask for once each, and follows the boxes", async () => {
 		const w = mountDrawer({ connector: google });
-		expect(w.find('[data-test="allow-list"] h3').text()).toBe("You'll be asked to allow");
+		expect(w.find('[data-test="allow-list"] h3').text()).toBe("Google will ask you to allow");
 		expect(allowLines(w)).toEqual(["Read your email", "See your email address", "Read your files"]);
 
 		await w.find('[data-test="app-gmail"] input').setValue(false);
@@ -488,6 +509,175 @@ describe("ConnectorDrawer", () => {
 		await flushPromises();
 		w.unmount();
 		expect(abandonConnect).not.toHaveBeenCalled();
+	});
+
+	describe("adding an app in steps", () => {
+		it("opened from a card, only that app starts ticked", async () => {
+			beginConnectorConnect.mockResolvedValue({ handle: "h-1", authorize_url: "https://accounts.google.com/a" });
+			const w = mountDrawer({ connector: google, chosenAppKey: "sheets" });
+			expect(w.find('[data-test="drawer-title"]').text()).toBe("Sheets");
+			expect(w.find('[data-test="drawer-via"]').text()).toBe("Signs in with Google Workspace");
+			// The operator's defaults (Gmail, Drive) stay unticked: Sheets alone asks for its scopes.
+			expect(tickedApps(w)).toEqual(["calendar", "docs", "sheets"]);
+			await w.find('[data-test="continue"]').trigger("click");
+			await flushPromises();
+			expect(beginConnectorConnect).toHaveBeenCalledWith("google-workspace", ["sheets"], null);
+		});
+
+		it("opened from a group header, the operator's defaults start ticked", () => {
+			// A group header's Add an app passes no app; neither does a resumed sign-in.
+			const w = mountDrawer({ connector: google });
+			expect(tickedApps(w)).toEqual(["gmail", "drive", "calendar", "docs"]);
+			expect(w.find('[data-test="drawer-title"]').text()).toBe("Google Workspace");
+			// A card of an app already connected has nothing of its own to tick.
+			const connected = mountDrawer({ connector: google, chosenAppKey: "calendar" });
+			expect(tickedApps(connected)).toEqual(["gmail", "drive", "calendar", "docs"]);
+		});
+
+		it("connected apps are ticked, locked and say Connected", () => {
+			const w = mountDrawer({ connector: withIcons(google), chosenAppKey: "sheets" });
+			const calendar = w.find('[data-test="app-calendar"]');
+			expect(calendar.find("input").element.checked).toBe(true);
+			expect(calendar.find("input").attributes("disabled")).toBeDefined();
+			expect(calendar.find('[data-test="app-state"]').text()).toBe("Connected");
+			expect(calendar.find('[data-test="logo-image"]').attributes("src")).toBe("https://ar.example/files/calendar.png");
+			expect(w.find('[data-test="app-sheets"] [data-test="app-state"]').exists()).toBe(false);
+		});
+
+		it("allow lines follow the ticks", async () => {
+			const w = mountDrawer({ connector: google, chosenAppKey: "sheets" });
+			expect(w.find('[data-test="allow-list"] h3').text()).toBe("Google will ask you to allow");
+			expect(allowLines(w)).toEqual(["Read your spreadsheets"]);
+			await w.find('[data-test="app-gmail"] input').setValue(true);
+			expect(allowLines(w)).toEqual(["Read your email", "See your email address", "Read your spreadsheets"]);
+			await w.find('[data-test="app-sheets"] input').setValue(false);
+			expect(allowLines(w)).toEqual(["Read your email", "See your email address"]);
+		});
+
+		it("choose shows no tool count", () => {
+			// AR counts an app's tools only after sign-in, so the count waits for Review.
+			const w = mountDrawer({ connector: google, chosenAppKey: "sheets" });
+			expect(step(w, "choose")).toBe("current");
+			// text() joins the nodes without spaces, so look for the shape of a count, not a word.
+			expect(w.find('[data-test="drawer"]').text()).not.toMatch(/\d+\s*tools?/i);
+			expect(w.find('[data-test="context-cost"]').exists()).toBe(false);
+		});
+
+		it("an API-key connector asks for the key on choose", async () => {
+			// AR's user_key begin marks the session Authorized and returns no authorize URL.
+			beginConnectorConnect.mockResolvedValue({ handle: "h-2", authorize_url: null });
+			getConnectSession.mockResolvedValue({
+				status: "Authorized",
+				connector: "notion",
+				apps: [sessionApp("pages", "Pages", true, 7)],
+			});
+			const w = mountDrawer({ connector: notion, chosenAppKey: "pages" });
+			expect(step(w, "choose")).toBe("current");
+			expect(w.find('[data-test="choose-step"] [data-test="api-key"]').attributes("type")).toBe("password");
+			expect(w.find('[data-test="continue"]').exists()).toBe(false);
+			const testAndAdd = w.find('[data-test="test-and-add"]');
+			expect(testAndAdd.attributes("disabled")).toBeDefined();
+			await w.find('[data-test="api-key"]').setValue("secret");
+			expect(testAndAdd.attributes("disabled")).toBeUndefined();
+			await testAndAdd.trigger("click");
+			await flushPromises();
+			expect(beginConnectorConnect).toHaveBeenCalledWith("notion", ["pages"], "secret");
+			expect(step(w, "review")).toBe("current");
+		});
+
+		it("review lists granted apps with logos and the tool count", async () => {
+			getConnectSession.mockResolvedValue({
+				status: "Authorized",
+				connector: "google-workspace",
+				apps: [
+					sessionApp("gmail", "Gmail", true, 5),
+					sessionApp("sheets", "Sheets", true, 4),
+					sessionApp("drive", "Drive", false, 0),
+				],
+			});
+			const w = mountDrawer({ connector: withIcons(google), handle: "h-review" });
+			await flushPromises();
+			expect(step(w, "choose")).toBe("done");
+			expect(step(w, "away")).toBe("done");
+			expect(step(w, "review")).toBe("current");
+			const gmail = w.find('[data-test="review-gmail"]');
+			expect(gmail.find('[data-test="logo-image"]').attributes("src")).toBe("https://ar.example/files/gmail.png");
+			expect(gmail.text()).toContain("5 tools");
+			expect(gmail.find('[data-test="granted"]').text()).toBe("Granted");
+			expect(w.find('[data-test="review-drive"] [data-test="granted"]').exists()).toBe(false);
+			expect(w.find('[data-test="context-cost"]').text()).toBe("Adds 9 tools to every conversation.");
+			expect(w.find('[data-test="add"]').text()).toBe("Add to FAC");
+		});
+
+		it("done shows the example question and Start a conversation", async () => {
+			// Back from the vendor: useConnectionsPage reopens the panel on the handle, with no app chosen.
+			getConnectSession.mockResolvedValue({
+				status: "Authorized",
+				connector: "google-workspace",
+				apps: [sessionApp("sheets", "Sheets", true, 4), sessionApp("drive", "Drive", false, 0)],
+			});
+			commitConnect.mockResolvedValue({ mcp_server_names: ["Sheets"] });
+			const w = mountDrawer({ connector: google, handle: "h-done" });
+			await flushPromises();
+			await w.find('[data-test="add"]').trigger("click");
+			await flushPromises();
+			const done = w.find('[data-test="added"]');
+			expect(done.find("h3").text()).toBe("Sheets is connected");
+			expect(done.find('[data-test="try-asking"]').text()).toBe("Add this week's orders to the sales sheet");
+			for (const key of ["choose", "away", "review"]) expect(step(w, key)).toBe("done");
+			await w.find('[data-test="start-chat"]').trigger("click");
+			expect(w.emitted("start-chat")).toEqual([["Add this week's orders to the sales sheet"]]);
+			await w.find('[data-test="done"]').trigger("click");
+			expect(w.emitted("close")).toHaveLength(1);
+			expect(abandonConnect).not.toHaveBeenCalled();
+		});
+
+		it("a locked connector explains the plan and offers no Continue", () => {
+			// AR lists a connector the plan excludes with plan_allowed false (RuntimeGate), and its
+			// card still opens the panel (useConnectionsPage openApp).
+			const lockedGoogle = {
+				...google,
+				plan_allowed: false,
+				plan_reason: "required_plan=Enterprise,current_plan=Team Basic",
+			};
+			const w = mountDrawer({ connector: lockedGoogle, chosenAppKey: "sheets" });
+			const locked = w.find('[data-test="locked"]');
+			expect(locked.text()).toContain("Available on Enterprise");
+			expect(locked.text()).toContain("Sheets needs the Enterprise plan.");
+			expect(w.find('[data-test="continue"]').exists()).toBe(false);
+			expect(w.find('[data-test="app-picker"]').exists()).toBe(false);
+			expect(w.find('[data-test="allow-list"]').exists()).toBe(false);
+
+			const key = mountDrawer({ connector: { ...notion, plan_allowed: false, plan_reason: "" } });
+			expect(key.find('[data-test="locked"]').text()).toContain("Not on your plan");
+			expect(key.find('[data-test="key-step"]').exists()).toBe(false);
+			expect(key.find('[data-test="test-and-add"]').exists()).toBe(false);
+		});
+
+		it("the stepper names the vendor, and a resumed sign-in waits on that step", async () => {
+			getConnectSession.mockReturnValue(new Promise(() => {}));
+			const w = mountDrawer({ connector: google, handle: "h-wait" });
+			await flushPromises();
+			const labels = w.findAll('[data-test="stepper"] [data-step]').map((li) => li.find(".panel-stepper__label").text());
+			expect(labels).toEqual(["Choose", "Sign in with Google", "Review"]);
+			expect(step(w, "away")).toBe("current");
+		});
+
+		it("Back on the sign-in step stays on the page and returns to Choose", async () => {
+			const stop = vi.fn();
+			vi.stubGlobal("stop", stop);
+			beginConnectorConnect.mockResolvedValue({ handle: "h-back", authorize_url: "https://accounts.google.com/a" });
+			const w = mountDrawer({ connector: google, chosenAppKey: "sheets" });
+			await w.find('[data-test="continue"]').trigger("click");
+			await flushPromises();
+			expect(step(w, "away")).toBe("current");
+			await w.find('[data-test="back"]').trigger("click");
+			// The vendor's page has not loaded yet while Back is on screen: stopping keeps the user here.
+			expect(stop).toHaveBeenCalled();
+			expect(abandonConnect).toHaveBeenCalledWith("h-back");
+			expect(step(w, "choose")).toBe("current");
+			expect(tickedApps(w)).toContain("sheets");
+		});
 	});
 
 	describe("layout", () => {

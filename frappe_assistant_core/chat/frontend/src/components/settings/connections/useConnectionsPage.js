@@ -269,13 +269,20 @@ export function useConnectionsPage() {
 		else openAddPanel({ connector: entry.connector, chosenAppKey: entry.appKey });
 	}
 
+	// The panel stays open on its Done step until the user closes it or starts a conversation.
 	async function onConnectorAdded(serverNames) {
-		closeAddPanel();
 		refreshTemplates();
 		await store.load({ force: true });
 		const count = serverNames?.length || 0;
 		if (count > 1) showSuccess(__("Added {0} apps.", [count]));
 		else showSuccess(count === 1 ? __("Added 1 app.") : __("Connected."));
+	}
+
+	// The Done step's Start a conversation: a new chat with the example question waiting in its
+	// composer, unsent (usePromptFromRoute reads ?prompt=).
+	async function startConversation(prompt) {
+		await closeAddPanel();
+		await router.push({ path: "/chat", query: { prompt } });
 	}
 
 	// The session says which flow started it: a connector's sign-in goes back
@@ -372,6 +379,7 @@ export function useConnectionsPage() {
 		closeAddPanel,
 		openApp,
 		onConnectorAdded,
+		startConversation,
 		reload,
 		testConnection,
 		toggleEnabled,
