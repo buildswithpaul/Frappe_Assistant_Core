@@ -22,3 +22,14 @@ describe("statusLabel", () => {
 		expect(statusLabel({ status: "Active", enabled: false })).toBe("Disabled");
 	});
 });
+
+describe("needsAttention", () => {
+	it("flags an expired sign-in and an error, nothing else", async () => {
+		const { needsAttention } = await import("./connectionStatus");
+		expect(needsAttention({ status: "Token Expired" })).toBe(true);
+		expect(needsAttention({ status: "Error" })).toBe(true);
+		expect(needsAttention({ status: "Active" })).toBe(false);
+		// A managed row refreshes its own token.
+		expect(needsAttention({ status: "Token Expired", managed: true })).toBe(false);
+	});
+});

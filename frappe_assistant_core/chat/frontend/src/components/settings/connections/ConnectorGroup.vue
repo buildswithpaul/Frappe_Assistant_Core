@@ -40,7 +40,7 @@ import { computed, ref, useId, watch } from "vue";
 import { __ } from "@/utils/i18n";
 import ConnectorLogo from "./catalog/ConnectorLogo.vue";
 import RowMenu from "./RowMenu.vue";
-import { needsReauth } from "./detail/connectionStatus";
+import { isEnabled, needsAttention, needsReauth } from "./detail/connectionStatus";
 
 const props = defineProps({
 	title: { type: String, required: true },
@@ -54,7 +54,8 @@ const emit = defineEmits(["reconnect", "remove"]);
 const rowsId = `connector-group-rows-${useId()}`;
 
 const reconnectRow = computed(() => props.rows.find(needsReauth));
-const attentionCount = computed(() => props.rows.filter(needsReauth).length);
+const attentionCount = computed(() => props.rows.filter(needsAttention).length);
+const offCount = computed(() => props.rows.filter((row) => !isEnabled(row)).length);
 
 // A group that needs the user opens itself; a healthy one stays folded.
 const open = ref(attentionCount.value > 0);
@@ -62,11 +63,13 @@ watch(attentionCount, (count, before) => {
 	if (count > before) open.value = true;
 });
 
-const summary = computed(() =>
-	attentionCount.value
-		? __("{0} need attention", [attentionCount.value])
-		: __("{0} apps · all connected", [props.rows.length])
-);
+// "All connected" only when every app is on and none needs the person; otherwise name what is off.
+const summary = computed(() => {
+	if (attentionCount.value === 1) return __("1 needs attention");
+	if (attentionCount.value) return __("{0} need attention", [attentionCount.value]);
+	if (offCount.value) return __("{0} apps · {1} off", [props.rows.length, offCount.value]);
+	return __("{0} apps · all connected", [props.rows.length]);
+});
 
 // Reconnect is offered only when a row needs it; AR reconnects the whole grant from any one row.
 const menuItems = computed(() => [
@@ -75,7 +78,7 @@ const menuItems = computed(() => [
 ]);
 
 function onSelect(key) {
-	if (key === "group-reconnect") emit("reconnect", reconnectRow.value.server_name);
+	if (key === "group-reconnect") emit("reconnect", reconnectRow.value?.server_name);
 	else emit("remove", props.rows.map((row) => row.server_name));
 }
 </script>

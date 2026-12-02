@@ -28,6 +28,7 @@ vi.mock("vue-router", () => ({
 	useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
 }));
 
+import ConnectorGroup from "./ConnectorGroup.vue";
 import ConnectionsSettings from "@/components/settings/ConnectionsSettings.vue";
 
 const row = (server_name, extra = {}) => ({
@@ -202,7 +203,7 @@ describe("a connector group folds into one row", () => {
 	it("test_group_opens_when_an_app_needs_attention", async () => {
 		const w = await groupOf([GMAIL, expired(DRIVE)]);
 		expect(w.find('[data-test="group-toggle"]').attributes("aria-expanded")).toBe("true");
-		expect(w.find('[data-test="group-summary"]').text()).toBe("1 need attention");
+		expect(w.find('[data-test="group-summary"]').text()).toBe("1 needs attention");
 		expect(w.find('[data-test="group-rows"]').element.style.display).not.toBe("none");
 	});
 
@@ -269,5 +270,47 @@ describe("ConnectionCard on a connector row", () => {
 		expect(connector.find('[data-test="edit"]').exists()).toBe(false);
 		for (const k of ["test", "toggle", "remove"]) expect(connector.find(`[data-test="${k}"]`).exists()).toBe(true);
 		expect(ordinary.find('[data-test="edit"]').exists()).toBe(true);
+	});
+});
+
+describe("ConnectorGroup summary and auto-open", () => {
+	const mountGroup = (rows) =>
+		mount(ConnectorGroup, { props: { title: "Google Workspace", rows: rows.map((r) => ({ ...r })) } });
+	const summaryOf = (w) => w.find('[data-test="group-summary"]').text();
+	const isOpen = (w) => w.find('[data-test="group-toggle"]').attributes("aria-expanded") === "true";
+
+	it("says all connected only when every app is on and healthy", () => {
+		expect(summaryOf(mountGroup([GMAIL, DRIVE]))).toBe("2 apps · all connected");
+	});
+
+	it("counts an Error row, opens the group and does not claim all connected", () => {
+		const w = mountGroup([GMAIL, { ...DRIVE, status: "Error" }]);
+		expect(summaryOf(w)).toBe("1 needs attention");
+		expect(isOpen(w)).toBe(true);
+	});
+
+	it("uses the plural when several apps need attention", () => {
+		const bad = (r) => ({ ...r, status: "Error" });
+		expect(summaryOf(mountGroup([bad(GMAIL), bad(DRIVE)]))).toBe("2 need attention");
+	});
+
+	it("names how many apps are off instead of all connected", () => {
+		const w = mountGroup([GMAIL, { ...DRIVE, enabled: false }]);
+		expect(summaryOf(w)).toBe("2 apps · 1 off");
+		expect(w.find('[data-test="group-summary"]').classes()).not.toContain("is-attention");
+	});
+
+	it("opens a collapsed group when attention appears after it mounted", async () => {
+		const w = mountGroup([GMAIL, DRIVE]);
+		expect(isOpen(w)).toBe(false);
+		await w.setProps({ rows: [GMAIL, { ...DRIVE, status: "Error" }] });
+		expect(isOpen(w)).toBe(true);
+		expect(summaryOf(w)).toBe("1 needs attention");
+	});
+
+	it("does not fold a group the person opened when attention clears", async () => {
+		const w = mountGroup([GMAIL, { ...DRIVE, status: "Error" }]);
+		await w.setProps({ rows: [GMAIL, DRIVE] });
+		expect(isOpen(w)).toBe(true);
 	});
 });

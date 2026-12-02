@@ -15,6 +15,12 @@ export function needsReauth(connection) {
 	return connection.status === "Token Expired" && !connection.managed;
 }
 
+// A row the person can act on: its sign-in expired, or it reports an error. A managed row that
+// expires refreshes itself, so only the error counts there.
+export function needsAttention(connection) {
+	return needsReauth(connection) || connection.status === "Error";
+}
+
 // The status values AR sends for an AR User MCP Server row
 // (ar_user_mcp_server.json `status` options), as literals so they extract.
 const STATUS_LABELS = {
