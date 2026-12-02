@@ -37,12 +37,14 @@
 				<slot name="footer" />
 			</footer>
 		</aside>
+		<div ref="overlayLayer" />
 	</div>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, inject, onBeforeUnmount, onMounted, provide, ref, toValue } from "vue";
 import { FUI_SCOPE } from "@/constants/frappeUiScope";
+import { PORTAL_TARGET_KEY } from "@/plugins/frappeUiPortal";
 import { __ } from "@/utils/i18n";
 import { useIsMobile } from "@/composables/useIsMobile";
 
@@ -62,6 +64,13 @@ const FOCUSABLE =
 	'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 const panelRef = ref(null);
+
+// A frappe-ui overlay a step opens (Dialog, Dropdown, Tooltip) teleports into the drawer's own
+// layer, in its scope and theme: the page's portal host sits under the drawer's z-index.
+const overlayLayer = ref(null);
+const pageTarget = inject(PORTAL_TARGET_KEY, undefined);
+provide(PORTAL_TARGET_KEY, () => overlayLayer.value ?? toValue(pageTarget));
+
 const { isMobile } = useIsMobile(641);
 const layout = computed(() => (isMobile.value ? "sheet" : "side"));
 
