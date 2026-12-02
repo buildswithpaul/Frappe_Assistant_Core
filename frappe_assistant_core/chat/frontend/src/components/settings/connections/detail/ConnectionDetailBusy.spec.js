@@ -4,7 +4,7 @@ import { createPinia, setActivePinia } from "pinia";
 
 vi.mock("@/api/client", () => {
 	const api = {
-		connections: { list: vi.fn() },
+		connections: { list: vi.fn(), listConnectors: vi.fn().mockResolvedValue({ supported: false }) },
 		tools: { listPreferences: vi.fn().mockResolvedValue({ preferences: {} }) },
 	};
 	return { api, default: api };
@@ -40,7 +40,7 @@ const mountDetail = async (server) => {
 	const w = mount(ConnectionDetail, {
 		props: { server },
 		global: {
-			stubs: { RouterLink: { template: "<a><slot /></a>" }, ConfirmModal: true, ConnectWizard: true },
+			stubs: { RouterLink: { template: "<a><slot /></a>" }, RemoveConfirmDialog: true, ConnectWizard: true },
 		},
 	});
 	await flushPromises();

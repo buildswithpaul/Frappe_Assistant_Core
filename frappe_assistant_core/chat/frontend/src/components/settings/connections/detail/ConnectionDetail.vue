@@ -1,66 +1,73 @@
 <template>
-	<div class="connection-detail" data-test="connection-detail">
+	<div :class="['connection-detail', FUI_SCOPE]" data-test="connection-detail">
 		<p v-if="store.loadError && !connection" class="connection-detail__notice">
-			Couldn't load this connection.
-			<button type="button" class="connection-detail__link" @click="reload">Try again</button>
+			{{ __("Couldn't load this connection.") }}
+			<button type="button" class="connection-detail__link" @click="reload">{{ __("Try again") }}</button>
 		</p>
-		<p v-else-if="!store.loaded" class="connection-detail__notice">Loading…</p>
+		<p v-else-if="!store.loaded" class="connection-detail__notice">{{ __("Loading…") }}</p>
 
 		<div v-else-if="!connection" class="connection-detail__missing" data-test="missing">
-			<p class="connection-detail__notice">This connection no longer exists.</p>
-			<router-link
-				class="connection-detail__link"
-				data-test="back"
-				:to="{ name: 'connections' }"
-			>
-				Back to connections
+			<p class="connection-detail__notice">{{ __("This connection no longer exists.") }}</p>
+			<router-link class="connection-detail__link" data-test="back" :to="{ name: 'connections' }">
+				{{ __("Back to connections") }}
 			</router-link>
 		</div>
 
 		<template v-else>
-			<router-link
-				class="connection-detail__link"
-				data-test="back"
-				:to="{ name: 'connections' }"
-			>
-				&larr; Connections
+			<router-link class="connection-detail__link" data-test="back" :to="{ name: 'connections' }">
+				&larr; {{ __("Connections") }}
 			</router-link>
 
 			<DetailHeader
 				:connection="connection"
+				:connectors="store.connectors"
 				:busy="isBusy(server)"
 				@reconnect="openReconnect"
-				@remove="requestRemove"
 			/>
 
-			<nav class="connection-detail__tabs" role="tablist" data-test="tabs">
-				<button
-					v-for="tab in visibleTabs"
-					:key="tab.key"
-					type="button"
-					role="tab"
-					class="connection-detail__tab"
-					:class="{ 'is-active': tab.key === activeKey }"
-					:aria-selected="tab.key === activeKey"
-					:data-test="`tab-${tab.key}`"
-					@click="selectTab(tab.key)"
+			<div class="connection-detail__columns">
+				<div class="connection-detail__main" data-test="main-column">
+					<nav class="connection-detail__tabs" role="tablist" data-test="tabs">
+						<button
+							v-for="tab in visibleTabs"
+							:key="tab.key"
+							type="button"
+							role="tab"
+							class="connection-detail__tab"
+							:class="{ 'is-active': tab.key === activeKey }"
+							:aria-selected="tab.key === activeKey"
+							:data-test="`tab-${tab.key}`"
+							@click="selectTab(tab.key)"
+						>
+							{{ tab.label }}
+							<span v-if="tab.count !== null" class="connection-detail__count">
+								{{ tab.count }}
+							</span>
+						</button>
+					</nav>
+
+					<component
+						v-if="activeTab"
+						:is="activeTab.component"
+						:key="`${activeKey}:${reconnects}`"
+						:connection="connection"
+						@saved="reload"
+						@reconnect="openReconnect"
+						@unsupported="hideTab(activeKey)"
+					/>
+				</div>
+
+				<DetailSide
+					:connection="connection"
+					:connectors="store.connectors"
+					:busy="isBusy(server)"
+					@reconnect="openReconnect"
+					@toggle="toggleEnabled"
+					@remove="requestRemove"
 				>
-					{{ tab.label }}
-					<span v-if="tab.count !== null" class="connection-detail__count">
-						{{ tab.count }}
-					</span>
-				</button>
-			</nav>
-
-			<component
-				v-if="activeTab"
-				:is="activeTab.component"
-				:key="`${activeKey}:${reconnects}`"
-				:connection="connection"
-				@saved="reload"
-				@reconnect="openReconnect"
-				@unsupported="hideTab(activeKey)"
-			/>
+					<template #access><div ref="accessSlot" class="connection-detail__access" /></template>
+				</DetailSide>
+			</div>
 		</template>
 
 		<ConnectWizard
@@ -73,12 +80,10 @@
 			@close="closeWizard"
 		/>
 
-		<ConfirmModal
+		<RemoveConfirmDialog
 			:open="Boolean(removeTarget)"
-			title="Remove this connection?"
-			:message="removeTarget ? `This removes ${removeTarget} and its stored credentials. You'll need to add it again to reconnect.` : ''"
-			confirm-label="Remove"
-			destructive
+			:title="__('Remove this connection?')"
+			:message="removeMessage"
 			@confirm="removeAndLeave"
 			@cancel="cancelRemove"
 		/>
@@ -86,13 +91,17 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from "vue";
+import { computed, onMounted, provide, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import ConfirmModal from "@/components/common/ConfirmModal.vue";
+import { FUI_SCOPE } from "@/constants/frappeUiScope";
+import { __ } from "@/utils/i18n";
 import ConnectWizard from "../ConnectWizard.vue";
+import RemoveConfirmDialog from "../RemoveConfirmDialog.vue";
 import { useConnectionsPage } from "../useConnectionsPage";
 import { capabilityCounts } from "./capabilityCounts";
 import DetailHeader from "./DetailHeader.vue";
+import DetailSide from "./DetailSide.vue";
+import { ACCESS_SLOT } from "./accessSlot";
 import { DEFAULT_TAB, DETAIL_TABS } from "./detailTabs";
 
 const props = defineProps({
@@ -117,11 +126,30 @@ const {
 	cancelRemove,
 	confirmRemove,
 	openReconnect,
+	toggleEnabled,
 	closeWizard,
 	onWizardAdded,
 } = useConnectionsPage();
 
 const connection = computed(() => store.byName(props.server));
+
+// The header's logo comes from the catalog, which a deep link or reload has not loaded. It is an
+// extra: a failure (or a connector that has left it) leaves the letter and nothing else changes.
+onMounted(() => {
+	if (store.catalogSupported !== true) store.loadConnectors();
+});
+
+// Where the Tools tab places its access-level card, in the side column.
+const accessSlot = ref(null);
+provide(ACCESS_SLOT, accessSlot);
+
+const removeMessage = computed(() =>
+	removeTarget.value
+		? __("This removes {0} and its stored credentials. You'll need to add it again to reconnect.", [
+				removeTarget.value,
+			])
+		: ""
+);
 
 // Tabs whose proxy reported `supported: false` for this connection.
 const unsupported = ref(new Set());
@@ -140,6 +168,7 @@ const visibleTabs = computed(() => {
 	const offered = (tab) => !tab.countField || connection.value?.[tab.countField] !== undefined;
 	return DETAIL_TABS.filter((tab) => offered(tab) && !unsupported.value.has(tab.key)).map((tab) => ({
 		...tab,
+		label: tab.label(),
 		count: counts[tab.key] ?? null,
 	}));
 });
@@ -179,7 +208,7 @@ function hideTab(key) {
 .connection-detail__notice {
 	margin: 0;
 	font-size: 0.8125rem;
-	color: var(--ql-text-muted);
+	color: var(--ql-text-secondary);
 }
 
 .connection-detail__missing {
@@ -200,8 +229,46 @@ function hideTab(key) {
 	cursor: pointer;
 }
 
+.connection-detail__link:focus-visible,
+.connection-detail__tab:focus-visible {
+	outline: 2px solid var(--ql-accent);
+	outline-offset: 2px;
+}
+
 .connection-detail__link:hover {
 	text-decoration: underline;
+}
+
+.connection-detail__columns {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--ql-space-6);
+	align-items: start;
+}
+
+/* Empty until the Tools tab places its card, and then it must not leave a gap. */
+.connection-detail__access:empty {
+	display: none;
+}
+
+.connection-detail__main {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ql-space-4);
+	min-width: 0;
+}
+
+/* Below 1100px the side column follows the tabs; from there it sits beside them. */
+@media (min-width: 1100px) {
+	.connection-detail__columns {
+		grid-template-columns: minmax(0, 1fr) 320px;
+	}
+}
+
+@media (max-width: 640px) {
+	.connection-detail {
+		padding: var(--ql-space-4);
+	}
 }
 
 .connection-detail__tabs {
@@ -218,7 +285,7 @@ function hideTab(key) {
 	background: none;
 	font: inherit;
 	font-size: 0.8125rem;
-	color: var(--ql-text-muted);
+	color: var(--ql-text-secondary);
 	cursor: pointer;
 }
 
@@ -234,6 +301,6 @@ function hideTab(key) {
 .connection-detail__count {
 	margin-left: 4px;
 	font-size: 0.75rem;
-	color: var(--ql-text-muted);
+	color: var(--ql-text-secondary);
 }
 </style>

@@ -31,13 +31,15 @@
 			<p v-if="managed" class="tools-tab__notice" data-test="managed-line">
 				{{ __("FACO asks before changes it judges risky.") }}
 			</p>
-			<AccessLevelCard
-				v-else-if="access.level"
-				:level="access.level"
-				:exception-count="access.exceptions.length"
-				:busy="saving"
-				@choose="chooseLevel"
-			/>
+			<!-- On the detail page the card sits in the side column; the state it shows is this tab's. -->
+			<Teleport v-else-if="access.level" :to="accessSlot" :disabled="!accessSlot">
+				<AccessLevelCard
+					:level="access.level"
+					:exception-count="access.exceptions.length"
+					:busy="saving"
+					@choose="chooseLevel"
+				/>
+			</Teleport>
 			<FineTuneTools
 				:tools="tools"
 				:state="access.state"
@@ -65,10 +67,11 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, inject, onMounted, ref, watch } from "vue";
 import ConfirmModal from "@/components/common/ConfirmModal.vue";
 import { __ } from "@/utils/i18n";
 import AccessLevelCard from "./AccessLevelCard.vue";
+import { ACCESS_SLOT } from "./accessSlot";
 import FineTuneTools from "./FineTuneTools.vue";
 import { levelWrites } from "./accessLevel";
 import { asksWrites, switchWrites } from "./toolWrites";
@@ -79,6 +82,8 @@ const props = defineProps({
 });
 
 const emit = defineEmits(["saved", "reconnect"]);
+
+const accessSlot = inject(ACCESS_SLOT, null);
 
 const {
 	loading,
