@@ -16,8 +16,6 @@ import { goesLiveFields, isValidateOnly, writeConsequence } from "./customisatio
 import { editedFields } from "./edits";
 import { documentCount, flattenInput } from "./helpers";
 import {
-	ITEM_LABEL_KEYS,
-	isEventInput,
 	isTrashTool,
 	peopleOf,
 	previewKind,
@@ -151,19 +149,13 @@ function deleteNoun(appTool) {
 	return Object.hasOwn(DELETE_VERBS, noun) ? noun : null;
 }
 
-function appDeleteTitle(block, noun) {
-	const input = inputOf(block);
-	const label = ITEM_LABEL_KEYS.map((key) => input[key]).find(hasText);
-	if (isEventInput(input)) return __("Delete {0} from your calendar", [label]);
-	if (!label) return appAction(block);
-	return noun ? __("Delete {0} “{1}”", [noun, label]) : __("Delete “{0}”", [label]);
-}
-
 function appDelete(block) {
 	const trash = isTrashTool(appToolOf(block));
 	const noun = deleteNoun(appToolOf(block));
 	return {
-		title: appDeleteTitle(block, noun),
+		// The noun only: a label in the title would be the model's word for what gets deleted. The tile
+		// under it names the item by the id the tool acts on.
+		title: noun ? DELETE_VERBS[noun]() : __("Delete"),
 		consequence: trash
 			? __("FACO will move this to the trash in {0}", [blockApp(block)])
 			: __("FACO will delete this in your {0} account", [blockApp(block)]),

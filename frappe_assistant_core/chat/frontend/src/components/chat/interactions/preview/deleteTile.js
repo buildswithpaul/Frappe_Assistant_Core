@@ -16,10 +16,16 @@ const isObject = (value) => value !== null && typeof value === "object" && !Arra
 const hasText = (value) => typeof value === "string" && value.trim() !== "";
 const asText = (value) => (value == null ? "" : String(value));
 
-// An app item's id key follows its noun: delete_event takes eventId, trash_file takes fileId.
+const ID_KEY = /(Id|_id)$|^id$/;
+
+// The id the tool acts on, whole: its noun's own key (delete_event takes eventId, though calendarId
+// may come first), else the first key that ends in Id or _id, else `id`.
 function appItemId(appTool, input) {
 	const noun = String(appTool).toLowerCase().replace(/^(delete|trash)_/, "");
-	return [`${noun}Id`, `${noun}_id`, "id"].map((key) => asText(input[key])).find(hasText) || "";
+	const own = [`${noun}Id`, `${noun}_id`].map((key) => asText(input[key])).find(hasText);
+	if (own) return own;
+	const key = Object.keys(input).find((candidate) => ID_KEY.test(candidate) && hasText(asText(input[candidate])));
+	return key ? asText(input[key]) : "";
 }
 
 function recordDetails(record, doctype, identifier) {
@@ -42,9 +48,13 @@ export function deleteTile(block, record = null) {
 	const appTool = reasonField(block, "app_tool");
 	if (appTool) {
 		const label = ITEM_LABEL_KEYS.map((key) => input[key]).find(hasText);
+		// Another FAC site's delete_document names its record by doctype and name.
+		const id = appItemId(appTool, input) || (doctype ? asText(flat.name ?? flat.docname) : "");
 		return {
-			identifier: label || appItemId(appTool, input),
-			details: doctype ? [doctype] : [],
+			// The id is what the tool acts on; the label is the model's description of it, so it
+			// goes on the secondary line (and is the only line when there is no id).
+			identifier: id || label || "",
+			details: [id ? label : null, doctype].filter(hasText),
 			trash: isTrashTool(appTool),
 		};
 	}

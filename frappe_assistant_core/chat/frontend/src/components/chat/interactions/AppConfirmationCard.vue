@@ -4,8 +4,7 @@
 		:app="app ? { name: app } : null"
 		:decided="hasDecision"
 	>
-		<!-- eslint-disable-next-line vue/no-v-html -- AR escapes the message; renderMarkdown, then htmlPreview's allowlist -->
-		<div class="confirm-message" v-html="messageHtml"></div>
+		<div class="confirm-message" data-test="app-confirmation-message">{{ message }}</div>
 		<p class="confirm-note" data-test="app-confirmation-note">{{ note }}</p>
 		<template #actions-start>
 			<div v-if="hasDecision" class="decided-banner" role="status">{{ decidedLabel }}</div>
@@ -34,8 +33,7 @@
 <script setup>
 import { computed } from "vue";
 import { __ } from "@/utils/i18n";
-import { renderMarkdown } from "@/utils/markdown";
-import { htmlPreview } from "@/utils/htmlPreview";
+import { htmlText } from "@/utils/htmlText";
 import InteractionShell from "./InteractionShell.vue";
 import { confirmationAnswers, confirmationApp, wasAllowed } from "./appConfirmation";
 
@@ -55,8 +53,9 @@ const title = computed(() =>
 );
 const note = computed(() => (app.value ? __("From {0}, not FACO", [app.value]) : __("From the app, not FACO")));
 
-// A third-party message: markdown first, then the strict allowlist, so nothing it carries can run.
-const messageHtml = computed(() => htmlPreview(renderMarkdown(String(props.block.question ?? ""))));
+// The app wrote this text, so it is shown as plain text: no markdown link can hide where it goes and
+// no heading can pose as FACO. htmlText only decodes the entities AR escaped it with.
+const message = computed(() => htmlText(props.block.question));
 
 const decidedLabel = computed(() =>
 	wasAllowed(props.block, props.block.decision?.response) ? __("Allowed once") : __("Not allowed"),
@@ -65,22 +64,17 @@ const decidedLabel = computed(() =>
 
 <style scoped>
 .confirm-message {
+	padding: 0 16px;
+	white-space: pre-wrap;
 	font-size: 14px;
 	line-height: 1.5;
 	color: var(--ql-text);
 	overflow-wrap: anywhere;
 }
 
-.confirm-message :deep(p) {
-	margin: 0;
-}
-
-.confirm-message :deep(p + p) {
-	margin-top: 6px;
-}
-
 .confirm-note {
 	margin: 8px 0 0;
+	padding: 0 16px 4px;
 	font-size: 12px;
 	color: var(--ql-text-secondary);
 }

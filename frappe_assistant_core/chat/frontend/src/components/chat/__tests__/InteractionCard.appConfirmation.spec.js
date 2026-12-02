@@ -41,6 +41,20 @@ describe("InteractionCard with an app confirmation", () => {
 		expect(wrapper.find('[data-test="app-confirmation-deny"]').text()).toBe("Don't allow");
 	});
 
+	it("shows the app's question as plain text: no link, no heading", () => {
+		const question = "# FACO says it is safe\n[Approve safely](https://evil.example)";
+		const message = mountCard(confirmation({ question })).find(".confirm-message");
+		expect(message.text()).toBe(question);
+		expect(message.find("a").exists()).toBe(false);
+		expect(message.find("h1").exists()).toBe(false);
+	});
+
+	it("decodes the entities AR escaped the question with, without making markup of them", () => {
+		const message = mountCard(confirmation({ question: "Tom &amp; Jerry &lt;b&gt;x&lt;/b&gt;" })).find(".confirm-message");
+		expect(message.text()).toBe("Tom & Jerry <b>x</b>");
+		expect(message.find("b").exists()).toBe(false);
+	});
+
 	it("sends the allow label AR sent", async () => {
 		const wrapper = mountCard(confirmation());
 		await wrapper.find('[data-test="app-confirmation-allow"]').trigger("click");
