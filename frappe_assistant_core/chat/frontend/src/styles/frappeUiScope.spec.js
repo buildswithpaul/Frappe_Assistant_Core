@@ -16,11 +16,18 @@ import { FUI_SCOPE } from "../constants/frappeUiScope.js";
 // variables and base rules, so its stylesheet must only ever reach elements inside .fac-fui.
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const FRONTEND = resolve(__dirname, "../..");
+const FUI_BASE_CSS = join(__dirname, "frappe-ui-base.css");
 const FUI_CSS = join(__dirname, "frappe-ui.css");
 const FAC_CSS = join(__dirname, "tailwind.css");
 const SCOPE = `.${FUI_SCOPE}`;
-// The scope, alone or under a theme on <html>; high contrast outranks dark, as in quiet-ledger.css.
+const DARK_SCOPE = `[data-theme="dark"]:not(.high-contrast) ${SCOPE}`;
+// Components and utilities: the scope, alone or under a theme on <html>; high contrast outranks
+// dark, as in quiet-ledger.css.
 const SCOPED = new RegExp(`^(\\[data-theme="[\\w-]+"\\](:not\\(\\.high-contrast\\))? )?\\${SCOPE}(?![\\w-])`);
+// The base layer: the same, with everything the scoping adds inside :where().
+const WEIGHTLESS = new RegExp(`^(\\[data-theme="[\\w-]+"\\]:not\\(:where\\(\\.high-contrast\\)\\) )?:where\\(\\${SCOPE}\\) `);
+// The rules that set frappe-ui's variables on the scope element itself.
+const onScope = (selector) => selector === SCOPE || selector.endsWith(` ${SCOPE}`);
 
 // Vite loads postcss.config.js once and runs every stylesheet through the same plugin instances.
 const compile = (file, plugins = postcssConfig.plugins) =>
@@ -44,28 +51,160 @@ function declaredBy(root, selector) {
 	return names;
 }
 
+// The index just past the bracket or parenthesis that opens `text`, skipping quotes and escapes.
+function closing(text) {
+	const [open, close] = text[0] === "(" ? ["(", ")"] : ["[", "]"];
+	let depth = 0;
+	let quote = null;
+	for (let i = 0; i < text.length; i++) {
+		const c = text[i];
+		if (c === "\\") i++;
+		else if (quote) quote = c === quote ? null : quote;
+		else if (c === '"' || c === "'") quote = c;
+		else if (c === open) depth++;
+		else if (c === close && --depth === 0) return i + 1;
+	}
+	throw new Error(`unclosed ${open} in ${text}`);
+}
+
+// Splits a selector list at its top-level commas.
+function splitList(text) {
+	const parts = [];
+	let start = 0;
+	for (let i = 0; i < text.length; i++) {
+		if (text[i] === "\\") i++;
+		else if (text[i] === "(" || text[i] === "[") i += closing(text.slice(i)) - 1;
+		else if (text[i] === ",") {
+			parts.push(text.slice(start, i));
+			start = i + 1;
+		}
+	}
+	return [...parts, text.slice(start)];
+}
+
+const BY_ARGUMENT = new Set(["not", "is", "has", "matches", "-webkit-any", "-moz-any"]);
+const LEGACY_PSEUDO_ELEMENTS = new Set(["before", "after", "first-line", "first-letter"]);
+const heavier = (a, b) => ((a[0] - b[0] || a[1] - b[1] || a[2] - b[2]) > 0 ? a : b);
+
+// [ids, classes, types] of one complex selector, for the selectors Tailwind emits: :where() adds
+// nothing, :not(), :is() and :has() add their heaviest argument, other pseudo-classes add a class.
+function specificity(selector) {
+	let total = [0, 0, 0];
+	const add = (weight) => (total = total.map((n, i) => n + weight[i]));
+	let rest = selector.trim();
+	while (rest) {
+		const skip = rest.match(/^(?:[\s>+~]+|\*)/);
+		const pseudo = rest.match(/^(::?)((?:[\w-]|\\[\s\S])+)/);
+		const simple = rest.match(/^([#.]?)(?:[\w-]|\\[\s\S]|[^\x00-\x7f])+/);
+		if (skip) {
+			rest = rest.slice(skip[0].length);
+		} else if (rest[0] === "[") {
+			add([0, 1, 0]);
+			rest = rest.slice(closing(rest));
+		} else if (pseudo) {
+			const [, colons, name] = pseudo;
+			rest = rest.slice(pseudo[0].length);
+			let args = "";
+			if (rest[0] === "(") {
+				const end = closing(rest);
+				args = rest.slice(1, end - 1);
+				rest = rest.slice(end);
+			}
+			if (colons === "::" || LEGACY_PSEUDO_ELEMENTS.has(name)) add([0, 0, 1]);
+			else if (BY_ARGUMENT.has(name)) add(splitList(args).map(specificity).reduce(heavier));
+			else if (name !== "where") add([0, 1, 0]);
+		} else if (simple) {
+			add(simple[1] === "#" ? [1, 0, 0] : simple[1] === "." ? [0, 1, 0] : [0, 0, 1]);
+			rest = rest.slice(simple[0].length);
+		} else {
+			throw new Error(`cannot read selector: ${selector}`);
+		}
+	}
+	return total;
+}
+
+// Each rule's selectors in order, as postcssScope leaves them: html and body dropped, emptied
+// rules gone, keyframe steps skipped.
+function rulesOf(root) {
+	const rules = [];
+	root.walkRules((rule) => {
+		const selectors = rule.selectors.filter((s) => !["html", "body"].includes(s.trim()));
+		if (!inKeyframes(rule) && selectors.length) rules.push(selectors);
+	});
+	return rules;
+}
+
 describe("frappe-ui stylesheet scope", () => {
+	let base;
 	let fui;
 	beforeAll(async () => {
+		base = await compile(FUI_BASE_CSS);
 		fui = await compile(FUI_CSS);
 	});
 
 	it("puts every selector under .fac-fui", () => {
-		const selectors = selectorsOf(fui.root);
+		const selectors = [...selectorsOf(base.root), ...selectorsOf(fui.root)];
 		expect(selectors.length).toBeGreaterThan(500);
 		for (const bare of [":root", "html", "body", "*"]) expect(selectors).not.toContain(bare);
-		expect(selectors.filter((s) => !SCOPED.test(s))).toEqual([]);
+		expect(selectorsOf(base.root).filter((s) => !onScope(s) && !WEIGHTLESS.test(s))).toEqual([]);
+		expect(selectorsOf(fui.root).filter((s) => !SCOPED.test(s))).toEqual([]);
+	});
+
+	it("measures specificity as browsers do", () => {
+		expect(specificity("*")).toEqual([0, 0, 0]);
+		expect(specificity(`${SCOPE} *`)).toEqual([0, 1, 0]);
+		expect(specificity(`:where(${SCOPE}) p:not(:where(.prose, .ProseMirror) *)`)).toEqual([0, 0, 1]);
+		expect(specificity("input:where([type='checkbox']):checked:hover")).toEqual([0, 2, 1]);
+		expect(specificity(`${DARK_SCOPE} ::backdrop`)).toEqual([0, 3, 1]);
+		expect(specificity("#a .b:is(.c, #d) > e::before")).toEqual([2, 1, 2]);
+	});
+
+	it("adds no specificity to frappe-ui's base rules", async () => {
+		// Base rules (universal, element, attribute, forms) must lose to FAC's utilities inside the
+		// scope as they would on any Tailwind page; only the theme rules on the scope itself differ.
+		const unscoped = rulesOf((await compile(FUI_BASE_CSS, [tailwindcss(), autoprefixer()])).root);
+		const scoped = rulesOf(base.root);
+		expect(scoped.length).toBe(unscoped.length);
+		expect(unscoped.flat().length).toBeGreaterThan(30);
+		const heavier = scoped.flatMap((selectors, i) =>
+			selectors
+				.map((now, j) => [unscoped[i][j], now])
+				.filter(([was, now]) => !onScope(now) && specificity(now).join() !== specificity(was).join())
+				.map(([was, now]) => `${was} -> ${now}`),
+		);
+		expect(heavier).toEqual([]);
+	});
+
+	it("keeps the scope's class weight on frappe-ui's utilities", () => {
+		// So frappe-ui's utilities beat FAC's same-named ones inside the scope. (No FAC utility is
+		// named in this file: FAC's Tailwind scans specs too and would generate it for every page.)
+		expect(fui.css).toContain(`${SCOPE} .text-ink-gray-8`);
+		expect(selectorsOf(fui.root).filter((s) => specificity(s)[1] < 1)).toEqual([]);
 	});
 
 	it("moves frappe-ui's light and dark variables onto the scope", () => {
-		expect(declaredBy(fui.root, SCOPE).has("--ink-gray-8")).toBe(true);
-		expect(declaredBy(fui.root, `[data-theme="dark"]:not(.high-contrast) ${SCOPE}`).has("--ink-gray-8")).toBe(true);
-		expect(fui.css).toContain(`[data-theme="dark"]:not(.high-contrast) ${SCOPE} [type='checkbox']:checked`);
+		expect(declaredBy(base.root, SCOPE).has("--ink-gray-8")).toBe(true);
+		expect(declaredBy(base.root, DARK_SCOPE).has("--ink-gray-8")).toBe(true);
+		expect(base.css).toContain(
+			`[data-theme="dark"]:not(:where(.high-contrast)) :where(${SCOPE}) [type='checkbox']:checked`,
+		);
+	});
+
+	it("sets its variables only on selectors the bridge restates, so the bridge's values win", () => {
+		const restated = new Set();
+		postcss
+			.parse(readFileSync(join(__dirname, "frappe-ui-bridge.css"), "utf8"))
+			.walkRules((rule) => rule.selectors.forEach((s) => restated.add(s)));
+		const themed = [...selectorsOf(base.root), ...selectorsOf(fui.root)].filter(onScope);
+		expect(new Set(themed)).toEqual(new Set([SCOPE, DARK_SCOPE]));
+		expect(themed.filter((s) => !restated.has(s))).toEqual([]);
 	});
 
 	it("leaves keyframe steps alone", () => {
 		const steps = [];
-		fui.root.walkAtRules(/keyframes$/i, (at) => at.each((rule) => steps.push(rule.selector)));
+		for (const { root } of [base, fui]) {
+			root.walkAtRules(/keyframes$/i, (at) => at.each((rule) => steps.push(rule.selector)));
+		}
 		expect(steps.length).toBeGreaterThan(0);
 		expect(steps.filter((s) => s.includes(SCOPE))).toEqual([]);
 	});
@@ -89,7 +228,8 @@ describe("frappe-ui stylesheet scope", () => {
 describe("FAC's own stylesheets", () => {
 	it("compile on FAC's config, unscoped, even after frappe-ui.css", async () => {
 		// Tailwind 3.4 keeps the last @config it saw in the plugin instance; the order Vite
-		// compiles stylesheets in is not fixed, so frappe-ui.css runs first here on purpose.
+		// compiles stylesheets in is not fixed, so frappe-ui's stylesheets run first on purpose.
+		await compile(FUI_BASE_CSS);
 		await compile(FUI_CSS);
 		const shared = await compile(FAC_CSS);
 		const alone = await compile(FAC_CSS, [tailwindcss(), autoprefixer()]);
@@ -114,16 +254,18 @@ describe("FAC's own stylesheets", () => {
 
 describe("where frappe-ui's stylesheet loads", () => {
 	// Imported anywhere the entry reaches (main.js above all), it would ship on every page.
-	const FUI_STYLESHEET = /(?:^\s*import\s+|@import\s+)["'](?:[^"']*\/frappe-ui(?:-bridge)?\.css|frappe-ui\/[^"']*\.css)["']/m;
+	const FUI_STYLESHEET = /(?:^\s*import\s+|@import\s+)["'](?:[^"']*\/frappe-ui(?:-base|-bridge)?\.css|frappe-ui\/[^"']*\.css)["']/m;
 	const read = (path) => readFileSync(join(FRONTEND, "src", path), "utf8");
 
-	it("is imported only by the Connections route root, the bridge after it", () => {
+	it("is imported only by the Connections route root: base, then utilities, then the bridge", () => {
 		const importers = readdirSync(join(FRONTEND, "src"), { recursive: true })
 			.filter((f) => /\.(js|vue|css)$/.test(f) && !f.endsWith(".spec.js"))
 			.filter((f) => FUI_STYLESHEET.test(read(f)));
 		expect(importers).toEqual([join("views", "ConnectionsView.vue")]);
 		const view = read(join("views", "ConnectionsView.vue"));
-		expect(view.indexOf("/frappe-ui-bridge.css")).toBeGreaterThan(view.indexOf("/frappe-ui.css"));
+		const order = ["/frappe-ui-base.css", "/frappe-ui.css", "/frappe-ui-bridge.css"].map((name) => view.indexOf(name));
+		expect(order).not.toContain(-1);
+		expect(order).toEqual([...order].sort((a, b) => a - b));
 	});
 
 	it("reaches the page only through the lazy /connections route", () => {
@@ -148,9 +290,11 @@ describe("postcssScope", () => {
 		@property --c { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
 		.fac-fui .already { color: red; }
 	`;
-	const run = (from) =>
-		postcss([postcssScope({ file: "src/styles/frappe-ui.css", scope: SCOPE, themeExcept: ".high-contrast" })])
-			.process(SHEET, { from }).css.replace(/\s+/g, " ").trim();
+	const run = (from, options = { file: "src/styles/frappe-ui.css" }) =>
+		postcss([postcssScope({ scope: SCOPE, themeExcept: ".high-contrast", ...options })])
+			.process(SHEET, { from })
+			.css.replace(/\s+/g, " ")
+			.trim();
 
 	it("rewrites only the frappe-ui stylesheet", () => {
 		const css = run(FUI_CSS);
@@ -169,7 +313,25 @@ describe("postcssScope", () => {
 		expect(css).not.toContain(".fac-fui .fac-fui");
 	});
 
+	it("scopes a weightless stylesheet inside :where(), but the theme variables on the scope itself", () => {
+		const css = run(FUI_BASE_CSS, { file: "src/styles/frappe-ui-base.css", weightless: true });
+		expect(css).toContain(".fac-fui { --a: 1; }");
+		expect(css).toContain('[data-theme="dark"]:not(.high-contrast) .fac-fui { --a: 2; }');
+		expect(css).toContain(
+			`[data-theme="dark"]:not(:where(.high-contrast)) :where(.fac-fui) [type='checkbox']:checked { color: red; }`,
+		);
+		expect(css).not.toMatch(/\b(html|body)\b/);
+		expect(css).toContain(":where(.fac-fui) button { color: red; }");
+		expect(css).toContain(":where(.fac-fui) *, :where(.fac-fui) ::before { --b: 0; }");
+		expect(css).toContain("@media (min-width: 1px) { :where(.fac-fui) .x { color: red; } }");
+		expect(css).toContain("@keyframes spin { from { opacity: 0; } 50% { opacity: .5; } to { opacity: 1; } }");
+		expect(css).toContain(".fac-fui .already { color: red; }");
+	});
+
 	it("leaves every other file as it was", () => {
 		expect(run(FAC_CSS)).toBe(SHEET.replace(/\s+/g, " ").trim());
+		expect(run(FUI_CSS, { file: "src/styles/frappe-ui-base.css", weightless: true })).toBe(
+			SHEET.replace(/\s+/g, " ").trim(),
+		);
 	});
 });

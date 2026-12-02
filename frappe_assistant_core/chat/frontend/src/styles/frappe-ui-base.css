@@ -1,0 +1,6 @@
+/* frappe-ui's base layer (Tailwind defaults, forms, element rules and theme variables), on its own
+   so postcss.config.js can scope it to .fac-fui inside :where(): scoping adds no specificity, and
+   FAC's utilities still beat these rules inside the scope as they would any base rule. */
+@config "../../tailwind.frappe-ui.config.js";
+
+@tailwind base;

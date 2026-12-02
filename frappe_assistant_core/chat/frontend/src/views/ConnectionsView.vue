@@ -5,8 +5,9 @@
 </template>
 
 <script setup>
-// frappe-ui's stylesheet and its Quiet Ledger bridge ship in this route's async chunk, so only
-// Connections loads them.
+// frappe-ui's stylesheets and their Quiet Ledger bridge ship in this route's async chunk, so only
+// Connections loads them. The bridge comes last so its variables override frappe-ui's.
+import "@/styles/frappe-ui-base.css";
 import "@/styles/frappe-ui.css";
 import "@/styles/frappe-ui-bridge.css";
 import FullPageShell from "@/components/layout/FullPageShell.vue";
