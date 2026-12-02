@@ -216,6 +216,9 @@ from .prompts import (
     update_pinned_templates,
 )
 
+# ── Record preview (approval cards) ─────────────────────────────────
+from .record_preview import record_preview
+
 # ── Settings & Config ───────────────────────────────────────────────
 from .settings import (
     accept_updated_terms,
