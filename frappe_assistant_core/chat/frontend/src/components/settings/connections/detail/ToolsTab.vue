@@ -31,15 +31,6 @@
 			<p v-if="managed" class="tools-tab__notice" data-test="managed-line">
 				{{ __("FACO asks before changes it judges risky.") }}
 			</p>
-			<!-- On the detail page the card sits in the side column; the state it shows is this tab's. -->
-			<Teleport v-else-if="access.level" :to="accessSlot" :disabled="!accessSlot">
-				<AccessLevelCard
-					:level="access.level"
-					:exception-count="access.exceptions.length"
-					:busy="saving"
-					@choose="chooseLevel"
-				/>
-			</Teleport>
 			<FineTuneTools
 				:tools="tools"
 				:state="access.state"
@@ -53,37 +44,23 @@
 			/>
 			<p class="tools-tab__save-note" role="status" data-test="save-note">{{ saveNote }}</p>
 		</template>
-
-		<ConfirmModal
-			:open="Boolean(pendingLevel)"
-			:title="confirmTitle"
-			:message="__('Every tool that makes changes will follow the level you chose.')"
-			:confirm-label="__('Replace')"
-			:cancel-label="__('Cancel')"
-			@confirm="confirmLevel"
-			@cancel="pendingLevel = null"
-		/>
 	</section>
 </template>
 
 <script setup>
-import { computed, inject, onMounted, ref, watch } from "vue";
-import ConfirmModal from "@/components/common/ConfirmModal.vue";
 import { __ } from "@/utils/i18n";
-import AccessLevelCard from "./AccessLevelCard.vue";
-import { ACCESS_SLOT } from "./accessSlot";
 import FineTuneTools from "./FineTuneTools.vue";
-import { levelWrites } from "./accessLevel";
 import { asksWrites, switchWrites } from "./toolWrites";
-import { useToolSettings } from "./useToolSettings";
 
+// The tool list and its fine-tuning. The settings are the page's useToolSettings instance (the
+// access level in the side column reads the same one); this tab only reads and writes tools.
 const props = defineProps({
 	connection: { type: Object, required: true },
+	// What useToolSettings returns.
+	settings: { type: Object, required: true },
 });
 
-const emit = defineEmits(["saved", "reconnect"]);
-
-const accessSlot = inject(ACCESS_SLOT, null);
+defineEmits(["reconnect"]);
 
 const {
 	loading,
@@ -97,15 +74,8 @@ const {
 	saving,
 	saveNote,
 	supportsBackground,
-	refresh,
 	apply,
-} = useToolSettings(() => props.connection, { onSaved: () => emit("saved") });
-
-onMounted(refresh);
-
-// A reconnect closes the wizard before the store reload lands, so this tab can
-// mount on the stale Token Expired row; re-read when the status catches up.
-watch(() => props.connection.status, refresh);
+} = props.settings;
 
 const current = () => ({
 	state: access.value.state,
@@ -114,54 +84,6 @@ const current = () => ({
 	preferences: preferences.value,
 	blocked: blocked.value,
 });
-
-// The level a change tool holds now, in deriveAccess's terms.
-const heldLevel = ({ on, asks }) => (!on ? "read_only" : asks ? "ask" : "full");
-
-// Choosing a level resets every change tool, so it replaces only the change-tool
-// exceptions that do not already hold it; read-tool exceptions are left alone.
-const replacedCount = (level) =>
-	access.value.exceptions.filter((name) => {
-		const entry = access.value.state[name];
-		return entry.kind === "change" && heldLevel(entry) !== level;
-	}).length;
-
-const pendingLevel = ref(null);
-
-const confirmTitle = computed(() => {
-	const count = replacedCount(pendingLevel.value);
-	return count === 1
-		? __("This replaces 1 custom setting")
-		: __("This replaces {0} custom settings", [count]);
-});
-
-function writeLevel(level) {
-	const writes = levelWrites(level, tools.value, {
-		blocked: blocked.value,
-		preferences: preferences.value,
-	});
-	// A value already stored is a round trip that changes nothing.
-	writes.preferences = Object.fromEntries(
-		Object.entries(writes.preferences).filter(([name, value]) => preferences.value[name] !== value)
-	);
-	return apply(writes);
-}
-
-function chooseLevel(level) {
-	const replaced = replacedCount(level);
-	if (level === access.value.level && !replaced) return;
-	if (replaced) {
-		pendingLevel.value = level;
-		return;
-	}
-	writeLevel(level);
-}
-
-function confirmLevel() {
-	const level = pendingLevel.value;
-	pendingLevel.value = null;
-	writeLevel(level);
-}
 
 function toggleTools(names, on) {
 	apply(switchWrites(names, on, current()));

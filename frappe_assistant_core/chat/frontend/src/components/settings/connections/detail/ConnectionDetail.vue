@@ -51,7 +51,7 @@
 						:is="activeTab.component"
 						:key="`${activeKey}:${reconnects}`"
 						:connection="connection"
-						@saved="reload"
+						:settings="settings"
 						@reconnect="openReconnect"
 						@unsupported="hideTab(activeKey)"
 					/>
@@ -65,7 +65,7 @@
 					@toggle="toggleEnabled"
 					@remove="requestRemove"
 				>
-					<template #access><div ref="accessSlot" class="connection-detail__access" /></template>
+					<template #access><AccessLevelPanel :settings="settings" /></template>
 				</DetailSide>
 			</div>
 		</template>
@@ -91,7 +91,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, provide, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { FUI_SCOPE } from "@/constants/frappeUiScope";
 import { __ } from "@/utils/i18n";
@@ -99,9 +99,10 @@ import ConnectWizard from "../ConnectWizard.vue";
 import RemoveConfirmDialog from "../RemoveConfirmDialog.vue";
 import { useConnectionsPage } from "../useConnectionsPage";
 import { capabilityCounts } from "./capabilityCounts";
+import AccessLevelPanel from "./AccessLevelPanel.vue";
 import DetailHeader from "./DetailHeader.vue";
 import DetailSide from "./DetailSide.vue";
-import { ACCESS_SLOT } from "./accessSlot";
+import { useToolSettings } from "./useToolSettings";
 import { DEFAULT_TAB, DETAIL_TABS } from "./detailTabs";
 
 const props = defineProps({
@@ -139,9 +140,12 @@ onMounted(() => {
 	if (store.catalogSupported !== true) store.loadConnectors();
 });
 
-// Where the Tools tab places its access-level card, in the side column.
-const accessSlot = ref(null);
-provide(ACCESS_SLOT, accessSlot);
+// The tools and their settings are read once here: the Tools tab and the access level in the side
+// column share them, so the card is the same on every tab. Until the connection has loaded there
+// is only its name to give.
+const settings = useToolSettings(() => connection.value ?? { server_name: props.server }, {
+	onSaved: () => reload(),
+});
 
 const removeMessage = computed(() =>
 	removeTarget.value
@@ -159,6 +163,16 @@ const reconnects = ref(0);
 watch(wizardOpen, (open, wasOpen) => {
 	if (wasOpen && !open) reconnects.value += 1;
 });
+
+// Read the tools when the connection arrives, when another one is opened, and when a reconnect
+// closes (the wizard can close before the store reload lands, so the status change re-reads too).
+watch(
+	[() => props.server, () => Boolean(connection.value), () => connection.value?.status, reconnects],
+	() => {
+		if (connection.value) settings.refresh();
+	},
+	{ immediate: true }
+);
 
 const visibleTabs = computed(() => {
 	const counts = Object.fromEntries(
@@ -244,11 +258,6 @@ function hideTab(key) {
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--ql-space-6);
 	align-items: start;
-}
-
-/* Empty until the Tools tab places its card, and then it must not leave a gap. */
-.connection-detail__access:empty {
-	display: none;
 }
 
 .connection-detail__main {
