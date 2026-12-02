@@ -1,7 +1,8 @@
 /* ============================================================================
    frappe-ui in Quiet Ledger colours, inside .fac-fui only.
-   Maps the neutral, solid-fill and focus variables frappe-ui's components read
-   onto --ql-* tokens; its blue/green/red/amber/violet families keep their own.
+   Maps the neutral, solid-fill, focus and status variables frappe-ui's components
+   read onto --ql-* tokens: green, amber and red become success, warning and danger.
+   Blue, violet and orange keep frappe-ui's own hues; Connections does not use them.
    frappe-ui's dark variables sit on [data-theme="dark"]:not(.high-contrast) .fac-fui
    (build/postcssScope.js), so each theme's selector is repeated here to outrank them.
    ============================================================================ */
@@ -50,21 +51,96 @@
   --outline-elevation-2: var(--ql-border);
 
   --focus-outline-default: 2px solid var(--ql-accent);
+  --focus-outline-green: 2px solid var(--ql-success);
+  --focus-outline-red: 2px solid var(--ql-danger);
+
+  /* ---- Status: green, amber, red ----
+     Text is the hue pulled toward the body text, so it reads on the surface and on the
+     12/18/26% tints behind it; step 4 is disabled text. Solid fills (step 7) are per theme
+     below; hover and pressed fills darken them. */
+  --fac-success-ink: color-mix(in srgb, var(--ql-success) 65%, var(--ql-text));
+  --fac-warning-ink: color-mix(in srgb, var(--ql-warning) 65%, var(--ql-text));
+  --fac-danger-ink: color-mix(in srgb, var(--ql-danger) 65%, var(--ql-text));
+
+  --ink-green-4: var(--ql-success);
+  --ink-green-5: var(--fac-success-ink);
+  --ink-green-7: var(--fac-success-ink);
+  --ink-green-8: var(--fac-success-ink);
+  --surface-green-2: color-mix(in srgb, var(--ql-success) 12%, var(--ql-surface));
+  --surface-green-3: color-mix(in srgb, var(--ql-success) 18%, var(--ql-surface));
+  --surface-green-4: color-mix(in srgb, var(--ql-success) 26%, var(--ql-surface));
+  --surface-green-8: color-mix(in srgb, var(--surface-green-7) 88%, #000000);
+  --surface-green-9: color-mix(in srgb, var(--surface-green-7) 78%, #000000);
+  --outline-green-1: color-mix(in srgb, var(--ql-success) 30%, var(--ql-surface));
+  --outline-green-3: color-mix(in srgb, var(--ql-success) 50%, var(--ql-surface));
+  --outline-green-5: var(--ql-success);
+
+  --ink-amber-4: var(--ql-warning);
+  --ink-amber-5: var(--fac-warning-ink);
+  --ink-amber-7: var(--fac-warning-ink);
+  --ink-amber-8: var(--fac-warning-ink);
+  --surface-amber-2: color-mix(in srgb, var(--ql-warning) 12%, var(--ql-surface));
+  --surface-amber-3: color-mix(in srgb, var(--ql-warning) 18%, var(--ql-surface));
+  --surface-amber-4: color-mix(in srgb, var(--ql-warning) 26%, var(--ql-surface));
+  --surface-amber-8: color-mix(in srgb, var(--surface-amber-7) 88%, #000000);
+  --surface-amber-9: color-mix(in srgb, var(--surface-amber-7) 78%, #000000);
+  --outline-amber-1: color-mix(in srgb, var(--ql-warning) 30%, var(--ql-surface));
+  --outline-amber-3: color-mix(in srgb, var(--ql-warning) 50%, var(--ql-surface));
+  --outline-amber-5: var(--ql-warning);
+
+  --ink-red-4: var(--ql-danger);
+  --ink-red-5: var(--fac-danger-ink);
+  --ink-red-7: var(--fac-danger-ink);
+  --ink-red-8: var(--fac-danger-ink);
+  --surface-red-2: color-mix(in srgb, var(--ql-danger) 12%, var(--ql-surface));
+  --surface-red-3: color-mix(in srgb, var(--ql-danger) 18%, var(--ql-surface));
+  --surface-red-4: color-mix(in srgb, var(--ql-danger) 26%, var(--ql-surface));
+  --surface-red-8: color-mix(in srgb, var(--surface-red-7) 88%, #000000);
+  --surface-red-9: color-mix(in srgb, var(--surface-red-7) 78%, #000000);
+  --outline-red-1: color-mix(in srgb, var(--ql-danger) 30%, var(--ql-surface));
+  --outline-red-3: color-mix(in srgb, var(--ql-danger) 50%, var(--ql-surface));
+  --outline-red-5: var(--ql-danger);
+  /* Button's red solid text under the dark theme (dark:text-ink-red-9); white, as on every
+     solid status fill. */
+  --ink-red-9: #FFFFFF;
 }
 
 /* Text on the solid fill. White on the light and high-contrast teal; dark ink on the
-   dark-theme teal (#2DAA8F), where white is under 3:1. */
+   dark-theme teal (#2DAA8F), where white is under 3:1.
+   Solid status fills carry white text (Badge's text-white), so each is the token, or the
+   token darkened until white reads on it. Button's green solid takes --ink-base, which is
+   dark in the dark theme: no fill serves both, so Connections does not use it. */
 .fac-fui {
   --ink-base: #FFFFFF;
+  --surface-green-7: var(--ql-success);
+  --surface-amber-7: color-mix(in srgb, var(--ql-warning) 80%, #000000);
+  --surface-red-7: var(--ql-danger);
 }
 
 [data-theme="dark"]:not(.high-contrast) .fac-fui {
   --ink-base: #0E0D09;
+  --surface-green-7: color-mix(in srgb, var(--ql-success) 65%, #000000);
+  --surface-amber-7: color-mix(in srgb, var(--ql-warning) 60%, #000000);
+  --surface-red-7: color-mix(in srgb, var(--ql-danger) 75%, #000000);
 }
 
 .high-contrast .fac-fui,
 [data-theme="high-contrast"] .fac-fui {
   --ink-base: #FFFFFF;
+  --surface-green-7: var(--ql-success);
+  --surface-amber-7: var(--ql-warning);
+  --surface-red-7: var(--ql-danger);
+  /* Hover, selected and pressed fills sit behind text, and both border tokens are black here.
+     The pressed grey still keeps the switch's white knob visible on its off track (3.4:1). */
+  --surface-gray-3: var(--ql-subtle);
+  --surface-gray-4: color-mix(in srgb, var(--ql-text) 45%, var(--ql-surface));
+}
+
+/* Placeholders and menu group labels are text, so they take the secondary ink: --ql-text-muted
+   is about 3.6:1 on the light surface. Everywhere else ink-gray-4 is disabled text and stays muted. */
+.fac-fui input,
+.fac-fui [data-slot="group-label"] {
+  --ink-gray-4: var(--ql-text-secondary);
 }
 
 /* Tooltips share the solid fill's variables; keep them neutral ink rather than accent. */
