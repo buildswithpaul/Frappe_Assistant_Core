@@ -1,7 +1,7 @@
 <template>
 	<form class="entry-step" @submit.prevent="submit">
 		<div class="entry-step__intro">
-			<h3 class="entry-step__title">Add a connection</h3>
+			<h3 class="entry-step__title" data-step-heading tabindex="-1">Add a connection</h3>
 			<p class="entry-step__lede">
 				Paste an MCP server's endpoint. We check it before anything is saved.
 			</p>

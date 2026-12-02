@@ -2,7 +2,7 @@
 	<div class="checking-step">
 		<div class="checking-step__intro">
 			<div class="checking-step__head">
-				<h3 class="checking-step__title">{{ title }}</h3>
+				<h3 class="checking-step__title" data-step-heading tabindex="-1">{{ title }}</h3>
 				<span v-if="steps.length && !failed" class="checking-step__count">
 					{{ done }}/{{ steps.length }}
 				</span>

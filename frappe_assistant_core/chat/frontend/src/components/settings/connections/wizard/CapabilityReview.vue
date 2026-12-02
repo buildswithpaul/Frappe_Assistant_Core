@@ -1,6 +1,6 @@
 <template>
 	<div class="capability-review" data-test="capability-review">
-		<h3 class="capability-review__title">{{ headline }}</h3>
+		<h3 class="capability-review__title" data-step-heading tabindex="-1">{{ headline }}</h3>
 
 		<!-- The tool array is the prompt-cache prefix, so adding this server
 		     enlarges every future turn's prefix. That price leads the step,
