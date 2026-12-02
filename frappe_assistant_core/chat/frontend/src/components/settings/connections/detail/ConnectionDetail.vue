@@ -80,10 +80,12 @@
 			@close="closeWizard"
 		/>
 
-		<RemoveConfirmDialog
+		<ConfirmDialog
 			:open="Boolean(removeTarget)"
 			:title="__('Remove this connection?')"
 			:message="removeMessage"
+			:confirm-label="__('Remove')"
+			destructive
 			@confirm="removeAndLeave"
 			@cancel="cancelRemove"
 		/>
@@ -96,7 +98,7 @@ import { useRoute, useRouter } from "vue-router";
 import { FUI_SCOPE } from "@/constants/frappeUiScope";
 import { __ } from "@/utils/i18n";
 import ConnectWizard from "../ConnectWizard.vue";
-import RemoveConfirmDialog from "../RemoveConfirmDialog.vue";
+import ConfirmDialog from "../ConfirmDialog.vue";
 import { useConnectionsPage } from "../useConnectionsPage";
 import { capabilityCounts } from "./capabilityCounts";
 import AccessLevelPanel from "./AccessLevelPanel.vue";

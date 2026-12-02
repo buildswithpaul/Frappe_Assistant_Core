@@ -64,7 +64,7 @@
 			tabindex="-1"
 			tone="done"
 			:title="__('{0} is connected', [addedName])"
-			:detail="__('All its tools are on — narrow them from the connection\'s Tools button.')"
+			:detail="__('All its tools are on — narrow them from the Tools tab on its page.')"
 		/>
 
 		<WizardError v-if="error">{{ error }}</WizardError>

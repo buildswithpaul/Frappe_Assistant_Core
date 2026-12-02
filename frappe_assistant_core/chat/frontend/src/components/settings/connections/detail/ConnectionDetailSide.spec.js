@@ -41,23 +41,28 @@ const ROWS = [
 const CATALOG = [
 	{ slug: "google", title: "Google", icon: "https://ar.example/google.svg", apps: [{ app_key: "docs", icon: "https://ar.example/docs.svg" }] },
 ];
+// Stands in for the page's one confirmation dialog (ConfirmDialog.vue); a panel that imported
+// another confirm component would show up as the real one and find no stub.
+vi.mock("../ConfirmDialog.vue", () => ({
+	default: {
+		name: "ConfirmDialog",
+		props: ["open", "title"],
+		emits: ["confirm", "cancel"],
+		template: `<div v-if="open" data-test="confirm"><h3>{{ title }}</h3>
+			<button data-test="confirm-ok" @click="$emit('confirm')" /></div>`,
+	},
+}));
+
 const TOOLS = [
 	{ name: "search", description: "Find", read_only: true },
 	{ name: "send", description: "Send", read_only: false },
 ];
 
-const ConfirmModal = {
-	name: "ConfirmModal",
-	props: ["open", "title"],
-	emits: ["confirm", "cancel"],
-	template: `<div v-if="open" data-test="confirm"><h3>{{ title }}</h3>
-		<button data-test="confirm-ok" @click="$emit('confirm')" /></div>`,
-};
 
 const mountDetail = async (server) => {
 	const w = mount(ConnectionDetail, {
 		props: { server },
-		global: { stubs: { RouterLink: { props: ["to"], template: "<a><slot /></a>" }, ConnectWizard: true, ConfirmModal } },
+		global: { stubs: { RouterLink: { props: ["to"], template: "<a><slot /></a>" }, ConnectWizard: true } },
 	});
 	await flushPromises();
 	return w;

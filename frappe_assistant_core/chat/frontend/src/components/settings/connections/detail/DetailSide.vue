@@ -25,7 +25,7 @@
 			</Button>
 		</section>
 
-		<!-- The Tools tab places its access-level card here (see accessSlot.js). -->
+		<!-- The page fills this with the access-level card, whichever tab is open. -->
 		<slot name="access" />
 
 		<section v-if="!connection.managed" class="detail-side__card" data-test="side-manage">

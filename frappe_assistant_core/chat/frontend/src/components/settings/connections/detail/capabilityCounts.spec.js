@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { capabilityCounts, countLabel } from "./capabilityCounts";
 
 describe("capabilityCounts", () => {
@@ -35,6 +35,18 @@ describe("capabilityCounts", () => {
 
 describe("countLabel", () => {
 	it("returns not measured yet for null", () => {
-		expect(countLabel(null, "tool", "tools")).toBe("not measured yet");
+		expect(countLabel(null, "tools")).toBe("not measured yet");
+	});
+});
+
+describe("countLabel translation", () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	it("goes through the page's translator", () => {
+		// Production: the page defines window.__ when a translation dictionary is loaded.
+		vi.stubGlobal("__", (text, args) => `«${text}»${args ? args.join(",") : ""}`);
+		expect(countLabel(3, "tools")).toBe("«{0} tools»3");
+		expect(countLabel(1, "skills")).toBe("«1 skill»");
+		expect(countLabel(null, "tools")).toBe("«not measured yet»");
 	});
 });

@@ -6,6 +6,7 @@
  */
 
 import { ref, watch } from "vue";
+import { __ } from "@/utils/i18n";
 import { generateBlockId, findActiveMessage } from "./utils";
 import { INTERNAL_TOOLS } from "@/utils/internalTools";
 import { canTrust } from "@/utils/toolNames";
@@ -334,7 +335,7 @@ export function createBlockHandlers({
 
 		if (block) {
 			block.status = "cancelled";
-			block.result = { message: data.message || "Tool execution was cancelled" };
+			block.result = { message: data.message || __("Tool execution was cancelled") };
 			block.endTime = new Date().toISOString();
 		}
 

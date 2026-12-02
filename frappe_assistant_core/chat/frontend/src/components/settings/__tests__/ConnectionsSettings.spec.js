@@ -95,7 +95,7 @@ describe("ConnectionsSettings", () => {
 		// mounted subtree — query the real DOM directly, matching this codebase's
 		// established convention for every other Teleported modal's tests.
 		expect(api.connections.remove).not.toHaveBeenCalled();
-		const confirmButton = document.querySelector('[data-test="confirm-remove"]');
+		const confirmButton = document.querySelector('[data-test="confirm-dialog-confirm"]');
 		expect(confirmButton).toBeTruthy();
 		confirmButton.click();
 		await flushPromises();
