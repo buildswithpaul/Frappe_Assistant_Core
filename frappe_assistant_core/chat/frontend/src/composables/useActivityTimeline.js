@@ -9,7 +9,7 @@
 import { isInternalTool } from "@/utils/internalTools";
 import { __ } from "@/utils/i18n";
 import { baseToolName } from "@/utils/toolNames";
-import { appliesTo, failureReason, isDryRun, toolFailed, toolResult } from "@/utils/toolResult";
+import { appliesTo, failureReason, isDryRun, toolDeclined, toolFailed, toolResult } from "@/utils/toolResult";
 
 // Friendly verb + object phrasing per known MCP tool. Falls back to a
 // humanized tool name. `target` is pulled from the tool input when present
@@ -85,14 +85,18 @@ function extractTarget(block) {
  * tool call. Exposed per-block so a renderer can build rows in place and keep
  * the turn's chronology, instead of hoisting every row into a second list.
  *
+ * `blocks` is the turn's blocks: a tool the person declined is matched to its card there and
+ * reads "declined", not "error".
+ *
  * `labelPrefix` is `label` minus the target, so a renderer can emphasize the
  * touched record (spec §3.2) without parsing the flat string back apart.
  */
-export function toolRowFrom(block) {
+export function toolRowFrom(block, blocks = []) {
 	if (!block || block.type !== "tool_call") return null;
 	if (isInternalTool(block)) return null;
 
-	const succeeded = block.status === "success" && !toolFailed(block);
+	const declined = toolDeclined(block, blocks);
+	const succeeded = block.status === "success" && !toolFailed(block) && !declined;
 	const done = succeeded ? donePhrasing(block) : null;
 	const phrasing = done || TOOL_PHRASING[baseToolName(block.tool_name)];
 	const target = done
@@ -104,12 +108,13 @@ export function toolRowFrom(block) {
 
 	return {
 		id: block.id,
-		status: toolFailed(block) ? "error" : block.status, // "running" | "success" | "error" | "cancelled"
+		// "running" | "success" | "error" | "declined" | "cancelled"
+		status: declined ? "declined" : toolFailed(block) ? "error" : block.status,
 		label: target ? `${base} → ${target}` : base,
 		labelPrefix: target ? `${base} → ` : base,
 		target,
 		toolName: block.tool_name,
-		reason: failureReason(block),
+		reason: declined ? "" : failureReason(block),
 		appliesTo: appliesTo(block),
 		hasTarget: Boolean(target),
 		block, // raw block for the expandable I/O drawer
@@ -119,7 +124,7 @@ export function toolRowFrom(block) {
 export function buildTimelineRows(blocks) {
 	const rows = [];
 	for (const block of blocks || []) {
-		const row = toolRowFrom(block);
+		const row = toolRowFrom(block, blocks);
 		if (row) rows.push(row);
 	}
 	return rows;

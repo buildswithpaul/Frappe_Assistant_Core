@@ -238,7 +238,7 @@ function textParts(result) {
 	return parts.map((part) => (typeof part?.text === "string" ? part.text : "")).filter(Boolean);
 }
 
-function contentText(result) {
+export function contentText(result) {
 	return typeof result === "string" ? result : textParts(result).join("\n");
 }
 

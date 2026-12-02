@@ -9,7 +9,7 @@
 				<span class="tl-node" aria-hidden="true">
 					<template v-if="row.status === 'success'">✓</template>
 					<template v-else-if="row.status === 'error'">✗</template>
-					<template v-else-if="row.status === 'cancelled' || row.status === 'stopped'">⊘</template>
+					<template v-else-if="row.status === 'cancelled' || row.status === 'stopped' || row.status === 'declined'">⊘</template>
 				</span>
 				<span class="tl-label">{{ row.label }}</span>
 				<span class="tl-duration">{{ durationLabel(row) }}</span>
@@ -147,6 +147,7 @@ onUnmounted(() => {
 	color: var(--ql-danger);
 }
 .tl-row.is-cancelled .tl-node,
+.tl-row.is-declined .tl-node,
 .tl-row.is-stopped .tl-node {
 	border: 1.5px solid var(--ql-text-muted);
 	border-radius: 50%;
