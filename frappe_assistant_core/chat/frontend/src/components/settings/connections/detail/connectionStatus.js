@@ -48,7 +48,7 @@ export function statusClass(connection) {
 // on a title attribute.
 export function endpointHost(connection) {
 	const url = connection.endpoint_url;
-	if (!url) return "No endpoint set";
+	if (!url) return __("No endpoint set");
 	try {
 		return new URL(url).host;
 	} catch {

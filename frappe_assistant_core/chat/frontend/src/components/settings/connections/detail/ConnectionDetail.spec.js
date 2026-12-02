@@ -7,6 +7,7 @@ vi.mock("@/api/client", () => {
 	const api = {
 		connections: {
 			list: vi.fn(),
+			listConnectors: vi.fn().mockResolvedValue({ supported: false }),
 			test: vi.fn().mockResolvedValue({ success: true, tools: [], tool_details: [] }),
 			remove: vi.fn().mockResolvedValue({}),
 		},
@@ -39,12 +40,12 @@ vi.mock("./detailTabs", async () => {
 	return {
 		DEFAULT_TAB: "tools",
 		DETAIL_TABS: [
-			{ key: "tools", label: "Tools", component: Stub("tools") },
-			{ key: "skills", label: "Skills", component: Stub("skills"), countField: "skill_count" },
-			{ key: "prompts", label: "Prompts", component: Stub("prompts") },
+			{ key: "tools", label: () => "Tools", component: Stub("tools") },
+			{ key: "skills", label: () => "Skills", component: Stub("skills"), countField: "skill_count" },
+			{ key: "prompts", label: () => "Prompts", component: Stub("prompts") },
 			{
 				key: "resources",
-				label: "Resources",
+				label: () => "Resources",
 				component: Stub("resources", true),
 				countField: "resource_count",
 			},
@@ -80,7 +81,7 @@ const mountDetail = async (server) => {
 		global: {
 			stubs: {
 				RouterLink: { props: ["to"], template: "<a><slot /></a>" },
-				ConfirmModal: true,
+				RemoveConfirmDialog: true,
 				ConnectWizard: true,
 			},
 		},
@@ -137,6 +138,19 @@ describe("ConnectionDetail", () => {
 		expect(w.find('[data-test="tab-skills"]').exists()).toBe(true);
 	});
 
+	it("the tabs still switch", async () => {
+		const w = await mountDetail("Acme");
+		expect(w.find('[data-test="pane-tools"]').exists()).toBe(true);
+		await w.find('[data-test="tab-prompts"]').trigger("click");
+		expect(replace).toHaveBeenCalledWith({ query: { tab: "prompts" } });
+		// The router's replace updates the route's query, which is what picks the pane.
+		route.query = { tab: "prompts" };
+		await flushPromises();
+		expect(w.find('[data-test="pane-prompts"]').exists()).toBe(true);
+		expect(w.find('[data-test="pane-tools"]').exists()).toBe(false);
+		expect(w.find('[data-test="tab-prompts"]').attributes("aria-selected")).toBe("true");
+	});
+
 	it("selecting a tab puts it in the URL", async () => {
 		const w = await mountDetail("Acme");
 		await w.find('[data-test="tab-prompts"]').trigger("click");
@@ -169,7 +183,7 @@ describe("ConnectionDetail", () => {
 	it("leaves for the list after a confirmed removal", async () => {
 		const w = await mountDetail("Acme");
 		await w.find('[data-test="remove"]').trigger("click");
-		await w.findComponent({ name: "ConfirmModal" }).vm.$emit("confirm");
+		await w.findComponent({ name: "RemoveConfirmDialog" }).vm.$emit("confirm");
 		await flushPromises();
 		expect(api.connections.remove).toHaveBeenCalledWith("Acme");
 		expect(replace).toHaveBeenCalledWith({ name: "connections" });
@@ -179,7 +193,7 @@ describe("ConnectionDetail", () => {
 		api.connections.remove.mockRejectedValueOnce(new Error("nope"));
 		const w = await mountDetail("Acme");
 		await w.find('[data-test="remove"]').trigger("click");
-		await w.findComponent({ name: "ConfirmModal" }).vm.$emit("confirm");
+		await w.findComponent({ name: "RemoveConfirmDialog" }).vm.$emit("confirm");
 		await flushPromises();
 		expect(replace).not.toHaveBeenCalledWith({ name: "connections" });
 	});
