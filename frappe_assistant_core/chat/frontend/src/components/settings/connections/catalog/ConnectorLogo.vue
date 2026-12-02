@@ -1,7 +1,7 @@
 <template>
 	<span class="connector-logo" :style="{ '--logo-size': `${size}px` }" aria-hidden="true">
-		<span v-if="icon && !failed" class="connector-logo__plate">
-			<img :src="icon" alt="" class="connector-logo__image" data-test="logo-image" @error="failed = true" />
+		<span v-if="src" class="connector-logo__plate">
+			<img :src="src" alt="" class="connector-logo__image" data-test="logo-image" @error="failures += 1" />
 		</span>
 		<span v-else class="connector-logo__letter" data-test="logo-letter">{{ initial }}</span>
 	</span>
@@ -10,21 +10,23 @@
 <script setup>
 import { computed, ref, watch } from "vue";
 
-// A connector's logo, or its first letter when AR sends no icon (null) or the
-// file fails to load. Decorative: the title always sits beside it.
+// A logo, then its fallback (an app's connector logo), then the first letter of the title,
+// moving on whenever AR sends no image (null) or the file fails to load. Decorative: the title
+// always sits beside it.
 const props = defineProps({
 	icon: { type: String, default: null },
+	fallbackIcon: { type: String, default: null },
 	title: { type: String, default: "" },
 	size: { type: Number, default: 40 },
 });
 
-const failed = ref(false);
-watch(
-	() => props.icon,
-	() => {
-		failed.value = false;
-	}
-);
+const failures = ref(0);
+watch([() => props.icon, () => props.fallbackIcon], () => {
+	failures.value = 0;
+});
+
+const sources = computed(() => [...new Set([props.icon, props.fallbackIcon].filter(Boolean))]);
+const src = computed(() => sources.value[failures.value] || null);
 
 const initial = computed(() => (props.title || "?").trim().charAt(0).toUpperCase() || "?");
 </script>
@@ -37,6 +39,7 @@ const initial = computed(() => (props.title || "?").trim().charAt(0).toUpperCase
 	height: var(--logo-size);
 }
 
+/* --logo-radius lets a larger surface round its logo to match (the directory's cards). */
 .connector-logo__plate,
 .connector-logo__letter {
 	display: inline-flex;
@@ -45,7 +48,7 @@ const initial = computed(() => (props.title || "?").trim().charAt(0).toUpperCase
 	width: 100%;
 	height: 100%;
 	border: 1px solid var(--ql-border);
-	border-radius: var(--ql-radius-md);
+	border-radius: var(--logo-radius, var(--ql-radius-md));
 }
 
 /* Brand fills are fixed, so the plate stays light in every theme (Ruling U2). */

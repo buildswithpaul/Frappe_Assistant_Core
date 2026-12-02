@@ -10,232 +10,185 @@ vi.mock("@/api/client", () => {
 		connections: {
 			list: (...a) => list(...a),
 			listConnectors: (...a) => listConnectors(...a),
-			beginConnectorConnect: vi.fn(),
-			getConnectSession: vi.fn(),
-			commitConnect: vi.fn(),
-			abandonConnect: vi.fn(),
 		},
 	};
 	return { api, default: api };
 });
 
+import { FUI_SCOPE } from "@/constants/frappeUiScope";
 import { useConnectionsStore } from "@/stores/connectionsStore";
 import ConnectorCatalog from "./ConnectorCatalog.vue";
 
-// Shapes from AR's catalog._listing (assistant_runtime agent/connectors/catalog.py:75-91)
-// as FAC's list_connectors proxy returns them (chat/api/connectors.py:32), icon made absolute.
-const app = (app_key, state = "available") => ({
+// Shapes from AR's catalog._listing (assistant_runtime agent/connectors/catalog.py) as FAC's
+// list_connectors proxy returns them (chat/api/connectors.py), apps carrying Task 1's fields.
+const app = (app_key, app_name, extra = {}) => ({
 	app_key,
-	app_name: app_key,
-	description: null,
+	app_name,
+	description: `${app_name} for your team`,
 	permissions: [],
 	selected_by_default: false,
-	state,
-});
-const connector = (slug, extra = {}) => ({
-	slug,
-	title: slug,
-	publisher: "",
-	short_description: "",
-	icon: null,
-	plan_allowed: true,
-	plan_reason: "",
-	category: "Productivity",
-	apps: [app("a")],
+	state: "available",
 	...extra,
 });
+const connector = (slug, title, apps, extra = {}) => ({
+	slug,
+	title,
+	icon: null,
+	category: "Productivity",
+	plan_allowed: true,
+	plan_reason: "",
+	apps,
+	...extra,
+});
+const google = () =>
+	connector("google-workspace", "Google Workspace", [
+		app("gmail", "Gmail", { category: "Communication", featured: true, sort_order: 1 }),
+		app("calendar", "Google Calendar", { category: "Communication", featured: true, sort_order: 2 }),
+		app("drive", "Google Drive", { featured: true, sort_order: 3 }),
+		app("docs", "Google Docs", { sort_order: 4 }),
+	]);
+const notion = () => connector("notion", "Notion", [app("notion", "Notion", { description: "Pages and databases" })]);
+const github = () => connector("github", "GitHub", [app("github", "GitHub")], { category: "Developer" });
+const catalog = (...connectors) => ({ supported: true, connectors });
 
-const mountCatalog = (props = {}) =>
-	mount(ConnectorCatalog, { props, global: { stubs: { ConnectorDrawer: true } } });
+const mountCatalog = async (props = {}) => {
+	const w = mount(ConnectorCatalog, { props });
+	await flushPromises();
+	return w;
+};
 
-const tiles = (w) => w.findAll('[data-test="connector-tile"]');
+const headings = (w) => w.findAll('[data-test="directory-section"] h2').map((h) => h.text());
+const cardNames = (scope) => scope.findAll('[data-test="app-card"] h3').map((h) => h.text());
+const section = (w, title) =>
+	w.findAll('[data-test="directory-section"]').find((s) => s.find("h2").text() === title);
+const chips = (w) => w.findAll('[role="tab"]');
+const chip = (w, label) => chips(w).find((c) => c.text() === label);
+const lastCardIsCustom = (w) => w.findAll("article").at(-1).attributes("data-test") === "custom-url-card";
 
 describe("ConnectorCatalog", () => {
 	beforeEach(() => {
 		setActivePinia(createPinia());
 		list.mockReset().mockResolvedValue({ connections: [] });
-		listConnectors.mockReset();
+		listConnectors.mockReset().mockResolvedValue(catalog(google(), notion(), github()));
 	});
 
-	it("shows a state line for connected and locked tiles, and none to connect", async () => {
-		listConnectors.mockResolvedValue({
-			supported: true,
-			connectors: [
-				connector("fresh", { release_label: "Preview" }),
-				connector("partial", { apps: [app("gmail", "connected"), app("drive", "connected"), app("cal")] }),
-				connector("full", { apps: [app("gmail", "connected")] }),
-				// AR's RuntimeGate payload (assistant_runtime_marketplace runtime_hooks.py, plan tier gate).
-				connector("pro", { plan_allowed: false, plan_reason: "required_plan=Pro,current_plan=Team Basic" }),
-			],
-		});
-		const w = mountCatalog();
-		await flushPromises();
-		const [fresh, partial, full, pro] = tiles(w);
+	it("renders Featured then categories", async () => {
+		const w = await mountCatalog();
+		expect(w.find('[data-test="catalog"]').classes()).toContain(FUI_SCOPE);
+		expect(headings(w)).toEqual(["Featured", "Productivity", "Communication", "Developer"]);
 
-		expect(fresh.find('[data-test="tile-state"]').exists()).toBe(false);
-		expect(fresh.find('[data-test="release-badge"]').text()).toBe("Preview");
-		expect(partial.find('[data-test="tile-state"]').text()).toBe("Connected · 2 apps");
-		expect(full.find('[data-test="tile-state"]').text()).toBe("Connected · 1 app");
-
-		expect(pro.find('[data-test="tile-state"]').text()).toBe("Available on Pro");
-		// Focusable, so the plan line is reachable; announced as unavailable.
-		expect(pro.attributes("aria-disabled")).toBe("true");
-		expect(pro.attributes("disabled")).toBeUndefined();
-		await pro.trigger("click");
-		expect(w.findComponent({ name: "ConnectorDrawer" }).exists()).toBe(false);
+		const featured = section(w, "Featured");
+		expect(cardNames(featured)).toEqual(["Gmail", "Google Calendar", "Google Drive"]);
+		expect(featured.findAll('[data-test="app-card"]').every((card) => card.classes("is-featured"))).toBe(true);
+		// A featured app also sits in its category, as an ordinary card. Notion sends no sort_order (0).
+		const productivity = section(w, "Productivity");
+		expect(cardNames(productivity)).toEqual(["Notion", "Google Drive", "Google Docs"]);
+		expect(productivity.findAll('[data-test="app-card"]')[1].classes("is-featured")).toBe(false);
+		expect(productivity.find('[data-test="section-count"]').text()).toBe("3 apps");
+		expect(section(w, "Developer").find('[data-test="section-count"]').text()).toBe("1 app");
 	});
 
-	it("renders an AR without icons or app text as letter avatars, without errors", async () => {
-		// An AR before descriptions, permissions and seeded logos: no `icon`, and apps
-		// carry only key, name, default and state (catalog.py before Task 1).
-		const bare = {
-			slug: "notion",
-			title: "Notion",
-			plan_allowed: true,
-			plan_reason: "",
-			apps: [{ app_key: "notion", app_name: "Notion", selected_by_default: true, state: "available" }],
-		};
-		listConnectors.mockResolvedValue({ supported: true, connectors: [bare] });
-		const w = mountCatalog();
-		await flushPromises();
-		const [tile] = tiles(w);
-		expect(tile.find('[data-test="logo-letter"]').text()).toBe("N");
-		expect(tile.find("img").exists()).toBe(false);
-		expect(tile.find('[data-test="tile-summary"]').exists()).toBe(false);
+	it("category chips filter and All resets", async () => {
+		const w = await mountCatalog();
+		expect(chips(w).map((c) => c.text())).toEqual(["All", "Productivity", "Communication", "Developer"]);
+		expect(chip(w, "All").attributes("aria-selected")).toBe("true");
+
+		await chip(w, "Developer").trigger("click");
+		expect(headings(w)).toEqual(["Developer"]);
+		expect(chip(w, "Developer").attributes("aria-selected")).toBe("true");
+		expect(chip(w, "All").attributes("aria-selected")).toBe("false");
+
+		await chip(w, "All").trigger("click");
+		expect(headings(w)).toEqual(["Featured", "Productivity", "Communication", "Developer"]);
 	});
 
-	it("shows the logo on its plate, and a letter when it fails to load", async () => {
-		listConnectors.mockResolvedValue({
-			supported: true,
-			connectors: [connector("github", { title: "GitHub", icon: "https://ar.example/files/github.svg" })],
-		});
-		const w = mountCatalog();
-		await flushPromises();
-		const img = w.find('[data-test="logo-image"]');
-		expect(img.attributes("src")).toBe("https://ar.example/files/github.svg");
-		await img.trigger("error");
-		expect(w.find('[data-test="logo-letter"]').text()).toBe("G");
+	it("chips appear once there are two categories", async () => {
+		listConnectors.mockResolvedValue(catalog(notion(), connector("asana", "Asana", [app("asana", "Asana")])));
+		let w = await mountCatalog();
+		expect(w.find('[role="tablist"]').exists()).toBe(false);
+
+		listConnectors.mockResolvedValue(catalog(notion(), github()));
+		setActivePinia(createPinia());
+		w = await mountCatalog();
+		expect(w.find('[role="tablist"]').attributes("aria-label")).toBe("Categories");
+		expect(chips(w).map((c) => c.text())).toEqual(["All", "Productivity", "Developer"]);
 	});
 
-	it("always offers search, and category chips only past eight connectors", async () => {
-		const eight = Array.from({ length: 8 }, (_, i) => connector(`c${i}`));
-		listConnectors.mockResolvedValue({ supported: true, connectors: eight });
-		let w = mountCatalog();
-		await flushPromises();
-		expect(w.find('[data-test="catalog-search"]').exists()).toBe(true);
-		expect(w.find('[data-test="catalog-chips"]').exists()).toBe(false);
+	it("the query prop filters across sections", async () => {
+		const w = await mountCatalog();
+		await w.setProps({ query: "  GOOGLE " });
+		expect(headings(w)).toEqual(["Results"]);
+		expect(cardNames(w)).toEqual(["Gmail", "Google Calendar", "Google Drive", "Google Docs"]);
+		// One flat list of matches: the category chips have nothing to narrow.
+		expect(w.find('[role="tablist"]').exists()).toBe(false);
 
-		listConnectors.mockResolvedValue({
-			supported: true,
-			connectors: [...eight, connector("github", { category: "Developer", publisher: "GitHub, Inc." })],
-		});
-		w = mountCatalog();
-		await flushPromises();
-		expect(w.find('[data-test="catalog-chips"]').exists()).toBe(true);
-		await w.find('[data-test="catalog-search"]').setValue("github, inc");
-		expect(tiles(w)).toHaveLength(1);
+		await w.setProps({ query: "databases" });
+		expect(cardNames(w)).toEqual(["Notion"]);
+
+		await w.setProps({ query: "" });
+		expect(headings(w)[0]).toBe("Featured");
 	});
 
-	it("says nothing matches, and keeps the Custom URL tile last", async () => {
-		listConnectors.mockResolvedValue({
-			supported: true,
-			connectors: [connector("notion", { short_description: "Pages and databases" }), connector("linear")],
-		});
-		const w = mountCatalog();
-		await flushPromises();
-		await w.find('[data-test="catalog-search"]').setValue("databases");
-		expect(tiles(w)).toHaveLength(1);
-		expect(w.find(".connector-catalog__empty").exists()).toBe(false);
+	it("says when no app matches", async () => {
+		const w = await mountCatalog();
+		expect(w.find('[data-test="no-match"]').text()).toBe("");
 
-		await w.find('[data-test="catalog-search"]').setValue("salesforce");
-		expect(tiles(w)).toHaveLength(0);
-		expect(w.find(".connector-catalog__empty").text()).toBe("No apps match.");
-		const grid = w.find('[data-test="catalog-grid"]');
-		expect(grid.element.lastElementChild).toBe(w.find('[data-test="custom-url-tile"]').element);
+		await w.setProps({ query: " salesforce " });
+		expect(w.find('[data-test="no-match"]').text()).toBe("No apps match “salesforce”.");
+		expect(w.findAll('[data-test="app-card"]')).toHaveLength(0);
+		expect(w.find('[data-test="custom-url-card"]').exists()).toBe(true);
 	});
 
-	it("keeps the Custom URL tile last under every category chip and search (Ruling U10)", async () => {
-		const eight = Array.from({ length: 8 }, (_, i) => connector(`c${i}`));
-		listConnectors.mockResolvedValue({
-			supported: true,
-			connectors: [...eight, connector("github", { category: "Developer" })],
-		});
-		const w = mountCatalog();
-		await flushPromises();
-		const customIsLast = () =>
-			w.find('[data-test="catalog-grid"]').element.lastElementChild ===
-			w.find('[data-test="custom-url-tile"]').element;
-		const chips = w.findAll('[data-test="catalog-chips"] button');
-		expect(chips.map((chip) => chip.text())).toEqual(["All", "Developer", "Productivity"]);
-		for (const chip of chips) {
-			await chip.trigger("click");
-			expect(customIsLast()).toBe(true);
-			await w.find('[data-test="catalog-search"]').setValue("nothing like this");
-			expect(tiles(w)).toHaveLength(0);
-			expect(customIsLast()).toBe(true);
-			await w.find('[data-test="catalog-search"]').setValue("");
-		}
-	});
+	it("ends with the Connect by URL card", async () => {
+		const w = await mountCatalog();
+		expect(lastCardIsCustom(w)).toBe(true);
+		await chip(w, "Communication").trigger("click");
+		expect(lastCardIsCustom(w)).toBe(true);
+		await w.setProps({ query: "notion" });
+		expect(lastCardIsCustom(w)).toBe(true);
+		await w.setProps({ query: "nothing like this" });
+		expect(lastCardIsCustom(w)).toBe(true);
 
-	it("ends the grid with a Custom URL tile that asks for the wizard", async () => {
-		listConnectors.mockResolvedValue({ supported: true, connectors: [connector("notion")] });
-		const w = mountCatalog();
-		await flushPromises();
-		const grid = w.find('[data-test="catalog-grid"]');
-		const custom = w.find('[data-test="custom-url-tile"]');
-		expect(grid.element.lastElementChild).toBe(custom.element);
-		expect(custom.text()).toContain("Custom URL");
-		expect(custom.text()).toContain("Any MCP server");
-		await custom.trigger("click");
+		const custom = w.find('[data-test="custom-url-card"]');
+		expect(custom.text()).toContain("Don't see your app?");
+		await custom.find('[data-test="custom-url"]').trigger("click");
 		expect(w.emitted("custom")).toHaveLength(1);
 	});
 
-	it("opens the drawer for the tile the user chose", async () => {
-		listConnectors.mockResolvedValue({ supported: true, connectors: [connector("notion")] });
-		const w = mountCatalog();
-		await flushPromises();
-		await tiles(w)[0].trigger("click");
-		const drawer = w.findComponent({ name: "ConnectorDrawer" });
-		expect(drawer.props("connector").slug).toBe("notion");
-		expect(drawer.props("handle")).toBe("");
+	it("card open emits open-app with the entry", async () => {
+		const w = await mountCatalog();
+		const card = section(w, "Productivity")
+			.findAll('[data-test="app-card"]')
+			.find((c) => c.find("h3").text() === "Notion");
+		await card.find('button[aria-label="Add Notion"]').trigger("click");
+		const [[entry]] = w.emitted("open-app");
+		expect(entry).toMatchObject({ id: "notion:notion", appKey: "notion", state: "available" });
+		expect(entry.connector.slug).toBe("notion");
 	});
 
-	it("gives focus back to the tile that opened the drawer when it closes", async () => {
-		listConnectors.mockResolvedValue({ supported: true, connectors: [connector("notion"), connector("linear")] });
-		const w = mount(ConnectorCatalog, { attachTo: document.body, global: { stubs: { ConnectorDrawer: true } } });
-		await flushPromises();
-		const linear = tiles(w)[1];
-		await linear.trigger("click");
-		w.findComponent({ name: "ConnectorDrawer" }).vm.$emit("close");
-		await flushPromises();
-		expect(w.findComponent({ name: "ConnectorDrawer" }).exists()).toBe(false);
-		expect(document.activeElement).toBe(linear.element);
-		w.unmount();
+	it("an AR without the catalog shows the Connect by URL card alone", async () => {
+		// FAC chat/api/connectors.py: an AR or SDK without list_connectors.
+		listConnectors.mockResolvedValue({ supported: false, connectors: [] });
+		const w = await mountCatalog();
+		expect(w.findAll('[data-test="directory-section"]')).toHaveLength(0);
+		expect(w.find('[data-test="no-match"]').text()).toBe("");
+		expect(w.findAll("article")).toHaveLength(1);
+		expect(lastCardIsCustom(w)).toBe(true);
 	});
 
-	it("reopens the drawer at review for a resumed connector sign-in", async () => {
-		listConnectors.mockResolvedValue({ supported: true, connectors: [connector("google-workspace")] });
-		const w = mountCatalog({ resumeHandle: "h-1", resumeConnector: "google-workspace" });
-		await flushPromises();
-		const drawer = w.findComponent({ name: "ConnectorDrawer" });
-		expect(drawer.props("handle")).toBe("h-1");
-		expect(drawer.props("connector").slug).toBe("google-workspace");
-	});
-
-	it("after an addition closes the drawer, reloads connections and the catalog once", async () => {
-		listConnectors.mockResolvedValue({ supported: true, connectors: [connector("notion")] });
-		// ConnectionsSettings loads the store on mount, before any addition can happen.
+	it("a chosen category that leaves the catalog shows every app again", async () => {
+		// The page loaded the list before any change could happen (useConnectionsPage onMounted).
 		await useConnectionsStore().load();
-		const w = mountCatalog();
+		const w = await mountCatalog();
+		await chip(w, "Developer").trigger("click");
+		expect(headings(w)).toEqual(["Developer"]);
+
+		// A connection change elsewhere re-reads the catalog, which no longer lists GitHub.
+		listConnectors.mockResolvedValue(catalog(google(), notion()));
+		list.mockResolvedValue({ connections: [{ server_name: "Notion", status: "Active" }] });
+		await useConnectionsStore().load({ force: true });
 		await flushPromises();
-		await tiles(w)[0].trigger("click");
-		list.mockClear().mockResolvedValue({ connections: [{ server_name: "Notion" }] });
-		listConnectors.mockClear();
-		w.findComponent({ name: "ConnectorDrawer" }).vm.$emit("added", ["Notion"]);
-		await flushPromises();
-		expect(w.findComponent({ name: "ConnectorDrawer" }).exists()).toBe(false);
-		expect(list).toHaveBeenCalledTimes(1);
-		expect(listConnectors).toHaveBeenCalledTimes(1);
-		expect(w.emitted("added")[0]).toEqual([["Notion"]]);
+		expect(headings(w)).toEqual(["Featured", "Productivity", "Communication"]);
+		expect(chip(w, "All").attributes("aria-selected")).toBe("true");
 	});
 });

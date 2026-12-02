@@ -56,14 +56,14 @@ const addedRow = { server_name: "Acme", managed: false, status: "Active", auth_t
 const view = (w, name) => w.find(`[data-test="${name}-view"]`);
 const shown = (wrapper) => wrapper.exists() && wrapper.element.style.display !== "none";
 
-const mountSettings = ({ realDrawer = false } = {}) =>
+const mountSettings = () =>
 	mount(ConnectionsSettings, {
 		global: {
 			stubs: {
 				ConnectWizard: true,
 				ConfirmModal: true,
 				ExternalClientsPanel: true,
-				ConnectorDrawer: !realDrawer,
+				ConnectorDrawer: true,
 			},
 		},
 	});
@@ -85,7 +85,7 @@ describe("ConnectionsSettings add path", () => {
 		listConnectors.mockResolvedValue(catalog([notion]));
 		const w = mountSettings();
 		await flushPromises();
-		await w.find('[data-test="custom-url-tile"]').trigger("click");
+		await w.find('[data-test="custom-url"]').trigger("click");
 		expect(w.findComponent({ name: "ConnectWizard" }).exists()).toBe(true);
 		expect(w.find(".connection-form").exists()).toBe(false);
 	});
@@ -114,7 +114,7 @@ describe("ConnectionsSettings add path", () => {
 	it("reloads the list and closes once the wizard reports an addition", async () => {
 		const w = mountSettings();
 		await flushPromises();
-		await w.find('[data-test="custom-url-tile"]').trigger("click");
+		await w.find('[data-test="custom-url"]').trigger("click");
 		list.mockClear();
 		w.findComponent({ name: "ConnectWizard" }).vm.$emit("added", "Acme");
 		await flushPromises();
@@ -160,8 +160,8 @@ describe("ConnectionsSettings catalog", () => {
 		expect(w.find('[data-test="view-switch"]').exists()).toBe(false);
 		expect(view(w, "browse").exists()).toBe(false);
 		expect(shown(view(w, "connected"))).toBe(true);
-		expect(w.findAll('[data-test="custom-url-tile"]')).toHaveLength(1);
-		await view(w, "connected").find('[data-test="custom-url-tile"]').trigger("click");
+		expect(w.findAll('[data-test="custom-url-card"]')).toHaveLength(1);
+		await view(w, "connected").find('[data-test="custom-url"]').trigger("click");
 		expect(w.findComponent({ name: "ConnectWizard" }).exists()).toBe(true);
 	});
 
@@ -174,7 +174,7 @@ describe("ConnectionsSettings catalog", () => {
 		expect(empty.find('[data-test="empty-browse"]').exists()).toBe(false);
 	});
 
-	it("?connect= for a connector session reopens its drawer at review, not the wizard", async () => {
+	it("?connect= for a connector session lands on Browse, not the wizard", async () => {
 		// AR's callback redirects every sign-in, connector or not, to ?connect=<handle>.
 		route.query = { connect: "h-9" };
 		list.mockResolvedValue({ connections: [addedRow] });
@@ -201,24 +201,14 @@ describe("ConnectionsSettings catalog", () => {
 				},
 			],
 		});
-		const w = mountSettings({ realDrawer: true });
+		const w = mountSettings();
 		await flushPromises();
 		expect(w.findComponent({ name: "ConnectWizard" }).exists()).toBe(false);
-		const drawer = w.findComponent({ name: "ConnectorDrawer" });
-		expect(drawer.props("handle")).toBe("h-9");
-		expect(drawer.props("connector").title).toBe("Google Workspace");
-		// Straight to review in the drawer: no app picker, the granted app and Add.
-		expect(drawer.find('[data-test="review-step"]').exists()).toBe(true);
-		expect(drawer.find('[data-test="app-picker"]').exists()).toBe(false);
-		expect(drawer.find('[data-test="review-gmail"]').text()).toContain("5 tools");
-		expect(drawer.find('[data-test="add"]').exists()).toBe(true);
 		expect(replace.mock.calls[0][0].query.connect).toBeUndefined();
-		// The drawer lives in the directory, so the page lands on Browse even for a
-		// user whose connections would otherwise default to Connected.
+		// The sign-in began on Browse, so the page lands there even for a user whose
+		// connections would otherwise default to Connected.
 		expect(shown(view(w, "browse"))).toBe(true);
 		expect(replace.mock.calls.at(-1)[0].query).toEqual({ view: "browse" });
-		// Unmounting the drawer gives the page its scroll back for the next test.
-		w.unmount();
 	});
 });
 
@@ -322,7 +312,7 @@ describe("ConnectionsSettings view, before and after the page knows", () => {
 		const w = mountSettings();
 		await flushPromises();
 		expect(shown(view(w, "browse"))).toBe(true);
-		// A catalog add force-reloads the list (ConnectorCatalog onAdded).
+		// A catalog add force-reloads the list once the sign-in is committed.
 		list.mockResolvedValue({ connections: [managedRow, addedRow] });
 		await useConnectionsStore().load({ force: true });
 		await flushPromises();
