@@ -21,6 +21,12 @@
 			@approve="(blockId, responses) => emit('approve', blockId, responses)"
 			@ask-for-changes="requestComposerFocus"
 		/>
+		<AppConfirmationCard
+			v-else-if="isAppConfirmation(block)"
+			:block="block"
+			:submitting="isSubmittingInterrupts"
+			@respond="handleRespond"
+		/>
 		<QuestionCard
 			v-else
 			:block="block"
@@ -37,9 +43,11 @@ import { useChatStore } from "@/stores/chatStore";
 import { requestComposerFocus } from "@/composables/useComposerFocus";
 import { isApprovalInteraction, isBuildPlanInteraction } from "@/stores/chat/interactionRegime";
 import { findActiveMessage } from "@/stores/chat/utils";
+import AppConfirmationCard from "./interactions/AppConfirmationCard.vue";
 import ApprovalCard from "./interactions/ApprovalCard.vue";
 import BuildPlanCard from "./interactions/BuildPlanCard.vue";
 import QuestionCard from "./interactions/QuestionCard.vue";
+import { isAppConfirmation } from "./interactions/appConfirmation";
 import { responsesFor } from "./interactions/questionGroup";
 import ResolvedIndicator from "./interactions/ResolvedIndicator.vue";
 
