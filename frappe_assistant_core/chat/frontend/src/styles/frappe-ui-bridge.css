@@ -145,6 +145,15 @@
   border-color: transparent;
 }
 
+/* A focused field keeps FAC's focus outline (quiet-ledger.css). The forms base rule gives every
+   focused field a transparent outline at input:focus weight, which outranks FAC's lighter :where()
+   rule, so inside the scope a keyboard user saw only a 1px border change. Restated here, heavier:
+   checkboxes and radios excepted, and frappe-ui's focus-visible:outline-none still outranks it. */
+.fac-fui :is(input, select, textarea):not(:where([type="checkbox"], [type="radio"])):focus-visible {
+  outline: 2px solid var(--ql-accent);
+  outline-offset: 2px;
+}
+
 /* Placeholders and menu group labels are text, so they take the secondary ink: --ql-text-muted
    is about 3.6:1 on the light surface. Everywhere else ink-gray-4 is disabled text and stays muted. */
 .fac-fui input,
