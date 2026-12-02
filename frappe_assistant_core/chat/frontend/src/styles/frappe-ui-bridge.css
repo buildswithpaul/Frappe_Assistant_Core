@@ -1,0 +1,75 @@
+/* ============================================================================
+   frappe-ui in Quiet Ledger colours, inside .fac-fui only.
+   Maps the neutral, solid-fill and focus variables frappe-ui's components read
+   onto --ql-* tokens; its blue/green/red/amber/violet families keep their own.
+   frappe-ui's dark variables sit on [data-theme="dark"]:not(.high-contrast) .fac-fui
+   (build/postcssScope.js), so each theme's selector is repeated here to outrank them.
+   ============================================================================ */
+
+.fac-fui,
+[data-theme="dark"]:not(.high-contrast) .fac-fui,
+.high-contrast .fac-fui,
+[data-theme="high-contrast"] .fac-fui {
+  /* ---- Text ---- */
+  --ink-gray-9: var(--ql-text);
+  --ink-gray-8: var(--ql-text);
+  --ink-gray-7: var(--ql-text-secondary);
+  --ink-gray-6: var(--ql-text-secondary);
+  --ink-gray-5: var(--ql-text-secondary);
+  --ink-gray-4: var(--ql-text-muted);
+  --ink-gray-3: var(--ql-text-muted);
+  --ink-gray-2: var(--ql-border-hover);
+  --ink-gray-1: var(--ql-border);
+
+  /* ---- Surfaces ---- */
+  --surface-base: var(--ql-surface);
+  --surface-elevation-1: var(--ql-surface);
+  --surface-elevation-2: var(--ql-surface);
+  --surface-elevation-3: var(--ql-surface);
+  --surface-alpha-gray-2: var(--ql-subtle);
+  --surface-gray-1: var(--ql-bg);
+  --surface-gray-2: var(--ql-subtle);
+  --surface-gray-3: var(--ql-border);
+  --surface-gray-4: var(--ql-border-hover);
+  --surface-gray-5: color-mix(in srgb, var(--ql-border-hover), var(--ql-text-muted));
+  --surface-gray-6: var(--ql-text-muted);
+
+  /* ---- The solid fill: solid buttons, on switches, checked checkboxes ---- */
+  --surface-gray-10: var(--ql-accent);
+  --surface-gray-9: var(--ql-accent-hover);
+  --surface-gray-8: var(--ql-accent-hover);
+
+  /* ---- Borders ---- */
+  --outline-gray-1: var(--ql-border);
+  --outline-gray-2: var(--ql-border);
+  --outline-gray-3: var(--ql-border-hover);
+  --outline-gray-4: var(--ql-edge);
+  --outline-gray-5: var(--ql-text-secondary);
+  --outline-gray-6: var(--ql-text);
+  --outline-gray-8: var(--ql-text);
+  --outline-elevation-2: var(--ql-border);
+
+  --focus-outline-default: 2px solid var(--ql-accent);
+}
+
+/* Text on the solid fill. White on the light and high-contrast teal; dark ink on the
+   dark-theme teal (#2DAA8F), where white is under 3:1. */
+.fac-fui {
+  --ink-base: #FFFFFF;
+}
+
+[data-theme="dark"]:not(.high-contrast) .fac-fui {
+  --ink-base: #0E0D09;
+}
+
+.high-contrast .fac-fui,
+[data-theme="high-contrast"] .fac-fui {
+  --ink-base: #FFFFFF;
+}
+
+/* Tooltips share the solid fill's variables; keep them neutral ink rather than accent. */
+.fac-fui [data-slot="bubble"],
+.fac-fui [data-slot="arrow"] {
+  --surface-gray-10: var(--ql-text);
+  --ink-base: var(--ql-surface);
+}
