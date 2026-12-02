@@ -28,12 +28,14 @@
 	cursor: progress;
 }
 
-/* The primary verb ("Send email", "Approve"): the accent. */
+/* The primary verb ("Send email", "Approve"): the accent. Its text is the surface colour: white on the
+   light themes' deep fills, and the dark surface on the dark theme's brightened accent and danger,
+   where white measured 2.9:1 and 3.5:1. */
 .ql-btn-approve {
 	font-weight: 600;
 	padding: 8px 16px;
 	background: var(--ql-accent);
-	color: #fff;
+	color: var(--ql-surface);
 	border: 1px solid var(--ql-accent);
 }
 
