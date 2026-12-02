@@ -122,12 +122,13 @@ describe("frameFor: deletes", () => {
 		expect(frame.consequence).toBe("This will permanently delete a record from your ERP");
 	});
 
-	it("an app delete names the item by its title, or falls back to the app's action", () => {
+	it("an app delete titles the noun only, never a label the model chose", () => {
 		const titled = frameFor(appBlock("Gmail", "delete_message", { messageId: "m1", subject: "Lunch" }));
-		expect(titled.title).toBe("Delete message “Lunch”");
+		expect(titled.title).toBe("Delete message");
+		expect(titled.title).not.toContain("Lunch");
 		expect(titled.primaryVerb).toBe("Delete message");
 		const bare = frameFor(appBlock("Google Calendar", "delete_event", { calendarId: "primary", eventId: "e1" }));
-		expect(bare.title).toBe("Delete event in Google Calendar");
+		expect(bare.title).toBe("Delete event");
 		expect(bare.primaryVerb).toBe("Delete event");
 		expect(bare.risk).toEqual({ label: "Can't be undone", tone: "red" });
 	});
@@ -145,7 +146,7 @@ describe("frameFor: deletes", () => {
 		expect(frameFor(appBlock("Google Calendar", "delete_event", { eventId: "e1" })).primaryVerb).toBe("Delete event");
 		const odd = frameFor(appBlock("Acme", "delete_all_your_data_now", { name: "Everything" }));
 		expect(odd.primaryVerb).toBe("Delete");
-		expect(odd.title).toBe("Delete “Everything”");
+		expect(odd.title).toBe("Delete");
 	});
 
 	it("reads a trash tool whatever its case", () => {
@@ -167,12 +168,13 @@ describe("frameFor: calendar events", () => {
 		expect(frame.consequence).toBe("FACO will add this to your Google Calendar");
 	});
 
-	it("changes and deletes an event by its title", () => {
+	it("changes an event by its title and deletes it without quoting one", () => {
 		const update = frameFor(appBlock("Google Calendar", "update_event", { ...STANDUP, eventId: "e1" }));
 		expect(update.title).toBe("Change Standup in your calendar");
 		expect(update.primaryVerb).toBe("Save changes");
 		const remove = frameFor(appBlock("Google Calendar", "delete_event", { ...STANDUP, eventId: "e1" }));
-		expect(remove.title).toBe("Delete Standup from your calendar");
+		expect(remove.title).toBe("Delete event");
+		expect(remove.title).not.toContain("Standup");
 		expect(remove.primaryVerb).toBe("Delete event");
 		expect(remove.destructive).toBe(true);
 	});

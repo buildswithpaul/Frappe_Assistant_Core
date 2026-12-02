@@ -21,8 +21,9 @@ const BODY_KEYS = ["htmlBody", "html_body", "body", "message", "text", "content"
 const ATTACHMENT_KEYS = ["attachments", "attachmentIds", "attachment_ids"];
 const DELETE_PREFIXES = /^(delete|trash)_/;
 
-// The input keys that name an app's item, in the order a person would recognise it by.
-export const ITEM_LABEL_KEYS = ["summary", "title", "subject", "name"];
+// The input keys that describe an app's item, in the order a person would recognise it by. Model-
+// supplied, so they never name what a delete acts on (the id does); `name` is too generic to trust.
+export const ITEM_LABEL_KEYS = ["summary", "title", "subject"];
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const hasText = (value) => typeof value === "string" && value.trim() !== "";
