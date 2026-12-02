@@ -5,7 +5,7 @@
 				<path d="M20 6 9 17l-5-5" pathLength="1" />
 			</svg>
 		</span>
-		<h3 class="done-step__title">{{ heading }}</h3>
+		<h3 class="done-step__title" data-step-heading tabindex="-1">{{ heading }}</h3>
 		<p class="done-step__lead">{{ __("Try it in a conversation:") }}</p>
 		<p class="done-step__try" data-test="try-asking">
 			<span class="lucide-message-circle done-step__try-icon" aria-hidden="true" />

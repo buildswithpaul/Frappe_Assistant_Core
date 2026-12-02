@@ -1,5 +1,5 @@
 <template>
-	<DrawerShell :labelledby="headingId" @close="requestClose">
+	<DrawerShell ref="shell" :labelledby="headingId" @close="requestClose">
 		<template #header>
 			<div class="connector-drawer__bar">
 				<PanelStepper :steps="steps" :current="stepKey" />
@@ -32,6 +32,8 @@
 		<WizardOutcome
 			v-else-if="state === 'away'"
 			data-test="away"
+			data-step-heading
+			tabindex="-1"
 			tone="waiting"
 			:title="__('Taking you to {0}', [vendor])"
 			:detail="__('Finish signing in there and you\'ll land back here.')"
@@ -44,7 +46,13 @@
 			:connector-icon="connector.icon || null"
 		/>
 		<DoneStep v-else-if="state === 'added'" :heading="doneHeading" :example="example" />
-		<p v-else-if="state === 'unsupported'" class="connector-drawer__muted" data-test="unsupported">
+		<p
+			v-else-if="state === 'unsupported'"
+			class="connector-drawer__muted"
+			data-test="unsupported"
+			data-step-heading
+			tabindex="-1"
+		>
 			{{ __("Connecting from the catalog is not available on your assistant runtime yet.") }}
 		</p>
 
@@ -112,7 +120,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, useId } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from "vue";
 import { Button } from "frappe-ui";
 import { api } from "@/api/client";
 import { __ } from "@/utils/i18n";
@@ -162,6 +170,7 @@ const committing = ref(false);
 // carry them off to the vendor after they said no.
 let closed = false;
 const headingId = useId();
+const shell = ref(null);
 
 const title = computed(() => props.connector.title || props.connector.slug);
 // Who the user signs in with, and who grants (or withholds) access.
@@ -321,7 +330,24 @@ function tryAgain() {
 	sessionApps.value = [];
 	selected.value = initialSelection(props.connector, props.chosenAppKey);
 	state.value = "choose";
+	// Try again removes itself even when the step stays Choose.
+	focusStep();
 }
+
+// A step change unmounts the footer button that was pressed, which would drop focus to <body> and
+// leave a screen reader silent. Focus goes to the new step's [data-step-heading], else the panel's
+// title (Choose). Not on first open, where DrawerShell focuses the panel.
+async function focusStep() {
+	await nextTick();
+	if (closed) return;
+	const heading = shell.value?.$el.querySelector("[data-step-heading]");
+	(heading || document.getElementById(headingId))?.focus();
+}
+
+// A failed resume keeps its footer's Close focused, and its alert speaks for itself.
+watch(state, (next) => {
+	if (next !== "failed") focusStep();
+});
 
 function requestClose() {
 	closed = true;
@@ -342,6 +368,17 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+/* A step's heading takes focus on a step change: the accent ring for a keyboard user, nothing new
+   for a mouse user. */
+:deep([data-step-heading]:focus) {
+	outline: none;
+}
+
+:deep([data-step-heading]:focus-visible) {
+	outline: 2px solid var(--ql-accent);
+	outline-offset: 2px;
+}
+
 /* The stepper's row, as tall as the close button beside it. */
 .connector-drawer__bar {
 	display: flex;

@@ -1,6 +1,6 @@
 <template>
 	<div class="review-step" data-test="review-step">
-		<p class="review-step__lead">{{ lead }}</p>
+		<p class="review-step__lead" data-step-heading tabindex="-1">{{ lead }}</p>
 		<ul class="review-step__apps">
 			<li
 				v-for="app in apps"
