@@ -1,7 +1,7 @@
 <template>
 	<InteractionShell
 		:title="title"
-		:app="app ? { name: app } : null"
+		:app="app ? { name: app, logo } : null"
 		:decided="hasDecision"
 	>
 		<div class="confirm-message" data-test="app-confirmation-message">{{ message }}</div>
@@ -33,6 +33,8 @@
 <script setup>
 import { computed } from "vue";
 import { __ } from "@/utils/i18n";
+import { httpsIconUrl } from "@/utils/iconUrl";
+import { reasonField } from "@/utils/toolNames";
 import { htmlText } from "@/utils/htmlText";
 import InteractionShell from "./InteractionShell.vue";
 import { confirmationAnswers, confirmationApp, wasAllowed } from "./appConfirmation";
@@ -45,6 +47,7 @@ const props = defineProps({
 const emit = defineEmits(["respond"]);
 
 const app = computed(() => confirmationApp(props.block));
+const logo = computed(() => httpsIconUrl(reasonField(props.block, "app_icon")));
 const answers = computed(() => confirmationAnswers(props.block));
 const hasDecision = computed(() => Boolean(props.block.decision));
 

@@ -8,6 +8,7 @@
  */
 
 import { __ } from "@/utils/i18n";
+import { httpsIconUrl } from "@/utils/iconUrl";
 import { MESSAGE_TOOLS, isMessageTool } from "@/utils/messageTools";
 import { humanToolName, toolVerb } from "@/utils/toolLabel";
 import { approvalLevel, baseToolName, isCustomisationRisk, reasonField } from "@/utils/toolNames";
@@ -80,7 +81,7 @@ function isFacWrite(block) {
 }
 
 function appOf(block) {
-	if (blockApp(block)) return { name: blockApp(block) };
+	if (blockApp(block)) return { name: blockApp(block), logo: httpsIconUrl(reasonField(block, "app_icon")) };
 	return isManaged(block) ? siteApp() : null;
 }
 
