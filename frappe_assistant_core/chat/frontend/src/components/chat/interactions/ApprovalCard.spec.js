@@ -419,7 +419,7 @@ describe("ApprovalCard for customisations", () => {
 		const code = wrapper.findAllComponents(CodePreview).map((c) => [c.props("label"), c.props("language")]);
 		expect(code).toEqual([
 			["Recipients, row 1: Condition", "python"],
-			["Recipients, row 1: Cc", "django"],
+			["Recipients, row 1: CC", "django"],
 		]);
 		expect(wrapper.find("table.child-table").text()).toContain("Accounts Manager");
 	});
@@ -1148,7 +1148,7 @@ describe("ApprovalCard with several records", () => {
 		expect(tables.map((t) => t.columns)).toEqual([
 			["Customer group name", "Parent customer group"],
 			["Territory name", "Parent territory"],
-			["Uom name", "Must be whole number"],
+			["UOM name", "Must be whole number"],
 		]);
 		expect(tables.map((t) => t.rows.length)).toEqual([6, 3, 12]);
 		expect(tables[0].rows.map((r) => r[0])).toEqual(["Group 1", "Group 2", "Group 3", "Group 4", "Group 5", "Group 6"]);

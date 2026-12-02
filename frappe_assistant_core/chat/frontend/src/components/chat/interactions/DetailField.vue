@@ -35,14 +35,15 @@ const props = defineProps({
 	value: { type: null, default: null },
 	// A condition expression is read as a sentence, with its raw text behind a toggle.
 	condition: { type: Boolean, default: false },
-	// A connected app's field: lists read inline and markup renders (a FAC doctype shows both as sent).
+	// A connected app's field: lists read inline (a FAC doctype shows them as sent).
 	app: { type: Boolean, default: false },
 });
 
-// The same pipeline as an email body (MessagePreview): links show their address, and what the
-// allowlist drops is said, since the value is sent as written.
+// Markup is detected from the value, not from AR's app keys (an older AR sends none). The same
+// pipeline as an email body (MessagePreview): links show their address, and what the allowlist
+// drops is said, since the value is sent as written.
 const rendered = computed(() =>
-	props.app && looksLikeHtml(props.value) ? renderMessageBody(props.value) : { html: "", hiddenCount: 0 },
+	looksLikeHtml(props.value) ? renderMessageBody(props.value) : { html: "", hiddenCount: 0 },
 );
 const hiddenNote = computed(() => {
 	const count = rendered.value.hiddenCount;

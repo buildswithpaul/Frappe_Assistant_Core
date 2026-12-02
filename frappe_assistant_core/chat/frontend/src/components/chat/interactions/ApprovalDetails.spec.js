@@ -31,23 +31,23 @@ describe("ApprovalDetails field list", () => {
 		expect(fieldLabel("attendeeEmails")).toBe("Attendee emails");
 		expect(fieldLabel("use_default_reminders")).toBe("Use default reminders");
 		const wrapper = mountDetails(calendarBlock());
-		expect(keys(wrapper)[0]).toBe("Calendar id");
+		expect(keys(wrapper)[0]).toBe("Calendar ID");
 		expect(keys(wrapper)).not.toContain("calendarId");
 	});
 
 	it("test_required_first_then_values_then_hidden_empties", async () => {
 		const wrapper = mountDetails(calendarBlock());
 		// required first (input order is calendarId ... eventId last), then what is set, in input order
-		expect(keys(wrapper)).toEqual(["Calendar id", "Event id", "Availability", "Event type"]);
-		for (const empty of ["Add google meet url", "All day", "Attachments", "Color id", "Description", "Location"]) {
+		expect(keys(wrapper)).toEqual(["Calendar ID", "Event ID", "Availability", "Event type"]);
+		for (const empty of ["Add google meet URL", "All day", "Attachments", "Color ID", "Description", "Location"]) {
 			expect(keys(wrapper)).not.toContain(empty);
 		}
 		await wrapper.find('[data-test="field-toggle"]').trigger("click");
 		const all = keys(wrapper);
-		expect(all.slice(0, 2)).toEqual(["Calendar id", "Event id"]);
+		expect(all.slice(0, 2)).toEqual(["Calendar ID", "Event ID"]);
 		// every set value precedes every empty one
-		expect(all.indexOf("Visibility")).toBeLessThan(all.indexOf("Add google meet url"));
-		for (const empty of ["Add google meet url", "All day", "Attachments", "Color id", "Description", "Location", "Recurrence data"]) {
+		expect(all.indexOf("Visibility")).toBeLessThan(all.indexOf("Add google meet URL"));
+		for (const empty of ["Add google meet URL", "All day", "Attachments", "Color ID", "Description", "Location", "Recurrence data"]) {
 			expect(all).toContain(empty);
 		}
 	});
@@ -78,7 +78,7 @@ describe("ApprovalDetails field list", () => {
 		const wrapper = mountDetails(calendarBlock(), { expanded: true });
 		expect(wrapper.find('[data-test="field-more"]').exists()).toBe(false);
 		expect(wrapper.find('[data-test="field-toggle"]').exists()).toBe(false);
-		expect(keys(wrapper)).toContain("Color id");
+		expect(keys(wrapper)).toContain("Color ID");
 	});
 
 	it("shows markup inert, in a bounded box", () => {
@@ -90,6 +90,23 @@ describe("ApprovalDetails field list", () => {
 		expect(box.find("img").exists()).toBe(false);
 		expect(box.html()).not.toContain("onerror");
 		expect(window.__pwned).toBeUndefined();
+	});
+
+	// An older AR sends no app, app_tool or required: the card falls back to the plain field list.
+	it("renders an HTML body safely on a card from an older AR, with no literal tags", () => {
+		const block = {
+			type: "interaction",
+			id: "old-1",
+			tool_name: "gmail_create_draft",
+			input: { to: ["priya@example.com"], body: '<p>Hi Priya,</p><img src=x onerror="window.__pwned=1">' },
+			interrupts: [{ id: "i1", reason: { type: "approval" } }],
+		};
+		const wrapper = mountDetails(block);
+		const box = wrapper.find('[data-test="field-html"]');
+		expect(box.exists()).toBe(true);
+		expect(box.text()).toContain("Hi Priya,");
+		expect(wrapper.text()).not.toContain("<p>");
+		expect(box.find("img").exists()).toBe(false);
 	});
 
 	it("shows a link's real address beside its text", () => {

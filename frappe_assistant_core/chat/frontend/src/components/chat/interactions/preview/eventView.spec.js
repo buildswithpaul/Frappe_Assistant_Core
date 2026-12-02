@@ -49,6 +49,31 @@ describe("eventView: all-day, open-ended and long events", () => {
 		expect(view(input).when).toBe("Thu · All day");
 	});
 
+	// Google's all-day end.date is exclusive: 3-5 Dec arrives as start 3, end 6.
+	it("shows a multi-day all-day event as its span, not its single start day", () => {
+		const input = { summary: "Offsite", start: { date: "2026-12-03" }, end: { date: "2026-12-06" } };
+		const event = view(input);
+		expect(event.when).toBe("Dec 3 – 5 · All day");
+		expect(event.tile).toEqual({ month: "Dec", day: "3" });
+	});
+
+	it("keeps a span across a month end, in the reader's locale", () => {
+		const input = { summary: "Trip", start: { date: "2026-11-29" }, end: { date: "2026-12-03" } };
+		expect(view(input).when).toBe("Nov 29 – Dec 2 · All day");
+		const german = eventView(input, { zone: "Europe/Berlin", locale: "de-DE" });
+		expect(plain(german.when)).toBe("29. Nov. – 2. Dez. · All day");
+	});
+
+	it("keeps a single all-day event as one day, with its weekday", () => {
+		const input = { summary: "Holiday", start: { date: "2026-12-25" }, end: { date: "2026-12-26" } };
+		expect(view(input).when).toBe("Fri · All day");
+	});
+
+	it("shows a timed event across several days with both days named", () => {
+		const input = { ...CALENDAR_CREATE_EVENT, endTime: "2026-12-05T09:00:00" };
+		expect(view(input).when).toMatch(/^Thu · Dec 3, 5:00 PM – Dec 5, 9:00 AM/);
+	});
+
 	it("shows only the start when the event has no end", () => {
 		const input = { title: "Call", start: { dateTime: "2026-12-03T17:00:00", timeZone: "Asia/Kolkata" }, end: {} };
 		expect(view(input).when).toMatch(/^Thu · 5:00 PM (GMT\+5:30|IST)$/);
