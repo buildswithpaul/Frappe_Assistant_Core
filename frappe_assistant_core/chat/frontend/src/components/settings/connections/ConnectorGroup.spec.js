@@ -50,6 +50,8 @@ const mountSettings = () =>
 		},
 	});
 
+const openGroupMenu = (w) => w.find('.connector-group__head [data-test="row-menu-trigger"]').trigger("click");
+
 beforeEach(() => {
 	setActivePinia(createPinia());
 	route.query = {};
@@ -105,6 +107,7 @@ describe("ConnectorGroup on the connections page", () => {
 		list.mockResolvedValue({ connections: [GMAIL, expired(DRIVE), expired(row("Calendar", { connector: "google-workspace" }))] });
 		const w = mountSettings();
 		await flushPromises();
+		await openGroupMenu(w);
 		await w.find('[data-test="group-reconnect"]').trigger("click");
 		expect(w.findComponent({ name: "ConnectWizard" }).props("reauthServerName")).toBe("Drive");
 	});
@@ -113,6 +116,7 @@ describe("ConnectorGroup on the connections page", () => {
 		list.mockResolvedValue({ connections: [GMAIL, DRIVE] });
 		const w = mountSettings();
 		await flushPromises();
+		await openGroupMenu(w);
 		expect(w.find('[data-test="group-reconnect"]').exists()).toBe(false);
 		expect(w.find('[data-test="group-remove"]').exists()).toBe(true);
 	});
@@ -121,6 +125,7 @@ describe("ConnectorGroup on the connections page", () => {
 		list.mockResolvedValue({ connections: [GMAIL, DRIVE, ACME] });
 		const w = mountSettings();
 		await flushPromises();
+		await openGroupMenu(w);
 		await w.find('[data-test="group-remove"]').trigger("click");
 		expect(remove).not.toHaveBeenCalled();
 		const modal = w.findComponent({ name: "ConfirmModal" });
@@ -137,13 +142,16 @@ describe("ConnectorGroup on the connections page", () => {
 		const w = mountSettings();
 		await flushPromises();
 		list.mockClear();
+		await openGroupMenu(w);
 		await w.find('[data-test="group-remove"]').trigger("click");
 		w.findComponent({ name: "ConfirmModal" }).vm.$emit("confirm");
 		await flushPromises();
 		expect(remove.mock.calls.map((c) => c[0])).toEqual(["Gmail", "Drive", "Calendar"]);
 		expect(showError).toHaveBeenCalledWith("Removed 2 of 3 Google Workspace apps. Drive: boom");
 		expect(list).toHaveBeenCalledTimes(1);
-		expect(w.findAll('[data-test="connection-card"]').every((c) => !c.find('[data-test="toggle"]').attributes("disabled"))).toBe(true);
+		const menus = w.findAll('[data-test="connection-card"] [data-test="row-menu-trigger"]');
+		expect(menus).toHaveLength(3);
+		expect(menus.every((m) => m.attributes("disabled") === undefined)).toBe(true);
 	});
 
 	it("marks every row of the group busy while removing", async () => {
@@ -152,12 +160,13 @@ describe("ConnectorGroup on the connections page", () => {
 		remove.mockImplementation(() => new Promise((r) => (release = r)));
 		const w = mountSettings();
 		await flushPromises();
+		await openGroupMenu(w);
 		await w.find('[data-test="group-remove"]').trigger("click");
 		w.findComponent({ name: "ConfirmModal" }).vm.$emit("confirm");
 		await flushPromises();
-		const toggles = w.findAll('[data-test="toggle"]');
-		expect(toggles).toHaveLength(2);
-		expect(toggles.every((t) => t.attributes("disabled") !== undefined)).toBe(true);
+		const menus = w.findAll('[data-test="connection-card"] [data-test="row-menu-trigger"]');
+		expect(menus).toHaveLength(2);
+		expect(menus.every((m) => m.attributes("disabled") !== undefined)).toBe(true);
 		release({});
 	});
 
@@ -166,6 +175,67 @@ describe("ConnectorGroup on the connections page", () => {
 		mountSettings();
 		await flushPromises();
 		expect(listConnectors).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("a connector group folds into one row", () => {
+	const expired = (r) => ({ ...r, status: "Token Expired" });
+	const groupOf = async (connections) => {
+		list.mockResolvedValue({ connections });
+		const w = mountSettings();
+		await flushPromises();
+		return w;
+	};
+
+	it("test_group_collapsed_shows_summary", async () => {
+		const w = await groupOf([GMAIL, DRIVE]);
+		const toggle = w.find('[data-test="group-toggle"]');
+		expect(toggle.attributes("aria-expanded")).toBe("false");
+		expect(w.find('[data-test="group-summary"]').text()).toBe("2 apps · all connected");
+		const hidden = () => w.find('[data-test="group-rows"]').element.style.display === "none";
+		expect(hidden()).toBe(true);
+		await toggle.trigger("click");
+		expect(toggle.attributes("aria-expanded")).toBe("true");
+		expect(hidden()).toBe(false);
+	});
+
+	it("test_group_opens_when_an_app_needs_attention", async () => {
+		const w = await groupOf([GMAIL, expired(DRIVE)]);
+		expect(w.find('[data-test="group-toggle"]').attributes("aria-expanded")).toBe("true");
+		expect(w.find('[data-test="group-summary"]').text()).toBe("1 need attention");
+		expect(w.find('[data-test="group-rows"]').element.style.display).not.toBe("none");
+	});
+
+	it("test_compact_row_has_no_hostname_and_menu_actions_emit", async () => {
+		const w = await groupOf([GMAIL, DRIVE]);
+		const card = w.find('[data-test="connection-card"]');
+		expect(card.find(".connection-row__host").exists()).toBe(false);
+		expect(card.text()).not.toContain("example");
+		expect(card.find('[data-test="status"]').exists()).toBe(true);
+		const connection = w.findAllComponents({ name: "ConnectionCard" })[0];
+		// Same events and payloads as the standalone row's buttons.
+		for (const key of ["toggle", "remove", "test"]) {
+			await card.find('[data-test="row-menu-trigger"]').trigger("click");
+			await card.find(`[data-test="${key}"]`).trigger("click");
+			expect(connection.emitted(key)).toEqual([["Gmail"]]);
+		}
+		expect(card.find('[data-test="open"]').exists()).toBe(true);
+	});
+
+	it("a grouped row never offers Edit: connector rows are not hand-entered", async () => {
+		const w = await groupOf([row("Gmail", { connector: "x", auth_type: "APIKey" }), row("Drive", { connector: "x" })]);
+		const card = w.find('[data-test="connection-card"]');
+		await card.find('[data-test="row-menu-trigger"]').trigger("click");
+		expect(card.find('[data-test="edit"]').exists()).toBe(false);
+	});
+
+	it("test_standalone_row_keeps_hostname", async () => {
+		const w = await groupOf([GMAIL, ACME]);
+		const [connector, ordinary] = w.findAll('[data-test="connection-card"]');
+		expect(connector.find(".connection-row__host").text()).toBe("gmail.example");
+		expect(ordinary.find(".connection-row__host").text()).toBe("acme.example");
+		expect(ordinary.find('[data-test="row-menu-trigger"]').exists()).toBe(false);
+		for (const k of ["toggle", "edit", "remove", "test"]) expect(ordinary.find(`[data-test="${k}"]`).exists()).toBe(true);
 	});
 });
 

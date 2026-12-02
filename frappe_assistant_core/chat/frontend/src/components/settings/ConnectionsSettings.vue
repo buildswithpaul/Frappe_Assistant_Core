@@ -1,7 +1,6 @@
 <template>
 	<div class="connections-settings">
 		<header class="connections-heading">
-			<h2 class="connections-title">{{ __("Connections") }}</h2>
 			<p class="connections-stat">{{ summary }}</p>
 		</header>
 
@@ -78,6 +77,7 @@
 									:key="connection.server_name"
 									v-bind="cardBindings(connection)"
 									:show-logo="false"
+									compact
 									v-on="cardHandlers"
 								/>
 							</ConnectorGroup>
@@ -261,15 +261,6 @@ const removeMessage = computed(() => {
 
 .connections-heading {
 	min-width: 0;
-}
-
-.connections-title {
-	margin: 0;
-	font-family: var(--ql-font-display, Georgia, "Source Serif 4", serif);
-	font-size: 22px;
-	line-height: 1.15;
-	letter-spacing: -0.01em;
-	color: var(--ql-text);
 }
 
 .connections-stat {

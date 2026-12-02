@@ -77,3 +77,41 @@ describe("ConnectionCard capability counts and open", () => {
 		expect(w.emitted("open")).toBeUndefined();
 	});
 });
+
+describe("ConnectionCard compact", () => {
+	const compact = (connection) => mount(ConnectionCard, { props: { connection, compact: true } });
+
+	it("keeps the standalone hostname and buttons without compact", () => {
+		const w = mount(ConnectionCard, { props: { connection: personal } });
+		expect(w.find(".connection-row__host").exists()).toBe(true);
+		expect(w.find('[data-test="row-menu-trigger"]').exists()).toBe(false);
+	});
+
+	it("shows no hostname, the tool count and a status dot", () => {
+		const w = compact({ ...personal, endpoint_url: "https://acme.example/mcp", tool_count: 12 });
+		expect(w.find(".connection-row__host").exists()).toBe(false);
+		expect(w.find('[data-test="tool-count"]').text()).toBe("12 tools");
+		expect(w.find(".connection-row__dot").exists()).toBe(true);
+	});
+
+	it("each menu action emits the event and payload of today's button", async () => {
+		const w = compact(personal);
+		for (const key of ["toggle", "edit", "remove", "test"]) {
+			await w.find('[data-test="row-menu-trigger"]').trigger("click");
+			await w.find(`[data-test="${key}"]`).trigger("click");
+			expect(w.emitted(key)).toEqual([["Acme CRM"]]);
+		}
+		expect(w.emitted("open")).toBeUndefined();
+	});
+
+	it("offers only Test on the managed row", async () => {
+		const w = compact(managed);
+		await w.find('[data-test="row-menu-trigger"]').trigger("click");
+		expect(w.findAll('[role="menuitem"]').map((i) => i.text())).toEqual(["Test"]);
+	});
+
+	it("keeps the Reconnect strip visible on a row that needs it", () => {
+		const w = compact({ ...personal, status: "Token Expired" });
+		expect(w.find('[data-test="reconnect"]').exists()).toBe(true);
+	});
+});
