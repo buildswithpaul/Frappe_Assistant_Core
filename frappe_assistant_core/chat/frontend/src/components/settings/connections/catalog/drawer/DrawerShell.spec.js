@@ -1,22 +1,34 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
-import { h } from "vue";
+import { h, ref } from "vue";
 import { Dialog } from "frappe-ui";
 import { installFrappeUiPortal } from "@/plugins/frappeUiPortal";
 import DrawerShell from "./DrawerShell.vue";
 
-const mountShell = () =>
-	mount(DrawerShell, {
+// Every shell a test mounts is unmounted after it: one left mounted keeps its document keydown
+// listener, which would answer the next test's Escape and Tab.
+const shells = [];
+const mountDrawer = (options) => {
+	const w = mount(DrawerShell, {
 		props: { labelledby: "drawer-title" },
+		attachTo: document.body,
+		...options,
+	});
+	shells.push(w);
+	return w;
+};
+
+const mountShell = () =>
+	mountDrawer({
 		slots: {
 			header: '<h2 id="drawer-title">Google Workspace</h2>',
 			default: '<button data-test="first">First</button><button data-test="last">Last</button>',
 		},
-		attachTo: document.body,
 	});
 
 describe("DrawerShell", () => {
 	afterEach(() => {
+		for (const w of shells.splice(0)) if (!w.vm.$.isUnmounted) w.unmount();
 		vi.unstubAllGlobals();
 		document.body.innerHTML = "";
 		document.body.style.overflow = "";
@@ -102,21 +114,72 @@ describe("DrawerShell", () => {
 		expect(w.find('[data-test="drawer"]').classes()).toContain("fac-fui");
 	});
 
-	it("opens a frappe-ui overlay from a step inside the drawer's layer, not under it", async () => {
-		// A step may use frappe-ui's Dialog, Dropdown or Tooltip, which teleport to the portal host
-		// main.js installs; that host sits under the drawer's z-index, so the overlay opened behind it.
-		const w = mount(DrawerShell, {
-			props: { labelledby: "drawer-title" },
-			slots: { default: () => h(Dialog, { open: true, title: "Remove this connection?" }) },
-			global: { plugins: [{ install: installFrappeUiPortal }] },
-			attachTo: document.body,
+	describe("a frappe-ui overlay a step opens", () => {
+		// A step that asks before it acts: its button opens a frappe-ui Dialog through v-model, as
+		// RemoveConfirmDialog is opened from the page. main.js installs the page's portal host.
+		const StepWithDialog = {
+			setup() {
+				const open = ref(false);
+				return () => [
+					h("button", { "data-test": "ask", onClick: () => (open.value = true) }, "Remove"),
+					h(Dialog, {
+						open: open.value,
+						"onUpdate:open": (value) => (open.value = value),
+						title: "Remove this connection?",
+					}),
+				];
+			},
+		};
+		let w;
+		const mountWithDialog = async () => {
+			w = mountDrawer({
+				slots: { default: () => h(StepWithDialog) },
+				global: { plugins: [{ install: installFrappeUiPortal }] },
+			});
+			// As a keyboard user opens it: the button has focus when it is pressed.
+			const ask = w.find('[data-test="ask"]');
+			ask.element.focus();
+			await ask.trigger("click");
+			await flushPromises();
+		};
+		const overlayIn = () => w.find('[data-test="overlay-layer"] [role="dialog"]');
+		const keydown = (key) => {
+			const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+			document.activeElement.dispatchEvent(event);
+		};
+
+		it("opens inside the drawer's own layer, not under it on the page's portal host", async () => {
+			// The page's host sits under the drawer's z-index: there the overlay opened behind the panel.
+			await mountWithDialog();
+			expect(overlayIn().exists()).toBe(true);
+			expect(overlayIn().text()).toContain("Remove this connection?");
+			expect(document.querySelector("[data-fac-fui-portal] [role='dialog']")).toBeNull();
 		});
-		await flushPromises();
-		const overlay = [...document.querySelectorAll('[role="dialog"]')].find((el) => el !== w.find('[role="dialog"]').element);
-		expect(overlay.textContent).toContain("Remove this connection?");
-		expect(w.find('[data-test="drawer"]').element.contains(overlay)).toBe(true);
-		expect(w.find('[role="dialog"]').element.contains(overlay)).toBe(false);
-		w.unmount();
+
+		it("keeps its own Tab and Escape, and the drawer takes them back once it closes", async () => {
+			await mountWithDialog();
+			const overlay = overlayIn().element;
+			const panel = w.find(".drawer-shell__panel").element;
+			expect(overlay.contains(document.activeElement)).toBe(true);
+
+			// The Dialog's own trap would pull focus straight back, so watch for the drawer taking it.
+			const panelFocus = vi.fn();
+			panel.addEventListener("focusin", panelFocus);
+			keydown("Tab");
+			expect(panelFocus).not.toHaveBeenCalled();
+			expect(overlay.contains(document.activeElement)).toBe(true);
+
+			keydown("Escape");
+			await flushPromises();
+			expect(w.emitted("close")).toBeUndefined();
+			expect(overlayIn().exists()).toBe(false);
+			// Focus is back on the step's button, the panel's last control, and the trap holds.
+			expect(document.activeElement).toBe(w.find('[data-test="ask"]').element);
+			keydown("Tab");
+			expect(document.activeElement).toBe(w.find('[data-test="close"]').element);
+			keydown("Escape");
+			expect(w.emitted("close")).toHaveLength(1);
+		});
 	});
 
 	describe("motion", () => {
