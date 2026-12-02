@@ -38,34 +38,60 @@ function personOf(value) {
 }
 
 // The commas that separate addresses: not one inside a quoted name ("Nair, Priya" <p@x.com>).
-const LIST_COMMA = /,(?=(?:[^"]*"[^"]*")*[^"]*$)/;
+const UNQUOTED_COMMA = /,(?=(?:[^"]*"[^"]*")*[^"]*$)/;
 
-/** The people one recipient value names: a string as given (a comma list split), an object by personOf. */
+// A recipient string's parts. Quotes shield a comma only when they pair up: an odd quote leaves the
+// reading ambiguous, so every comma splits and the card shows more parts, never fewer (R12).
+function splitRecipients(text) {
+	const balanced = (text.match(/"/g) || []).length % 2 === 0;
+	return text
+		.split(balanced ? UNQUOTED_COMMA : ",")
+		.map((part) => part.trim())
+		.filter(Boolean);
+}
+
+/** The people one recipient value names, every one shown: a string split at its commas, an object by personOf. */
 export function peopleOf(value) {
 	if (Array.isArray(value)) return value.flatMap(peopleOf);
 	if (isObject(value)) return [personOf(value)].filter(Boolean);
 	if (!hasText(value)) return [];
-	return value.split(LIST_COMMA).map((part) => part.trim()).filter(Boolean);
+	return splitRecipients(value);
 }
 
-// Who a shown recipient reaches: the address in "Name <address>", else the text, in any case.
-const reachKey = (person) => (/<([^<>]+)>\s*$/.exec(person)?.[1] ?? person).trim().toLowerCase();
+const ANGLED = /<([^<>]*)>/g;
+const BARE_ADDRESS = /[^\s<>,;"]+@[^\s<>,;"]+/g;
+const bareAddresses = (text) => text.match(BARE_ADDRESS) || [];
 
-/** Each recipient once, by address and in any case, keeping the first way it was written. */
-export function uniqueRecipients(people) {
-	const seen = new Set();
-	return people.filter((person) => {
-		const key = reachKey(person);
-		if (seen.has(key)) return false;
-		seen.add(key);
-		return true;
+// Every address one shown recipient names, in lower case: each <…> (its bare addresses, else its
+// text) and each bare local@domain outside them. "evil@y.com <boss@x.com>" names two.
+function addressesIn(person) {
+	const angled = [...person.matchAll(ANGLED)].flatMap(([, inner]) => {
+		const found = bareAddresses(inner);
+		return found.length ? found : [inner.trim()].filter(Boolean);
 	});
+	return [...angled, ...bareAddresses(person.replace(ANGLED, " "))].map((address) => address.toLowerCase());
 }
 
-/** Everyone a message input names (to, recipients, email, then cc and bcc), each address once. */
+/**
+ * How many people a message reaches: every address once, in any case, across all its recipients.
+ * An entry that names no address counts once by its text, whether it is a name or a fragment an
+ * odd quote split off: the card cannot tell which, and counting it errs high, never low (R12).
+ */
+export function reachCount(people) {
+	const addresses = new Set();
+	const names = new Set();
+	for (const person of people) {
+		const found = addressesIn(person);
+		if (found.length) found.forEach((address) => addresses.add(address));
+		else names.add(person.trim().toLowerCase());
+	}
+	return addresses.size + names.size;
+}
+
+/** Everyone a message input names (to, recipients, email, then cc and bcc), none dropped or merged. */
 export function recipientsOf(input) {
 	if (!isObject(input)) return [];
-	return uniqueRecipients([...RECIPIENT_KEYS, ...COPY_KEYS].flatMap((key) => peopleOf(input[key])));
+	return [...RECIPIENT_KEYS, ...COPY_KEYS].flatMap((key) => peopleOf(input[key]));
 }
 
 /** A connected app's message call as its preview reads it: the envelope, subject, body and file count. */

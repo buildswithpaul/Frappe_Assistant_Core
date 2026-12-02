@@ -42,6 +42,21 @@ describe("MessagePreview: a Gmail send", () => {
 		expect(envelope(mount(MessagePreview, { props: draft }))).toEqual({ To: "Your Manager <evil@x.test>", Cc: "a@x.test" });
 	});
 
+	// R12: the envelope drops and merges nothing, so a repeated address and a second address show.
+	it("shows every recipient whole, however the call writes them", () => {
+		const draft = messageDraft({
+			to: 'x@a.com, "Boss, evil@y.com',
+			cc: ["Boss <boss@x.com>", "Your Manager <BOSS@x.com>"],
+			bcc: ["evil@y.com <boss@x.com>", '"Nair, Priya" <p@x.test>'],
+		});
+		expect(draft.to).toEqual(["x@a.com", '"Boss', "evil@y.com"]);
+		expect(envelope(mount(MessagePreview, { props: draft }))).toEqual({
+			To: 'x@a.com, "Boss, evil@y.com',
+			Cc: "Boss <boss@x.com>, Your Manager <BOSS@x.com>",
+			Bcc: 'evil@y.com <boss@x.com>, "Nair, Priya" <p@x.test>',
+		});
+	});
+
 	it("leads with the subject in the display serif", () => {
 		const subject = wrapper().find(".message-subject");
 		expect(subject.text()).toBe("Overdue invoices — November");

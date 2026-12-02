@@ -19,9 +19,10 @@ import {
 	ITEM_LABEL_KEYS,
 	isEventInput,
 	isTrashTool,
+	peopleOf,
 	previewKind,
+	reachCount,
 	recipientsOf,
-	uniqueRecipients,
 } from "./preview/previewKind";
 
 const WRITE_TOOLS = ["create_document", "update_document", "delete_document", "document_action"];
@@ -114,11 +115,11 @@ function facMessage(block, preview) {
 	const entry = MESSAGE_TOOLS[block.tool_name];
 	const draft = entry.read(inputOf(block));
 	const named = draft.to || [];
-	const reach = uniqueRecipients([...(named.length ? named : preview?.to || []), ...(draft.cc || [])]);
+	const reach = peopleOf([...(named.length ? named : preview?.to || []), ...(draft.cc || [])]);
 	return {
 		title: named.length ? messageTitle("send", named[0], true) : preview?.title || __(entry.sendLabel),
 		consequence: preview?.context || "",
-		risk: reachRisk("send", reach.length),
+		risk: reachRisk("send", reachCount(reach)),
 		primaryVerb: __(entry.sendLabel),
 		secondaryVerb: __("Don't send"),
 	};
@@ -136,7 +137,7 @@ function appMessage(block) {
 			action === "draft"
 				? __("FACO will save this as a draft in {0}", [block.app])
 				: __("FACO will send this from your {0} account", [block.app]),
-		risk: reachRisk(action, people.length),
+		risk: reachRisk(action, reachCount(people)),
 		primaryVerb: action === "send" ? sendVerb : verb,
 		secondaryVerb: action === "draft" ? __("Not now") : __("Don't send"),
 	};
