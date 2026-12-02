@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { mount, flushPromises } from "@vue/test-utils";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { enableAutoUnmount, mount, flushPromises } from "@vue/test-utils";
 import { setActivePinia, createPinia } from "pinia";
 import ConnectionsSettings from "@/components/settings/ConnectionsSettings.vue";
 import ConnectionForm from "@/components/settings/connections/ConnectionForm.vue";
@@ -35,6 +35,19 @@ vi.mock("vue-router", async (importOriginal) => ({
 }));
 
 import api from "@/api/client";
+
+// A row's ⋯ menu is frappe-ui's Dropdown: its items render in a portal on the body, and opening
+// it needs the page in the document.
+async function pickFromRowMenu(card, label) {
+	await card.find('[data-test="row-menu-trigger"]').trigger("click");
+	[...document.querySelectorAll('[role="menuitem"]')].find((item) => item.textContent.trim() === label).click();
+	await flushPromises();
+}
+const mountAttached = () => mount(ConnectionsSettings, { attachTo: document.body });
+
+// Hooks run last-registered first: unmount each page, then clear what its portals left behind.
+afterEach(() => document.body.replaceChildren());
+enableAutoUnmount(afterEach);
 
 const rows = [
 	{ server_name: "Main Frappe Site", managed: true, status: "Active" },
@@ -72,18 +85,17 @@ describe("ConnectionsSettings", () => {
 
 	it("reloads after a successful removal, once confirmed", async () => {
 		api.connections.list.mockResolvedValue({ connections: rows, ar_unreachable: false });
-		const w = mount(ConnectionsSettings);
+		const w = mountAttached();
 		await flushPromises();
 
 		const cards = w.findAll('[data-test="connection-card"]');
-		await cards[1].find('[data-test="remove"]').trigger("click");
-		await flushPromises();
+		await pickFromRowMenu(cards[1], "Remove");
 
-		// ConfirmModal Teleports to document.body, so it isn't inside `w`'s own
+		// frappe-ui's Dialog teleports to document.body, so it isn't inside `w`'s own
 		// mounted subtree — query the real DOM directly, matching this codebase's
 		// established convention for every other Teleported modal's tests.
 		expect(api.connections.remove).not.toHaveBeenCalled();
-		const confirmButton = document.querySelector(".btn-primary");
+		const confirmButton = document.querySelector('[data-test="confirm-remove"]');
 		expect(confirmButton).toBeTruthy();
 		confirmButton.click();
 		await flushPromises();
@@ -97,13 +109,9 @@ describe("ConnectionsSettings", () => {
 	// it from existingNames or every no-rename edit falsely reads as a dupe.
 	it("excludes the connection being edited from existingNames", async () => {
 		api.connections.list.mockResolvedValue({ connections: rows, ar_unreachable: false });
-		const w = mount(ConnectionsSettings);
+		const w = mountAttached();
 		await flushPromises();
-		await w
-			.findAll('[data-test="connection-card"]')[1]
-			.find('[data-test="edit"]')
-			.trigger("click");
-		await flushPromises();
+		await pickFromRowMenu(w.findAll('[data-test="connection-card"]')[1], "Edit");
 
 		const form = w.findComponent(ConnectionForm);
 		expect(form.exists()).toBe(true);
@@ -173,24 +181,28 @@ describe("ConnectionsSettings", () => {
 		expect(useConnectionsStore().connections).toEqual(rows);
 	});
 
-	it("folds a multi-app connector into one collapsed group with a summary", async () => {
+	it("gathers a multi-app connector under one header with a summary", async () => {
 		// Production: AR's connections.list tags each connector row with `connector`.
 		const app = (name) => ({ server_name: name, status: "Active", auth_type: "MCPOAuth", connector: "google-workspace" });
 		api.connections.list.mockResolvedValue({ connections: [...rows, app("Gmail"), app("Drive")], ar_unreachable: false });
 		const w = mount(ConnectionsSettings);
 		await flushPromises();
 		expect(w.findAll('[data-test="connector-group"]')).toHaveLength(1);
-		expect(w.find('[data-test="group-summary"]').text()).toBe("2 apps · all connected");
-		expect(w.find('[data-test="group-toggle"]').attributes("aria-expanded")).toBe("false");
+		expect(w.find('[data-test="group-summary"]').text()).toBe("2 apps · one sign-in");
+		// Its rows show under the header, with nothing to unfold first.
+		expect(w.find('[data-test="group-toggle"]').exists()).toBe(false);
+		expect(w.find('[data-test="group-rows"]').findAll('[data-test="connection-card"]')).toHaveLength(2);
 		// The standalone rows keep their hostname; the grouped ones show none.
 		expect(w.findAll(".connection-row__host")).toHaveLength(2);
 		expect(w.find('[data-test="group-rows"]').find(".connection-row__host").exists()).toBe(false);
 	});
 
-	it("keeps the title out of the page body", async () => {
+	it("titles the page once, in its own header", async () => {
 		api.connections.list.mockResolvedValue({ connections: rows, ar_unreachable: false });
 		const w = mount(ConnectionsSettings);
 		await flushPromises();
-		expect(w.find(".connections-title").exists()).toBe(false);
+		const titles = w.findAll("h1");
+		expect(titles).toHaveLength(1);
+		expect(titles[0].text()).toBe("Connections");
 	});
 });

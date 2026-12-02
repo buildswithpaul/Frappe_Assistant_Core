@@ -1,6 +1,6 @@
 <template>
-	<!-- Carries the scope itself: without a directory the Connected view shows it on its own. -->
-	<article :class="['custom-url-card', FUI_SCOPE]" data-test="custom-url-card">
+	<!-- Inside the page's frappe-ui scope wherever it shows: the directory or, without one, Connected. -->
+	<article class="custom-url-card" data-test="custom-url-card">
 		<div class="custom-url-card__top">
 			<span class="custom-url-card__mark" aria-hidden="true">
 				<span class="lucide-link custom-url-card__icon" />
@@ -22,7 +22,6 @@
 
 <script setup>
 import { Button } from "frappe-ui";
-import { FUI_SCOPE } from "@/constants/frappeUiScope";
 import { __ } from "@/utils/i18n";
 
 // The way in for a server the directory doesn't list: the page answers it with the add wizard.

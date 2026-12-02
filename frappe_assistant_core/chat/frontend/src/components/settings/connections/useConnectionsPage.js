@@ -47,24 +47,6 @@ export function useConnectionsPage() {
 	const retrying = computed(() => store.loading);
 	const connectedNames = computed(() => connections.value.map((c) => c.server_name));
 
-	// Says something only when there is something to say. "All working" is worth
-	// one glance; a count of what needs the user is worth acting on.
-	const summary = computed(() => {
-		const total = connections.value.length;
-		if (!total) return __("What this assistant can reach");
-		const unwell = connections.value.filter(
-			(c) => c.status === "Error" || c.status === "Token Expired"
-		).length;
-		if (total === 1) {
-			return unwell
-				? __("1 connection · {0} needs attention", [unwell])
-				: __("1 connection · all working");
-		}
-		return unwell
-			? __("{0} connections · {1} needs attention", [total, unwell])
-			: __("{0} connections · all working", [total]);
-	});
-
 	// ConnectionForm rejects any name in this list as a duplicate with no
 	// self-exclusion of its own — when editing, the connection's own current
 	// name must be left out or every no-rename save falsely reads as a dupe.
@@ -359,7 +341,6 @@ export function useConnectionsPage() {
 		loadError,
 		loading,
 		retrying,
-		summary,
 		busy,
 		isBusy,
 		connectedNames,

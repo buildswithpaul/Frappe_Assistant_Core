@@ -1,19 +1,24 @@
 <template>
 	<div
 		class="connection-row"
-		:class="{ 'needs-attention': needsAttention, 'is-managed': connection.managed, 'is-bare': !showLogo, 'is-compact': compact }"
+		:class="{
+			'needs-attention': needsAttention,
+			'has-fix': showFix,
+			'is-managed': connection.managed,
+			'is-compact': compact,
+		}"
 		data-test="connection-card"
 		@click="openRow"
 	>
-		<div class="connection-row__body">
-			<ConnectorLogo
-				v-if="showLogo"
-				class="connection-row__logo"
-				:icon="icon"
-				:title="connection.server_name"
-				:size="36"
-			/>
+		<ConnectorLogo
+			class="connection-row__logo"
+			:icon="icon"
+			:fallback-icon="fallbackIcon"
+			:title="connection.server_name"
+			:size="compact ? 32 : 40"
+		/>
 
+		<div class="connection-row__text">
 			<div class="connection-row__identity">
 				<h3 class="connection-row__name">
 					<!-- The row's click opens the detail page for the mouse; this button is
@@ -25,58 +30,43 @@
 				<span v-if="connection.managed" class="connection-row__pill" data-test="always-on">
 					{{ __("Always on") }}
 				</span>
+				<Badge :theme="statusTheme" size="sm" class="connection-row__status" :class="badgeClass" data-test="status">
+					<template #prefix><span class="connection-row__dot" aria-hidden="true" /></template>
+					{{ statusLabel }}
+				</Badge>
 			</div>
 
-			<p class="connection-row__meta">
-				<span v-if="!compact" class="connection-row__host" :title="connection.endpoint_url">{{
-					host
-				}}</span>
-				<span class="connection-row__status" :class="badgeClass" data-test="status">
-					<span class="connection-row__dot" aria-hidden="true"></span>{{ statusLabel }}
-				</span>
+			<!-- A connection that needs the person says why, in place of its details. -->
+			<p v-if="needsAttention" class="connection-row__attention" data-test="attention">{{ attentionText }}</p>
+			<p v-else class="connection-row__meta">
+				<span v-if="!compact" class="connection-row__host" :title="connection.endpoint_url">{{ host }}</span>
 				<span v-if="compact && toolCountLabel" data-test="tool-count">{{ toolCountLabel }}</span>
-				<span v-if="hiddenCount">{{ __("{0} hidden", [countLabel(hiddenCount, "tool", "tools")]) }}</span>
+				<span v-if="showCounts && !compact" class="connection-row__counts" data-test="counts">
+					<span v-if="!measuredCounts.length">{{ __("not measured yet") }}</span>
+					<span v-for="item in measuredCounts" v-else :key="item.key">{{ item.label }}</span>
+				</span>
+				<span v-if="hiddenLabel">{{ hiddenLabel }}</span>
 			</p>
-
-			<p v-if="showCounts && !compact" class="connection-row__counts" data-test="counts">
-				<span v-if="!measuredCounts.length">{{ __("not measured yet") }}</span>
-				<span v-for="item in measuredCounts" v-else :key="item.key">{{ item.label }}</span>
-			</p>
-
-			<ConnectionRowActions
-				:connection="connection"
-				:enabled="isEnabled"
-				:hand-entered="isHandEntered"
-				:compact="compact"
-				:busy="busy"
-				@action="(key) => emit(key, connection.server_name)"
-			/>
 		</div>
 
-		<!-- A connection that needs the user is the one thing on this page worth raising
-		     your voice about. Everything healthy stays quiet. -->
-		<div v-if="needsAttention" class="connection-row__attention" @click.stop>
-			<p class="connection-row__attention-text">{{ attentionText }}</p>
-			<button
-				v-if="needsReauth"
-				type="button"
-				class="connection-row__reconnect"
-				data-test="reconnect"
-				:disabled="busy"
-				@click="$emit('reconnect', connection.server_name)"
-			>
-				{{ __("Reconnect") }}
-			</button>
-		</div>
+		<ConnectionRowActions
+			:connection="connection"
+			:enabled="isEnabled"
+			:hand-entered="isHandEntered"
+			:show-fix="showFix"
+			:busy="busy"
+			@action="(key) => emit(key, connection.server_name)"
+		/>
 	</div>
 </template>
 
 <script setup>
 import { computed } from "vue";
+import { Badge } from "frappe-ui";
 import { __ } from "@/utils/i18n";
 import ConnectorLogo from "./catalog/ConnectorLogo.vue";
 import ConnectionRowActions from "./ConnectionRowActions.vue";
-import { capabilityCounts, countLabel, hasCountFields } from "./detail/capabilityCounts";
+import { capabilityCounts, hasCountFields } from "./detail/capabilityCounts";
 import {
 	endpointHost,
 	isEnabled as connectionEnabled,
@@ -88,11 +78,12 @@ import {
 
 const props = defineProps({
 	connection: { type: Object, required: true },
-	// The logo of the catalog connector this row came from; null gives the letter avatar.
+	// The row's app logo and its connector's behind it (connectorGroups.rowLogo); with neither,
+	// the letter of the name.
 	icon: { type: String, default: null },
-	// Rows inside a connector group sit under that connector's own logo.
-	showLogo: { type: Boolean, default: true },
-	// Inside a group: no hostname, a tool count, and the actions fold into a menu.
+	fallbackIcon: { type: String, default: null },
+	// Inside a connector group: a smaller logo, no hostname, a tool count, and the group's header
+	// holds the sign-in fix.
 	compact: { type: Boolean, default: false },
 	busy: { type: Boolean, default: false },
 });
@@ -117,14 +108,16 @@ const isHandEntered = computed(
 );
 
 const needsReauth = computed(() => connectionNeedsReauth(props.connection));
+// Inside a connector group the header holds the one fix for the shared sign-in.
+const showFix = computed(() => needsReauth.value && !props.compact);
 
-// Only raise the strip when the user can act. A managed row that reports an
-// expired token recovers on its own; the status chip already says so.
+// Only raise the row when the person can act. A managed row that reports an
+// expired token recovers on its own; the status badge already says so.
 const needsAttention = computed(() => connectionNeedsAttention(props.connection));
 
 const attentionText = computed(() => {
 	if (needsReauth.value) {
-		return __("This connection's access has expired. Reconnect to restore it.");
+		return __("This connection's sign-in has expired. Sign in again to restore it.");
 	}
 	return props.connection.error_message || __("This connection is unreachable.");
 });
@@ -143,116 +136,94 @@ const measuredCounts = computed(() =>
 );
 
 const toolCountLabel = computed(() => {
-	const tools = capabilityCounts(props.connection).find((item) => item.key === "tools");
-	return tools?.count == null ? "" : countLabel(tools.count, "tool", "tools");
+	const count = props.connection.tool_count;
+	if (count == null) return "";
+	return count === 1 ? __("1 tool") : __("{0} tools", [count]);
 });
 
-const hiddenCount = computed(() => (props.connection.blocked_tools || []).length);
+const hiddenLabel = computed(() => {
+	const count = (props.connection.blocked_tools || []).length;
+	if (!count) return "";
+	return count === 1 ? __("1 tool hidden") : __("{0} tools hidden", [count]);
+});
+
+const STATUS_THEMES = { "is-active": "green", "is-error": "red", "is-token-expired": "amber" };
 const statusLabel = computed(() => connectionStatusLabel(props.connection));
 const badgeClass = computed(() => statusClass(props.connection));
+const statusTheme = computed(() => STATUS_THEMES[badgeClass.value] || "gray");
 </script>
 
 <style scoped>
+/* A card of its own on the list; inside a connector group, a row under the group's header. */
 .connection-row {
+	display: flex;
+	align-items: center;
+	gap: var(--ql-space-3);
+	padding: var(--ql-space-4);
+	border: 1px solid var(--ql-border);
+	border-radius: 14px;
 	background: var(--ql-surface);
+	cursor: pointer;
+	transition: background-color 0.15s ease;
 }
 
-/* The ERP itself, not a tool anyone chose to add — seated rather than raised so
-   it reads as part of the furniture. */
+.connection-row.is-compact {
+	padding: 12px var(--ql-space-4);
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+}
+
+.connection-row.is-compact:hover {
+	background: var(--ql-subtle);
+}
+
+/* The ERP itself, not a tool anyone chose to add: seated rather than raised. */
 .connection-row.is-managed {
 	background: var(--ql-subtle);
 }
 
-.connection-row__body {
-	display: grid;
-	grid-template-columns: auto minmax(0, 1fr) auto;
-	grid-template-areas:
-		"logo identity actions"
-		"logo meta     actions"
-		"logo counts   actions";
-	align-items: center;
-	gap: 3px var(--ql-space-6);
-	padding: var(--ql-space-4) var(--ql-space-6);
-	min-height: 68px;
+/* The one thing on the page worth raising a voice about: an amber edge. */
+.connection-row.needs-attention {
+	border-color: color-mix(in srgb, var(--ql-warning) 45%, var(--ql-border));
 }
 
-.connection-row.is-bare .connection-row__body {
-	grid-template-columns: minmax(0, 1fr) auto;
-	grid-template-areas:
-		"identity actions"
-		"meta     actions"
-		"counts   actions";
+.connection-row.is-compact.needs-attention {
+	box-shadow: inset 3px 0 0 var(--ql-warning);
 }
 
-.connection-row__logo {
-	grid-area: logo;
-	align-self: center;
+.connection-row__text {
+	flex: 1;
+	min-width: 0;
 }
 
 .connection-row__identity {
-	grid-area: identity;
 	display: flex;
 	align-items: center;
-	gap: var(--ql-space-2);
+	flex-wrap: wrap;
+	gap: 4px var(--ql-space-2);
 	min-width: 0;
 }
 
 .connection-row__name {
+	min-width: 0;
 	margin: 0;
-	font-size: 0.9375rem;
+	font-size: 15px;
 	font-weight: 600;
-	letter-spacing: -0.005em;
+	line-height: 1.35;
 	color: var(--ql-text);
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
-/* Outlined rather than filled: this pill sits on the seated managed row, whose
-   background is already --ql-subtle, so a filled one would disappear. */
-.connection-row__pill {
-	flex-shrink: 0;
-	padding: 0 7px;
-	border: 1px solid var(--ql-border-hover);
-	border-radius: 9999px;
-	font-size: 0.6875rem;
+.connection-row.is-compact .connection-row__name {
+	font-size: 14px;
 	font-weight: 500;
-	line-height: 1.5rem;
-	color: var(--ql-text-muted);
-}
-
-.connection-row__meta {
-	grid-area: meta;
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: var(--ql-space-2);
-	margin: 0;
-	font-size: 0.75rem;
-	color: var(--ql-text-muted);
-	min-width: 0;
-}
-
-.connection-row__host {
-	font-family: var(--ql-font-mono);
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.connection-row__counts {
-	grid-area: counts;
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--ql-space-3);
-	margin: 0;
-	font-size: 0.75rem;
-	color: var(--ql-text-muted);
 }
 
 .connection-row__open {
 	max-width: 100%;
-	min-width: 0;
 	padding: 0;
 	border: none;
 	background: none;
@@ -264,29 +235,26 @@ const badgeClass = computed(() => statusClass(props.connection));
 	text-overflow: ellipsis;
 }
 
+.connection-row__open:hover {
+	color: var(--ql-accent);
+}
+
 .connection-row__open:focus-visible {
 	outline: 2px solid var(--ql-accent);
 	outline-offset: 2px;
 	border-radius: var(--ql-radius-sm);
 }
 
-.connection-row__open:hover {
-	color: var(--ql-accent);
-}
-
-.connection-row {
-	cursor: pointer;
-}
-
-.connection-row__status {
-	display: inline-flex;
-	align-items: center;
-	gap: 5px;
-	padding: 0 8px;
-	border: 1px solid currentColor;
+/* Outlined rather than filled: on the seated managed row a filled pill would disappear. */
+.connection-row__pill {
+	flex-shrink: 0;
+	padding: 0 7px;
+	border: 1px solid var(--ql-border-hover);
 	border-radius: 9999px;
+	font-size: 11px;
 	font-weight: 500;
-	line-height: 1.25rem;
+	line-height: 1.5rem;
+	color: var(--ql-text-secondary);
 }
 
 .connection-row__dot {
@@ -296,96 +264,49 @@ const badgeClass = computed(() => statusClass(props.connection));
 	background: currentColor;
 }
 
-.connection-row__status.is-active {
-	color: var(--ql-success);
-}
-
-.connection-row__status.is-error {
-	color: var(--ql-danger);
-}
-
-.connection-row__status.is-token-expired {
-	color: var(--ql-warning);
-}
-
-.connection-row__status.is-neutral {
-	color: var(--ql-text-muted);
-}
-
+.connection-row__meta,
 .connection-row__attention {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
+	gap: 2px var(--ql-space-3);
+	margin: 2px 0 0;
+	font-size: 12.5px;
+	line-height: 1.45;
+	color: var(--ql-text-secondary);
+	min-width: 0;
+}
+
+.connection-row__host {
+	min-width: 0;
+	font-family: var(--ql-font-mono);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.connection-row__counts {
+	display: inline-flex;
 	flex-wrap: wrap;
 	gap: var(--ql-space-3);
-	padding: var(--ql-space-3) var(--ql-space-6);
-	background: color-mix(in srgb, var(--ql-warning) 8%, var(--ql-surface));
-	border-top: 1px solid color-mix(in srgb, var(--ql-warning) 22%, transparent);
 }
 
-.connection-row.needs-attention .connection-row__body {
-	padding-bottom: var(--ql-space-3);
-}
-
-.connection-row__attention-text {
-	margin: 0;
-	font-size: 0.8125rem;
-	color: var(--ql-text-secondary);
-}
-
-.connection-row__reconnect {
-	margin-left: auto;
-	padding: 5px 12px;
-	border: 1px solid var(--ql-warning);
-	border-radius: var(--ql-radius-sm);
-	background: none;
-	font: inherit;
-	font-size: 0.8125rem;
-	color: var(--ql-warning);
-	cursor: pointer;
-}
-
-.connection-row__reconnect:hover:not(:disabled) {
-	background: color-mix(in srgb, var(--ql-warning) 12%, transparent);
-}
-
-.connection-row.is-compact .connection-row__body {
-	min-height: 52px;
-	padding-block: var(--ql-space-3);
-}
-
+/* On a phone a row's fix takes a line of its own under the text, so the text keeps its width. */
 @media (max-width: 640px) {
-	.connection-row.is-bare .connection-row__body {
-		grid-template-columns: minmax(0, 1fr);
-		grid-template-areas:
-			"identity"
-			"meta"
-			"counts"
-			"actions";
-	}
-
-	.connection-row__body {
+	.connection-row.has-fix {
+		display: grid;
 		grid-template-columns: auto minmax(0, 1fr);
-		grid-template-areas:
-			"logo identity"
-			"logo meta"
-			"counts counts"
-			"actions actions";
-		gap: var(--ql-space-2);
+		row-gap: 10px;
 	}
 
-	/* A compact row has only a ⋯ for actions: it keeps its right-hand column instead of dropping under the row. */
-	.connection-row.is-compact .connection-row__body {
-		grid-template-columns: auto minmax(0, 1fr) auto;
-		grid-template-areas:
-			"logo identity actions"
-			"logo meta     actions";
+	.connection-row.has-fix .row-actions {
+		grid-column: 2;
 	}
+}
 
-	.connection-row.is-compact.is-bare .connection-row__body {
-		grid-template-columns: minmax(0, 1fr) auto;
-		grid-template-areas:
-			"identity actions"
-			"meta     actions";
+@media (prefers-reduced-motion: reduce) {
+	.connection-row {
+		transition: none;
 	}
 }
 </style>

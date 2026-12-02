@@ -44,3 +44,16 @@ export function groupConnections(connections, connectors) {
 function singleRow(row, icon) {
 	return { kind: "row", key: row.server_name, row, icon };
 }
+
+/**
+ * The logo of one connection row: its app's icon (the row's `connector` + `connector_app`), with the
+ * connector's icon behind it for when the app has none, left the catalog or fails to load.
+ * A row added by URL, or from a retired connector, has neither and shows its name's letter.
+ */
+export function rowLogo(row, connectors) {
+	const connector = row.connector ? (connectors || []).find((c) => c.slug === row.connector) : null;
+	const app = connector?.apps?.find((a) => a.app_key === row.connector_app);
+	const connectorIcon = connector?.icon || null;
+	const icon = app?.icon || connectorIcon;
+	return { icon, fallbackIcon: icon === connectorIcon ? null : connectorIcon, title: row.server_name };
+}
