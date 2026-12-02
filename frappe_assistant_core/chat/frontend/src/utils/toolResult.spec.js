@@ -125,3 +125,16 @@ describe("failureReason", () => {
 		);
 	});
 });
+
+describe("failureReason text fallback", () => {
+	it("test_failure_reason_uses_text_content", () => {
+		const text = "Tool execution failed: start_time must be smaller than end_time.";
+		expect(failureReason({ status: "error", result: [{ text }] })).toBe("start_time must be smaller than end_time.");
+		expect(failureReason({ status: "error", result: text })).toBe("start_time must be smaller than end_time.");
+	});
+
+	it("caps the text at the existing limit and never shows raw JSON", () => {
+		expect(failureReason({ status: "error", result: [{ text: "y".repeat(300) }] }).length).toBe(140);
+		expect(failureReason({ status: "error", result: '{"su' })).toBe("");
+	});
+});

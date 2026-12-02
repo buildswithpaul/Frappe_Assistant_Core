@@ -167,7 +167,7 @@ const stream = computed(() => {
 	const entries = [];
 	for (const block of props.blocks || []) {
 		if (block.type === "tool_call") {
-			const row = toolRowFrom(block);
+			const row = toolRowFrom(block, props.blocks);
 			// Internal tools (get_skill, delegate, workspace_*) stay invisible.
 			if (row) entries.push({ kind: "tool", key: block.id, row });
 		} else if (RENDERED_TYPES.has(block.type)) {

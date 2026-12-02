@@ -192,3 +192,15 @@ describe("toolRowFrom open link", () => {
 		expect(buildTimelineRows([failed])[0].appliesTo).toBeNull();
 	});
 });
+
+describe("buildTimelineRows declined", () => {
+	it("shows a rejected tool as declined with no failure reason", () => {
+		const tool = { type: "tool_call", id: "t1", tool_name: "create_document", input: {}, status: "error", result: { success: false, error: "Rejected by user" } };
+		// The person clicks Reject: the card sharing the tool's id carries decision.resolution.
+		const card = { type: "interaction", id: "t1", status: "rejected", decision: { resolution: "rejected" } };
+		const [row] = buildTimelineRows([tool, card]);
+		expect(row.status).toBe("declined");
+		expect(row.reason).toBe("");
+		expect(buildTimelineRows([tool])[0].status).toBe("error");
+	});
+});
