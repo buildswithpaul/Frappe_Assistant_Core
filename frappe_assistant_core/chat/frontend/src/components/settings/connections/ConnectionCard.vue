@@ -43,61 +43,14 @@
 				<span v-for="item in measuredCounts" v-else :key="item.key">{{ item.label }}</span>
 			</p>
 
-			<!-- Clicks here must not open the detail view. Test comes last so it forms one
-			     aligned column down the ledger; Remove is not a peer of Test. -->
-			<RowMenu
-				v-if="compact"
-				class="connection-row__menu"
-				:items="menuItems"
-				:label="__('Actions for {0}', [connection.server_name])"
-				:disabled="busy"
-				@select="onMenuSelect"
+			<ConnectionRowActions
+				:connection="connection"
+				:enabled="isEnabled"
+				:hand-entered="isHandEntered"
+				:compact="compact"
+				:busy="busy"
+				@action="(key) => emit(key, connection.server_name)"
 			/>
-			<div v-else class="connection-row__actions" @click.stop>
-				<template v-if="!connection.managed">
-					<button
-						type="button"
-						class="connection-row__link"
-						data-test="toggle"
-						:disabled="busy"
-						@click="$emit('toggle', connection.server_name)"
-					>
-						{{ isEnabled ? __("Disable") : __("Enable") }}
-					</button>
-					<!-- Only the hand-entered kinds have anything left to edit: a wizard-built
-					     connection discovered its own authentication and owns its tokens. -->
-					<button
-						v-if="isHandEntered"
-						type="button"
-						class="connection-row__link"
-						data-test="edit"
-						:disabled="busy"
-						@click="$emit('edit', connection.server_name)"
-					>
-						{{ __("Edit") }}
-					</button>
-					<button
-						type="button"
-						class="connection-row__link connection-row__link--danger"
-						data-test="remove"
-						:disabled="busy"
-						@click="$emit('remove', connection.server_name)"
-					>
-						{{ __("Remove") }}
-					</button>
-					<span class="connection-row__divider" aria-hidden="true"></span>
-				</template>
-
-				<button
-					type="button"
-					class="connection-row__action"
-					data-test="test"
-					:disabled="busy"
-					@click="$emit('test', connection.server_name)"
-				>
-					{{ __("Test") }}
-				</button>
-			</div>
 		</div>
 
 		<!-- A connection that needs the user is the one thing on this page worth raising
@@ -122,7 +75,7 @@
 import { computed } from "vue";
 import { __ } from "@/utils/i18n";
 import ConnectorLogo from "./catalog/ConnectorLogo.vue";
-import RowMenu from "./RowMenu.vue";
+import ConnectionRowActions from "./ConnectionRowActions.vue";
 import { capabilityCounts, countLabel, hasCountFields } from "./detail/capabilityCounts";
 import {
 	endpointHost,
@@ -192,22 +145,6 @@ const toolCountLabel = computed(() => {
 	const tools = capabilityCounts(props.connection).find((item) => item.key === "tools");
 	return tools?.count == null ? "" : countLabel(tools.count, "tool", "tools");
 });
-
-// Same actions as the standalone row's buttons, in the same order; each key is
-// the event the button emits, so a menu pick cannot diverge from a click.
-const menuItems = computed(() => {
-	if (props.connection.managed) return [{ key: "test", label: __("Test") }];
-	return [
-		{ key: "toggle", label: isEnabled.value ? __("Disable") : __("Enable") },
-		...(isHandEntered.value ? [{ key: "edit", label: __("Edit") }] : []),
-		{ key: "remove", label: __("Remove"), danger: true },
-		{ key: "test", label: __("Test") },
-	];
-});
-
-function onMenuSelect(key) {
-	emit(key, props.connection.server_name);
-}
 
 const hiddenCount = computed(() => (props.connection.blocked_tools || []).length);
 const statusLabel = computed(() => connectionStatusLabel(props.connection));
@@ -374,64 +311,6 @@ const badgeClass = computed(() => statusClass(props.connection));
 	color: var(--ql-text-muted);
 }
 
-.connection-row__actions {
-	grid-area: actions;
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: var(--ql-space-2);
-	justify-content: flex-end;
-}
-
-.connection-row__action {
-	padding: 5px 11px;
-	border: 1px solid var(--ql-border);
-	border-radius: var(--ql-radius-sm);
-	background: var(--ql-surface);
-	font: inherit;
-	font-size: 0.8125rem;
-	color: var(--ql-text-secondary);
-	cursor: pointer;
-	transition: border-color 0.12s ease, color 0.12s ease;
-}
-
-.connection-row__action:hover:not(:disabled) {
-	border-color: var(--ql-border-hover);
-	color: var(--ql-text);
-}
-
-.connection-row__divider {
-	width: 1px;
-	height: 18px;
-	margin: 0 var(--ql-space-1);
-	background: var(--ql-border);
-}
-
-.connection-row__link {
-	padding: 5px 2px;
-	border: none;
-	background: none;
-	font: inherit;
-	font-size: 0.75rem;
-	color: var(--ql-text-muted);
-	cursor: pointer;
-	transition: color 0.12s ease;
-}
-
-.connection-row__link:hover:not(:disabled) {
-	color: var(--ql-text);
-}
-
-.connection-row__link--danger:hover:not(:disabled) {
-	color: var(--ql-danger);
-}
-
-.connection-row__action:disabled,
-.connection-row__link:disabled {
-	opacity: 0.45;
-	cursor: default;
-}
-
 .connection-row__attention {
 	display: flex;
 	align-items: center;
@@ -468,20 +347,9 @@ const badgeClass = computed(() => statusClass(props.connection));
 	background: color-mix(in srgb, var(--ql-warning) 12%, transparent);
 }
 
-.connection-row__menu {
-	grid-area: actions;
-}
-
 .connection-row.is-compact .connection-row__body {
 	min-height: 52px;
 	padding-block: var(--ql-space-3);
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.connection-row__action,
-	.connection-row__link {
-		transition: none;
-	}
 }
 
 @media (max-width: 640px) {
@@ -502,10 +370,6 @@ const badgeClass = computed(() => statusClass(props.connection));
 			"counts counts"
 			"actions actions";
 		gap: var(--ql-space-2);
-	}
-
-	.connection-row__actions {
-		justify-content: flex-start;
 	}
 }
 </style>

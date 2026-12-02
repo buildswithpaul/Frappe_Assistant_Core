@@ -172,4 +172,25 @@ describe("ConnectionsSettings", () => {
 		await flushPromises();
 		expect(useConnectionsStore().connections).toEqual(rows);
 	});
+
+	it("folds a multi-app connector into one collapsed group with a summary", async () => {
+		// Production: AR's connections.list tags each connector row with `connector`.
+		const app = (name) => ({ server_name: name, status: "Active", auth_type: "MCPOAuth", connector: "google-workspace" });
+		api.connections.list.mockResolvedValue({ connections: [...rows, app("Gmail"), app("Drive")], ar_unreachable: false });
+		const w = mount(ConnectionsSettings);
+		await flushPromises();
+		expect(w.findAll('[data-test="connector-group"]')).toHaveLength(1);
+		expect(w.find('[data-test="group-summary"]').text()).toBe("2 apps · all connected");
+		expect(w.find('[data-test="group-toggle"]').attributes("aria-expanded")).toBe("false");
+		// The standalone rows keep their hostname; the grouped ones show none.
+		expect(w.findAll(".connection-row__host")).toHaveLength(2);
+		expect(w.find('[data-test="group-rows"]').find(".connection-row__host").exists()).toBe(false);
+	});
+
+	it("keeps the title out of the page body", async () => {
+		api.connections.list.mockResolvedValue({ connections: rows, ar_unreachable: false });
+		const w = mount(ConnectionsSettings);
+		await flushPromises();
+		expect(w.find(".connections-title").exists()).toBe(false);
+	});
 });
