@@ -48,6 +48,12 @@ def _readable(doc, df) -> bool:
     )
 
 
+def _readable_value(doc, fieldname: str | None):
+    """The field's value when the doctype has it and the user may read it, else None."""
+    df = doc.meta.get_field(fieldname) if fieldname else None
+    return doc.get(fieldname) if df is not None and _readable(doc, df) else None
+
+
 @frappe.whitelist(methods=["GET"])
 def record_preview(doctype: str, name: str, fields: str | list | None = None) -> dict:
     """Title, status, identifying values and the requested field values of one record.
@@ -63,6 +69,9 @@ def record_preview(doctype: str, name: str, fields: str | list | None = None) ->
         frappe.throw(
             _("You do not have permission to read {0} {1}").format(_(doctype), name), frappe.PermissionError
         )
+    # Strips fields above the user's permlevel and masks the ones an admin marked Mask, exactly as
+    # every Frappe read path does; everything below reads from this doc only.
+    doc.apply_fieldlevel_read_permissions()
 
     meta = doc.meta
     values = {}
@@ -71,12 +80,11 @@ def record_preview(doctype: str, name: str, fields: str | list | None = None) ->
         if df is not None and _readable(doc, df):
             values[fieldname] = doc.get(fieldname)
 
-    title_field = meta.title_field
     return {
         "doctype_label": _(doctype),
-        "title": (doc.get(title_field) if title_field else None) or doc.name,
+        "title": _readable_value(doc, meta.title_field) or doc.name,
         "docstatus": doc.docstatus,
-        "status": doc.get("status") if meta.has_field("status") else None,
+        "status": _readable_value(doc, "status"),
         "identifying": _identifying(doc),
         "values": values,
     }

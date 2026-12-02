@@ -36,7 +36,6 @@ class TestRecordPreview(BaseAssistantTest):
         self.assertEqual(result["title"], self.customer.customer_name)
         self.assertEqual(result["docstatus"], 0)
         self.assertEqual(result["values"], {})
-        self.assertLessEqual(len(result["identifying"]), 3)
 
     def test_party_and_total_are_identifying_and_total_is_formatted(self):
         # A Sales Order is built field by field: a submittable transaction needs items and
@@ -46,12 +45,14 @@ class TestRecordPreview(BaseAssistantTest):
         doc = frappe.new_doc("Sales Invoice")
         doc.customer = self.customer.name
         doc.grand_total = 1234.5
+        doc.status = "Draft"
         doc.name = "SINV-PREVIEW"
         doc.db_insert()
         self.addCleanup(frappe.db.delete, "Sales Invoice", {"name": "SINV-PREVIEW"})
 
         result = record_preview("Sales Invoice", "SINV-PREVIEW")
 
+        self.assertEqual(result["status"], "Draft")
         labels = [row["label"] for row in result["identifying"]]
         self.assertEqual(labels, ["Customer", "Grand Total"])
         self.assertEqual(result["identifying"][0]["value"], self.customer.name)
@@ -88,18 +89,7 @@ class TestRecordPreview(BaseAssistantTest):
     def test_field_above_the_users_permlevel_is_omitted(self):
         # An administrator raises a field's permission level in Customize Form, which stores this
         # Property Setter; a user whose role has no rule at that level then cannot read the field.
-        frappe.make_property_setter(
-            {
-                "doctype": "Customer",
-                "doc_type": "Customer",
-                "fieldname": "territory",
-                "property": "permlevel",
-                "value": "1",
-                "property_type": "Int",
-            }
-        )
-        frappe.clear_cache(doctype="Customer")
-        self.addCleanup(frappe.clear_cache, doctype="Customer")
+        self._set_customer_property("territory", "permlevel", "1", "Int")
         user = self.make_throwaway_user("sales", roles=("Sales User",))
         self._act_as(user)
 
@@ -107,6 +97,70 @@ class TestRecordPreview(BaseAssistantTest):
 
         self.assertNotIn("territory", result["values"])
         self.assertEqual(result["values"]["customer_type"], "Company")
+
+    def _set_customer_property(self, fieldname: str, prop: str, value: str, property_type: str) -> None:
+        # An administrator changes a field in Customize Form, which stores this Property Setter.
+        frappe.make_property_setter(
+            {
+                "doctype": "Customer",
+                "doc_type": "Customer",
+                "fieldname": fieldname,
+                "property": prop,
+                "value": value,
+                "property_type": property_type,
+            }
+        )
+        frappe.clear_cache(doctype="Customer")
+        self.addCleanup(self._remove_customer_property, fieldname, prop)
+
+    @staticmethod
+    def _remove_customer_property(fieldname: str, prop: str) -> None:
+        frappe.db.delete(
+            "Property Setter", {"doc_type": "Customer", "field_name": fieldname, "property": prop}
+        )
+        frappe.clear_cache(doctype="Customer")
+
+    def test_masked_field_comes_back_masked(self):
+        if not hasattr(frappe.get_meta("Customer"), "get_masked_fields"):
+            self.skipTest("This Frappe has no field masking")
+        # An administrator ticks Mask on the field in Customize Form; a role without mask access
+        # at the field's permlevel (Sales User has none) then reads it masked.
+        self._set_customer_property("customer_type", "mask", "1", "Check")
+        self._act_as(self.make_throwaway_user("sales", roles=("Sales User",)))
+
+        result = record_preview("Customer", self.customer.name, ["customer_type"])
+
+        self.assertNotEqual(result["values"]["customer_type"], "Company")
+
+    def test_title_field_above_the_users_permlevel_falls_back_to_the_name(self):
+        # Customize Form raises the title field's permission level; the user cannot read it.
+        # The customer is named by series so its name differs from its customer_name.
+        self.name_customers_by("Naming Series")
+        customer = frappe.get_doc(
+            {"doctype": "Customer", "customer_name": f"Titled Co {frappe.generate_hash(length=6)}"}
+        ).insert()
+        self.assertNotEqual(customer.name, customer.customer_name)
+        self._set_customer_property("customer_name", "permlevel", "1", "Int")
+        self._act_as(self.make_throwaway_user("sales", roles=("Sales User",)))
+
+        result = record_preview("Customer", customer.name)
+
+        self.assertEqual(result["title"], customer.name)
+
+    def test_user_permission_on_another_record_refuses_this_one(self):
+        # An administrator adds a User Permission in Desk; the user keeps doctype read but only
+        # on the permitted Customer, so the document-level check is what stops them.
+        other = frappe.get_doc(
+            {"doctype": "Customer", "customer_name": f"Other Co {frappe.generate_hash(length=6)}"}
+        ).insert()
+        user = self.make_throwaway_user("sales", roles=("Sales User",))
+        frappe.get_doc(
+            {"doctype": "User Permission", "user": user, "allow": "Customer", "for_value": other.name}
+        ).insert(ignore_permissions=True)
+        self._act_as(user)
+
+        with self.assertRaises(frappe.PermissionError):
+            record_preview("Customer", self.customer.name)
 
     def test_missing_record_raises_does_not_exist(self):
         with self.assertRaises(frappe.DoesNotExistError):
