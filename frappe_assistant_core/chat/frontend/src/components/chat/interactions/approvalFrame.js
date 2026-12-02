@@ -1,0 +1,236 @@
+/**
+ * The shared frame of every approval card (approval-cards spec §5.1, §5.4, §5.6): which app acts,
+ * the sentence title, the consequence line, the risk pill and what the two buttons say.
+ *
+ * Built from the block alone, plus a FAC message tool's server preview once it loads. AR names a
+ * connected app's tool on the block (`app`, `app_tool`); an older AR does not, so such a card keeps
+ * today's title and shows no chip. Each title is a whole sentence for translators.
+ */
+
+import { __ } from "@/utils/i18n";
+import { MESSAGE_TOOLS, isMessageTool } from "@/utils/messageTools";
+import { humanToolName, toolVerb } from "@/utils/toolLabel";
+import { approvalLevel, baseToolName, isCustomisationRisk } from "@/utils/toolNames";
+import { approvalHeadline, trustLabel } from "./approvalHeadline";
+import { isValidateOnly, writeConsequence } from "./customisation";
+import { editedFields } from "./edits";
+import { documentCount, flattenInput } from "./helpers";
+import { isEventInput, previewKind, recipientsOf } from "./preview/previewKind";
+
+const WRITE_TOOLS = ["create_document", "update_document", "delete_document", "document_action"];
+// FAC's own tools that ask by name; AR never prefixes them. Leveled and customisation writes are
+// FAC's whatever their name, since AR only grades those.
+const MANAGED_TOOLS = new Set([
+	...WRITE_TOOLS,
+	"start_import",
+	"import_opening_balances",
+	"run_migration_plan",
+	...Object.keys(MESSAGE_TOOLS),
+]);
+const ITEM_LABEL_KEYS = ["summary", "title", "subject", "name"];
+
+const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const hasText = (value) => typeof value === "string" && value.trim() !== "";
+const inputOf = (block) => (isObject(block.input) ? block.input : {});
+const amber = (label) => ({ label, tone: "amber" });
+const red = (label) => ({ label, tone: "red" });
+
+export const setupRisk = () => amber(__("Changes your site's setup"));
+export const reviewRisk = () => amber(__("Check before approving"));
+
+/** This site, as the chip of a card for FAC's own tools names it. */
+export function siteApp() {
+	return { name: globalThis.location?.hostname || __("This site") };
+}
+
+function isManaged(block) {
+	if (block.app_tool) return false;
+	return MANAGED_TOOLS.has(block.tool_name) || Boolean(approvalLevel(block)) || isCustomisationRisk(block);
+}
+
+// Another FAC site's record write reads best in FAC's own words: "Create ToDo “Call Blue Harbor”".
+function isFacWrite(block) {
+	return WRITE_TOOLS.includes(block.app_tool) && Boolean(flattenInput(inputOf(block)).doctype);
+}
+
+function appOf(block) {
+	if (block.app) return { name: block.app };
+	return isManaged(block) ? siteApp() : null;
+}
+
+const MANY_CONSEQUENCES = {
+	create_document: (count) => __("This will write {0} new records to your ERP, all or none", [count]),
+	update_document: (count) => __("This will modify {0} existing records in your ERP, all or none", [count]),
+};
+
+function writeLine(block) {
+	const many = MANY_CONSEQUENCES[baseToolName(block.tool_name)];
+	const count = documentCount(block.input);
+	return many && count > 1 ? many(count) : writeConsequence(block.tool_name, block.input);
+}
+
+function reachRisk(action, count) {
+	if (action === "draft") return null;
+	if (!count) return amber(__("Sends a message"));
+	return amber(count === 1 ? __("Sends to 1 person") : __("Sends to {0} people", [count]));
+}
+
+function messageTitle(action, who, email) {
+	if (action === "draft") return __("Save a draft to {0}", [who]);
+	if (action === "reply") return __("Reply to {0}", [who]);
+	if (action === "forward") return __("Forward to {0}", [who]);
+	return email ? __("Send an email to {0}", [who]) : __("Send a message to {0}", [who]);
+}
+
+const appAction = (block) => __("{0} in {1}", [humanToolName(block.app_tool), block.app]);
+
+// FAC's message tools: who the call names, else the server preview's title and recipients.
+function facMessage(block, preview) {
+	const entry = MESSAGE_TOOLS[block.tool_name];
+	const draft = entry.read(inputOf(block));
+	const named = draft.to || [];
+	const reach = [...(named.length ? named : preview?.to || []), ...(draft.cc || [])];
+	return {
+		title: named.length ? messageTitle("send", named[0], true) : preview?.title || __(entry.sendLabel),
+		consequence: preview?.context || "",
+		risk: reachRisk("send", reach.length),
+		primaryVerb: __(entry.sendLabel),
+		secondaryVerb: __("Don't send"),
+	};
+}
+
+function appMessage(block) {
+	const input = inputOf(block);
+	const { kind: action, verb } = toolVerb(block.app_tool);
+	const people = recipientsOf(input);
+	const email = hasText(input.subject) || people.some((who) => who.includes("@"));
+	const sendVerb = email ? __("Send email") : __("Send message");
+	return {
+		title: people.length ? messageTitle(action, people[0], email) : appAction(block),
+		consequence:
+			action === "draft"
+				? __("FACO will save this as a draft in {0}", [block.app])
+				: __("FACO will send this from your {0} account", [block.app]),
+		risk: reachRisk(action, people.length),
+		primaryVerb: action === "send" ? sendVerb : verb,
+		secondaryVerb: action === "draft" ? __("Not now") : __("Don't send"),
+	};
+}
+
+function appDelete(block) {
+	const input = inputOf(block);
+	const trash = block.app_tool.startsWith("trash_");
+	const item = humanToolName(block.app_tool.replace(/^(delete|trash)_/, "")).toLowerCase();
+	const label = ITEM_LABEL_KEYS.map((key) => input[key]).find(hasText);
+	let title = label ? __("Delete {0} “{1}”", [item, label]) : appAction(block);
+	if (isEventInput(input)) title = __("Delete {0} from your calendar", [label]);
+	return {
+		title,
+		consequence: trash
+			? __("FACO will move this to the trash in {0}", [block.app])
+			: __("FACO will delete this in your {0} account", [block.app]),
+		risk: red(trash ? __("Moves to trash") : __("Can't be undone")),
+		primaryVerb: __("Delete {0}", [item]),
+		secondaryVerb: __("Keep it"),
+		destructive: true,
+	};
+}
+
+function appGeneric(block) {
+	return {
+		title: appAction(block),
+		consequence: __("FACO will do this in your {0} account", [block.app]),
+		primaryVerb: toolVerb(block.app_tool).verb,
+	};
+}
+
+function appEvent(block) {
+	const { summary, title } = inputOf(block);
+	const name = [summary, title].find(hasText);
+	const { kind, verb } = toolVerb(block.app_tool);
+	if (kind === "create") {
+		return {
+			title: __("Add {0} to your calendar", [name]),
+			consequence: __("FACO will add this to your {0}", [block.app]),
+			primaryVerb: __("Add event"),
+		};
+	}
+	if (kind === "update") {
+		return {
+			title: __("Change {0} in your calendar", [name]),
+			consequence: __("FACO will change this event in {0}", [block.app]),
+			primaryVerb: verb,
+		};
+	}
+	return appGeneric(block);
+}
+
+const APP_FRAMES = { message: appMessage, delete: appDelete, event: appEvent };
+
+function managedRisk(block) {
+	if (approvalLevel(block) === "R3") return red(__("High impact"));
+	return isCustomisationRisk(block) ? setupRisk() : null;
+}
+
+function changeRisk(input) {
+	const records = documentCount(input);
+	if (records > 1) return amber(__("Changes {0} records", [records]));
+	const fields = new Set([...(isObject(input.data) ? Object.keys(input.data) : []), ...editedFields(input)]);
+	if (!fields.size) return null;
+	return amber(fields.size === 1 ? __("Changes 1 field") : __("Changes {0} fields", [fields.size]));
+}
+
+function deleteVerb(input) {
+	const doctype = flattenInput(input).doctype;
+	const noun = hasText(doctype) ? doctype.trim().split(/\s+/).pop().toLowerCase() : "";
+	return noun ? __("Delete {0}", [noun]) : __("Delete");
+}
+
+function managedFrame(block, preview) {
+	if (isMessageTool(block.tool_name)) return facMessage(block, preview);
+	const tool = baseToolName(block.tool_name);
+	const input = inputOf(block);
+	const r2 = approvalLevel(block) === "R2" ? reviewRisk() : null;
+	if (tool === "delete_document") {
+		return {
+			risk: red(__("Can't be undone")),
+			primaryVerb: deleteVerb(input),
+			secondaryVerb: __("Keep it"),
+			destructive: true,
+		};
+	}
+	if (tool === "update_document" && !isValidateOnly(tool, input)) {
+		return { risk: managedRisk(block) || changeRisk(input) || r2, primaryVerb: __("Save changes") };
+	}
+	const submit = tool === "document_action" && String(input.action || "").trim().toLowerCase() === "submit";
+	return { risk: managedRisk(block) || r2, primaryVerb: submit ? __("Submit") : __("Approve") };
+}
+
+/**
+ * `{kind, title, consequence, app, risk, primaryVerb, secondaryVerb, destructive}` for an
+ * approval block. `preview` is a FAC message tool's server preview, when the card has loaded it.
+ */
+export function frameFor(block, preview = null) {
+	const kind = previewKind(block);
+	const frame = {
+		kind,
+		title: approvalHeadline(block),
+		consequence: writeLine(block),
+		app: appOf(block),
+		risk: null,
+		primaryVerb: __("Approve"),
+		secondaryVerb: __("Not now"),
+		destructive: false,
+	};
+	if (isManaged(block) || isFacWrite(block)) return { ...frame, ...managedFrame(block, preview) };
+	if (!block.app_tool) return frame;
+	return { ...frame, ...(APP_FRAMES[kind] || appGeneric)(block) };
+}
+
+/** The "don't ask again" label: an app tool names its action and its app, as AR trusts it. */
+export function trustLabelFor(block) {
+	if (block.app && block.app_tool) {
+		return __("Don't ask again for {0} in {1}", [humanToolName(block.app_tool), block.app]);
+	}
+	return trustLabel(block.tool_name);
+}

@@ -389,6 +389,12 @@ export function createBlockHandlers({
 			options: reason.options || [],
 			placeholder: reason.placeholder,
 			description: reason.description,
+			// A connected app's tool (AR reason keys); an older AR sends none, and the card falls back.
+			app: reason.app || null,
+			app_tool: reason.app_tool || null,
+			required: Array.isArray(reason.required) ? reason.required : [],
+			// "app_confirmation": the app's own prompt, relayed by AR.
+			ar_kind: reason.ar_kind || null,
 			// Common
 			interrupts: interrupts,
 			action: reason.action || reason.question || "",

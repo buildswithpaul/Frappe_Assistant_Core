@@ -29,7 +29,7 @@
 import { computed } from "vue";
 import { isBuildPlanInteraction } from "@/stores/chat/interactionRegime";
 import { __ } from "@/utils/i18n";
-import { approvalHeadline } from "./approvalHeadline";
+import { frameFor } from "./approvalFrame";
 import { formatToolName } from "./helpers";
 
 const props = defineProps({
@@ -47,7 +47,8 @@ const isPositive = computed(() =>
 const label = computed(() => {
 	const status = props.block.status;
 	const isApproval = props.interactionType === "approval";
-	const action = () => (props.block.input ? approvalHeadline(props.block) : props.block.action || formatToolName(props.block.tool_name));
+	// The decided line repeats the card's own title, so the two read the same.
+	const action = () => (props.block.input ? frameFor(props.block).title : props.block.action || formatToolName(props.block.tool_name));
 
 	if (status === "expired") {
 		return isApproval ? { verb: __("Approval expired"), subject: __("send again to continue") } : { verb: __("Expired") };

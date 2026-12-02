@@ -1,5 +1,5 @@
-/* The decision buttons every interaction card shares. Unscoped on purpose: the buttons sit in each
-   card's own template, and a scoped copy per card is how the build plan card lost its styles. */
+/* The decision buttons and bar every interaction card shares. Unscoped on purpose: the buttons sit in
+   each card's own template, and a scoped copy per card is how the build plan card lost its styles. */
 .ql-btn {
 	font-family: inherit;
 	font-size: 13px;
@@ -28,6 +28,7 @@
 	cursor: progress;
 }
 
+/* The primary verb ("Send email", "Approve"): the accent. */
 .ql-btn-approve {
 	font-weight: 600;
 	padding: 8px 16px;
@@ -41,6 +42,17 @@
 	border-color: var(--ql-accent-hover);
 }
 
+/* A destructive primary ("Delete invoice"): the danger colour instead. */
+.ql-btn-approve.ql-btn-danger {
+	background: var(--ql-danger);
+	border-color: var(--ql-danger);
+}
+
+.ql-btn-approve.ql-btn-danger:hover:not(:disabled) {
+	background: color-mix(in srgb, var(--ql-danger) 85%, var(--ql-text));
+	border-color: color-mix(in srgb, var(--ql-danger) 85%, var(--ql-text));
+}
+
 .ql-btn-reject {
 	padding: 8px 14px;
 	background: var(--ql-surface);
@@ -51,4 +63,64 @@
 .ql-btn-reject:hover:not(:disabled) {
 	color: var(--ql-danger);
 	border-color: var(--ql-danger);
+}
+
+/* The framed cards' secondary ("Don't send", "Keep it", "Not now"): quiet, so the verb leads. */
+.ql-btn-ghost {
+	background: transparent;
+	border-color: transparent;
+}
+
+.ql-btn-ghost:hover:not(:disabled) {
+	color: var(--ql-text);
+	border-color: var(--ql-border-hover);
+}
+
+/* High contrast outlines every button. */
+.high-contrast .ql-btn-ghost,
+[data-theme="high-contrast"] .ql-btn-ghost {
+	border-color: var(--ql-border);
+}
+
+/* The frame's action bar (InteractionShell): start holds a toggle or link, end the two buttons. */
+.ix-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 12px;
+	padding: 12px 16px;
+	border-top: 1px solid var(--ql-border);
+}
+
+.ix-preview .ix-actions {
+	background: var(--ql-subtle);
+}
+
+.ix-actions-start {
+	display: flex;
+	flex: 1 1 auto;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 12px;
+	min-width: 0;
+}
+
+.ix-actions-end {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-left: auto;
+}
+
+/* Narrow cards (phone, Desk widget): the buttons stack full width, the primary on top. */
+@container (max-width: 420px) {
+	.ix-actions-end {
+		flex-direction: column-reverse;
+		align-items: stretch;
+		width: 100%;
+	}
+
+	.ix-actions-end .ql-btn {
+		width: 100%;
+	}
 }

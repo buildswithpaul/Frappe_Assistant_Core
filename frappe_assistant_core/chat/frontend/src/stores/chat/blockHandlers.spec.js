@@ -45,6 +45,34 @@ describe("handleToolCallSteps", () => {
 	});
 });
 
+describe("handleApprovalRequired", () => {
+	const approvalEvent = (reason) => ({
+		tool_id: "tu-9",
+		tool_name: "gmail_send_message",
+		input: { to: ["a@x.com"] },
+		interrupts: [{ id: "i-9", reason: { type: "approval", ...reason } }],
+	});
+
+	it("keeps AR's app, app tool, required fields and kind on the card", () => {
+		const msgs = [{ role: "assistant", isStreaming: true, blocks: [], _requestId: "req-1" }];
+		makeHandlers(msgs).handleApprovalRequired(
+			approvalEvent({ app: "Gmail", app_tool: "send_message", required: ["to"], ar_kind: "app_confirmation" }),
+		);
+		expect(msgs[0].blocks[0]).toMatchObject({
+			app: "Gmail",
+			app_tool: "send_message",
+			required: ["to"],
+			ar_kind: "app_confirmation",
+		});
+	});
+
+	it("leaves them empty when an older AR sends none", () => {
+		const msgs = [{ role: "assistant", isStreaming: true, blocks: [], _requestId: "req-1" }];
+		makeHandlers(msgs).handleApprovalRequired(approvalEvent({}));
+		expect(msgs[0].blocks[0]).toMatchObject({ app: null, app_tool: null, required: [], ar_kind: null });
+	});
+});
+
 describe("handleWorkflowCreatedEvent", () => {
 	it("appends a workflow_created block to the streaming assistant message", () => {
 		const msgs = [{ role: "assistant", isStreaming: true, blocks: [], _requestId: "req-1" }];

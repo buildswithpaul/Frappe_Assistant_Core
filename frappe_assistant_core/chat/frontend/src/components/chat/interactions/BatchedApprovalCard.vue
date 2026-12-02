@@ -14,32 +14,33 @@
 		class="batched-approval"
 		:title="__('{0} changes to approve', [blocks.length])"
 		:subtitle="__('FACO wants to make these changes together.')"
-		icon="create"
+		:app="site"
+		:risk="risk"
 		:decided="allDecided"
 	>
 		<ul class="bac-list">
-			<li v-for="block in blocks" :key="block.id" class="bac-item" :data-interaction-id="block.id">
-				<span class="bac-text">{{ approvalHeadline(block) }}</span>
-				<span v-if="block.decision" class="bac-decision">{{ decisionLabel(block) }}</span>
+			<li v-for="row in rows" :key="row.block.id" class="bac-item" :data-interaction-id="row.block.id">
+				<span class="bac-text">{{ row.title }}</span>
+				<span v-if="row.block.decision" class="bac-decision">{{ decisionLabel(row.block) }}</span>
+				<span v-else class="bac-verb">{{ row.verb }}</span>
 			</li>
 		</ul>
 
-		<template #actions>
+		<template #actions-start>
 			<span v-if="allDecided" class="bac-status" role="status">
 				{{ submitting ? __("Submitting…") : __("Decided") }}
 			</span>
-			<template v-else>
-				<button type="button" class="bac-review" :disabled="submitting" @click="reviewing = true">
-					{{ __("Review each") }}
-				</button>
-				<span class="bac-spacer" aria-hidden="true"></span>
-				<button type="button" class="ql-btn ql-btn-reject" :disabled="submitting" @click="decideAll('reject')">
-					{{ __("Reject all") }}
-				</button>
-				<button type="button" class="ql-btn ql-btn-approve" :disabled="submitting" @click="decideAll('approve')">
-					{{ __("Approve all") }}
-				</button>
-			</template>
+			<button v-else type="button" class="bac-review" :disabled="submitting" @click="reviewing = true">
+				{{ __("Review each") }}
+			</button>
+		</template>
+		<template v-if="!allDecided" #actions>
+			<button type="button" class="ql-btn ql-btn-reject ql-btn-ghost" :disabled="submitting" @click="decideAll('reject')">
+				{{ __("Reject all") }}
+			</button>
+			<button type="button" class="ql-btn ql-btn-approve" :disabled="submitting" @click="decideAll('approve')">
+				{{ __("Approve all") }}
+			</button>
 		</template>
 	</InteractionShell>
 </template>
@@ -49,7 +50,7 @@ import { computed, ref } from "vue";
 import { __ } from "@/utils/i18n";
 import InteractionCard from "../InteractionCard.vue";
 import InteractionShell from "./InteractionShell.vue";
-import { approvalHeadline } from "./approvalHeadline";
+import { frameFor, reviewRisk, siteApp } from "./approvalFrame";
 
 const props = defineProps({
 	// Waiting R2 approvals on one message (see findApprovalBatch), in the order AR asked.
@@ -62,6 +63,17 @@ const emit = defineEmits(["approve", "reject"]);
 const reviewing = ref(false);
 
 const allDecided = computed(() => props.blocks.every((b) => b.decision));
+
+// Every write in a batch is FAC's own R2 write (findApprovalBatch): this site, checked before approving.
+const site = siteApp();
+const risk = reviewRisk();
+// Each write as a compact row: its title and the verb its own card would show.
+const rows = computed(() =>
+	props.blocks.map((block) => {
+		const frame = frameFor(block);
+		return { block, title: frame.title, verb: frame.primaryVerb };
+	}),
+);
 
 const RESPONSE = { approve: "approve", reject: "rejected" };
 
@@ -112,6 +124,12 @@ function decisionLabel(block) {
 	color: var(--ql-accent);
 }
 
+.bac-verb {
+	flex: none;
+	font-size: 12px;
+	color: var(--ql-text-secondary);
+}
+
 .bac-review {
 	padding: 2px 4px;
 	font-family: inherit;
@@ -134,12 +152,8 @@ function decisionLabel(block) {
 	outline-offset: 2px;
 }
 
-.bac-spacer {
-	flex: 1;
-}
-
 .bac-status {
 	font-size: 13px;
-	color: var(--ql-text-muted);
+	color: var(--ql-text-secondary);
 }
 </style>

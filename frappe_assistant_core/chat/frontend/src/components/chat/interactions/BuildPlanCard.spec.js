@@ -37,7 +37,7 @@ describe("BuildPlanCard", () => {
 	it("approves with the plan's id", async () => {
 		const block = planBlock();
 		const wrapper = mount(BuildPlanCard, { props: { block } });
-		await buttonsOf(wrapper)[0].trigger("click");
+		await wrapper.find(".ix-actions .ql-btn-approve").trigger("click");
 		expect(wrapper.emitted("approve")).toEqual([
 			[block.id, [{ interruptId: "int-plan", response: { decision: "approve", plan_id: PLAN_ID } }]],
 		]);
@@ -45,7 +45,7 @@ describe("BuildPlanCard", () => {
 
 	it("asks for changes without answering the card", async () => {
 		const wrapper = mount(BuildPlanCard, { props: { block: planBlock() } });
-		await buttonsOf(wrapper)[1].trigger("click");
+		await wrapper.find(".ix-actions .ql-btn-reject").trigger("click");
 		expect(wrapper.emitted("ask-for-changes")).toHaveLength(1);
 		expect(wrapper.emitted("approve")).toBeUndefined();
 	});

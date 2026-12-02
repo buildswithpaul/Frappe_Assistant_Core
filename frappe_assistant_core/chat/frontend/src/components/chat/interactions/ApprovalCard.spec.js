@@ -45,14 +45,14 @@ beforeEach(() => {
 });
 
 describe("ApprovalCard for a message tool", () => {
-	it("shows the email preview with Send email, Reject and the don't-ask-again choice", async () => {
+	it("shows the email preview with Don't send, Send email and the don't-ask-again choice", async () => {
 		messagePreview.mockResolvedValue({ can_send: true, title: "Send email", sender: "s@x.com", will_email: true });
 		const wrapper = mount(ApprovalCard, { props: { block: emailBlock() } });
 		await flushPromises();
 		expect(messagePreview).toHaveBeenCalledWith("send_email", {});
 		expect(wrapper.findComponent({ name: "EmailPreview" }).exists()).toBe(true);
 		expect(wrapper.find(".approval-table").exists()).toBe(false);
-		expect(buttons(wrapper)).toEqual(["Send email", "Reject"]);
+		expect(buttons(wrapper)).toEqual(["Don't send", "Send email"]);
 		expect(wrapper.find(".trust-choice").text()).toBe("Don't ask again for Send Email");
 		await wrapper.find(".ql-btn-approve").trigger("click");
 		expect(wrapper.emitted("approve")[0]).toEqual(["t1", [{ interruptId: "i1", response: "approve" }]]);
@@ -83,7 +83,7 @@ describe("ApprovalCard for a message tool", () => {
 		expect(messagePreview).toHaveBeenCalledWith("reply_to_helpdesk_ticket", { ticket: "12" });
 		expect(wrapper.text()).toContain("Send reply on 12");
 		expect(wrapper.text()).toContain("c@x.com");
-		expect(buttons(wrapper)[0]).toBe("Send reply");
+		expect(wrapper.find(".ql-btn-approve").text()).toBe("Send reply");
 	});
 
 	it("keeps Send disabled while the preview loads", () => {
@@ -93,12 +93,12 @@ describe("ApprovalCard for a message tool", () => {
 		expect(wrapper.find(".trust-choice input").attributes("disabled")).toBeDefined();
 	});
 
-	it("offers only Reject when the preview cannot load", async () => {
+	it("offers only Don't send when the preview cannot load", async () => {
 		messagePreview.mockRejectedValue(new Error("boom"));
 		const wrapper = mount(ApprovalCard, { props: { block: emailBlock() } });
 		await flushPromises();
 		expect(wrapper.text()).toContain("Couldn't load the preview");
-		expect(buttons(wrapper)).toEqual(["Reject"]);
+		expect(buttons(wrapper)).toEqual(["Don't send"]);
 		expect(wrapper.find(".trust-choice").exists()).toBe(false);
 	});
 
@@ -159,8 +159,54 @@ describe("ApprovalCard for other tools", () => {
 		const wrapper = mount(ApprovalCard, { props: { block } });
 		expect(messagePreview).not.toHaveBeenCalled();
 		expect(wrapper.find(".approval-table").exists()).toBe(true);
-		expect(buttons(wrapper)).toEqual(["Approve", "Reject"]);
+		expect(buttons(wrapper)).toEqual(["Not now", "Approve"]);
 		expect(wrapper.find(".trust-choice").exists()).toBe(true);
+	});
+});
+
+describe("ApprovalCard frame for a connected app", () => {
+	const gmailInput = { to: ["priya.nair@northwind.example"], subject: "Overdue invoices", body: "Hi Priya" };
+	// AR's reason keys, kept on the block by blockHandlers (AR approval_hook, connected_app_reason_keys).
+	const gmailSend = {
+		id: "g1",
+		tool_name: "gmail_send_message",
+		app: "Gmail",
+		app_tool: "send_message",
+		required: ["to"],
+		input: gmailInput,
+		interrupts: [{ id: "i1", reason: { type: "approval", app: "Gmail", app_tool: "send_message", required: ["to"] } }],
+	};
+
+	it("test_trust_label_for_app_tool: names the app's action and the app", () => {
+		const wrapper = mount(ApprovalCard, { props: { block: gmailSend } });
+		expect(wrapper.find(".trust-choice").text()).toBe("Don't ask again for Send message in Gmail");
+	});
+
+	it("leads with the app chip, the sentence title and the action's own buttons", () => {
+		const wrapper = mount(ApprovalCard, { props: { block: gmailSend } });
+		expect(wrapper.find('[data-test="ix-app"]').text()).toContain("Gmail");
+		expect(wrapper.find(".approval-title").text()).toBe("Send an email to priya.nair@northwind.example");
+		expect(wrapper.find('[data-test="ix-risk"]').text()).toBe("Sends to 1 person");
+		expect(buttons(wrapper)).toEqual(["Don't send", "Send email"]);
+		expect(messagePreview).not.toHaveBeenCalled();
+	});
+
+	// An AR before the reason keys: the interrupt names the prefixed tool and nothing about the app.
+	it("test_frame_old_ar_has_no_chip: today's title and no chip", () => {
+		const oldAr = { id: "g2", tool_name: "gmail_send_message", input: gmailInput, interrupts };
+		const wrapper = mount(ApprovalCard, { props: { block: oldAr } });
+		expect(wrapper.find('[data-test="ix-app"]').exists()).toBe(false);
+		expect(wrapper.find(".approval-title").text()).toBe("Gmail Send Message");
+		expect(wrapper.find(".trust-choice").text()).toBe("Don't ask again for Gmail Send Message");
+	});
+
+	it("a delete gets the danger button and Keep it", () => {
+		const block = { id: "d1", tool_name: "delete_document", input: { doctype: "Sales Invoice", name: "ACC-SINV-1" }, interrupts };
+		const wrapper = mount(ApprovalCard, { props: { block } });
+		expect(buttons(wrapper)).toEqual(["Keep it", "Delete invoice"]);
+		expect(wrapper.find(".ql-btn-approve").classes()).toContain("ql-btn-danger");
+		expect(wrapper.find(".ix-card").classes()).toContain("ix-destructive");
+		expect(wrapper.find('[data-test="ix-app"]').text()).toContain(window.location.hostname);
 	});
 });
 
@@ -1419,7 +1465,7 @@ describe("ApprovalCard opening a dormant DocType", () => {
 		await flushPromises();
 		expect(codeGoingLive).toHaveBeenCalledWith({ target: "Site Visit" });
 		expect(wrapper.find('[data-test="opening-code-loading"]').exists()).toBe(true);
-		const approve = wrapper.findAll("button").find((b) => b.text().includes("Approve"));
+		const approve = wrapper.find(".ql-btn-approve");
 		expect(approve.attributes("disabled")).toBeDefined();
 		resolve(entries);
 		await flushPromises();
