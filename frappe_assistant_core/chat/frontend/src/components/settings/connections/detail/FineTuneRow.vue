@@ -1,14 +1,14 @@
 <template>
 	<li class="fine-tune-row" data-test="tool-row">
 		<div class="fine-tune-row__identity">
-			<span class="fine-tune-row__name">
-				{{ tool.name }}
+			<span class="fine-tune-row__name" :title="tool.name" data-test="tool-name">
+				{{ readableName }}
 				<span v-if="tool.background" class="fine-tune-row__badge" data-test="background-badge">
 					{{ __("Runs in background") }}
 				</span>
 			</span>
 			<button
-				v-if="tool.description"
+				v-if="description"
 				type="button"
 				class="fine-tune-row__description"
 				:class="{ 'is-expanded': expanded }"
@@ -16,7 +16,7 @@
 				data-test="tool-description"
 				@click="expanded = !expanded"
 			>
-				{{ tool.description }}
+				{{ description }}
 			</button>
 		</div>
 
@@ -39,7 +39,7 @@
 				class="fine-tune-row__switch"
 				:checked="entry.on"
 				:disabled="busy"
-				:aria-label="__('Use {0}', [tool.name])"
+				:aria-label="__('Use {0} ({1})', [readableName, tool.name])"
 				data-test="tool-switch"
 				@change="onSwitch"
 			/>
@@ -50,6 +50,7 @@
 <script setup>
 import { computed, ref } from "vue";
 import { __ } from "@/utils/i18n";
+import { humanToolName, plainDescription } from "@/utils/toolLabel";
 
 const props = defineProps({
 	tool: { type: Object, required: true },
@@ -61,6 +62,9 @@ const props = defineProps({
 const emit = defineEmits(["toggle", "set-asks"]);
 
 const expanded = ref(false);
+
+const readableName = computed(() => humanToolName(props.tool.name));
+const description = computed(() => plainDescription(props.tool.description));
 
 // A change tool always says whether it asks; a read tool only while a stored
 // "ask" makes it the exception, and the chip then lets it run freely again.
@@ -102,8 +106,7 @@ function onSwitch(event) {
 }
 
 .fine-tune-row__name {
-	font-family: var(--ql-font-mono);
-	font-size: 0.8125rem;
+	font-size: 0.875rem;
 	color: var(--ql-text);
 	overflow-wrap: anywhere;
 }
@@ -129,7 +132,7 @@ function onSwitch(event) {
 	font-size: 0.75rem;
 	line-height: 1.4;
 	text-align: left;
-	color: var(--ql-text-muted);
+	color: var(--ql-text-secondary);
 	cursor: pointer;
 	-webkit-line-clamp: 1;
 	-webkit-box-orient: vertical;

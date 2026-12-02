@@ -62,7 +62,9 @@ const expand = async (w) => {
 	await w.find('[data-test="fine-tune-toggle"]').trigger("click");
 };
 
-const row = (w, name) => w.findAll('[data-test="tool-row"]').find((r) => r.text().startsWith(name));
+// Rows show readable names; the raw name each carries is in its title.
+const row = (w, name) =>
+	w.findAll('[data-test="tool-row"]').find((r) => r.find('[data-test="tool-name"]').attributes("title") === name);
 
 const flip = async (input, checked) => {
 	input.element.checked = checked;
