@@ -11,6 +11,11 @@ import frappe
 from frappe_assistant_core.chat.api.record_preview import record_preview
 from frappe_assistant_core.tests.base_test import BaseAssistantTest
 
+# Customize Form offers permission levels 0-9. ERPNext v15 gives Sales User a read rule at level 1
+# on Customer (v16 dropped it), so a field raised to 1 is still readable there; no stock role has a
+# rule at this level on either version.
+NO_RULE_PERMLEVEL = "5"
+
 
 class TestRecordPreview(BaseAssistantTest):
     def setUp(self):
@@ -100,7 +105,7 @@ class TestRecordPreview(BaseAssistantTest):
     def test_field_above_the_users_permlevel_is_omitted(self):
         # An administrator raises a field's permission level in Customize Form, which stores this
         # Property Setter; a user whose role has no rule at that level then cannot read the field.
-        self._set_customer_property("territory", "permlevel", "1", "Int")
+        self._set_customer_property("territory", "permlevel", NO_RULE_PERMLEVEL, "Int")
         user = self.make_throwaway_user("sales", roles=("Sales User",))
         self._act_as(user)
 
@@ -178,7 +183,7 @@ class TestRecordPreview(BaseAssistantTest):
             {"doctype": "Customer", "customer_name": f"Titled Co {frappe.generate_hash(length=6)}"}
         ).insert()
         self.assertNotEqual(customer.name, customer.customer_name)
-        self._set_customer_property("customer_name", "permlevel", "1", "Int")
+        self._set_customer_property("customer_name", "permlevel", NO_RULE_PERMLEVEL, "Int")
         self._act_as(self.make_throwaway_user("sales", roles=("Sales User",)))
 
         result = record_preview("Customer", customer.name)
