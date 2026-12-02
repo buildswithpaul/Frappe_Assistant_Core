@@ -105,12 +105,7 @@
 			class="connections-view"
 			data-test="browse-view"
 		>
-			<ConnectorCatalog
-				:resume-handle="drawerHandle"
-				:resume-connector="drawerConnector"
-				@added="onConnectorAdded"
-				@custom="openWizard"
-			/>
+			<ConnectorCatalog @custom="openWizard" />
 		</div>
 
 		<ConnectWizard
@@ -174,8 +169,6 @@ const {
 	wizardHandle,
 	wizardReauth,
 	drawerHandle,
-	drawerConnector,
-	onConnectorAdded,
 	reload,
 	testConnection,
 	toggleEnabled,
@@ -193,7 +186,7 @@ const {
 } = useConnectionsPage();
 const { view, setView, browseAvailable } = useConnectionsView();
 
-// A connector's OAuth return reopens its drawer, which lives in the directory.
+// A connector's OAuth return lands on Browse, where its sign-in began.
 watch(drawerHandle, (handle) => {
 	if (handle) setView("browse");
 });

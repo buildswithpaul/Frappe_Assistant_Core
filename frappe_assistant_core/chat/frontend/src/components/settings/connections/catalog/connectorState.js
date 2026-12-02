@@ -6,9 +6,6 @@
 
 import { __ } from "@/utils/i18n";
 
-// Category chips earn their space only past this many connectors.
-export const CHIPS_THRESHOLD = 8;
-
 const apps = (connector) => connector?.apps || [];
 
 export const isAppConnected = (app) => app.state === "connected" || app.state === "connected_manually";
@@ -90,21 +87,6 @@ export function permissionsToAllow(connector, selectedKeys) {
 function permissionLines(value) {
 	const lines = Array.isArray(value) ? value : String(value || "").split("\n");
 	return lines.map((line) => String(line).trim()).filter(Boolean);
-}
-
-export function categoriesOf(connectors) {
-	return [...new Set(connectors.map((c) => c.category).filter(Boolean))].sort();
-}
-
-export function filterConnectors(connectors, { query = "", category = "" } = {}) {
-	const needle = query.trim().toLowerCase();
-	return connectors.filter((c) => {
-		if (category && c.category !== category) return false;
-		if (!needle) return true;
-		return [c.title, c.publisher, c.short_description].some((text) =>
-			(text || "").toLowerCase().includes(needle)
-		);
-	});
 }
 
 /** Tools the granted apps of a connector session add to every conversation. */

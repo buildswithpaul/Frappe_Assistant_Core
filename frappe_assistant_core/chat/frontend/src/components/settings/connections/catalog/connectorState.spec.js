@@ -3,7 +3,6 @@ import {
 	cardState,
 	connectedCount,
 	defaultSelection,
-	filterConnectors,
 	grantedToolCount,
 	hasAppsToAdd,
 	permissionsToAllow,
@@ -69,16 +68,6 @@ describe("connectorState", () => {
 		};
 		expect(defaultSelection(withDefaults)).toEqual(["gmail"]);
 		expect(defaultSelection({ apps: [app("a"), app("b", "connected_manually")] })).toEqual(["a"]);
-	});
-
-	it("filters by category and by title, publisher or description", () => {
-		const list = [
-			{ title: "Google Workspace", publisher: "Google", category: "Productivity" },
-			{ title: "GitHub", short_description: "Code and issues", category: "Developer" },
-		];
-		expect(filterConnectors(list, { query: "google" })).toHaveLength(1);
-		expect(filterConnectors(list, { query: "issues" })[0].title).toBe("GitHub");
-		expect(filterConnectors(list, { category: "Developer" })[0].title).toBe("GitHub");
 	});
 
 	it("counts tools from granted apps only", () => {

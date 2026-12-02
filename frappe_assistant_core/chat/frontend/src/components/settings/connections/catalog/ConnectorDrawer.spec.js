@@ -440,7 +440,7 @@ describe("ConnectorDrawer", () => {
 	});
 
 	it("a connector with every app connected says so and offers no button", () => {
-		// AR lists each app's state; a tile with nothing left to add still opens (ConnectorTile).
+		// AR lists each app's state; a connector with nothing left to add still opens its drawer.
 		const allIn = (connector) => ({
 			...connector,
 			apps: connector.apps.map((app) => ({ ...app, state: "connected" })),

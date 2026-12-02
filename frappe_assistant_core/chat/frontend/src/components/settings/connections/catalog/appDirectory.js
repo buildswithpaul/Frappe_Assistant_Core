@@ -24,6 +24,9 @@ const CATEGORY_TITLES = {
 
 const OTHER = "Other";
 
+/** A category's translated title, for its section heading and its chip. */
+export const categoryTitle = (category) => CATEGORY_TITLES[category]();
+
 // A category outside the known list reads as Other, so no app drops out.
 const sectionCategory = (entry) => (CATEGORY_ORDER.includes(entry.category) ? entry.category : OTHER);
 
@@ -88,7 +91,7 @@ export function directoryCategories(entries) {
 
 const categorySection = (entries, category) => ({
 	id: category.toLowerCase(),
-	title: CATEGORY_TITLES[category](),
+	title: categoryTitle(category),
 	apps: sorted(entries.filter((entry) => sectionCategory(entry) === category)),
 });
 
