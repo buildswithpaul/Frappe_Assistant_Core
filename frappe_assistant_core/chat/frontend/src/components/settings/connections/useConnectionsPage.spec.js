@@ -5,6 +5,7 @@ import { defineComponent } from "vue";
 
 const route = vi.hoisted(() => ({ query: {} }));
 const push = vi.hoisted(() => vi.fn());
+const showSuccess = vi.hoisted(() => vi.fn());
 
 vi.mock("@/api/client", () => {
 	const api = {
@@ -18,6 +19,7 @@ vi.mock("@/api/client", () => {
 	};
 	return { api, default: api };
 });
+vi.mock("@/composables/useToast", () => ({ useToast: () => ({ showError: vi.fn(), showSuccess }) }));
 vi.mock("vue-router", async (importOriginal) => ({
 	...(await importOriginal()),
 	useRoute: () => route,
@@ -138,6 +140,53 @@ describe("useConnectionsPage add panel", () => {
 		inside.focus();
 		await page.closeAddPanel();
 		expect(document.activeElement).toBe(opener);
+	});
+
+	// Production: "Add to FAC" reloads the list and the catalog while the panel shows Done, and the
+	// card then renders its connected face, a different element from the + button that opened it.
+	function renderCard(id) {
+		document.body.innerHTML = `<div class="connections-settings"><h1>Connections</h1><article data-id="${id}"><button data-test="app-card-action">Add</button></article></div>`;
+		return document.querySelector("[data-test=app-card-action]");
+	}
+
+	it("closing after an add focuses the card's new control when the opener was replaced", async () => {
+		const page = await mountPage();
+		const opener = renderCard("google-workspace:gmail");
+		opener.focus();
+		page.openAddPanel({ connector: google, chosenAppKey: "gmail" });
+		const replacement = document.createElement("button");
+		replacement.setAttribute("data-test", "app-card-action");
+		opener.replaceWith(replacement);
+		await page.closeAddPanel();
+		expect(document.activeElement).toBe(replacement);
+	});
+
+	it("closing after the group's last add focuses the group's header control", async () => {
+		const page = await mountPage();
+		// Production: the group's Add an app button goes once its last app is connected.
+		document.body.innerHTML =
+			'<div class="connections-settings"><h1>Connections</h1><section data-slug="google-workspace"><header><button id="menu">⋯</button></header></section><button id="add">Add an app</button></div>';
+		const add = document.getElementById("add");
+		add.focus();
+		page.openAddPanel({ connector: google });
+		add.remove();
+		await page.closeAddPanel();
+		expect(document.activeElement).toBe(document.getElementById("menu"));
+	});
+
+	it("closing a resumed sign-in's panel, which had no opener, focuses the page heading", async () => {
+		const page = await mountPage();
+		renderCard("x:y");
+		page.openAddPanel({ connector: google, handle: "h1" });
+		await page.closeAddPanel();
+		expect(document.activeElement).toBe(document.querySelector("h1"));
+	});
+
+	it("an addition does not raise a second toast over the Done step", async () => {
+		const page = await mountPage();
+		page.openAddPanel({ connector: google, chosenAppKey: "gmail" });
+		await page.onConnectorAdded(["Gmail"]);
+		expect(showSuccess).not.toHaveBeenCalled();
 	});
 
 	it("closing without a known opener leaves focus alone instead of throwing", async () => {

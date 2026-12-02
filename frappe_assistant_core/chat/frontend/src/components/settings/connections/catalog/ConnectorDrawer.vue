@@ -2,7 +2,7 @@
 	<DrawerShell ref="shell" :labelledby="headingId" @close="requestClose">
 		<template #header>
 			<div class="connector-drawer__bar">
-				<PanelStepper :steps="steps" :current="stepKey" />
+				<PanelStepper v-if="showStepper" :steps="steps" :current="stepKey" />
 			</div>
 			<PanelHero
 				:heading-id="headingId"
@@ -201,6 +201,8 @@ const steps = computed(() => [
 	{ key: "away", label: __("Sign in with {0}", [vendor.value]) },
 	{ key: "review", label: __("Review") },
 ]);
+// A locked or empty Choose has no path through the steps to show.
+const showStepper = computed(() => chooseMode.value !== "locked" && chooseMode.value !== "none");
 const stepKey = computed(() => STEP_OF_STATE[state.value] || "choose");
 
 const grantedApps = computed(() => sessionApps.value.filter((app) => app.granted));

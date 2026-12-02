@@ -48,7 +48,7 @@ const mountSettings = () =>
 	mount(ConnectionsSettings, {
 		attachTo: document.body,
 		global: {
-			stubs: { ConnectWizard: true, ExternalClientsPanel: true, ConnectorDrawer: true, RemoveConfirmDialog: true },
+			stubs: { ConnectWizard: true, ExternalClientsPanel: true, ConnectorDrawer: true, ConfirmDialog: true },
 		},
 	});
 
@@ -61,7 +61,7 @@ async function pickFrom(trigger, label) {
 }
 const groupMenu = (w) => w.find('.connector-group__head [data-test="row-menu-trigger"]');
 const rowMenu = (card) => card.find('[data-test="row-menu-trigger"]');
-const confirmDialog = (w) => w.findComponent({ name: "RemoveConfirmDialog" });
+const confirmDialog = (w) => w.findComponent({ name: "ConfirmDialog" });
 
 // Hooks run last-registered first: unmount each page, then clear what its portals left behind.
 afterEach(() => document.body.replaceChildren());

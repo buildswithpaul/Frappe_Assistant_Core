@@ -230,9 +230,33 @@ export function useConnectionsPage() {
 	function openAddPanel({ connector, chosenAppKey = null, handle = null }) {
 		if (!addPanel.value) {
 			const active = document.activeElement;
-			panelOpener = active && active !== document.body ? active : null;
+			const element = active && active !== document.body ? active : null;
+			// Who opened it, not just which element: an add re-renders the card (and the last add
+			// removes a group's button), so by close the element can be gone.
+			panelOpener = {
+				element,
+				cardId: chosenAppKey ? `${connector?.slug}:${chosenAppKey}` : null,
+				slug: connector?.slug,
+			};
 		}
 		addPanel.value = { connector, chosenAppKey, handle };
+	}
+
+	// The control now standing where the opener stood: the card's action, else its group's header
+	// control, else the page heading, so focus never falls to <body>.
+	function openerSuccessor({ cardId, slug }) {
+		const page = document.querySelector(".connections-settings");
+		// Matched by comparison, not interpolated into a selector: slugs and ids are data.
+		const named = (attr, value) =>
+			value &&
+			[...(page?.querySelectorAll(`[${attr}]`) || [])].find(
+				(el) => el.getAttribute(attr) === value,
+			);
+		const byId = named("data-id", cardId)?.querySelector('[data-test="app-card-action"]');
+		const group = named("data-slug", slug);
+		const heading = page?.querySelector("h1");
+		heading?.setAttribute("tabindex", "-1");
+		return byId || group?.querySelector("header button") || heading;
 	}
 
 	async function closeAddPanel() {
@@ -241,7 +265,14 @@ export function useConnectionsPage() {
 		addPanel.value = null;
 		// After the panel has left the DOM, or its own focus handling would win.
 		await nextTick();
-		if (opener?.isConnected) opener.focus();
+		if (opener?.element?.isConnected) {
+			opener.element.focus();
+			return;
+		}
+		// Focus is only put back when the panel's removal dropped it: a resumed sign-in has no
+		// opener at all, and Start a conversation moves on to the chat.
+		if (document.activeElement && document.activeElement !== document.body) return;
+		openerSuccessor(opener || {})?.focus();
 	}
 
 	// A connected app has its detail page; any other, locked included, opens the panel, which
@@ -252,12 +283,9 @@ export function useConnectionsPage() {
 	}
 
 	// The panel stays open on its Done step until the user closes it or starts a conversation.
-	async function onConnectorAdded(serverNames) {
+	async function onConnectorAdded() {
 		refreshTemplates();
 		await store.load({ force: true });
-		const count = serverNames?.length || 0;
-		if (count > 1) showSuccess(__("Added {0} apps.", [count]));
-		else showSuccess(count === 1 ? __("Added 1 app.") : __("Connected."));
 	}
 
 	// The Done step's Start a conversation: a new chat with the example question waiting in its
@@ -281,7 +309,11 @@ export function useConnectionsPage() {
 			// The catalog may not have loaded yet: the panel opens on the slug alone and
 			// panelConnector swaps in the catalog's entry when it arrives.
 			const slug = session.connector;
-			const connector = store.connectors.find((c) => c.slug === slug) || { slug, title: slug, apps: [] };
+			const connector = store.connectors.find((c) => c.slug === slug) || {
+				slug,
+				title: slug,
+				apps: [],
+			};
 			openAddPanel({ connector, handle });
 			return;
 		}
@@ -303,7 +335,9 @@ export function useConnectionsPage() {
 			// AR treats a blank api_key as "leave the existing one alone" — the
 			// same call covers both create and edit, no branching needed here.
 			await api.connections.add(payload);
-			showSuccess(editingConnection.value ? __("Connection updated.") : __("Connection added."));
+			showSuccess(
+				editingConnection.value ? __("Connection updated.") : __("Connection added."),
+			);
 			closeForm();
 			await reload();
 		} catch (err) {
