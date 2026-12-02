@@ -136,6 +136,15 @@
   --surface-gray-4: color-mix(in srgb, var(--ql-text) 45%, var(--ql-surface));
 }
 
+/* A ticked Checkbox fills with its text colour: the accent, or grey when disabled. frappe-ui leaves
+   that to the forms base rule, which the scope makes weightless, so the box's own bg-surface-base
+   utility won and painted it white under the white tick. */
+.fac-fui [type="checkbox"]:checked,
+.fac-fui [type="checkbox"]:indeterminate {
+  background-color: currentColor;
+  border-color: transparent;
+}
+
 /* Placeholders and menu group labels are text, so they take the secondary ink: --ql-text-muted
    is about 3.6:1 on the light surface. Everywhere else ink-gray-4 is disabled text and stays muted. */
 .fac-fui input,

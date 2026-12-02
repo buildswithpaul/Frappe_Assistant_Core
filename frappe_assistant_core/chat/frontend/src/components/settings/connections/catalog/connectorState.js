@@ -72,6 +72,14 @@ export function defaultSelection(connector) {
 	return (preferred.length ? preferred : available).map((app) => app.app_key);
 }
 
+/** The apps ticked when the panel opens. From an app's card, that app alone while it can still be
+ *  added, so a click on Docs does not also ask the vendor for Gmail's scopes; otherwise (a group
+ *  header's Add an app, a connected app, a resumed sign-in) the admin's defaults. */
+export function initialSelection(connector, chosenAppKey) {
+	const chosen = apps(connector).find((app) => app.app_key === chosenAppKey);
+	return chosen?.state === "available" ? [chosen.app_key] : defaultSelection(connector);
+}
+
 /** What the sign-in will ask the user to allow: the ticked apps' permission
  *  lines, in listing order, each once. AR sends a list of lines
  *  (catalog.py `_permission_lines`); newline-joined text reads the same, and

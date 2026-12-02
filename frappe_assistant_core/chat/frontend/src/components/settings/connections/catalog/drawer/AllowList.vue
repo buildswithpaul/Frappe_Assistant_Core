@@ -1,8 +1,11 @@
 <template>
 	<section v-if="lines.length" class="allow-list" data-test="allow-list">
-		<h3 class="allow-list__heading">{{ __("You'll be asked to allow") }}</h3>
+		<h3 class="allow-list__heading">{{ __("{0} will ask you to allow", [vendor]) }}</h3>
 		<ul class="allow-list__lines">
-			<li v-for="line in lines" :key="line" class="allow-list__line" data-test="allow-line">{{ line }}</li>
+			<li v-for="line in lines" :key="line" class="allow-list__line" data-test="allow-line">
+				<span class="lucide-check allow-list__icon" aria-hidden="true" />
+				<span>{{ line }}</span>
+			</li>
 		</ul>
 	</section>
 </template>
@@ -14,6 +17,8 @@ import { __ } from "@/utils/i18n";
 // when there are none to name (an AR before app permissions, or none ticked).
 defineProps({
 	lines: { type: Array, default: () => [] },
+	// Who runs the sign-in: the connector's publisher, else its title.
+	vendor: { type: String, default: "" },
 });
 </script>
 
@@ -26,23 +31,34 @@ defineProps({
 
 .allow-list__heading {
 	margin: 0;
-	font-size: 0.75rem;
+	font-size: 12px;
 	font-weight: 600;
-	color: var(--ql-text-muted);
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--ql-text-secondary);
 }
 
 .allow-list__lines {
-	display: flex;
-	flex-direction: column;
-	gap: 4px;
+	display: grid;
+	gap: var(--ql-space-2);
 	margin: 0;
-	padding: 0 0 0 1.1em;
-	font-size: 0.8125rem;
-	line-height: 1.5;
-	color: var(--ql-text);
+	padding: 0;
+	list-style: none;
 }
 
-.allow-list__line::marker {
-	color: var(--ql-text-muted);
+.allow-list__line {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	font-size: 14px;
+	line-height: 1.45;
+	color: var(--ql-text-secondary);
+}
+
+.allow-list__icon {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	margin-top: 1px;
 }
 </style>

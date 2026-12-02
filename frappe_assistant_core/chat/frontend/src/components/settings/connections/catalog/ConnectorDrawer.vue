@@ -1,77 +1,49 @@
 <template>
 	<DrawerShell :labelledby="headingId" @close="requestClose">
 		<template #header>
-			<div class="connector-drawer__identity" data-test="drawer-header">
-				<ConnectorLogo :icon="connector.icon" :title="title" :size="44" />
-				<div class="connector-drawer__names">
-					<h2 :id="headingId" class="connector-drawer__title" data-test="drawer-title">{{ title }}</h2>
-					<p class="connector-drawer__meta">
-						<span v-if="connector.publisher" data-test="drawer-publisher">{{ connector.publisher }}</span>
-						<span v-if="badge" class="connector-drawer__badge" data-test="release-badge">{{ badge }}</span>
-					</p>
-				</div>
+			<div class="connector-drawer__bar">
+				<PanelStepper :steps="steps" :current="stepKey" />
 			</div>
-		</template>
-
-		<template v-if="state === 'choose'">
-			<!-- Text Editor HTML authored on AR: sanitized, never bound raw. -->
-			<div
-				v-if="descriptionHtml"
-				class="connector-drawer__description"
-				data-test="description"
-				v-html="descriptionHtml"
-			></div>
-			<p v-if="connector.admin_note" class="connector-drawer__note" data-test="admin-note">
-				{{ connector.admin_note }}
-			</p>
-
-			<AppPicker v-if="hasApps" v-model="selected" :apps="connector.apps" :disabled="busy" />
-			<p v-if="!hasApps" class="connector-drawer__muted" data-test="no-apps">
-				{{ __("This connector's apps couldn't be loaded.") }}
-			</p>
-			<p v-else-if="!canAdd" class="connector-drawer__muted" data-test="all-connected">
-				{{ __("All {0} apps are connected.", [title]) }}
-			</p>
-			<AllowList v-else :lines="allowLines" />
-
-			<KeyStep
-				v-if="canAdd && isKey"
-				:key-help="connector.key_help || ''"
-				:busy="busy"
-				:disabled="!selected.length"
-				@submit="begin"
+			<PanelHero
+				:heading-id="headingId"
+				:title="heroTitle"
+				:icon="chosenApp?.icon || connector.icon || null"
+				:fallback-icon="connector.icon || null"
+				:via="chosenApp ? title : ''"
+				:via-icon="connector.icon || null"
+				:publisher="connector.publisher || ''"
+				:badge="badge"
 			/>
-			<button
-				v-else-if="canAdd"
-				type="button"
-				class="connector-drawer__primary"
-				data-test="continue"
-				:disabled="busy || !selected.length"
-				@click="begin(null)"
-			>
-				{{ __("Continue with {0}", [vendor]) }}
-			</button>
 		</template>
 
-		<p v-else-if="state === 'loading'" class="connector-drawer__muted">{{ __("Loading…") }}</p>
-
+		<ChooseStep
+			v-if="state === 'choose'"
+			v-model:selected="selected"
+			v-model:api-key="apiKey"
+			:connector="connector"
+			:chosen-app="chosenApp"
+			:mode="chooseMode"
+			:title="title"
+			:vendor="vendor"
+			:busy="busy"
+			@submit-key="begin"
+		/>
+		<WizardOutcome v-else-if="state === 'loading'" tone="waiting" :title="__('Loading…')" />
 		<WizardOutcome
 			v-else-if="state === 'away'"
 			data-test="away"
 			tone="waiting"
-			:title="__('Taking you to sign in')"
-			:detail="__('Finish signing in and you\'ll land back here.')"
+			:title="__('Taking you to {0}', [vendor])"
+			:detail="__('Finish signing in there and you\'ll land back here.')"
 		/>
-
-		<ReviewStep v-else-if="state === 'review'" :apps="sessionApps" :vendor="vendor" :saving="busy" @add="commit" />
-
-		<WizardOutcome
-			v-else-if="state === 'added'"
-			data-test="added"
-			tone="done"
-			:title="__('{0} is connected', [title])"
+		<ReviewStep
+			v-else-if="state === 'review'"
+			:apps="sessionApps"
+			:vendor="vendor"
+			:catalog-apps="connector.apps || []"
+			:connector-icon="connector.icon || null"
 		/>
-
+		<DoneStep v-else-if="state === 'added'" :heading="doneHeading" :example="example" />
 		<p v-else-if="state === 'unsupported'" class="connector-drawer__muted" data-test="unsupported">
 			{{ __("Connecting from the catalog is not available on your assistant runtime yet.") }}
 		</p>
@@ -80,40 +52,106 @@
 		<button v-if="error" type="button" class="connector-drawer__retry" data-test="try-again" @click="tryAgain">
 			{{ __("Try again") }}
 		</button>
+
+		<template #footer>
+			<template v-if="state === 'choose' && (chooseMode === 'oauth' || chooseMode === 'key')">
+				<Button variant="ghost" size="md" data-test="cancel" @click="requestClose">{{ __("Cancel") }}</Button>
+				<Button
+					v-if="chooseMode === 'key'"
+					variant="solid"
+					size="md"
+					data-test="test-and-add"
+					:disabled="!selected.length || !apiKey.trim()"
+					:loading="busy"
+					:loading-text="__('Testing…')"
+					@click="begin(apiKey.trim())"
+				>
+					{{ __("Test and add") }}
+				</Button>
+				<Button
+					v-else
+					variant="solid"
+					size="md"
+					icon-right="lucide-external-link"
+					data-test="continue"
+					:disabled="!selected.length"
+					:loading="busy"
+					@click="begin(null)"
+				>
+					{{ __("Continue with {0}", [vendor]) }}
+				</Button>
+			</template>
+			<Button v-else-if="state === 'away'" variant="ghost" size="md" data-test="back" @click="back">
+				{{ __("Back") }}
+			</Button>
+			<template v-else-if="state === 'review'">
+				<Button variant="ghost" size="md" data-test="not-now" @click="requestClose">{{ __("Not now") }}</Button>
+				<Button
+					variant="solid"
+					size="md"
+					data-test="add"
+					:disabled="!anyGranted"
+					:loading="busy"
+					:loading-text="__('Adding…')"
+					@click="commit"
+				>
+					{{ __("Add to FAC") }}
+				</Button>
+			</template>
+			<template v-else-if="state === 'added'">
+				<Button variant="outline" size="md" data-test="done" @click="requestClose">{{ __("Done") }}</Button>
+				<Button variant="solid" size="md" data-test="start-chat" @click="emit('start-chat', example)">
+					{{ __("Start a conversation") }}
+				</Button>
+			</template>
+			<Button v-else variant="ghost" size="md" data-test="cancel" @click="requestClose">
+				{{ state === "loading" ? __("Cancel") : __("Close") }}
+			</Button>
+		</template>
 	</DrawerShell>
 </template>
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, useId } from "vue";
+import { Button } from "frappe-ui";
 import { api } from "@/api/client";
 import { __ } from "@/utils/i18n";
-import { renderConnectorDescription } from "@/utils/markdown";
 import WizardOutcome from "../wizard/WizardOutcome.vue";
-import ConnectorLogo from "./ConnectorLogo.vue";
-import AllowList from "./drawer/AllowList.vue";
-import AppPicker from "./drawer/AppPicker.vue";
+import ChooseStep from "./drawer/ChooseStep.vue";
+import DoneStep from "./drawer/DoneStep.vue";
 import DrawerShell from "./drawer/DrawerShell.vue";
-import KeyStep from "./drawer/KeyStep.vue";
+import PanelHero from "./drawer/PanelHero.vue";
+import PanelStepper from "./drawer/PanelStepper.vue";
 import ReviewStep from "./drawer/ReviewStep.vue";
-import {
-	defaultSelection,
-	hasAppsToAdd,
-	isKeyConnector,
-	permissionsToAllow,
-	releaseBadge,
-} from "./connectorState";
+import { hasAppsToAdd, initialSelection, isKeyConnector, releaseBadge } from "./connectorState";
+import { tryAsking } from "./tryAsking";
 
 const props = defineProps({
 	// A list_connectors entry; on a resumed sign-in it may hold only the slug.
 	connector: { type: Object, required: true },
+	// The app whose card opened the panel; null from a group header or a resumed sign-in.
+	chosenAppKey: { type: String, default: null },
 	// A session handle to resume at review (the ?connect= deep link).
 	handle: { type: String, default: "" },
 });
 
-const emit = defineEmits(["added", "close"]);
+const emit = defineEmits(["added", "close", "start-chat"]);
+
+// The stepper's step for each state: a resume reads its session on Sign in; Done marks all three.
+const STEP_OF_STATE = {
+	choose: "choose",
+	unsupported: "choose",
+	loading: "away",
+	away: "away",
+	failed: "away",
+	review: "review",
+	added: "done",
+};
 
 const state = ref(props.handle ? "loading" : "choose");
-const selected = ref(defaultSelection(props.connector));
+const selected = ref(initialSelection(props.connector, props.chosenAppKey));
+// A key connector's key, held only until AR has taken it.
+const apiKey = ref("");
 const sessionHandle = ref(props.handle);
 const sessionApps = ref([]);
 const error = ref("");
@@ -129,14 +167,40 @@ const title = computed(() => props.connector.title || props.connector.slug);
 // Who the user signs in with, and who grants (or withholds) access.
 const vendor = computed(() => props.connector.publisher || title.value);
 const badge = computed(() => releaseBadge(props.connector));
-const isKey = computed(() => isKeyConnector(props.connector));
-// A resumed sign-in for a connector missing from the catalog has no apps to
-// list: that is not the same as every app being connected.
-const hasApps = computed(() => (props.connector.apps || []).length > 0);
-// Apps left to add; none (all connected, or none known) means no sign-in to start.
-const canAdd = computed(() => hasAppsToAdd(props.connector));
-const descriptionHtml = computed(() => renderConnectorDescription(props.connector.description));
-const allowLines = computed(() => permissionsToAllow(props.connector, selected.value));
+const chosenApp = computed(
+	() => (props.connector.apps || []).find((app) => app.app_key === props.chosenAppKey) || null
+);
+const heroTitle = computed(() => chosenApp.value?.app_name || title.value);
+// What Choose offers: the plan's lock, nothing to add (all connected, or no apps known), a key or a sign-in.
+const chooseMode = computed(() => {
+	if (props.connector.plan_allowed === false) return "locked";
+	if (!hasAppsToAdd(props.connector)) return "none";
+	return isKeyConnector(props.connector) ? "key" : "oauth";
+});
+
+const steps = computed(() => [
+	{ key: "choose", label: __("Choose") },
+	{ key: "away", label: __("Sign in with {0}", [vendor.value]) },
+	{ key: "review", label: __("Review") },
+]);
+const stepKey = computed(() => STEP_OF_STATE[state.value] || "choose");
+
+const grantedApps = computed(() => sessionApps.value.filter((app) => app.granted));
+const anyGranted = computed(() => grantedApps.value.length > 0);
+// A sign-in committed in another tab names no apps, so the panel's own title stands in.
+const doneHeading = computed(() =>
+	grantedApps.value.length > 1
+		? __("{0} apps are connected", [grantedApps.value.length])
+		: __("{0} is connected", [grantedApps.value[0]?.app_name || heroTitle.value])
+);
+// The chosen app's question when it was granted, else the first granted app's.
+const example = computed(() => {
+	const app =
+		grantedApps.value.find((granted) => granted.app_key === props.chosenAppKey) ||
+		grantedApps.value[0] ||
+		chosenApp.value;
+	return tryAsking(app?.app_key, app?.app_name || heroTitle.value);
+});
 
 function isSafeAuthorizeUrl(url) {
 	try {
@@ -146,12 +210,13 @@ function isSafeAuthorizeUrl(url) {
 	}
 }
 
-async function begin(apiKey) {
+async function begin(key) {
 	if (busy.value) return;
 	error.value = "";
 	busy.value = true;
 	try {
-		const payload = await api.connections.beginConnectorConnect(props.connector.slug, selected.value, apiKey);
+		const payload = await api.connections.beginConnectorConnect(props.connector.slug, selected.value, key);
+		apiKey.value = "";
 		if (closed) {
 			if (payload?.handle) api.connections.abandonConnect(payload.handle).catch(() => {});
 			return;
@@ -242,11 +307,19 @@ function abandon() {
 	sessionHandle.value = "";
 }
 
+// Back is on screen only while the vendor's page is still loading: stopping that navigation keeps
+// the user here, so the session it was for is dropped and Choose returns with the same ticks.
+function back() {
+	window.stop?.();
+	abandon();
+	state.value = "choose";
+}
+
 function tryAgain() {
 	abandon();
 	error.value = "";
 	sessionApps.value = [];
-	selected.value = defaultSelection(props.connector);
+	selected.value = initialSelection(props.connector, props.chosenAppKey);
 	state.value = "choose";
 }
 
@@ -269,95 +342,11 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.connector-drawer__identity {
+/* The stepper's row, as tall as the close button beside it. */
+.connector-drawer__bar {
 	display: flex;
 	align-items: center;
-	gap: var(--ql-space-3);
-	min-width: 0;
-}
-
-.connector-drawer__names {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	min-width: 0;
-}
-
-.connector-drawer__title {
-	margin: 0;
-	overflow: hidden;
-	font-size: 1rem;
-	font-weight: 600;
-	line-height: 1.3;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	color: var(--ql-text);
-}
-
-.connector-drawer__meta {
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: var(--ql-space-2);
-	margin: 0;
-	font-size: 0.75rem;
-	color: var(--ql-text-muted);
-}
-
-.connector-drawer__badge {
-	padding: 1px 6px;
-	border: 1px solid var(--ql-border);
-	border-radius: 999px;
-	font-size: 0.6875rem;
-	font-weight: 500;
-	color: var(--ql-text-secondary);
-}
-
-.connector-drawer__description {
-	font-size: 0.8125rem;
-	line-height: 1.6;
-	color: var(--ql-text-secondary);
-}
-
-.connector-drawer__description :deep(p) {
-	margin: 0 0 0.5em;
-}
-
-.connector-drawer__description :deep(a) {
-	color: var(--ql-accent);
-}
-
-.connector-drawer__note {
-	margin: 0;
-	padding: 0.625rem 0.75rem;
-	border: 1px solid var(--ql-border);
-	border-radius: var(--ql-radius-md);
-	background: var(--ql-subtle);
-	font-size: 0.8125rem;
-	line-height: 1.5;
-	color: var(--ql-text);
-}
-
-.connector-drawer__primary {
-	align-self: stretch;
-	padding: 9px 14px;
-	border: 1px solid var(--ql-accent);
-	border-radius: var(--ql-radius-sm);
-	background: var(--ql-accent);
-	font: inherit;
-	font-size: 0.875rem;
-	font-weight: 500;
-	color: var(--ql-surface);
-	cursor: pointer;
-}
-
-.connector-drawer__primary:hover:not(:disabled) {
-	background: var(--ql-accent-hover);
-}
-
-.connector-drawer__primary:disabled {
-	cursor: not-allowed;
-	opacity: 0.55;
+	min-height: 1.75rem;
 }
 
 .connector-drawer__muted {

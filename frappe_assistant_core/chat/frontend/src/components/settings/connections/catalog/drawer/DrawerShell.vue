@@ -32,6 +32,10 @@
 			<div class="drawer-shell__body">
 				<slot />
 			</div>
+
+			<footer v-if="$slots.footer" class="drawer-shell__footer">
+				<slot name="footer" />
+			</footer>
 		</aside>
 	</div>
 </template>
@@ -42,9 +46,10 @@ import { FUI_SCOPE } from "@/constants/frappeUiScope";
 import { __ } from "@/utils/i18n";
 import { useIsMobile } from "@/composables/useIsMobile";
 
-// The drawer's furniture: blurred backdrop, panel, close control, focus trap, Escape and
-// the page scroll lock. A floating side panel on desktop, a bottom sheet up to 640 px. The root
-// carries the frappe-ui scope, so whatever a step puts inside (Button, Checkbox…) is styled.
+// The drawer's furniture: blurred backdrop, panel, close control, an optional footer for the
+// step's actions, focus trap, Escape and the page scroll lock. A floating side panel on desktop,
+// a bottom sheet up to 640 px. The root carries the frappe-ui scope, so whatever a step puts
+// inside (Button, Checkbox…) is styled.
 // Shared by the add-an-app panel and the Connect by URL wizard.
 defineProps({
 	// The id of the heading the header slot renders.
@@ -226,6 +231,22 @@ onBeforeUnmount(() => {
 	padding: var(--ql-space-4) var(--ql-space-6) var(--ql-space-6);
 	overflow-y: auto;
 	overscroll-behavior: contain;
+}
+
+/* The step's actions, kept in view however long the body scrolls. */
+.drawer-shell__footer {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--ql-space-2);
+	flex: none;
+	padding: 14px var(--ql-space-4);
+	border-top: 1px solid var(--ql-border);
+	background: var(--ql-surface);
+}
+
+.drawer-shell[data-layout="sheet"] .drawer-shell__footer {
+	padding-bottom: max(14px, env(safe-area-inset-bottom));
 }
 
 @keyframes drawer-fade {

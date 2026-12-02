@@ -175,6 +175,26 @@ describe("frappe-ui stylesheet scope", () => {
 		expect(heavier).toEqual([]);
 	});
 
+	it("fills a ticked Checkbox with its colour, over the box's own background utility", () => {
+		// Checkbox paints its box bg-surface-base and leaves the ticked fill to the forms base rule.
+		// Weightless, that rule only ties with the scoped utility, which loads later and wins: a white
+		// tick on a white box. The bridge (loaded last) restates the fill at more weight.
+		const bridge = postcss.parse(readFileSync(join(__dirname, "frappe-ui-bridge.css"), "utf8"));
+		const utility = selectorsOf(fui.root).find((s) => s.endsWith(" .bg-surface-base"));
+		expect(utility).toBe(`${SCOPE} .bg-surface-base`);
+		const fills = [];
+		for (const root of [base.root, bridge]) {
+			root.walkDecls("background-color", (decl) => {
+				if (decl.value !== "currentColor") return;
+				fills.push(...decl.parent.selectors.filter((s) => /\[type=["']checkbox["']\]\)?:checked$/.test(s)));
+			});
+		}
+		expect(fills.length).toBeGreaterThan(0);
+		const utilityWeight = specificity(utility);
+		const outweighs = (selector) => heavier(specificity(selector), utilityWeight) !== utilityWeight;
+		expect(fills.filter(outweighs)).not.toEqual([]);
+	});
+
 	it("keeps the scope's class weight on frappe-ui's utilities", () => {
 		// So frappe-ui's utilities beat FAC's same-named ones inside the scope. (No FAC utility is
 		// named in this file: FAC's Tailwind scans specs too and would generate it for every page.)

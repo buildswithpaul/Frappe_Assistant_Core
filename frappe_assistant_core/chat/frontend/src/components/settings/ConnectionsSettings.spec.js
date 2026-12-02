@@ -5,6 +5,7 @@ import { createPinia, setActivePinia } from "pinia";
 const list = vi.fn();
 const listConnectors = vi.fn();
 const getConnectSession = vi.fn();
+const commitConnect = vi.fn();
 const replace = vi.fn();
 const push = vi.fn();
 const route = { query: {} };
@@ -22,7 +23,7 @@ vi.mock("@/api/client", () => {
 			getConnectSession: (...a) => getConnectSession(...a),
 			listConnectors: (...a) => listConnectors(...a),
 			beginConnectorConnect: vi.fn(),
-			commitConnect: vi.fn(),
+			commitConnect: (...a) => commitConnect(...a),
 			// A drawer unmounted with an open session abandons it (ConnectorDrawer onBeforeUnmount).
 			abandonConnect: vi.fn().mockResolvedValue({}),
 			beginReauth: vi.fn(),
@@ -240,6 +241,25 @@ describe("ConnectionsSettings catalog", () => {
 		w.unmount();
 	});
 
+	it("after adding, the panel stays on Done, and Start a conversation opens a chat with the question", async () => {
+		list.mockResolvedValue({ connections: [addedRow] });
+		returnFromVendor();
+		listConnectors.mockResolvedValue({ supported: true, connectors: [googleWorkspace] });
+		commitConnect.mockResolvedValue({ mcp_server_names: ["Gmail"] });
+		const w = mountSettings();
+		await flushPromises();
+		await w.find('[data-test="add"]').trigger("click");
+		await flushPromises();
+		const drawer = w.findComponent({ name: "ConnectorDrawer" });
+		expect(drawer.find('[data-test="added"] h3').text()).toBe("Gmail is connected");
+		expect(drawer.find('[data-test="try-asking"]').text()).toBe("Summarise my unread email from today");
+		await drawer.find('[data-test="start-chat"]').trigger("click");
+		await flushPromises();
+		expect(w.findComponent({ name: "ConnectorDrawer" }).exists()).toBe(false);
+		expect(push).toHaveBeenCalledWith({ path: "/chat", query: { prompt: "Summarise my unread email from today" } });
+		w.unmount();
+	});
+
 	it("a card opens the panel with its app chosen, and a connected one opens its detail page", async () => {
 		listConnectors.mockResolvedValue({ supported: true, connectors: [googleWorkspace] });
 		list.mockResolvedValue({ connections: [] });
@@ -249,7 +269,7 @@ describe("ConnectionsSettings catalog", () => {
 		await w.find('[data-test="app-card"] button').trigger("click");
 		const drawer = w.findComponent({ name: "ConnectorDrawer" });
 		expect(drawer.props("connector").slug).toBe("google-workspace");
-		expect(drawer.attributes("chosen-app-key")).toBe("gmail");
+		expect(drawer.props("chosenAppKey")).toBe("gmail");
 		expect(push).not.toHaveBeenCalled();
 		w.unmount();
 	});

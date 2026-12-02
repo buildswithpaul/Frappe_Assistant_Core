@@ -116,6 +116,7 @@
 			:handle="addPanel.handle || ''"
 			:chosen-app-key="addPanel.chosenAppKey"
 			@added="onConnectorAdded"
+			@start-chat="startConversation"
 			@close="closeAddPanel"
 		/>
 
@@ -185,6 +186,7 @@ const {
 	closeAddPanel,
 	openApp,
 	onConnectorAdded,
+	startConversation,
 	reload,
 	testConnection,
 	toggleEnabled,
@@ -278,7 +280,7 @@ const removeMessage = computed(() => {
 .connections-stat {
 	margin: 3px 0 0;
 	font-size: 12px;
-	color: var(--ql-text-muted);
+	color: var(--ql-text-secondary);
 }
 
 /* One ruled panel, not a deck of cards: these are entries in a ledger of what
@@ -319,7 +321,7 @@ const removeMessage = computed(() => {
 	margin: var(--ql-space-2) auto 0;
 	font-size: 0.8125rem;
 	line-height: 1.6;
-	color: var(--ql-text-muted);
+	color: var(--ql-text-secondary);
 }
 
 .connections-blank__browse {

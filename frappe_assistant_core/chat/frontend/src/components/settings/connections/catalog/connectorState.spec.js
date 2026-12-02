@@ -5,6 +5,7 @@ import {
 	defaultSelection,
 	grantedToolCount,
 	hasAppsToAdd,
+	initialSelection,
 	permissionsToAllow,
 	releaseBadge,
 	requiredPlan,
@@ -68,6 +69,24 @@ describe("connectorState", () => {
 		};
 		expect(defaultSelection(withDefaults)).toEqual(["gmail"]);
 		expect(defaultSelection({ apps: [app("a"), app("b", "connected_manually")] })).toEqual(["a"]);
+	});
+
+	it("starts with the chosen app alone when it can be added, else the admin's defaults", () => {
+		const google = {
+			apps: [
+				app("gmail", "available", { selected_by_default: true }),
+				app("docs"),
+				app("drive", "connected", { selected_by_default: true }),
+			],
+		};
+		expect(initialSelection(google, "docs")).toEqual(["docs"]);
+		expect(initialSelection(google, "gmail")).toEqual(["gmail"]);
+		// A connected app, a key the listing no longer holds, or no chosen app: the defaults.
+		expect(initialSelection(google, "drive")).toEqual(["gmail"]);
+		expect(initialSelection(google, "sheets")).toEqual(["gmail"]);
+		expect(initialSelection(google, null)).toEqual(["gmail"]);
+		// A resumed sign-in before the catalog loads has a slug-only connector.
+		expect(initialSelection({ slug: "google-workspace" }, "docs")).toEqual([]);
 	});
 
 	it("counts tools from granted apps only", () => {
