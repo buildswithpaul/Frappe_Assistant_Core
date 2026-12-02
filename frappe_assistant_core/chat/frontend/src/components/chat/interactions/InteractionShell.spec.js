@@ -2,6 +2,7 @@ import { mount } from "@vue/test-utils";
 import { describe, it, expect } from "vitest";
 
 import InteractionShell from "./InteractionShell.vue";
+import shellSource from "./InteractionShell.vue?raw";
 
 const mountShell = (props = {}, slots = {}) =>
 	mount(InteractionShell, { props: { title: "Send an email to Priya", ...props }, slots });
@@ -30,6 +31,11 @@ describe("InteractionShell header", () => {
 		expect(wrapper.find('[data-test="ix-app"] .ix-app-logo').text()).toBe("G");
 		await wrapper.setProps({ app: { name: "Gmail", logo: "https://cdn.example.com/other.svg" } });
 		expect(wrapper.find('[data-test="ix-app"] img').exists()).toBe(true);
+	});
+
+	it("puts the logo image on the light logo plate", () => {
+		// jsdom does not apply a component's scoped CSS, so the rule is checked in the source.
+		expect(shellSource).toMatch(/img\.ix-app-logo\s*\{[^}]*background:\s*var\(--ql-logo-plate\)/);
 	});
 
 	it("shows no chip when there is no app", () => {

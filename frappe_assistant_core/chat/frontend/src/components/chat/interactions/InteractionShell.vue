@@ -136,6 +136,11 @@ const initial = computed(() => String(props.app?.name || "").trim().charAt(0).to
 	object-fit: contain;
 }
 
+/* A logo always sits on the light plate, so a dark mark stays legible in the dark theme. */
+img.ix-app-logo {
+	background: var(--ql-logo-plate);
+}
+
 .ix-app-name {
 	overflow: hidden;
 	text-overflow: ellipsis;

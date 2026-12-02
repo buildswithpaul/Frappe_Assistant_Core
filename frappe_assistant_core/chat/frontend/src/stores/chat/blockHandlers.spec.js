@@ -77,6 +77,20 @@ describe("handleApprovalRequired", () => {
 		expect(older[0].blocks[0]).toMatchObject({ allow_label: null, deny_label: null });
 	});
 
+	it("keeps an https app icon on the card and drops any other scheme", () => {
+		// AR sends app_icon in a connected app's approval reason; the server's stored block carries it at
+		// the top level, so the live card is lifted to the same shape.
+		const lift = (appIcon) => {
+			const msgs = [{ role: "assistant", isStreaming: true, blocks: [], _requestId: "req-1" }];
+			makeHandlers(msgs).handleApprovalRequired(approvalEvent({ app: "Gmail", app_icon: appIcon }));
+			return msgs[0].blocks[0].app_icon;
+		};
+		expect(lift("https://cdn.example.com/gmail.svg")).toBe("https://cdn.example.com/gmail.svg");
+		expect(lift("http://cdn.example.com/gmail.svg")).toBeNull();
+		expect(lift("javascript:alert(1)")).toBeNull();
+		expect(lift(undefined)).toBeNull();
+	});
+
 	it("leaves them empty when an older AR sends none", () => {
 		const msgs = [{ role: "assistant", isStreaming: true, blocks: [], _requestId: "req-1" }];
 		makeHandlers(msgs).handleApprovalRequired(approvalEvent({}));
