@@ -4,6 +4,7 @@ import "vue-echarts/dist/csp/style.css";
 import "./preflight.css";
 import "@/styles/quiet-ledger.css";
 import "@/styles/robot.css";
+import "@/styles/fui.js";
 import "./panel.css";
 import PanelApp from "./PanelApp.vue";
 import { createRouterShim } from "./routerShim.js";
@@ -12,6 +13,10 @@ import { isolateTyping } from "./keyIsolation.js";
 import { TELEPORT_TARGET_KEY } from "@/composables/useTeleportTarget";
 import { configureWidgetSurface } from "./widgetSurface.js";
 import { mirrorDeskTheme } from "@/utils/deskTheme";
+import { FUI_SCOPE } from "@/constants/frappeUiScope.js";
+
+// frappe-ui's portalTargetKey, through the global registry: importing it would pull in the barrel.
+const FUI_PORTAL_TARGET_KEY = Symbol.for("frappe-ui:portal-target");
 
 export async function mountPanel(config) {
 	configureWidgetSurface();
@@ -40,14 +45,19 @@ export async function mountPanel(config) {
 
 	const overlay = document.createElement("div");
 	overlay.className = "fac-overlay";
+	// frappe-ui's overlays (reka-ui portals) default to <body>; this target keeps them in the shadow
+	// root, inside the .fac-fui scope their styles need.
+	const fuiPortal = document.createElement("div");
+	fuiPortal.className = FUI_SCOPE;
 	const mountEl = document.createElement("div");
 	mountEl.className = "fac-panel-root";
-	root.append(mountEl, overlay);
+	root.append(mountEl, overlay, fuiPortal);
 
 	const app = createApp(PanelApp);
 	app.use(createPinia());
 	app.use(createRouterShim());
 	app.provide(TELEPORT_TARGET_KEY, overlay);
+	app.provide(FUI_PORTAL_TARGET_KEY, fuiPortal);
 	app.mount(mountEl);
 
 	// The launcher can be dragged or the window resized while the panel is open.

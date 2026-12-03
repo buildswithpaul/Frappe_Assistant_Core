@@ -39,6 +39,7 @@ import { useSpotlightStore } from "@/stores/spotlightStore";
 import { useNotificationStore } from "@/stores/notificationStore";
 import { configureSurface, resetSurface } from "@/stores/chat/surface";
 import { configureWidgetSurface } from "./widgetSurface.js";
+import { mountPanel } from "./main.js";
 import { DAILY_KEY, localDate } from "@/components/spotlight/spotlightRules";
 
 // A panel left mounted keeps its document-level listeners alive into the next test.
@@ -855,6 +856,17 @@ describe("panel bootstrap", () => {
 		await flushPromises();
 		expect(w.find(".gate").exists()).toBe(true);
 		expect(w.findComponent(WidgetPanel).exists()).toBe(false);
+	});
+
+	it("gives frappe-ui's overlays a .fac-fui target inside the panel's shadow root", async () => {
+		const panel = await mountPanel({ css: [] });
+		onTestFinished(() => panel.destroy());
+		const root = document.getElementById("fac-widget-panel").shadowRoot;
+		const app = root.querySelector(".fac-panel-root").__vue_app__;
+		const target = app._context.provides[Symbol.for("frappe-ui:portal-target")];
+		expect(target).toBeInstanceOf(HTMLElement);
+		expect(target.classList.contains("fac-fui")).toBe(true);
+		expect(target.parentNode).toBe(root);
 	});
 
 	it("never mounts the full-screen Spotlight over Desk", async () => {

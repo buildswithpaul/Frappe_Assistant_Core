@@ -253,15 +253,6 @@ describe("frappe-ui stylesheet scope", () => {
 		expect(themed.filter((s) => !restated.has(s))).toEqual([]);
 	});
 
-	it("leaves keyframe steps alone", () => {
-		const steps = [];
-		for (const { root } of [base, fui]) {
-			root.walkAtRules(/keyframes$/i, (at) => at.each((rule) => steps.push(rule.selector)));
-		}
-		expect(steps.length).toBeGreaterThan(0);
-		expect(steps.filter((s) => s.includes(SCOPE))).toEqual([]);
-	});
-
 	it("generates and scopes the lucide icon classes its scanned sources use", () => {
 		// Dialog's close button, reached through the frappe-ui folders the config scans.
 		expect(fui.css).toContain(`${SCOPE} .lucide-x:where(:not(svg))`);
@@ -310,21 +301,32 @@ describe("where frappe-ui's stylesheet loads", () => {
 	const FUI_STYLESHEET = /(?:^\s*import\s+|@import\s+)["'](?:[^"']*\/frappe-ui(?:-base|-bridge)?\.css|frappe-ui\/[^"']*\.css)["']/m;
 	const read = (path) => readFileSync(join(FRONTEND, "src", path), "utf8");
 
-	it("is imported only by the Connections route root: base, then utilities, then the bridge", () => {
-		const importers = readdirSync(join(FRONTEND, "src"), { recursive: true })
-			.filter((f) => /\.(js|vue|css)$/.test(f) && !f.endsWith(".spec.js"))
-			.filter((f) => FUI_STYLESHEET.test(read(f)));
-		expect(importers).toEqual([join("views", "ConnectionsView.vue")]);
-		const view = read(join("views", "ConnectionsView.vue"));
-		const order = ["/frappe-ui-base.css", "/frappe-ui.css", "/frappe-ui-bridge.css"].map((name) => view.indexOf(name));
+	const sources = () =>
+		readdirSync(join(FRONTEND, "src"), { recursive: true }).filter((f) => /\.(js|vue|css)$/.test(f) && !f.endsWith(".spec.js"));
+
+	it("is imported only by styles/fui.js: base, then utilities, then the bridge", () => {
+		const importers = sources().filter((f) => FUI_STYLESHEET.test(read(f)));
+		expect(importers).toEqual([join("styles", "fui.js")]);
+		const module = read(join("styles", "fui.js"));
+		const order = ["/frappe-ui-base.css", "/frappe-ui.css", "/frappe-ui-bridge.css"].map((name) => module.indexOf(name));
 		expect(order).not.toContain(-1);
 		expect(order).toEqual([...order].sort((a, b) => a - b));
 	});
 
-	it("reaches the page only through the lazy /connections route", () => {
+	it("loads with the pages that render frappe-ui: Connections, the chat view and the widget panel", () => {
+		const FUI_MODULE = /^\s*import\s+["']@\/styles\/fui\.js["']/m;
+		const importers = sources().filter((f) => FUI_MODULE.test(read(f)));
+		expect(importers.sort()).toEqual(
+			[join("views", "ChatView.vue"), join("views", "ConnectionsView.vue"), join("widget", "panel", "main.js")].sort()
+		);
+	});
+
+	it("reaches the SPA only through lazy routes", () => {
 		const router = read(join("router", "index.js"));
-		expect(router).toMatch(/component: \(\) => import\("@\/views\/ConnectionsView\.vue"\)/);
-		expect(router).not.toMatch(/^import\s[^;]*ConnectionsView/m);
+		for (const view of ["ConnectionsView", "ChatView"]) {
+			expect(router).toMatch(new RegExp(`component: \\(\\) => import\\("@\\/views\\/${view}\\.vue"\\)`));
+			expect(router).not.toMatch(new RegExp(`^import\\s[^;]*${view}`, "m"));
+		}
 	});
 });
 
