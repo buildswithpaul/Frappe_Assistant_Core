@@ -3,6 +3,7 @@ import { describe, it, expect } from "vitest";
 
 import QuestionCard from "@/components/chat/interactions/QuestionCard.vue";
 import { Button, Checkbox, TextInput } from "@/ui/fui";
+import { FUI_SCOPE } from "@/constants/frappeUiScope";
 
 const singleSelectBlock = {
 	question: 'Which dates did you mean by "25-26"?',
@@ -225,5 +226,15 @@ describe("QuestionCard on frappe-ui", () => {
 		await single.find(".pill-custom").trigger("click");
 		await flushPromises();
 		expect(single.find(".custom-input-row button.ql-btn-approve").exists()).toBe(true);
+	});
+});
+
+// InteractionCard renders QuestionCard with no InteractionShell around it, so the card's own root has
+// to carry the scope frappe-ui's styles are confined to, or its Buttons and inputs show unstyled.
+describe("QuestionCard inside the frappe-ui scope", () => {
+	it.each(["single_select", "multi_select", "confirm", "text_input"])("scopes the %s card's root", (interactionType) => {
+		const block = { question: "Pick", options: ["Amount", "Date"] };
+		const wrapper = mount(QuestionCard, { props: { block, interactionType } });
+		expect(wrapper.find(".question-block").classes()).toContain(FUI_SCOPE);
 	});
 });

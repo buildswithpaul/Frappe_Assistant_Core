@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 import { ensureHljs, highlightCode } from "@/utils/markdown";
 import { lineDiff } from "./lineDiff";
 import CodePreview from "./CodePreview.vue";
+import { FUI_SCOPE } from "@/constants/frappeUiScope";
 
 vi.mock("@/utils/markdown", async (importOriginal) => {
 	const original = await importOriginal();
@@ -120,5 +121,16 @@ describe("CodePreview numbered lines", () => {
 		// jsdom, like a site served over plain http, has no navigator.clipboard.
 		const wrapper = mount(CodePreview, { props: { code: "x = 1", language: "python", copyable: true } });
 		expect(wrapper.findAll(".code-toggle").some((button) => button.text() === "Copy")).toBe(false);
+	});
+});
+
+describe("CodePreview inside the frappe-ui scope", () => {
+	// Tool blocks (ToolDetails, ScriptOutput) render it outside any card, so the Copy button's own
+	// container carries the scope frappe-ui's styles are confined to.
+	it("puts its Buttons inside the scope", () => {
+		const wrapper = mount(CodePreview, { props: { code: script(40), language: "python", copyable: true, collapsible: true } });
+		const buttons = wrapper.findAll("button");
+		expect(buttons.length).toBeGreaterThan(0);
+		for (const button of buttons) expect(button.element.closest(`.${FUI_SCOPE}`)).not.toBeNull();
 	});
 });

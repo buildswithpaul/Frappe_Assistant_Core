@@ -5,7 +5,8 @@
 				{{ label }}
 				<span class="code-meta">{{ meta }}</span>
 			</span>
-			<span class="code-actions">
+			<!-- Tool blocks show this outside any card: the Buttons need frappe-ui's scope of their own. -->
+			<span :class="[FUI_SCOPE, 'code-actions']">
 				<Button v-if="copyable && canCopy" class="code-toggle" variant="ghost" size="xs" @click="copy">
 					{{ copied ? __("Copied") : __("Copy") }}
 				</Button>
@@ -32,6 +33,7 @@
 <script setup>
 import { computed, onMounted, ref } from "vue";
 import { __ } from "@/utils/i18n";
+import { FUI_SCOPE } from "@/constants/frappeUiScope";
 import { Button } from "@/ui/fui";
 import { ensureHljs, highlightCode } from "@/utils/markdown";
 import { highlightedLines } from "./highlightLines";
