@@ -59,7 +59,7 @@
 				:class="{ 'toolbar-btn-active': autoApprove }"
 				:disabled="autoApproveSaving"
 				:aria-pressed="autoApprove"
-				aria-label="Toggle auto-approve"
+				:aria-label="__('Toggle auto-approve')"
 				data-auto-approve-toggle
 				:title="autoApproveTitle"
 			>
@@ -69,7 +69,7 @@
 					<path v-if="autoApprove" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
 						d="M9 12l2 2 4-4" />
 				</svg>
-				<span class="pill-label">Auto-approve</span>
+				<span class="pill-label">{{ __("Auto-approve") }}</span>
 			</button>
 
 			<MicButton
