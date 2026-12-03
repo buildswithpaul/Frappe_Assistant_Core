@@ -21,7 +21,12 @@ _LOCAL_HOSTS = ("localhost", "127.")
 
 
 def _absolute(path: str) -> str:
-    """A site-relative path as an address; https when host_name names the host without a scheme."""
+    """A site-relative path as an address.
+
+    get_url builds http:// from a host_name that carries no scheme, so a public host name ("erp.example.com")
+    is upgraded to https, which is what a site on the internet serves. localhost and 127.x stay http (a dev
+    bench has no certificate), and an explicit scheme in host_name is the admin's choice and is left as is.
+    """
     url = frappe.utils.get_url(path)
     host_name = frappe.conf.host_name or frappe.conf.hostname or ""
     if (
