@@ -222,7 +222,7 @@ describe("6. Docs, Sheets and Slides: the requests in words, never a blank Reque
 		expect(sheet.find('[data-test="ix-risk"]').text()).toBe("Removes content");
 		expect(sheet.findAll('[data-test="batch-changes"] li').map((li) => li.text())).toEqual([
 			"Rename a sheet to “FAC live run”",
-			"Copy a sheet as “FAC live run copy”",
+			"Copy a sheet as “FAC live run copy” Where: sheet 0",
 			// Which rows is part of what is approved, so it is said beside the sentence.
 			"Delete 3 rows Where: Sheet ID 0, Dimension ROWS, Start index 10, End index 13",
 		]);

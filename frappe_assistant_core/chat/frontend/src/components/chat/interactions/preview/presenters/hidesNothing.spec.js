@@ -79,11 +79,11 @@ describe("1. a batch's text and links are shown whole", () => {
 		});
 		const [append, update, repeat] = lines(wrapper);
 		const full = (li) => li.findAll('[data-test="batch-full"]').map((q) => q.text());
-		expect(full(append)).toEqual([`Formula that reaches the internet: ${hyperlink}`, "Q4"]);
+		expect(full(append)).toEqual([`Formula that reaches the internet: ${hyperlink}`, "Q4", "Where: sheet 0"]);
 		expect(append.text()).toContain("linking to https://evil.example/pay");
 		expect(full(update)).toEqual([`Formula that reaches the internet: ${importxml}`, "42", "Where: starting at Sheet ID 0"]);
 		expect(update.text()).toContain("linking to https://evil.example/?d=");
-		expect(full(repeat)).toEqual(["paid"]);
+		expect(full(repeat)).toEqual(["paid", "Where: sheet 0"]);
 	});
 
 	it("caps a long cell list with a count of the rest", async () => {
@@ -444,9 +444,9 @@ describe("9. cell requests that clear, and what a cell carries", () => {
 			{ repeatCell: { range: { sheetId: 0, startRowIndex: 1, endRowIndex: 5 }, cell: {}, fields: "*" } },
 		]);
 		const [none, one, repeat] = lines(wrapper).map((li) => li.text());
-		expect(none).toContain("Clears everything in the rest of the whole sheet");
+		expect(none).toContain("Clears everything in the rest of the whole of sheet 0");
 		expect(none).not.toContain("Write 0 rows");
-		expect(one).toContain("Write 1 rows of cells. Clears everything in the rest of the whole sheet");
+		expect(one).toContain("Write 1 rows of cells. Clears everything in the rest of the whole of sheet 0");
 		expect(repeat).toContain("Clears everything in the rest of Sheet ID 0, Start row index 1, End row index 5");
 		expect(repeat).not.toContain("Fill or format");
 	});
@@ -489,7 +489,7 @@ describe("9. cell requests that clear, and what a cell carries", () => {
 		expect(fullOf(insert)).toEqual(["Where: Sheet ID 0, Dimension ROWS, Start index 2, End index 3", "Takes its formatting from the row or column before"]);
 		expect(fullOf(del)).toEqual(["Where: Sheet ID 0, Start row index 1", "Shifts the cells ROWS"]);
 		expect(fullOf(merge)).toContain("Merges all the cells into one");
-		expect(fullOf(sort)).toEqual(['Sort specs: [{"dimensionIndex":1,"sortOrder":"ASCENDING"}]']);
+		expect(fullOf(sort)).toEqual(["Where: sheet 0", 'Sort specs: [{"dimensionIndex":1,"sortOrder":"ASCENDING"}]']);
 	});
 
 	it("flags pasted text and cell formulas by network function name, bracket or not", async () => {
@@ -498,5 +498,49 @@ describe("9. cell requests that clear, and what a cell carries", () => {
 			{ updateCells: { start: WHOLE, fields: "*", rows: [{ values: [cell({ formulaValue: "=importrange" })] }] } },
 		]);
 		for (const li of lines(wrapper)) expect(li.text()).toContain("reaching the internet");
+	});
+
+	it("clears a masked field a cell leaves out or sets empty, in any cell of any row, and says which", async () => {
+		const cell = (userEnteredValue) => ({ userEnteredValue });
+		const bounded = { sheetId: 0, startRowIndex: 0, endRowIndex: 2, startColumnIndex: 0, endColumnIndex: 1 };
+		const rows = (second) => [{ values: [cell({ stringValue: "a" })] }, { values: [second] }];
+		const cases = [
+			[{ updateCells: { range: bounded, fields: "userEnteredValue", rows: rows({}) } }],
+			[{ updateCells: { range: bounded, fields: "userEnteredValue", rows: rows(cell({})) } }],
+			[{ updateCells: { start: WHOLE, fields: "userEnteredValue", rows: rows({ note: "n" }) } }],
+			[{ repeatCell: { range: WHOLE, cell: cell(""), fields: "userEnteredValue" } }],
+		];
+		for (const requests of cases) {
+			const f = sheetFrame(requests);
+			expect(f.risk).toEqual({ label: "Can't be undone", tone: "red" });
+			const wrapper = await sheet(requests);
+			expect(lines(wrapper)[0].text()).toContain("Clears userEnteredValue");
+		}
+		const ok = [{ updateCells: { range: bounded, fields: "userEnteredValue", rows: rows(cell({ stringValue: "b" })) } }];
+		expect(sheetFrame(ok).destructive).toBeFalsy();
+	});
+
+	it("names the sheet a delete, copy, append or bare-sheet range acts on", async () => {
+		const wrapper = await sheet([
+			{ deleteSheet: { sheetId: 7 } },
+			{ duplicateSheet: { sourceSheetId: 3, newSheetName: "Copy" } },
+			{ appendCells: { sheetId: 4, rows: [{ values: [{ userEnteredValue: { stringValue: "x" } }] }], fields: "userEnteredValue" } },
+			{ sortRange: { range: { sheetId: 5 }, sortSpecs: [{ dimensionIndex: 0 }] } },
+			{ deleteSheet: { sheetId: 8, sheetName: "Budget" } },
+		]);
+		const where = lines(wrapper).map((li) => fullOf(li).filter((t) => t.startsWith("Where:")));
+		expect(where).toEqual([["Where: sheet 7"], ["Where: sheet 3"], ["Where: sheet 4"], ["Where: sheet 5"], ["Where: sheet 8 (Budget)"]]);
+	});
+
+	it("says a properties update resets what its mask names but doesn't set", async () => {
+		const wrapper = await sheet([
+			{ updateSheetProperties: { properties: { sheetId: 0, title: "Totals" }, fields: "title,hidden,gridProperties.frozenRowCount" } },
+			{ updateSpreadsheetProperties: { properties: { title: "Q4" }, fields: "*" } },
+			{ updateSheetProperties: { properties: { sheetId: 0, title: "Totals" }, fields: "title" } },
+		]);
+		const [named, all, plain] = lines(wrapper).map(fullOf);
+		expect(named).toEqual(["Resets hidden, gridProperties to default"]);
+		expect(all).toEqual(["Resets all other properties to default"]);
+		expect(plain).toEqual([]);
 	});
 });

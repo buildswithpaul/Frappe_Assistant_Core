@@ -62,18 +62,34 @@ function fillsRange(range, rows) {
 	return rows.every((row) => Array.isArray(row?.values) && row.values.length === c1 - c0);
 }
 
+const isEmpty = (value) =>
+	value === undefined || value === null || value === "" || (typeof value === "object" && Object.keys(value).length === 0);
+
+// A masked field a cell leaves out, or sets empty, is cleared in that cell; `*` clears every field an
+// empty cell does not set.
+function cellClears(cell, fields) {
+	const own = isObject(cell) ? cell : {};
+	if (fields === "*") return Object.values(own).every(isEmpty);
+	return fields.split(",").some((field) => isEmpty(own[field.trim().split(".")[0]]));
+}
+
 /**
- * `{fields, range}` when a Sheets cell request clears content through its `fields` mask, else null.
- * updateCells writes its rows and clears the named fields in every other cell of its `range`
- * (all of it when it has no rows); repeatCell clears each named field its `cell` does not carry,
- * and `*` clears everything. A `start` (not a range) writes only its rows. appendCells never clears.
+ * `{fields, range, ofRange}` when a Sheets cell request clears content through its `fields` mask,
+ * else null. updateCells writes its rows and clears the named fields in every other cell of its
+ * `range` (all of it with no rows; `ofRange`), and in any written cell that leaves a named field out
+ * or empty; repeatCell clears each named field its `cell` leaves out or empty, and `*` clears
+ * everything. appendCells never clears.
  */
 export function clearedRange(type, body) {
 	const fields = String(body.fields ?? "").trim();
-	if (!fields || !isObject(body.range)) return null;
-	if (type === "updateCells") return fillsRange(body.range, body.rows) ? null : { fields, range: body.range };
-	if (type !== "repeatCell") return null;
-	const cell = isObject(body.cell) ? body.cell : {};
-	const missing = fields === "*" || fields.split(",").some((field) => !Object.hasOwn(cell, field.trim().split(".")[0]));
-	return missing ? { fields, range: body.range } : null;
+	if (!fields || (type !== "updateCells" && type !== "repeatCell")) return null;
+	const range = isObject(body.range) ? body.range : null;
+	if (type === "repeatCell") {
+		return fields === "*" || cellClears(body.cell, fields) ? { fields, range, ofRange: Boolean(range) } : null;
+	}
+	const rows = Array.isArray(body.rows) ? body.rows : [];
+	const cells = rows.flatMap((row) => (Array.isArray(row?.values) ? row.values : []));
+	const covered = range ? fillsRange(range, body.rows) : true;
+	if (!covered) return { fields, range, ofRange: true };
+	return cells.some((cell) => cellClears(cell, fields)) ? { fields, range, ofRange: false } : null;
 }
