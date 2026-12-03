@@ -44,7 +44,8 @@ describe("postcssShadowHost", () => {
 	});
 });
 
-describe("frappe-ui styles in the widget build", () => {
+// These compile Tailwind, which took over the 5 s default under load: an explicit allowance.
+describe("frappe-ui styles in the widget build", { timeout: 30_000 }, () => {
 	const FRONTEND = resolve(process.cwd());
 	const compile = async (file) => {
 		const path = resolve(FRONTEND, "src/styles", file);
