@@ -1,5 +1,5 @@
 import { mount } from "@vue/test-utils";
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect } from "vitest";
 
 import InputToolbar from "@/components/chat/InputToolbar.vue";
 import AutoApproveNotice from "@/components/chat/AutoApproveNotice.vue";
@@ -32,6 +32,19 @@ describe("the composer's auto-approve switch", () => {
 		const title = toggle(toolbar({ autoApproveAvailable: true, autoApprove: true })).attributes("title");
 		expect(title).toContain("everyday changes to this site's records run without asking");
 		expect(title).toContain("Connected apps follow their access level in Connections.");
+	});
+
+	describe("when the page has a translation dictionary", () => {
+		afterEach(() => {
+			delete window.__;
+		});
+
+		it("translates the switch's name and label", () => {
+			window.__ = (text) => `T:${text}`;
+			const button = toggle(toolbar({ autoApproveAvailable: true, autoApprove: false }));
+			expect(button.attributes("aria-label")).toBe("T:Toggle auto-approve");
+			expect(button.find(".pill-label").text()).toBe("T:Auto-approve");
+		});
 	});
 
 	it("stays usable while the assistant is answering, and waits while a flip is saving", () => {
