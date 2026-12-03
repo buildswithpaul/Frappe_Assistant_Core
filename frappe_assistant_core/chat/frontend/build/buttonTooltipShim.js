@@ -1,11 +1,11 @@
 /**
- * Stands in, in the Desk widget build only, for the reka-ui tooltip parts frappe-ui's Button imports.
- * Button renders them only when given a `tooltip` prop, which no card passes; bundling the real ones
- * costs the widget about 27 kB gzip. Rendering a stand-in throws so a future `tooltip` fails loudly.
+ * Stands in, in the SPA and Desk widget builds, for the reka-ui tooltip parts frappe-ui's Button imports.
+ * Button renders them only when given a `tooltip` prop, which no FAC Button passes; bundling the real
+ * ones costs each build about 25 kB gzip, and in the SPA they load with the chat's first screen. Rendering a stand-in throws so a future `tooltip` fails loudly.
  */
 import { defineComponent } from "vue";
 
-const MESSAGE = "tooltip prop is not supported on frappe-ui Button in the Desk widget";
+const MESSAGE = "tooltip prop is not supported on frappe-ui Button in FAC Chat or the Desk widget";
 
 function unsupported(name) {
 	return defineComponent({

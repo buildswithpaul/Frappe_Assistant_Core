@@ -6,6 +6,7 @@ import frappeui from "frappe-ui/vite";
 import { VitePWA } from "vite-plugin-pwa";
 import { fsAllow } from "./build/fsAllow.js";
 import { keepFirstScreen } from "./build/pwaPrecache.js";
+import { buttonTooltipShim } from "./build/buttonTooltipPlugin.js";
 
 const OUT_DIR = resolve(import.meta.dirname, "../../public/chat/spa");
 const SPA_BASE = "/assets/frappe_assistant_core/chat/spa/";
@@ -28,6 +29,9 @@ export default defineConfig({
 				baseUrl: SPA_BASE,
 			},
 		}),
+		// No FAC Button takes a tooltip (src/ui/noButtonTooltip.spec.js): keep reka-ui's tooltip, about
+		// 25 kB gzip, out of the chat view's first screen. vitest keeps the real one.
+		buttonTooltipShim(),
 		vue(),
 		// Installable app (PWA), following Raven's setup. The manifest and offline page
 		// are static files in public/; the worker is src/sw.js, served at /copilot/sw.js

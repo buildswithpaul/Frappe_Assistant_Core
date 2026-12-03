@@ -2,9 +2,9 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-// The widget build stubs Button's tooltip (build/buttonTooltipShim.js), so a card must never ask for one.
+// The SPA and widget builds both stub Button's tooltip (build/buttonTooltipShim.js), so no Button
+// anywhere in src may ask for one.
 const SRC = resolve(process.cwd(), "src");
-const ROOTS = ["components/chat", "widget", "ui"];
 // A <Button ...> opening tag that carries `tooltip` or `:tooltip` as an attribute.
 const BUTTON_TOOLTIP = /<Button\b(?:[^>"']|"[^"]*"|'[^']*')*?\s:?tooltip(?=[\s=/>])/;
 
@@ -25,9 +25,9 @@ describe("no tooltip on a frappe-ui Button", () => {
 		expect(BUTTON_TOOLTIP.test('<Button class="tooltip-like" @click="f">')).toBe(false);
 	});
 
-	it("keeps tooltip off every Button in chat, widget and ui templates", () => {
-		const files = ROOTS.flatMap((root) => vueFiles(join(SRC, root)));
-		expect(files.length).toBeGreaterThan(10);
+	it("keeps tooltip off every Button in src", () => {
+		const files = vueFiles(SRC);
+		expect(files.length).toBeGreaterThan(300);
 		const offenders = files.filter((f) => BUTTON_TOOLTIP.test(readFileSync(f, "utf8")));
 		expect(offenders).toEqual([]);
 	});
