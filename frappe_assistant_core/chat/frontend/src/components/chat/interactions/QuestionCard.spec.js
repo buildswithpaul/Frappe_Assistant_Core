@@ -155,8 +155,9 @@ describe("QuestionCard confirm inside a group", () => {
 describe("QuestionCard on frappe-ui", () => {
 	it("renders option pills as Buttons: picked is solid and pressed, the rest subtle", async () => {
 		const wrapper = mountSingleSelect();
-		const pills = () => wrapper.findAllComponents(Button).filter((b) => b.classes().includes("pill"));
-		expect(pills()).toHaveLength(4);
+		const pills = () =>
+			wrapper.findAllComponents(Button).filter((b) => b.classes().includes("pill") && !b.classes().includes("pill-custom"));
+		expect(pills()).toHaveLength(3);
 		for (const pill of pills()) {
 			expect(pill.props("variant")).toBe("subtle");
 		}
@@ -236,5 +237,18 @@ describe("QuestionCard inside the frappe-ui scope", () => {
 		const block = { question: "Pick", options: ["Amount", "Date"] };
 		const wrapper = mount(QuestionCard, { props: { block, interactionType } });
 		expect(wrapper.find(".question-block").classes()).toContain(FUI_SCOPE);
+	});
+});
+
+describe("QuestionCard's write-your-own pill", () => {
+	// It must not pass for one of the canned answers: a dashed outline and a pencil set it apart.
+	it("is an outline Button with a pencil before its label", () => {
+		const wrapper = mountSingleSelect();
+		const custom = wrapper.findAllComponents(Button).find((b) => b.classes().includes("pill-custom"));
+		expect(custom.props("variant")).toBe("outline");
+		const icon = custom.find("svg.pill-custom-icon");
+		expect(icon.exists()).toBe(true);
+		expect(icon.attributes("aria-hidden")).toBe("true");
+		expect(custom.text()).toBe("Type a different answer");
 	});
 });

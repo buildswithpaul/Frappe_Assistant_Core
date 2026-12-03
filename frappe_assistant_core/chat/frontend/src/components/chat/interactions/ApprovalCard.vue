@@ -66,7 +66,7 @@
 			<Button
 				v-if="message.blockedReason.value !== null"
 				class="ql-btn-reject"
-				variant="subtle"
+				:variant="secondaryVariant"
 				:disabled="submitting"
 				@click="handleReject"
 			>
@@ -76,7 +76,7 @@
 			<template v-else>
 				<Button
 					class="ql-btn-reject"
-					variant="subtle"
+					:variant="secondaryVariant"
 					:disabled="submitting"
 					:loading="clicked === 'reject' && submitting"
 					@click="handleReject"
@@ -144,6 +144,8 @@ const frame = computed(() => frameFor(props.block, message.preview.value));
 const canGoAhead = computed(() => !message.failed.value && message.blockedReason.value === null);
 const offerTrust = computed(() => trustAllowed.value && canGoAhead.value);
 const trustText = computed(() => trustLabelFor(props.block));
+// A preview card's action bar is the subtle fill itself: its secondary takes an outline to read as a button.
+const secondaryVariant = computed(() => (frame.value.kind ? "outline" : "subtle"));
 const isImport = computed(() => baseToolName(props.block.tool_name) === "start_import");
 const isOpeningBalances = computed(() => baseToolName(props.block.tool_name) === "import_opening_balances");
 
@@ -217,6 +219,12 @@ function handleReject() {
 
 .decided-batch {
 	color: var(--ql-text-secondary);
+}
+
+/* The outlined secondary on a preview card's subtle bar: frappe-ui's outline border is too faint there
+   (about 1.1:1), the control edge reads as a button. */
+.ix-preview .ql-btn-reject {
+	border-color: var(--outline-gray-4);
 }
 </style>
 

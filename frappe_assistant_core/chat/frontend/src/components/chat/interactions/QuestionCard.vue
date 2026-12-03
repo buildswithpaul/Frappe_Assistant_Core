@@ -21,10 +21,17 @@
 			     label like "Something else — I'll type the exact dates" verbatim. -->
 			<Button
 				class="pill pill-custom"
-				variant="subtle"
+				variant="outline"
 				:disabled="locked"
 				@click="showCustom = true"
 			>
+				<!-- The pencil PageWritePrompt uses: this pill writes an answer rather than picking one. -->
+				<template #prefix>
+					<svg class="pill-custom-icon" viewBox="0 0 24 24" aria-hidden="true">
+						<path d="M12 20h9" />
+						<path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+					</svg>
+				</template>
 				{{ __("Type a different answer") }}
 			</Button>
 		</div>
@@ -258,6 +265,22 @@ watch(showCustom, (open) => {
 .option-pills .pill :deep(.truncate) {
 	white-space: normal;
 	text-align: start;
+}
+
+/* Write your own: dashed, with a pencil, so it never passes for one of the canned answers. */
+.option-pills .pill-custom {
+	border-style: dashed;
+	border-color: var(--outline-gray-4);
+}
+
+.pill-custom-icon {
+	width: 14px;
+	height: 14px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.8;
+	stroke-linecap: round;
+	stroke-linejoin: round;
 }
 
 .pill.selected::before {
