@@ -106,6 +106,8 @@ ERPNext (and Frappe in general) computes derived fields — row `amount`, parent
 
 ## Updating many records
 
+For one record send only `name` and `data`. Empty `names`, `records` or `name` (`[]`, `""`, `null`) count as not sent, so a model that fills every schema key still gets a single update. Two forms with real values are refused: "Pass 'name' for one record or 'names' or 'records' for several; omit the other."
+
 Same change to every record:
 
 ```json
