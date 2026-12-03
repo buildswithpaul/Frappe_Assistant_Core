@@ -34,12 +34,12 @@
 		</div>
 
 		<template #actions>
-			<button class="ql-btn ql-btn-reject ql-btn-ghost" :disabled="locked" @click="emit('ask-for-changes')">
+			<Button class="ql-btn-reject" variant="subtle" :disabled="locked" @click="askForChanges">
 				{{ __("Ask for changes") }}
-			</button>
-			<button class="ql-btn ql-btn-approve" :disabled="locked" @click="approve">
+			</Button>
+			<Button class="ql-btn-approve" variant="solid" theme="gray" :disabled="locked" @click="approve">
 				{{ __("Approve plan") }}
-			</button>
+			</Button>
 		</template>
 	</InteractionShell>
 </template>
@@ -48,10 +48,12 @@
 import { computed } from "vue";
 
 import { __ } from "@/utils/i18n";
+import { Button } from "@/ui/fui";
 import { setupRisk, siteApp } from "./approvalFrame";
 import { actionLabel, approvalResponses, changeRecord, groupChanges, planOf } from "./buildPlan";
 import InteractionShell from "./InteractionShell.vue";
 import MockupFrame from "./mockup/MockupFrame.vue";
+import { useDecisionClaim } from "./useDecisionClaim";
 
 const props = defineProps({
 	block: { type: Object, required: true },
@@ -73,8 +75,16 @@ const countLabel = computed(() => {
 	return n === 1 ? __("1 change") : __("{0} changes", [n]);
 });
 
+const claimDecision = useDecisionClaim();
+
 function approve() {
+	if (!claimDecision()) return;
 	emit("approve", props.block.id, approvalResponses(props.block));
+}
+
+function askForChanges() {
+	if (!claimDecision()) return;
+	emit("ask-for-changes");
 }
 </script>
 
@@ -160,3 +170,5 @@ function approve() {
 	width: 100%;
 }
 </style>
+
+<style scoped src="./decisionButtons.css"></style>

@@ -101,7 +101,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, ref } from "vue";
+import { computed, ref } from "vue";
 import { __ } from "@/utils/i18n";
 import { Button, Checkbox } from "@/ui/fui";
 import { baseToolName, canTrust } from "@/utils/toolNames";
@@ -114,6 +114,7 @@ import ApprovalPreview from "./preview/ApprovalPreview.vue";
 import MessagePreview from "./preview/MessagePreview.vue";
 import { frameFor, trustLabelFor } from "./approvalFrame";
 import { documentCount } from "./helpers";
+import { useDecisionClaim } from "./useDecisionClaim";
 import { useMessagePreview } from "./useMessagePreview";
 
 const props = defineProps({
@@ -177,14 +178,7 @@ function respond(response) {
 	return (props.block.interrupts || []).map((i) => ({ interruptId: i.id, response }));
 }
 
-// Two clicks in one tick land before the parent re-renders `submitting`; only the first decides.
-let decisionSent = false;
-function claimDecision() {
-	if (decisionSent) return false;
-	decisionSent = true;
-	nextTick(() => (decisionSent = false));
-	return true;
-}
+const claimDecision = useDecisionClaim();
 
 function handleApprove(trustLevel) {
 	if (!claimDecision()) return;
@@ -224,32 +218,6 @@ function handleReject() {
 .decided-batch {
 	color: var(--ql-text-secondary);
 }
-
-/* interactionButtons.css still styles the .ql-btn-approve/.ql-btn-reject hooks (Task 8 deletes it).
-   Its border and hover colours would paint over the frappe-ui Button's own, so restate those. */
-.ql-btn-approve,
-.ql-btn-reject {
-	border: 0;
-}
-
-.ql-btn-approve:hover:not(:disabled) {
-	background: var(--surface-gray-9);
-}
-
-.ql-btn-approve.is-destructive:hover:not(:disabled) {
-	background: var(--surface-red-8);
-}
-
-.ql-btn-reject:hover:not(:disabled) {
-	color: var(--ink-gray-8);
-	background: var(--surface-gray-3);
-}
-
-/* Narrow cards (phone, Desk widget): the stacked decision buttons fill the width. */
-@container (max-width: 420px) {
-	.ql-btn-approve,
-	.ql-btn-reject {
-		width: 100%;
-	}
-}
 </style>
+
+<style scoped src="./decisionButtons.css"></style>
