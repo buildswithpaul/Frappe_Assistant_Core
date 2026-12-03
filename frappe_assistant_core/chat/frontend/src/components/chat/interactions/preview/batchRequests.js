@@ -4,8 +4,10 @@
  * key, its type, as the Google MCP tool definitions (update_doc, update_spreadsheet,
  * update_presentation) document them. A type this table doesn't know reads as its own name in words.
  *
- * A sentence quotes the user's text short; any text it cut is also given whole (`full`), and any
- * link a request sets is named by its whole address, so nothing the batch writes is hidden.
+ * A sentence quotes the user's text short; any text it cut is also given whole (`full`), any
+ * link a request sets is named by its whole address, and the value of every cell a Sheets request
+ * writes is given too (a formula said as a formula, its addresses as links), so nothing the batch
+ * writes is hidden.
  *
  * Part of ApprovalPreview's lazy chunk, so its table stays out of the chat's first screen.
  */
@@ -33,6 +35,32 @@ function linksIn(value, found = new Set(), depth = 0) {
 	if (isObject(value.link)) [value.link.url, value.link.uri].filter(hasText).forEach((url) => found.add(url));
 	Object.values(value).forEach((child) => linksIn(child, found, depth + 1));
 	return found;
+}
+
+const URL_IN_FORMULA = /https?:\/\/[^\s"')]+/g;
+// A request writes cells only through these, each giving the cells it carries.
+const rowCells = (body) => (Array.isArray(body.rows) ? body.rows.flatMap((row) => row?.values ?? []) : []);
+const CELLS = { updateCells: rowCells, appendCells: rowCells, repeatCell: (body) => [body.cell] };
+// The most cell values listed in full before a count of the rest.
+const MAX_CELLS = 20;
+
+// What a cell is given as: a formula says it is one, since it runs when the sheet opens.
+function cellText(cell) {
+	const value = isObject(cell) ? cell.userEnteredValue : null;
+	if (!isObject(value)) return null;
+	if (hasText(value.formulaValue)) return __("Formula: {0}", [value.formulaValue]);
+	const plain = [value.stringValue, value.numberValue, value.boolValue].find((v) => v !== undefined && v !== null && v !== "");
+	return plain === undefined ? null : String(plain);
+}
+
+// Every cell value a request writes, whole, capped with a count; its formulas' web addresses.
+function cellsOf(type, body) {
+	const cells = Object.hasOwn(CELLS, type) ? CELLS[type](body) : [];
+	const texts = cells.map(cellText).filter((text) => text !== null);
+	const full = texts.slice(0, MAX_CELLS);
+	if (texts.length > MAX_CELLS) full.push(__("… and {0} more cells", [texts.length - MAX_CELLS]));
+	const urls = cells.flatMap((cell) => String(cell?.userEnteredValue?.formulaValue ?? "").match(URL_IN_FORMULA) ?? []);
+	return { full, urls };
 }
 
 const named = (text, withName, without) => (hasText(text) ? withName(text) : without());
@@ -112,7 +140,9 @@ export function describeRequests(requests) {
 		let text;
 		if (boxText !== null) text = __("Add a text box “{0}”", [q(boxText)]);
 		else text = Object.hasOwn(DESCRIBE, type) ? DESCRIBE[type](body, q) : fieldLabel(type);
-		const links = [...linksIn(body)];
+		const cells = cellsOf(type, body);
+		full.push(...cells.full);
+		const links = [...new Set([...linksIn(body), ...cells.urls])];
 		if (links.length) text = __("{0}, linking to {1}", [text, links.join(", ")]);
 		return { text, full };
 	});
