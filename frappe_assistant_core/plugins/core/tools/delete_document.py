@@ -26,7 +26,7 @@ from frappe import _, _lt
 
 from frappe_assistant_core.core.base_tool import BaseTool, exception_message, one_line
 
-from .batch import MODE_SCHEMA, batch_refusal, one_or_many_error, provided_keys, run_batch
+from .batch import MODE_SCHEMA, batch_refusal, one_or_many_error, record_forms, run_batch
 
 
 class DocumentDelete(BaseTool):
@@ -73,15 +73,6 @@ class DocumentDelete(BaseTool):
             "required": ["doctype"],
         }
 
-    @staticmethod
-    def _forms(arguments: Dict[str, Any]) -> list:
-        """Which of 'name' and 'names' this call uses. ``names == [name]`` is one record: a
-        model that sends every schema key repeats the name there."""
-        forms = provided_keys(arguments, ("name", "names"))
-        if forms == ["name", "names"] and arguments["names"] == [arguments["name"]]:
-            return ["name"]
-        return forms
-
     def confirmation(self, arguments: Dict[str, Any]) -> Optional[str]:
         """Always asks: a delete can't be undone."""
         if not isinstance(arguments, dict):
@@ -89,7 +80,7 @@ class DocumentDelete(BaseTool):
         doctype, name, names = arguments.get("doctype"), arguments.get("name"), arguments.get("names")
         if not (isinstance(doctype, str) and doctype.strip()):
             return None
-        forms = self._forms(arguments)
+        forms = record_forms(arguments, ("name", "names"))
         if len(forms) != 1:
             return None
         if forms == ["names"]:
@@ -108,7 +99,7 @@ class DocumentDelete(BaseTool):
         """Delete one document, or several from ``names``"""
         doctype = arguments.get("doctype")
         force = arguments.get("force", False)
-        forms = self._forms(arguments)
+        forms = record_forms(arguments, ("name", "names"))
         if len(forms) != 1:
             return one_or_many_error(doctype, "'names'")
 
