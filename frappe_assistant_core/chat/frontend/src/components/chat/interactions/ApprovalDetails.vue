@@ -20,15 +20,16 @@
 				<span v-if="!showAllFields" class="field-more" data-test="field-more">
 					{{ __("+ {0} more", [fieldSplit.overflowCount]) }}
 				</span>
-				<button
-					type="button"
+				<Button
 					data-test="field-toggle"
 					class="field-toggle"
+					variant="ghost"
+					size="xs"
 					:aria-expanded="String(showAllFields)"
 					@click="showAllFields = !showAllFields"
 				>
 					{{ showAllFields ? __("Hide fields") : __("Show all fields") }}
-				</button>
+				</Button>
 			</template>
 		</div>
 		<div v-if="codeRows.length || storedLiveRows.length" class="code-stack">
@@ -96,6 +97,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { __ } from "@/utils/i18n";
+import { Button } from "@/ui/fui";
 import { fieldLabel } from "@/utils/toolLabel";
 import ApprovalNotes from "./ApprovalNotes.vue";
 import ChildTable from "./ChildTable.vue";
@@ -312,24 +314,11 @@ function previousCode(key) {
 	align-self: start;
 }
 
+
+
+
 .field-toggle {
 	justify-self: start;
-	background: transparent;
-	border: none;
-	padding: 0;
-	font: inherit;
-	color: var(--ql-accent);
-	cursor: pointer;
-}
-
-.field-toggle:hover {
-	color: var(--ql-accent-hover);
-}
-
-.field-toggle:focus-visible {
-	outline: 2px solid var(--ql-accent);
-	outline-offset: 2px;
-	border-radius: 4px;
 }
 
 .raw-edits {

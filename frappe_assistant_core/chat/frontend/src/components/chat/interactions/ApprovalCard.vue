@@ -42,51 +42,58 @@
 			</div>
 			<template v-else>
 				<!-- A B card's quiet way out: the composer, to say what to change instead -->
-				<button
+				<Button
 					v-if="frame.kind && canGoAhead"
-					type="button"
 					class="change-in-chat"
+					variant="ghost"
+					size="sm"
 					data-test="change-in-chat"
 					@click="emit('ask-for-changes')"
 				>
 					{{ __("Change it in chat") }}
-				</button>
-				<label v-if="offerTrust" class="trust-choice">
-					<input v-model="dontAskAgain" type="checkbox" :disabled="submitting || message.loading.value" />
-					{{ trustText }}
-				</label>
+				</Button>
+				<Checkbox
+					v-if="offerTrust"
+					v-model="dontAskAgain"
+					class="trust-choice"
+					:label="trustText"
+					:disabled="submitting || message.loading.value"
+				/>
 			</template>
 		</template>
 
 		<template v-if="!hasDecision" #actions>
-			<button
+			<Button
 				v-if="message.blockedReason.value !== null"
-				class="ql-btn ql-btn-reject"
+				class="ql-btn-reject"
+				variant="subtle"
 				:disabled="submitting"
 				@click="handleReject"
 			>
 				{{ __("Dismiss") }}
-			</button>
+			</Button>
 
 			<template v-else>
-				<button
-					class="ql-btn ql-btn-reject ql-btn-ghost"
+				<Button
+					class="ql-btn-reject"
+					variant="subtle"
 					:disabled="submitting"
-					:aria-busy="clicked === 'reject' && submitting ? 'true' : null"
+					:loading="clicked === 'reject' && submitting"
 					@click="handleReject"
 				>
 					{{ frame.secondaryVerb }}
-				</button>
-				<button
+				</Button>
+				<Button
 					v-if="!message.failed.value"
-					class="ql-btn ql-btn-approve"
-					:class="{ 'ql-btn-danger': frame.destructive }"
+					class="ql-btn-approve"
+					variant="solid"
+					:theme="frame.destructive ? 'red' : 'gray'"
 					:disabled="submitting || message.loading.value || codeLoading"
-					:aria-busy="clicked === 'approve' && submitting ? 'true' : null"
+					:loading="clicked === 'approve' && submitting"
 					@click="handleApprove(dontAskAgain && trustAllowed ? 'trust' : 'approve')"
 				>
 					{{ approveLabel }}
-				</button>
+				</Button>
 			</template>
 		</template>
 	</InteractionShell>
@@ -95,6 +102,7 @@
 <script setup>
 import { computed, ref } from "vue";
 import { __ } from "@/utils/i18n";
+import { Button, Checkbox } from "@/ui/fui";
 import { baseToolName, canTrust } from "@/utils/toolNames";
 import ApprovalDetails from "./ApprovalDetails.vue";
 import ImportApprovalSummary from "./ImportApprovalSummary.vue";
@@ -205,45 +213,23 @@ function handleReject() {
 	color: var(--ql-text-secondary);
 }
 
-.change-in-chat {
-	padding: 0;
-	border: none;
-	background: transparent;
-	font: inherit;
-	font-size: 12.5px;
-	color: var(--ql-accent);
-	cursor: pointer;
+/* interactionButtons.css still styles the .ql-btn-approve/.ql-btn-reject hooks (Task 8 deletes it).
+   Its border and hover colours would paint over the frappe-ui Button's own, so restate those. */
+.ql-btn-approve,
+.ql-btn-reject {
+	border: 0;
 }
 
-.change-in-chat:hover {
-	color: var(--ql-accent-hover);
-	text-decoration: underline;
+.ql-btn-approve:hover:not(:disabled) {
+	background: var(--surface-gray-9);
 }
 
-.change-in-chat:focus-visible {
-	outline: 2px solid var(--ql-accent);
-	outline-offset: 2px;
-	border-radius: 4px;
+.ql-btn-approve.bg-surface-red-7:hover:not(:disabled) {
+	background: var(--surface-red-8);
 }
 
-.trust-choice {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	font-size: 12.5px;
-	color: var(--ql-text-secondary);
-	cursor: pointer;
-}
-
-.trust-choice input {
-	margin: 0;
-	width: 14px;
-	height: 14px;
-	accent-color: var(--ql-accent);
-}
-
-.trust-choice:has(input:disabled) {
-	cursor: default;
-	opacity: 0.6;
+.ql-btn-reject:hover:not(:disabled) {
+	color: var(--ink-gray-8);
+	background: var(--surface-gray-3);
 }
 </style>

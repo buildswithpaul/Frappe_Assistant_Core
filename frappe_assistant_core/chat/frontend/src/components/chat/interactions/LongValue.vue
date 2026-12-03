@@ -2,9 +2,9 @@
 	<span class="long-value">
 		<span v-if="!open" class="value-preview">{{ previewText(value) }}</span>
 		<pre v-else class="value-full" :class="{ 'value-code': code }">{{ value }}</pre>
-		<button type="button" class="value-toggle" :aria-expanded="String(open)" @click="open = !open">
+		<Button class="value-toggle" variant="ghost" size="xs" :aria-expanded="String(open)" @click="open = !open">
 			{{ open ? __("Show less") : __("Show all") }}
-		</button>
+		</Button>
 	</span>
 </template>
 
@@ -13,6 +13,7 @@
 // What isn't shown can't be approved, so nothing is cut without a way to see the rest.
 import { ref } from "vue";
 import { __ } from "@/utils/i18n";
+import { Button } from "@/ui/fui";
 import { previewText } from "./helpers";
 
 defineProps({
@@ -56,17 +57,5 @@ const open = ref(false);
 	font-size: 11px;
 }
 
-.value-toggle {
-	background: transparent;
-	border: none;
-	padding: 0;
-	font-size: 11px;
-	font-weight: 400;
-	color: var(--ql-accent);
-	cursor: pointer;
-}
 
-.value-toggle:hover {
-	color: var(--ql-accent-hover);
-}
 </style>

@@ -20,6 +20,7 @@ vi.mock("@/api/client", () => ({
 
 import ApprovalCard from "@/components/chat/interactions/ApprovalCard.vue";
 import CodePreview from "@/components/chat/interactions/CodePreview.vue";
+import { Button, Checkbox } from "@/ui/fui";
 import { GMAIL_SEND_FULL, INVOICE_RECORD, TODO_RECORD } from "@/components/chat/interactions/preview/previews.testdata";
 
 const interrupts = [{ id: "i1", reason: { type: "approval" } }];
@@ -37,6 +38,9 @@ function emailBlock(input = {}) {
 function buttons(wrapper) {
 	return wrapper.findAll(".ix-actions-end button").map((b) => b.text());
 }
+
+// The frappe-ui Button whose rendered <button> matches.
+const fuiButton = (wrapper, matches) => wrapper.findAllComponents(Button).find(matches);
 
 // A change row as a person reads it: "Status Open → Closed", or "Status → Closed" with no value now.
 const rowText = (row) =>
@@ -220,7 +224,7 @@ describe("ApprovalCard frame for a connected app", () => {
 		const block = { id: "d1", tool_name: "delete_document", input: { doctype: "Sales Invoice", name: "ACC-SINV-1" }, interrupts };
 		const wrapper = mount(ApprovalCard, { props: { block } });
 		expect(buttons(wrapper)).toEqual(["Keep it", "Delete invoice"]);
-		expect(wrapper.find(".ql-btn-approve").classes()).toContain("ql-btn-danger");
+		expect(fuiButton(wrapper, (b) => b.classes().includes("ql-btn-approve")).props("theme")).toBe("red");
 		expect(wrapper.find(".ix-card").classes()).toContain("ix-destructive");
 		expect(wrapper.find('[data-test="ix-app"]').text()).toContain(window.location.hostname);
 	});
@@ -1597,5 +1601,69 @@ describe("ApprovalCard opening a dormant DocType", () => {
 		const empty = card("create_document", { doctype: "Custom DocPerm", data: { parent: "Plain", role: "Employee" } });
 		await flushPromises();
 		expect(empty.find('[data-test="opening-code"]').exists()).toBe(false);
+	});
+});
+
+// The decision controls are frappe-ui components. The mount has no router plugin, as in the Desk widget.
+describe("ApprovalCard on frappe-ui controls", () => {
+	const deleteBlock = { id: "d1", tool_name: "delete_document", input: { doctype: "ToDo", name: "TD-1" }, interrupts };
+	const gmailFull = {
+		id: "g3",
+		tool_name: "gmail_send_message",
+		app: "Gmail",
+		app_tool: "send_message",
+		required: ["to"],
+		input: GMAIL_SEND_FULL,
+		interrupts: [{ id: "i1", reason: { type: "approval", app: "Gmail", app_tool: "send_message", required: ["to"] } }],
+	};
+	const plainBlock = { id: "u1", tool_name: "update_document", input: { doctype: "ToDo", name: "TD-1", data: { status: "Closed" } }, interrupts };
+
+	it("approve is a solid Button and reject a subtle one, each hook on the <button> itself", () => {
+		const wrapper = mount(ApprovalCard, { props: { block: plainBlock } });
+		expect(wrapper.find("button.ql-btn-approve").exists()).toBe(true);
+		expect(wrapper.find("button.ql-btn-reject").exists()).toBe(true);
+		const approve = fuiButton(wrapper, (b) => b.classes().includes("ql-btn-approve"));
+		const reject = fuiButton(wrapper, (b) => b.classes().includes("ql-btn-reject"));
+		expect(approve.props("variant")).toBe("solid");
+		expect(approve.props("theme")).toBe("gray");
+		expect(reject.props("variant")).toBe("subtle");
+	});
+
+	it("a delete's primary has the red theme", () => {
+		const wrapper = mount(ApprovalCard, { props: { block: deleteBlock } });
+		expect(fuiButton(wrapper, (b) => b.classes().includes("ql-btn-approve")).props("theme")).toBe("red");
+	});
+
+	it("the trust toggle is a frappe-ui Checkbox", () => {
+		const wrapper = mount(ApprovalCard, { props: { block: plainBlock } });
+		expect(wrapper.findComponent(Checkbox).exists()).toBe(true);
+		expect(wrapper.find(".trust-choice input[type=checkbox]").exists()).toBe(true);
+	});
+
+	it("Change it in chat is a ghost Button that keeps its data-test", () => {
+		const wrapper = mount(ApprovalCard, { props: { block: gmailFull } });
+		const change = fuiButton(wrapper, (b) => b.attributes("data-test") === "change-in-chat");
+		expect(change.element.tagName).toBe("BUTTON");
+		expect(change.props("variant")).toBe("ghost");
+	});
+
+	it("while submitting both buttons are disabled and a second click emits nothing", async () => {
+		const wrapper = mount(ApprovalCard, { props: { block: plainBlock } });
+		await wrapper.find(".ql-btn-approve").trigger("click");
+		await wrapper.setProps({ submitting: true });
+		expect(wrapper.find(".ql-btn-approve").attributes("disabled")).toBeDefined();
+		expect(wrapper.find(".ql-btn-reject").attributes("disabled")).toBeDefined();
+		await wrapper.find(".ql-btn-approve").trigger("click");
+		await wrapper.find(".ql-btn-reject").trigger("click");
+		expect(wrapper.emitted("approve")).toHaveLength(1);
+		expect(wrapper.emitted("reject")).toBeUndefined();
+	});
+
+	it("a detail toggle is a ghost Button keeping its class, data-test and aria-expanded", () => {
+		const wrapper = mount(ApprovalCard, { props: { block: { id: "m1", tool_name: "create_document", input: { doctype: "ToDo", data: Object.fromEntries("abcdefghij".split("").map((k) => [`field_${k}`, k])) }, interrupts } } });
+		const toggle = fuiButton(wrapper, (b) => b.attributes("data-test") === "field-toggle");
+		expect(toggle.props("variant")).toBe("ghost");
+		expect(toggle.classes()).toContain("field-toggle");
+		expect(toggle.attributes("aria-expanded")).toBe("false");
 	});
 });
