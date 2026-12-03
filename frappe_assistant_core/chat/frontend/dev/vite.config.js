@@ -3,14 +3,24 @@
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 import { resolve } from "path";
+import { fsAllow } from "../build/fsAllow.js";
+
+const FRONTEND = resolve(import.meta.dirname, "..");
 
 export default defineConfig({
-	root: resolve(import.meta.dirname, ".."),
-	plugins: [vue()],
+	root: FRONTEND,
+	// Widget mode styles the cards with the built widget sheet, whose scoped rules carry production
+	// scope ids (file path + source). The same generator here makes the dev ids match them.
+	plugins: [vue({ features: { componentIdGenerator: "filepath-source" } })],
 	resolve: {
-		alias: {
-			"@": resolve(import.meta.dirname, "../src"),
-		},
+		alias: [
+			{ find: /^@\/api\/client$/, replacement: resolve(import.meta.dirname, "mockApi.js") },
+			{ find: /^@fui\//, replacement: resolve(FRONTEND, "node_modules/frappe-ui/src/components") + "/" },
+			{ find: /^@\//, replacement: resolve(FRONTEND, "src") + "/" },
+		],
 	},
-	server: { strictPort: true },
+	server: {
+		strictPort: true,
+		fs: { allow: [...fsAllow, resolve(FRONTEND, "../../public/chat/widget-app")] },
+	},
 });
