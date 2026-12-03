@@ -26,6 +26,9 @@ const CODES = {
 		"complexity",
 		"reasoning_heavy",
 		"thinking_capability",
+		"prior_tool_error",
+		"prior_turn_stopped",
+		"user_correction",
 	],
 	CEILING_SOURCES: ["plan", "posture", "none"],
 	PICK_REASONS: [
@@ -123,6 +126,26 @@ describe("the catalogue is closed and complete", () => {
 			expect(Object.keys(MAPS[name]).sort()).toEqual([...codes].sort());
 		});
 	}
+});
+
+describe("the turn after trouble says why it moved up", () => {
+	it.each([
+		["prior_tool_error", "the last turn hit an error"],
+		["prior_turn_stopped", "you stopped the last turn"],
+		["user_correction", "you corrected the last turn"],
+	])("%s reads as a reason in the headline", (code, phrase) => {
+		const r = receipt({ floor: { tier: "Standard", reasons: [code] } });
+
+		expect(routingHeadline(r, "Sonnet 4.6")).toBe(`Standard, because ${phrase}.`);
+	});
+
+	it("shows the first reason the member can read when trouble comes with another", () => {
+		const r = receipt({
+			floor: { tier: "Standard", reasons: ["prior_tool_error", "attachment_document"] },
+		});
+
+		expect(routingHeadline(r, "Sonnet 4.6")).toContain("the last turn hit an error");
+	});
 });
 
 describe("hasRouting", () => {

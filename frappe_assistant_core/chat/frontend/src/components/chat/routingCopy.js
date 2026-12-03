@@ -21,6 +21,17 @@ export const FLOOR_REASONS = {
 	complexity: "the request needed more reasoning",
 	reasoning_heavy: "the task was analysis-heavy",
 	thinking_capability: "Thinking was on and needed a model that supports it",
+	// Read as "Standard, because ...", after a turn that went wrong. Getters, so
+	// the text is translated when it is shown, not when this module loads.
+	get prior_tool_error() {
+		return __("the last turn hit an error");
+	},
+	get prior_turn_stopped() {
+		return __("you stopped the last turn");
+	},
+	get user_correction() {
+		return __("you corrected the last turn");
+	},
 };
 
 export const CEILING_SOURCES = {
