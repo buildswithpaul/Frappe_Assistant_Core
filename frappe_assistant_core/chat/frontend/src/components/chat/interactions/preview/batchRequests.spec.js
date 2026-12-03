@@ -27,7 +27,7 @@ describe("describeRequests", () => {
 
 	it("names a request type it doesn't know by its own name, and skips what isn't a request", () => {
 		expect(describeRequests([{ updateEmbeddedObjectBorder: { objectId: 1 } }, null, "x", {}])).toEqual([
-			{ text: "Update embedded object border", full: [] },
+			{ text: "Update embedded object border (open “Show all fields” to see what it sets)", full: [] },
 		]);
 	});
 

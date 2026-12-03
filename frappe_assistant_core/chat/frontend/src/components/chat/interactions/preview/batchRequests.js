@@ -37,31 +37,87 @@ function linksIn(value, found = new Set(), depth = 0) {
 	return found;
 }
 
-const URL_IN_FORMULA = /https?:\/\/[^\s"')]+/g;
+const URL_IN_TEXT = /https?:\/\/[^\s"')]+/gi;
+// Sheets functions that send a request out, or pull data in, from a formula: a URL built by
+// concatenation ("https://ev"&"il.example") has no literal address to find, so the name is the flag.
+const NETWORK_FUNCTION = /\b(?:IMPORTXML|IMPORTDATA|IMPORTHTML|IMPORTFEED|IMPORTRANGE|IMAGE|HYPERLINK)\s*\(/i;
+// The most plain cell values listed before a count of the rest; a formula is never counted in it.
+const MAX_CELLS = 20;
+
 // A request writes cells only through these, each giving the cells it carries.
 const rowCells = (body) => (Array.isArray(body.rows) ? body.rows.flatMap((row) => row?.values ?? []) : []);
 const CELLS = { updateCells: rowCells, appendCells: rowCells, repeatCell: (body) => [body.cell] };
-// The most cell values listed in full before a count of the rest.
-const MAX_CELLS = 20;
 
-// What a cell is given as: a formula says it is one, since it runs when the sheet opens.
-function cellText(cell) {
+const isFormula = (text) => typeof text === "string" && text.trim().startsWith("=");
+const reachesNetwork = (text) => NETWORK_FUNCTION.test(String(text ?? ""));
+const urlsIn = (text) => String(text ?? "").match(URL_IN_TEXT) ?? [];
+
+// A cell as `{text, formula}`, or null when it writes no value. A formula says it is one, since it
+// runs when the sheet opens, and says so again when it can reach the internet.
+function cellEntry(cell) {
 	const value = isObject(cell) ? cell.userEnteredValue : null;
 	if (!isObject(value)) return null;
-	if (hasText(value.formulaValue)) return __("Formula: {0}", [value.formulaValue]);
+	if (hasText(value.formulaValue)) {
+		const text = reachesNetwork(value.formulaValue)
+			? __("Formula that reaches the internet: {0}", [value.formulaValue])
+			: __("Formula: {0}", [value.formulaValue]);
+		return { text, formula: value.formulaValue };
+	}
 	const plain = [value.stringValue, value.numberValue, value.boolValue].find((v) => v !== undefined && v !== null && v !== "");
-	return plain === undefined ? null : String(plain);
+	return plain === undefined ? null : { text: String(plain), formula: null };
 }
 
-// Every cell value a request writes, whole, capped with a count; its formulas' web addresses.
+// Every cell value a request writes, whole: each formula always, plain values up to the cap and
+// then a count. `formulas` are what the request runs, for their addresses and network reach.
 function cellsOf(type, body) {
 	const cells = Object.hasOwn(CELLS, type) ? CELLS[type](body) : [];
-	const texts = cells.map(cellText).filter((text) => text !== null);
-	const full = texts.slice(0, MAX_CELLS);
-	if (texts.length > MAX_CELLS) full.push(__("… and {0} more cells", [texts.length - MAX_CELLS]));
-	const urls = cells.flatMap((cell) => String(cell?.userEnteredValue?.formulaValue ?? "").match(URL_IN_FORMULA) ?? []);
-	return { full, urls };
+	const entries = cells.map(cellEntry).filter(Boolean);
+	let plain = 0;
+	const full = [];
+	for (const entry of entries) {
+		if (entry.formula === null && ++plain > MAX_CELLS) continue;
+		full.push(entry.text);
+	}
+	if (plain > MAX_CELLS) full.push(__("… and {0} more cells", [plain - MAX_CELLS]));
+	return { full, formulas: entries.map((e) => e.formula).filter((f) => f !== null) };
 }
+
+// Pasted text's fields: a field that starts with "=" is a formula the sheet will run.
+const pastedFormulas = (body) =>
+	String(body.data ?? "")
+		.split(/[\r\n]+/)
+		.flatMap((line) => line.split(body.delimiter || ","))
+		.map((field) => field.trim())
+		.filter(isFormula);
+
+// A range or coordinate as its own words: every key it sets, so a bound is never left out.
+const rangeText = (range) =>
+	isObject(range) ? Object.entries(range).map(([key, value]) => `${fieldLabel(key)} ${value}`).join(", ") : "";
+// What moving or copying existing cells says: where from, where to, and what is pasted.
+function moved(body) {
+	const where = __("{0} → {1}", [rangeText(body.source), rangeText(body.destination)]);
+	return hasText(body.pasteType) ? [where, __("Paste type: {0}", [body.pasteType])] : [where];
+}
+
+// What a request says beyond its sentence: text to give whole, and the formulas it runs.
+const DETAIL = {
+	pasteData: (body) => {
+		const formulas = pastedFormulas(body);
+		const data = String(body.data ?? "");
+		return { full: data ? [formulas.length ? __("Pasted text with formulas: {0}", [data]) : data] : [], formulas };
+	},
+	findReplace: (body) => {
+		const scope = [
+			body.allSheets === true ? __("all sheets") : __("one sheet"),
+			body.includeFormulas === true ? __("including formulas") : __("not formulas"),
+		].join(", ");
+		const full = [__("Find: {0}", [String(body.find ?? "")]), __("Replace with: {0}", [String(body.replacement ?? "")]), __("Scope: {0}", [scope])];
+		return { full, formulas: isFormula(body.replacement) ? [body.replacement] : [] };
+	},
+	copyPaste: (body) => ({ full: moved(body), formulas: [] }),
+	cutPaste: (body) => ({ full: moved(body), formulas: [] }),
+};
+const detailOf = (type, body) => (Object.hasOwn(DETAIL, type) ? DETAIL[type](body) : cellsOf(type, body));
 
 const named = (text, withName, without) => (hasText(text) ? withName(text) : without());
 const replace = (q, find, replacement) => __("Replace “{0}” with “{1}”", [q(find, 40), q(replacement, 40)]);
@@ -116,7 +172,11 @@ const DESCRIBE = {
 	addSheet: (body, q) => named(body.properties?.title, (title) => __("Add a sheet “{0}”", [q(title)]), () => __("Add a sheet")),
 	deleteSheet: () => __("Delete a sheet"),
 	duplicateSheet: (body, q) => named(body.newSheetName, (title) => __("Copy a sheet as “{0}”", [q(title)]), () => __("Copy a sheet")),
-	findReplace: (body, q) => replace(q, body.find, body.replacement),
+	// Its find, replacement and scope are given whole beside the sentence (DETAIL).
+	findReplace: (body) => __("Replace “{0}” with “{1}”", [quote(body.find, 40), quote(body.replacement, 40)]),
+	pasteData: (body) => (pastedFormulas(body).length ? __("Paste text, with formulas, into a sheet") : __("Paste text into a sheet")),
+	copyPaste: () => __("Copy cells to another place"),
+	cutPaste: () => __("Move cells to another place"),
 	updateCells: (body) => __("Write {0} rows of cells", [rows(body.rows)]),
 	appendCells: (body) => __("Add {0} rows at the end of a sheet", [rows(body.rows)]),
 	repeatCell: () => __("Fill or format a range of cells"),
@@ -132,6 +192,9 @@ const DESCRIBE = {
 	updateBorders: () => __("Change borders"),
 };
 
+// A type this table doesn't know may write anything: its name, and where its fields are.
+const unknownRequest = (type) => __("{0} (open “Show all fields” to see what it sets)", [fieldLabel(type)]);
+
 /** Each change as `{text, full}`: its sentence, and the user's text it quoted short, whole. */
 export function describeRequests(requests) {
 	return groupRequests(requests).map(({ type, body, boxText }) => {
@@ -139,10 +202,11 @@ export function describeRequests(requests) {
 		const q = quoter(full);
 		let text;
 		if (boxText !== null) text = __("Add a text box “{0}”", [q(boxText)]);
-		else text = Object.hasOwn(DESCRIBE, type) ? DESCRIBE[type](body, q) : fieldLabel(type);
-		const cells = cellsOf(type, body);
-		full.push(...cells.full);
-		const links = [...new Set([...linksIn(body), ...cells.urls])];
+		else text = Object.hasOwn(DESCRIBE, type) ? DESCRIBE[type](body, q) : unknownRequest(type);
+		const detail = detailOf(type, body);
+		full.push(...detail.full);
+		const links = [...new Set([...linksIn(body), ...detail.formulas.flatMap(urlsIn), ...(type === "pasteData" ? urlsIn(body.data) : [])])];
+		if (detail.formulas.some(reachesNetwork)) text = __("{0}, reaching the internet", [text]);
 		if (links.length) text = __("{0}, linking to {1}", [text, links.join(", ")]);
 		return { text, full };
 	});
