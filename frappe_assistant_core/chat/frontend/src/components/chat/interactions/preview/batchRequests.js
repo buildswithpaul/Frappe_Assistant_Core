@@ -169,11 +169,27 @@ const DETAIL = {
 };
 const detailOf = (type, body) => (Object.hasOwn(DETAIL, type) ? DETAIL[type](body) : cellsOf(type, body));
 
-// Where a request acts, in words, beyond a bare sheet id (which says nothing a person can check).
+// A sheet by its id, and its name when the body carries one.
+function sheetName(id, name) {
+	return hasText(name) ? __("sheet {0} ({1})", [id, name]) : __("sheet {0}", [id]);
+}
+
+// The sheet a request acts on, when only its id says so: deleting or copying a sheet, appending to
+// one, or a range that is nothing but a sheet id.
+function targetSheet(type, body) {
+	const name = [body.sheetName, body.sheetTitle, body.title].find(hasText) ?? null;
+	const id = { deleteSheet: body.sheetId, duplicateSheet: body.sourceSheetId, appendCells: body.sheetId }[type];
+	if (isOn(id)) return sheetName(id, name);
+	const range = body.range;
+	return isObject(range) && isOn(range.sheetId) && Object.keys(range).every((key) => key === "sheetId") ? sheetName(range.sheetId, name) : null;
+}
+
+// Where a request acts, in words: its target sheet, and any range or start beyond a bare sheet id.
 function whereLine(type, body) {
 	const clears = clearedRange(type, body);
 	const parts = [
-		isObject(body.range) && !clears && Object.keys(body.range).some((key) => key !== "sheetId") ? rangeText(body.range) : null,
+		clears?.ofRange ? null : targetSheet(type, body),
+		isObject(body.range) && !clears?.ofRange && Object.keys(body.range).some((key) => key !== "sheetId") ? rangeText(body.range) : null,
 		isObject(body.start) ? __("starting at {0}", [rangeText(body.start)]) : null,
 		isObject(body.dimensions) ? rangeText(body.dimensions) : null,
 		isOn(body.insertSheetIndex) ? __("at position {0}", [body.insertSheetIndex]) : null,
@@ -203,17 +219,28 @@ function optionLines(body) {
 // The `properties` a sentence doesn't state: its title (when the sentence says it) and sheetId are
 // known; any other, such as `hidden` or `gridProperties`, is listed.
 function otherProperties(type, body) {
-	if (!isObject(body.properties)) return [];
+	if (!isObject(body.properties)) return resets(type, body);
 	const titleSaid = type === "addSheet" ? hasText(body.properties.title) : renamedTitle(body) !== null;
 	const rest = Object.fromEntries(Object.entries(body.properties).filter(([key]) => key !== "sheetId" && !(key === "title" && titleSaid)));
-	return hasValue(rest) ? [__("Properties: {0}", [JSON.stringify(rest)])] : [];
+	return [...(hasValue(rest) ? [__("Properties: {0}", [JSON.stringify(rest)])] : []), ...resets(type, body)];
+}
+
+// A properties update whose mask names more than it sets resets those to their defaults.
+function resets(type, body) {
+	if (type !== "updateSpreadsheetProperties" && type !== "updateSheetProperties") return [];
+	const mask = String(body.fields ?? "").trim();
+	if (mask === "*") return [__("Resets all other properties to default")];
+	const set = isObject(body.properties) ? Object.keys(body.properties) : [];
+	const missing = mask.split(",").map((field) => field.trim().split(".")[0]).filter((field) => field && !set.includes(field));
+	return missing.length ? [__("Resets {0} to default", [[...new Set(missing)].join(", ")])] : [];
 }
 
 // What a clearing request erases, said where the sentence has no room for it.
 function clearsSentence(cleared) {
 	const fields = cleared.fields === "*" ? __("everything") : cleared.fields;
+	if (!cleared.ofRange) return __("Clears {0} in the cells that leave it out or empty", [fields]);
 	const only = Object.keys(cleared.range).every((key) => key === "sheetId");
-	return __("Clears {0} in the rest of {1}", [fields, only ? __("the whole sheet") : rangeText(cleared.range)]);
+	return __("Clears {0} in the rest of {1}", [fields, only ? __("the whole of {0}", [sheetName(cleared.range.sheetId, null)]) : rangeText(cleared.range)]);
 }
 
 // The keys of each Sheets request that its sentence and detail above already say. Any other key is
