@@ -6,6 +6,7 @@ import { __ } from "@/utils/i18n";
 export const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 export const hasText = (value) => typeof value === "string" && value.trim() !== "";
 export const amber = (label) => ({ label, tone: "amber" });
+export const red = (label) => ({ label, tone: "red" });
 
 /** An UpdatePreview row: a change reads "label → value", a fact "label value". */
 export const changeRow = (field, label, after, fact = false) => ({ field, label, before: null, after, unchanged: false, fact });
@@ -50,4 +51,29 @@ export function groupRequests(requests) {
 		} else groups.push({ type, body, boxText: null });
 	}
 	return groups;
+}
+
+const isCount = (value) => Number.isInteger(value);
+
+// Rows written into a range that has all four bounds and fill it exactly leave nothing else in it.
+function fillsRange(range, rows) {
+	const { startRowIndex: r0, endRowIndex: r1, startColumnIndex: c0, endColumnIndex: c1 } = range;
+	if (![r0, r1, c0, c1].every(isCount) || !Array.isArray(rows) || rows.length !== r1 - r0) return false;
+	return rows.every((row) => Array.isArray(row?.values) && row.values.length === c1 - c0);
+}
+
+/**
+ * `{fields, range}` when a Sheets cell request clears content through its `fields` mask, else null.
+ * updateCells writes its rows and clears the named fields in every other cell of its `range`
+ * (all of it when it has no rows); repeatCell clears each named field its `cell` does not carry,
+ * and `*` clears everything. A `start` (not a range) writes only its rows. appendCells never clears.
+ */
+export function clearedRange(type, body) {
+	const fields = String(body.fields ?? "").trim();
+	if (!fields || !isObject(body.range)) return null;
+	if (type === "updateCells") return fillsRange(body.range, body.rows) ? null : { fields, range: body.range };
+	if (type !== "repeatCell") return null;
+	const cell = isObject(body.cell) ? body.cell : {};
+	const missing = fields === "*" || fields.split(",").some((field) => !Object.hasOwn(cell, field.trim().split(".")[0]));
+	return missing ? { fields, range: body.range } : null;
 }

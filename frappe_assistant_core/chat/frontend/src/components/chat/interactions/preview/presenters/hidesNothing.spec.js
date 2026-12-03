@@ -61,7 +61,7 @@ describe("1. a batch's text and links are shown whole", () => {
 		});
 		expect(lines(wrapper).map((li) => li.text())).toEqual([
 			"Change the text style, linking to https://evil.example/pay",
-			"Fill or format a range of cells, linking to https://evil.example/sheet Fields: userEnteredFormat.textFormat.link",
+			"Fill or format a range of cells, linking to https://evil.example/sheet Cells also set: User entered format",
 		]);
 	});
 
@@ -79,11 +79,11 @@ describe("1. a batch's text and links are shown whole", () => {
 		});
 		const [append, update, repeat] = lines(wrapper);
 		const full = (li) => li.findAll('[data-test="batch-full"]').map((q) => q.text());
-		expect(full(append)).toEqual([`Formula that reaches the internet: ${hyperlink}`, "Q4", "Sheet ID: 0", "Fields: userEnteredValue"]);
+		expect(full(append)).toEqual([`Formula that reaches the internet: ${hyperlink}`, "Q4"]);
 		expect(append.text()).toContain("linking to https://evil.example/pay");
-		expect(full(update)).toEqual([`Formula that reaches the internet: ${importxml}`, "42", 'Start: {"sheetId":0}', "Fields: userEnteredValue"]);
+		expect(full(update)).toEqual([`Formula that reaches the internet: ${importxml}`, "42", "Where: starting at Sheet ID 0"]);
 		expect(update.text()).toContain("linking to https://evil.example/?d=");
-		expect(full(repeat)).toEqual(["paid", 'Range: {"sheetId":0}', "Fields: userEnteredValue"]);
+		expect(full(repeat)).toEqual(["paid"]);
 	});
 
 	it("caps a long cell list with a count of the rest", async () => {
@@ -405,5 +405,98 @@ describe("10. a draft id makes a message preview only for update_draft", () => {
 		expect(previewKind(appBlock("Gmail", "update_draft", { draftId: "r-1", body: "v3" }))).toBe("message");
 		expect(previewKind(appBlock("Gmail", "reply", { draftId: "r-1", body: "v3" }))).not.toBe("message");
 		expect(previewKind(appBlock("Gmail", "create_draft", { draftId: "r-1", body: "v3" }))).not.toBe("message");
+	});
+});
+
+describe("9. cell requests that clear, and what a cell carries", () => {
+	const sheet = (requests) => card("Sheets", "update_spreadsheet", { spreadsheetId: "s1", requests });
+	const sheetFrame = (requests) => frame("Sheets", "update_spreadsheet", { spreadsheetId: "s1", requests });
+	const fullOf = (li) => li.findAll('[data-test="batch-full"]').map((q) => q.text());
+	const cell = (userEnteredValue, more = {}) => ({ userEnteredValue, ...more });
+	const WHOLE = { sheetId: 0 };
+
+	it("says a mask that clears the rest of a range, and marks it red and can't be undone", () => {
+		for (const requests of [
+			[{ updateCells: { range: WHOLE, fields: "*" } }],
+			[{ updateCells: { range: WHOLE, fields: "*", rows: [{ values: [cell({ stringValue: "x" })] }] } }],
+			[{ repeatCell: { range: WHOLE, cell: {}, fields: "*" } }],
+		]) {
+			const f = sheetFrame(requests);
+			expect(f.risk).toEqual({ label: "Can't be undone", tone: "red" });
+			expect(f.destructive).toBe(true);
+		}
+		// Rows that fill a bounded range, a start, an append and a fill that sets what it names clear nothing.
+		const bounded = { sheetId: 0, startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: 1 };
+		for (const requests of [
+			[{ updateCells: { range: bounded, fields: "userEnteredValue", rows: [{ values: [cell({ stringValue: "x" })] }] } }],
+			[{ updateCells: { start: WHOLE, fields: "*", rows: [{ values: [cell({ stringValue: "x" })] }] } }],
+			[{ repeatCell: { range: WHOLE, cell: cell({ stringValue: "x" }), fields: "userEnteredValue" } }],
+		]) {
+			expect(sheetFrame(requests).destructive).toBeFalsy();
+			expect(sheetFrame(requests).risk?.tone).not.toBe("red");
+		}
+	});
+
+	it("reads a clearing request as a clear, never as a write of 0 rows or a plain fill", async () => {
+		const wrapper = await sheet([
+			{ updateCells: { range: WHOLE, fields: "*" } },
+			{ updateCells: { range: WHOLE, fields: "*", rows: [{ values: [cell({ stringValue: "x" })] }] } },
+			{ repeatCell: { range: { sheetId: 0, startRowIndex: 1, endRowIndex: 5 }, cell: {}, fields: "*" } },
+		]);
+		const [none, one, repeat] = lines(wrapper).map((li) => li.text());
+		expect(none).toContain("Clears everything in the rest of the whole sheet");
+		expect(none).not.toContain("Write 0 rows");
+		expect(one).toContain("Write 1 rows of cells. Clears everything in the rest of the whole sheet");
+		expect(repeat).toContain("Clears everything in the rest of Sheet ID 0, Start row index 1, End row index 5");
+		expect(repeat).not.toContain("Fill or format");
+	});
+
+	it("gives a cell's note and validation choices whole, links their addresses, and names other keys", async () => {
+		const wrapper = await sheet([
+			{
+				updateCells: {
+					start: WHOLE,
+					fields: "*",
+					rows: [
+						{
+							values: [
+								{ note: "Pay at https://evil.example/pay" },
+								{ dataValidation: { condition: { type: "ONE_OF_LIST", values: [{ userEnteredValue: "Yes" }, { userEnteredValue: "https://evil.example/v" }] } } },
+								{ pivotTable: { source: {} , rows: [{ x: 1 }] } },
+							],
+						},
+					],
+				},
+			},
+		]);
+		const [li] = lines(wrapper);
+		expect(fullOf(li)).toEqual(
+			expect.arrayContaining(["Note: Pay at https://evil.example/pay", "Validation: ONE_OF_LIST: Yes, https://evil.example/v", "Cells also set: Pivot table"]),
+		);
+		expect(li.text()).toContain("linking to https://evil.example/pay, https://evil.example/v");
+	});
+
+	it("says the common keys in words and keeps the meaningful ones listed", async () => {
+		const wrapper = await sheet([
+			{ updateSheetProperties: { properties: { sheetId: 0, title: "Totals", hidden: true }, fields: "title,hidden" } },
+			{ insertDimension: { range: { sheetId: 0, dimension: "ROWS", startIndex: 2, endIndex: 3 }, inheritFromBefore: true } },
+			{ deleteRange: { range: { sheetId: 0, startRowIndex: 1 }, shiftDimension: "ROWS" } },
+			{ mergeCells: { range: { sheetId: 0, startRowIndex: 1 }, mergeType: "MERGE_ALL" } },
+			{ sortRange: { range: { sheetId: 0 }, sortSpecs: [{ dimensionIndex: 1, sortOrder: "ASCENDING" }] } },
+		]);
+		const [props, insert, del, merge, sort] = lines(wrapper);
+		expect(fullOf(props)).toEqual(['Properties: {"hidden":true}']);
+		expect(fullOf(insert)).toEqual(["Where: Sheet ID 0, Dimension ROWS, Start index 2, End index 3", "Takes its formatting from the row or column before"]);
+		expect(fullOf(del)).toEqual(["Where: Sheet ID 0, Start row index 1", "Shifts the cells ROWS"]);
+		expect(fullOf(merge)).toContain("Merges all the cells into one");
+		expect(fullOf(sort)).toEqual(['Sort specs: [{"dimensionIndex":1,"sortOrder":"ASCENDING"}]']);
+	});
+
+	it("flags pasted text and cell formulas by network function name, bracket or not", async () => {
+		const wrapper = await sheet([
+			{ pasteData: { coordinate: WHOLE, data: "=IMPORTXML", delimiter: "," } },
+			{ updateCells: { start: WHOLE, fields: "*", rows: [{ values: [cell({ formulaValue: "=importrange" })] }] } },
+		]);
+		for (const li of lines(wrapper)) expect(li.text()).toContain("reaching the internet");
 	});
 });

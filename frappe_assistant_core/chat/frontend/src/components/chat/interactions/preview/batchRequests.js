@@ -5,15 +5,16 @@
  * update_presentation) document them. A type this table doesn't know reads as its own name in words.
  *
  * A sentence quotes the user's text short; any text it cut is also given whole (`full`), any
- * link a request sets is named by its whole address, and the value of every cell a Sheets request
- * writes is given too (a formula said as a formula, its addresses as links), so nothing the batch
- * writes is hidden.
+ * link a request sets is named by its whole address, and every value a Sheets request writes to a
+ * cell is given too (a formula said as a formula, a note and a dropdown's choices whole, their
+ * addresses as links). A Sheets request that clears cells through its `fields` mask says so, and any
+ * other key of a Sheets request is listed, so nothing the batch writes is hidden.
  *
  * Part of ApprovalPreview's lazy chunk, so its table stays out of the chat's first screen.
  */
 import { __ } from "@/utils/i18n";
 import { fieldLabel } from "@/utils/toolLabel";
-import { groupRequests, hasText, isObject, quote } from "./presenters/shared";
+import { clearedRange, groupRequests, hasText, isObject, quote } from "./presenters/shared";
 
 const span = (range) => Math.max(1, Number(range?.endIndex) - Number(range?.startIndex) || 1);
 const rows = (list) => (Array.isArray(list) ? list.length : 0);
@@ -38,9 +39,9 @@ function linksIn(value, found = new Set(), depth = 0) {
 }
 
 const URL_IN_TEXT = /https?:\/\/[^\s"')]+/gi;
-// Sheets functions that send a request out, or pull data in, from a formula: a URL built by
-// concatenation ("https://ev"&"il.example") has no literal address to find, so the name is the flag.
-const NETWORK_FUNCTION = /\b(?:IMPORTXML|IMPORTDATA|IMPORTHTML|IMPORTFEED|IMPORTRANGE|IMAGE|HYPERLINK)\s*\(/i;
+// Sheets functions that send a request out, or pull data in: named with or without a bracket, since a
+// URL built by concatenation ("https://ev"&"il.example") has no literal address, so the name is the flag.
+const NETWORK_FUNCTION = /\b(?:IMPORTXML|IMPORTDATA|IMPORTHTML|IMPORTFEED|IMPORTRANGE|IMAGE|HYPERLINK)\b/i;
 // The most plain cell values listed before a count of the rest; a formula is never counted in it.
 const MAX_CELLS = 20;
 
@@ -57,41 +58,61 @@ const oddFlags = (body) =>
 	Object.entries(flagLabels())
 		.filter(([key]) => isOn(body[key]) && body[key] !== true)
 		.map(([key, label]) => __("{0}: {1}", [label, JSON.stringify(body[key])]));
-// Functions that reach the network, named with or without a bracket after them.
-const NETWORK_NAME = /\b(?:IMPORTXML|IMPORTDATA|IMPORTHTML|IMPORTFEED|IMPORTRANGE|IMAGE|HYPERLINK)\b/i;
-
 const isFormula = (text) => typeof text === "string" && text.trim().startsWith("=");
 const reachesNetwork = (text) => NETWORK_FUNCTION.test(String(text ?? ""));
 const urlsIn = (text) => String(text ?? "").match(URL_IN_TEXT) ?? [];
 
-// A cell as `{text, formula}`, or null when it writes no value. A formula says it is one, since it
-// runs when the sheet opens, and says so again when it can reach the internet.
-function cellEntry(cell) {
-	const value = isObject(cell) ? cell.userEnteredValue : null;
-	if (!isObject(value)) return null;
-	if (hasText(value.formulaValue)) {
-		const text = reachesNetwork(value.formulaValue)
-			? __("Formula that reaches the internet: {0}", [value.formulaValue])
-			: __("Formula: {0}", [value.formulaValue]);
-		return { text, formula: value.formulaValue };
+// Cell keys whose content is shown below; any other key a cell carries is named.
+const CELL_SHOWN = ["userEnteredValue", "note", "dataValidation"];
+
+// What a cell writes, as `[{text, formula, plain}]`. A formula says it is one, since it runs when the
+// sheet opens, and says so again when it can reach the internet. A note and a validation's choices
+// (which become a dropdown people read) are given whole. `others` collects the other keys it sets.
+function cellEntries(cell, others) {
+	if (!isObject(cell)) return [];
+	const entries = [];
+	const value = cell.userEnteredValue;
+	if (isObject(value)) {
+		if (hasText(value.formulaValue)) {
+			const text = reachesNetwork(value.formulaValue)
+				? __("Formula that reaches the internet: {0}", [value.formulaValue])
+				: __("Formula: {0}", [value.formulaValue]);
+			entries.push({ text, formula: value.formulaValue });
+		} else {
+			const plain = [value.stringValue, value.numberValue, value.boolValue].find((v) => v !== undefined && v !== null && v !== "");
+			if (plain !== undefined) entries.push({ text: String(plain), plain: true });
+		}
 	}
-	const plain = [value.stringValue, value.numberValue, value.boolValue].find((v) => v !== undefined && v !== null && v !== "");
-	return plain === undefined ? null : { text: String(plain), formula: null };
+	if (hasText(cell.note)) entries.push({ text: __("Note: {0}", [cell.note]), text_scan: cell.note });
+	if (isObject(cell.dataValidation)) {
+		const { condition, inputMessage } = cell.dataValidation;
+		const choices = (Array.isArray(condition?.values) ? condition.values : []).map((v) => v?.userEnteredValue ?? v?.relativeDate ?? "").filter(Boolean);
+		const said = [condition?.type, choices.length ? choices.join(", ") : null].filter(Boolean).join(": ");
+		if (said) entries.push({ text: __("Validation: {0}", [said]), text_scan: choices.join(" ") });
+		if (hasText(inputMessage)) entries.push({ text: __("Validation message: {0}", [inputMessage]), text_scan: inputMessage });
+		if (!said && !hasText(inputMessage)) others.add("dataValidation");
+	}
+	Object.keys(cell).filter((key) => !CELL_SHOWN.includes(key) && hasValue(cell[key])).forEach((key) => others.add(key));
+	return entries;
 }
 
-// Every cell value a request writes, whole: each formula always, plain values up to the cap and
-// then a count. `scan` is the text the request runs or sends, for its addresses and network reach.
+// Every cell value a request writes, whole: each formula, note and validation always, plain values up
+// to the cap and then a count. `scan` is what the request runs, for network reach; `links` is every
+// address in it or in a note.
 function cellsOf(type, body) {
 	const cells = Object.hasOwn(CELLS, type) ? CELLS[type](body) : [];
-	const entries = cells.map(cellEntry).filter(Boolean);
+	const others = new Set();
+	const entries = cells.flatMap((cell) => cellEntries(cell, others));
 	let plain = 0;
 	const full = [];
 	for (const entry of entries) {
-		if (entry.formula === null && ++plain > MAX_CELLS) continue;
+		if (entry.plain && ++plain > MAX_CELLS) continue;
 		full.push(entry.text);
 	}
 	if (plain > MAX_CELLS) full.push(__("… and {0} more cells", [plain - MAX_CELLS]));
-	return { full, scan: entries.map((e) => e.formula).filter((f) => f !== null) };
+	if (others.size) full.push(__("Cells also set: {0}", [[...others].map(fieldLabel).join(", ")]));
+	const formulas = entries.map((e) => e.formula).filter(Boolean);
+	return { full, scan: formulas, links: [...formulas, ...entries.map((e) => e.text_scan).filter(Boolean)].flatMap(urlsIn) };
 }
 
 // Pasted text's fields, CSV quotes off: one that starts with "=" is a formula the sheet will run.
@@ -140,7 +161,7 @@ const DETAIL = {
 		}
 		full.push(...oddFlags(body));
 		const scan = [String(body.find ?? ""), String(body.replacement ?? "")];
-		const network = scan.some((text) => NETWORK_NAME.test(text)) || (isOn(body.searchByRegex) && isOn(body.includeFormulas));
+		const network = scan.some((text) => NETWORK_FUNCTION.test(text)) || (isOn(body.searchByRegex) && isOn(body.includeFormulas));
 		return { full, scan, network };
 	},
 	copyPaste: (body) => ({ full: moved(body), scan: [] }),
@@ -148,28 +169,75 @@ const DETAIL = {
 };
 const detailOf = (type, body) => (Object.hasOwn(DETAIL, type) ? DETAIL[type](body) : cellsOf(type, body));
 
+// Where a request acts, in words, beyond a bare sheet id (which says nothing a person can check).
+function whereLine(type, body) {
+	const clears = clearedRange(type, body);
+	const parts = [
+		isObject(body.range) && !clears && Object.keys(body.range).some((key) => key !== "sheetId") ? rangeText(body.range) : null,
+		isObject(body.start) ? __("starting at {0}", [rangeText(body.start)]) : null,
+		isObject(body.dimensions) ? rangeText(body.dimensions) : null,
+		isOn(body.insertSheetIndex) ? __("at position {0}", [body.insertSheetIndex]) : null,
+	].filter(Boolean);
+	return parts.length ? [__("Where: {0}", [parts.join(", ")])] : [];
+}
+
+const MERGES = () => ({
+	MERGE_ALL: __("Merges all the cells into one"),
+	MERGE_COLUMNS: __("Merges each column into one cell"),
+	MERGE_ROWS: __("Merges each row into one cell"),
+});
+// The options of a request, in words: a value this table doesn't know is shown as sent.
+function optionLines(body) {
+	const lines = [];
+	if (Object.hasOwn(body, "inheritFromBefore")) {
+		lines.push(body.inheritFromBefore === true ? __("Takes its formatting from the row or column before") : isOn(body.inheritFromBefore) ? __("Inherit from before: {0}", [JSON.stringify(body.inheritFromBefore)]) : __("Takes its formatting from the row or column after"));
+	}
+	if (hasText(body.shiftDimension)) lines.push(__("Shifts the cells {0}", [body.shiftDimension]));
+	if (hasText(body.mergeType)) {
+		const merges = MERGES();
+		lines.push(Object.hasOwn(merges, body.mergeType) ? merges[body.mergeType] : __("Merge type: {0}", [body.mergeType]));
+	}
+	return lines;
+}
+
+// The `properties` a sentence doesn't state: its title (when the sentence says it) and sheetId are
+// known; any other, such as `hidden` or `gridProperties`, is listed.
+function otherProperties(type, body) {
+	if (!isObject(body.properties)) return [];
+	const titleSaid = type === "addSheet" ? hasText(body.properties.title) : renamedTitle(body) !== null;
+	const rest = Object.fromEntries(Object.entries(body.properties).filter(([key]) => key !== "sheetId" && !(key === "title" && titleSaid)));
+	return hasValue(rest) ? [__("Properties: {0}", [JSON.stringify(rest)])] : [];
+}
+
+// What a clearing request erases, said where the sentence has no room for it.
+function clearsSentence(cleared) {
+	const fields = cleared.fields === "*" ? __("everything") : cleared.fields;
+	const only = Object.keys(cleared.range).every((key) => key === "sheetId");
+	return __("Clears {0} in the rest of {1}", [fields, only ? __("the whole sheet") : rangeText(cleared.range)]);
+}
+
 // The keys of each Sheets request that its sentence and detail above already say. Any other key is
 // listed on the card, so a field the table doesn't know can't change what a request does unseen.
 const SHEETS_KNOWN = {
-	updateSpreadsheetProperties: [],
-	updateSheetProperties: [],
-	addSheet: [],
-	deleteSheet: [],
-	duplicateSheet: ["newSheetName"],
+	updateSpreadsheetProperties: ["fields", "properties"],
+	updateSheetProperties: ["fields", "properties"],
+	addSheet: ["properties"],
+	deleteSheet: ["sheetId"],
+	duplicateSheet: ["newSheetName", "sourceSheetId", "newSheetId", "insertSheetIndex"],
 	findReplace: ["find", "replacement", "allSheets", "includeFormulas", "searchByRegex", "matchCase", "matchEntireCell", "range", "sheetId"],
-	updateCells: ["rows"],
-	appendCells: ["rows"],
-	repeatCell: ["cell"],
-	insertDimension: [],
-	deleteDimension: [],
-	deleteRange: [],
-	mergeCells: [],
-	sortRange: [],
+	updateCells: ["rows", "fields", "range", "start"],
+	appendCells: ["rows", "fields", "sheetId"],
+	repeatCell: ["cell", "fields", "range"],
+	insertDimension: ["range", "inheritFromBefore"],
+	deleteDimension: ["range"],
+	deleteRange: ["range", "shiftDimension"],
+	mergeCells: ["range", "mergeType"],
+	sortRange: ["range"],
 	addChart: [],
 	setBasicFilter: [],
 	addConditionalFormatRule: [],
-	autoResizeDimensions: [],
-	updateBorders: [],
+	autoResizeDimensions: ["dimensions"],
+	updateBorders: ["range"],
 	pasteData: ["data", "html", "delimiter"],
 	copyPaste: ["source", "destination", "pasteType"],
 	cutPaste: ["source", "destination", "pasteType"],
@@ -178,9 +246,10 @@ const hasValue = (value) => value !== undefined && value !== null && value !== "
 
 function unlistedFields(type, body) {
 	if (!Object.hasOwn(SHEETS_KNOWN, type)) return [];
-	return Object.entries(body)
+	const said = [...whereLine(type, body), ...optionLines(body), ...otherProperties(type, body)];
+	return said.concat(Object.entries(body)
 		.filter(([key, value]) => !SHEETS_KNOWN[type].includes(key) && hasValue(value))
-		.map(([key, value]) => __("{0}: {1}", [fieldLabel(key), typeof value === "string" ? value : JSON.stringify(value)]));
+		.map(([key, value]) => __("{0}: {1}", [fieldLabel(key), typeof value === "string" ? value : JSON.stringify(value)])));
 }
 
 const named = (text, withName, without) => (hasText(text) ? withName(text) : without());
@@ -193,10 +262,15 @@ function dimension(range, add) {
 	return columns ? __("Delete {0} columns", [count]) : __("Delete {0} rows", [count]);
 }
 
-function renamed(body, ofWhat, otherwise) {
+// The title a properties update sets, when its `fields` mask applies it; else null.
+function renamedTitle(body) {
 	const title = body.properties?.title;
 	const fields = String(body.fields ?? "");
-	return hasText(title) && (fields === "*" || fields.split(",").includes("title")) ? ofWhat(title) : otherwise();
+	return hasText(title) && (fields === "*" || fields.split(",").map((f) => f.trim()).includes("title")) ? title : null;
+}
+function renamed(body, ofWhat, otherwise) {
+	const title = renamedTitle(body);
+	return title !== null ? ofWhat(title) : otherwise();
 }
 
 const DESCRIBE = {
@@ -246,9 +320,17 @@ const DESCRIBE = {
 				: __("Paste text into a sheet"),
 	copyPaste: () => __("Copy cells to another place"),
 	cutPaste: () => __("Move cells to another place"),
-	updateCells: (body) => __("Write {0} rows of cells", [rows(body.rows)]),
+	updateCells: (body) => {
+		const cleared = clearedRange("updateCells", body);
+		if (!cleared) return __("Write {0} rows of cells", [rows(body.rows)]);
+		const clears = clearsSentence(cleared);
+		return rows(body.rows) ? __("Write {0} rows of cells. {1}", [rows(body.rows), clears]) : clears;
+	},
 	appendCells: (body) => __("Add {0} rows at the end of a sheet", [rows(body.rows)]),
-	repeatCell: () => __("Fill or format a range of cells"),
+	repeatCell: (body) => {
+		const cleared = clearedRange("repeatCell", body);
+		return cleared ? clearsSentence(cleared) : __("Fill or format a range of cells");
+	},
 	insertDimension: (body) => dimension(body.range, true),
 	deleteDimension: (body) => dimension(body.range, false),
 	deleteRange: () => __("Delete a range of cells"),
@@ -274,7 +356,7 @@ export function describeRequests(requests) {
 		else text = Object.hasOwn(DESCRIBE, type) ? DESCRIBE[type](body, q) : unknownRequest(type);
 		const detail = detailOf(type, body);
 		full.push(...detail.full, ...unlistedFields(type, body));
-		const links = [...new Set([...linksIn(body), ...detail.scan.flatMap(urlsIn)])];
+		const links = [...new Set([...linksIn(body), ...detail.scan.flatMap(urlsIn), ...(detail.links ?? [])])];
 		if (detail.network || detail.scan.some(reachesNetwork)) text = __("{0}, reaching the internet", [text]);
 		if (links.length) text = __("{0}, linking to {1}", [text, links.join(", ")]);
 		return { text, full };
