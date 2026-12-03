@@ -130,6 +130,34 @@ describe("4. whether guests are told", () => {
 	});
 });
 
+describe("4b. an update that retitles and reschedules still says its other changes", () => {
+	const WHEN = { summary: "Standup", startTime: "2026-12-04T09:00:00", endTime: "2026-12-04T09:15:00" };
+
+	it("shows an added guest, the notification level and a new description", async () => {
+		const input = {
+			eventId: "e1",
+			...WHEN,
+			addedAttendees: ["outsider@evil.example"],
+			description: "Bring the numbers",
+			notificationLevel: "ALL",
+		};
+		expect(previewKind(appBlock("Calendar", "update_event", input))).toBe("app");
+		const wrapper = await card("Calendar", "update_event", input);
+		expect(rows(wrapper)).toEqual(
+			expect.arrayContaining([
+				"Added attendees → outsider@evil.example",
+				"Description → Bring the numbers",
+				"Guests: Guests will be notified",
+			]),
+		);
+	});
+
+	it("keeps the event preview when the padded call sets nothing beyond the title and times", () => {
+		const padded = { eventId: "e1", calendarId: "primary", ...WHEN, description: "", addedAttendees: [], notificationLevel: "NOTIFICATION_LEVEL_UNSPECIFIED", availability: "AVAILABILITY_UNSPECIFIED" };
+		expect(previewKind(appBlock("Calendar", "update_event", padded))).toBe("event");
+	});
+});
+
 describe("5. Gmail's noun comes from the tool", () => {
 	it("a _message tool acts on an email even when its input names the thread", () => {
 		const input = { threadId: "t1", messageId: "m1", labelIds: ["STARRED"] };
