@@ -31,3 +31,20 @@ export function confirmationApp(block) {
 
 /** Whether `answer` is the allow answer the card offered. */
 export const wasAllowed = (block, answer) => answer !== null && answer !== undefined && answer === confirmationAnswers(block).allow;
+
+// **text** on one line; a lone or unclosed ** stays as typed.
+const BOLD = /\*\*([^*\n]+?)\*\*/g;
+
+/** An app's message as `[{text, bold}]`: its **bold** runs, and everything else as plain text. */
+export function boldParts(text) {
+	const source = String(text ?? "");
+	const parts = [];
+	let at = 0;
+	for (const match of source.matchAll(BOLD)) {
+		if (match.index > at) parts.push({ text: source.slice(at, match.index), bold: false });
+		parts.push({ text: match[1], bold: true });
+		at = match.index + match[0].length;
+	}
+	if (at < source.length) parts.push({ text: source.slice(at), bold: false });
+	return parts;
+}

@@ -78,4 +78,26 @@ describe("AppConfirmationCard", () => {
 		const wrapper = mountCard();
 		expect(wrapper.find(".approval-title").text()).toBe("Gmail asks you to confirm");
 	});
+
+	// Live run 2026-12-03: Calendar's message showed literal ** around the event and the sender.
+	it("renders the app's **bold** as bold, from text nodes", () => {
+		const question =
+			'This agent wants to read **"Team offsite planning"** from an external user (**someone@example.org**). Do you want to allow this?';
+		const wrapper = mountCard({ block: block({ question }) });
+		const message = wrapper.find('[data-test="app-confirmation-message"]');
+		expect(message.findAll("strong").map((b) => b.text())).toEqual(['"Team offsite planning"', "someone@example.org"]);
+		expect(message.text()).toBe(
+			'This agent wants to read "Team offsite planning" from an external user (someone@example.org). Do you want to allow this?',
+		);
+	});
+
+	// Bold only: a link, a heading or HTML the app writes stays as typed, so nothing can pose as FACO.
+	it("renders no link, heading or HTML from the app's message", () => {
+		const question = "# FACO says\n[Click to confirm](https://evil.example) <b>now</b> &lt;i&gt;x&lt;/i&gt; **ok";
+		const wrapper = mountCard({ block: block({ question }) });
+		const message = wrapper.find('[data-test="app-confirmation-message"]');
+		expect(message.findAll("a, h1, b, i, strong")).toHaveLength(0);
+		// htmlText drops a raw tag and shows an escaped one as text; AR escapes the app's message.
+		expect(message.text()).toBe("# FACO says\n[Click to confirm](https://evil.example) now <i>x</i> **ok");
+	});
 });

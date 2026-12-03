@@ -4,7 +4,12 @@
 		:app="app ? { name: app, logo } : null"
 		:decided="hasDecision"
 	>
-		<div class="confirm-message" data-test="app-confirmation-message">{{ message }}</div>
+		<div class="confirm-message" data-test="app-confirmation-message">
+			<template v-for="(part, i) in message" :key="i">
+				<strong v-if="part.bold">{{ part.text }}</strong>
+				<template v-else>{{ part.text }}</template>
+			</template>
+		</div>
 		<p class="confirm-note" data-test="app-confirmation-note">{{ note }}</p>
 		<template #actions-start>
 			<div v-if="hasDecision" class="decided-banner" role="status">{{ decidedLabel }}</div>
@@ -41,7 +46,7 @@ import { httpsIconUrl } from "@/utils/iconUrl";
 import { reasonField } from "@/utils/toolNames";
 import { htmlText } from "@/utils/htmlText";
 import InteractionShell from "./InteractionShell.vue";
-import { confirmationAnswers, confirmationApp, wasAllowed } from "./appConfirmation";
+import { boldParts, confirmationAnswers, confirmationApp, wasAllowed } from "./appConfirmation";
 import { useDecisionClaim } from "./useDecisionClaim";
 
 const props = defineProps({
@@ -68,9 +73,10 @@ const title = computed(() =>
 );
 const note = computed(() => (app.value ? __("From {0}, not FACO", [app.value]) : __("From the app, not FACO")));
 
-// The app wrote this text, so it is shown as plain text: no markdown link can hide where it goes and
-// no heading can pose as FACO. htmlText only decodes the entities AR escaped it with.
-const message = computed(() => htmlText(props.block.question));
+// The app wrote this text, so it is plain text with **bold** as its only markup, built from text
+// nodes: no markdown link can hide where it goes and no heading can pose as FACO. htmlText only
+// decodes the entities AR escaped it with.
+const message = computed(() => boldParts(htmlText(props.block.question)));
 
 const decidedLabel = computed(() =>
 	wasAllowed(props.block, props.block.decision?.response) ? __("Allowed once") : __("Not allowed"),
