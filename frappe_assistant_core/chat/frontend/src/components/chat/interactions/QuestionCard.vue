@@ -38,7 +38,7 @@
 				@keydown.enter="sendText"
 			/>
 			<Button
-				class="send-btn"
+				class="ql-btn-approve send-btn"
 				variant="solid"
 				theme="gray"
 				:disabled="!textValue.trim() || locked"
@@ -118,7 +118,7 @@
 				@keydown.enter="sendText"
 			/>
 			<Button
-				class="send-btn"
+				class="ql-btn-approve send-btn"
 				variant="solid"
 				theme="gray"
 				:disabled="!textValue.trim() || locked"
@@ -299,6 +299,12 @@ watch(showCustom, (open) => {
 
 .text-field {
 	flex: 1;
+}
+
+/* Send sits beside the input, so the narrow-card full-width rule for .ql-btn-approve must not
+   apply. The extra class outranks that rule in decisionButtons.css. */
+.ql-btn-approve.send-btn {
+	width: auto;
 }
 </style>
 
