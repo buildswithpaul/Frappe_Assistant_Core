@@ -258,6 +258,14 @@ describe("frappe-ui stylesheet scope", () => {
 		expect(fui.css).toContain(`${SCOPE} .lucide-x:where(:not(svg))`);
 	});
 
+	it("leaves the typography plugin's prose sheet out, even when a scanned file says prose", async () => {
+		// Textarea's comments name "prose"; nothing FAC renders through frappe-ui uses the class.
+		expect(fui.css).not.toContain(`${SCOPE} .prose`);
+		const config = { ...fuiConfig, content: [{ raw: '<div class="prose">x</div>' }] };
+		const out = await postcss([tailwindcss(config)]).process("@tailwind components;", { from: undefined });
+		expect(out.css).not.toContain(".prose");
+	});
+
 	it("generates a lucide class for a scanned Connections file", async () => {
 		expect(fuiConfig.content).toContain("./src/components/settings/connections/**/*.{vue,js}");
 		// No Connections file draws an icon yet; a raw entry reaches Tailwind's scanner the way a

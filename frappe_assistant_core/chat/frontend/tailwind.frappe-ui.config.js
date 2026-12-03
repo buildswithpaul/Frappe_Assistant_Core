@@ -29,6 +29,9 @@ export default {
 	darkMode: ["selector", '[data-theme="dark"]'],
 	// The preset safelists prose/prose-v3 for frappe-ui's text editor, which Connections never uses.
 	safelist: [],
+	// Nor do the cards: "prose" reaches the content only from Textarea's comments and spec text, and
+	// would add the typography plugin's whole .prose sheet (about 2.3 kB gzip) to the chat view.
+	blocklist: ["prose"],
 	// Only the frappe-ui components FAC renders, and the files they import: scanning the whole package
 	// generates utilities for components FAC never ships. Connections uses Badge, Button, Checkbox,
 	// Dialog, Dropdown, Switch, TabButtons and TextInput; the cards use Textarea too. Dropdown pulls in
