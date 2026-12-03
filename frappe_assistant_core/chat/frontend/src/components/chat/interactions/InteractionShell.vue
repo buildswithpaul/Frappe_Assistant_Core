@@ -10,7 +10,7 @@
 					<span v-else class="ix-app-logo" aria-hidden="true">{{ initial }}</span>
 					<span class="ix-app-name">{{ app.name }}</span>
 				</span>
-				<Badge v-if="risk" class="ix-risk" :class="tone" :theme="riskTheme" data-test="ix-risk">{{ risk.label }}</Badge>
+				<Badge v-if="risk" class="ix-risk" :theme="riskTheme" data-test="ix-risk">{{ risk.label }}</Badge>
 				<Badge v-if="!decided" class="ix-status" variant="ghost" data-test="ix-waiting">
 					<template #prefix><span class="ix-dot" :class="tone" aria-hidden="true"></span></template>
 					<span class="ix-status-text">{{ __("Waiting for you") }}</span>

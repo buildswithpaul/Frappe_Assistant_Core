@@ -34,10 +34,23 @@
 		</div>
 
 		<template #actions>
-			<Button class="ql-btn-reject" variant="subtle" :disabled="locked" @click="askForChanges">
+			<Button
+				class="ql-btn-reject"
+				variant="subtle"
+				:loading="clicked === 'reject' && submitting"
+				:disabled="locked"
+				@click="askForChanges"
+			>
 				{{ __("Ask for changes") }}
 			</Button>
-			<Button class="ql-btn-approve" variant="solid" theme="gray" :disabled="locked" @click="approve">
+			<Button
+				class="ql-btn-approve"
+				variant="solid"
+				theme="gray"
+				:loading="clicked === 'approve' && submitting"
+				:disabled="locked"
+				@click="approve"
+			>
 				{{ __("Approve plan") }}
 			</Button>
 		</template>
@@ -45,7 +58,7 @@
 </template>
 
 <script setup>
-import { computed } from "vue";
+import { computed, ref } from "vue";
 
 import { __ } from "@/utils/i18n";
 import { Button } from "@/ui/fui";
@@ -76,14 +89,18 @@ const countLabel = computed(() => {
 });
 
 const claimDecision = useDecisionClaim();
+// Which button was pressed: only that one shows the spinner while the answer is sent.
+const clicked = ref(null);
 
 function approve() {
 	if (!claimDecision()) return;
+	clicked.value = "approve";
 	emit("approve", props.block.id, approvalResponses(props.block));
 }
 
 function askForChanges() {
 	if (!claimDecision()) return;
+	clicked.value = "reject";
 	emit("ask-for-changes");
 }
 </script>

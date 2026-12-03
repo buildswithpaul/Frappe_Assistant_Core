@@ -47,7 +47,7 @@ describe("InteractionShell header", () => {
 	it("shows the risk pill in its tone and colours the waiting dot to match", () => {
 		const red = mountShell({ risk: { label: "Can't be undone", tone: "red" } });
 		expect(red.find('[data-test="ix-risk"]').text()).toBe("Can't be undone");
-		expect(red.find('[data-test="ix-risk"]').classes()).toContain("ix-tone-red");
+		expect(red.find('[data-test="ix-risk"]').classes()).not.toContain("ix-tone-red");
 		expect(red.find(".ix-dot").classes()).toContain("ix-tone-red");
 		const plain = mountShell();
 		expect(plain.find('[data-test="ix-risk"]').exists()).toBe(false);
