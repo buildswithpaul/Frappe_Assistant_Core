@@ -239,20 +239,15 @@ watch(showCustom, (open) => {
 	margin-top: 8px;
 }
 
-/* The picked answer stays filled, including while the card is locked: a disabled frappe-ui
-   Button would otherwise fade to the same grey as the options not chosen. */
-.pill.selected:disabled {
-	background: var(--surface-gray-9);
-	color: var(--ink-white);
+/* The picked answer (an option, or Yes/No) keeps a solid Button's fill while the card is locked: a
+   disabled frappe-ui Button would otherwise fade to the same grey as the answers not chosen. */
+.selected:disabled {
+	background: var(--surface-gray-10);
+	color: var(--ink-base);
 }
 
 .pill.selected::before {
 	content: "✓ ";
-}
-
-/* A decided Yes/No keeps a ring on the answer given. */
-.selected:disabled {
-	box-shadow: 0 0 0 2px var(--ql-accent-soft);
 }
 
 .custom-input-row {
