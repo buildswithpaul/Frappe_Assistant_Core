@@ -5,7 +5,7 @@
  * loaded preview, says each request in words.
  */
 import { __ } from "@/utils/i18n";
-import { amber, groupRequests, hasText } from "./shared";
+import { amber, clearedRange, groupRequests, hasText, red } from "./shared";
 
 const TITLES = {
 	update_doc: () => __("Edit a document"),
@@ -25,6 +25,9 @@ const REMOVES = {
 const removes = (groups) =>
 	groups.some(({ type, body }) => type.startsWith("delete") || (Object.hasOwn(REMOVES, type) && REMOVES[type](body)));
 
+// A cell request that clears a range through its mask can't be undone from the card's side.
+const clears = (groups) => groups.some(({ type, body }) => clearedRange(type, body));
+
 function workspaceEdit(input, { app, tool }) {
 	const requests = Array.isArray(input.requests) ? input.requests : [];
 	// Counted as BatchChanges lists them: a text box and its text are one change.
@@ -37,7 +40,8 @@ function workspaceEdit(input, { app, tool }) {
 			// Google applies a batch whole or not at all.
 			consequence:
 				count === 1 ? __("FACO will make 1 change in {0}", [app]) : __("FACO will make {0} changes in {1}, all or none", [count, app]),
-			risk: removes(groups) ? amber(__("Removes content")) : null,
+			risk: clears(groups) ? red(__("Can't be undone")) : removes(groups) ? amber(__("Removes content")) : null,
+			destructive: clears(groups),
 		},
 		body: { component: "batch", props: { requests } },
 	};
