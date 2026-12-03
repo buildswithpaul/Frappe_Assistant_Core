@@ -1,25 +1,5 @@
-/* interactionButtons.css still styles the .ql-btn-approve/.ql-btn-reject hooks. Its border and hover
-   colours would paint over the frappe-ui Button's own, so each card restates those.
-   remove with interactionButtons.css (Task 8) */
-.ql-btn-approve,
-.ql-btn-reject {
-	border: 0;
-}
-
-.ql-btn-approve:hover:not(:disabled) {
-	background: var(--surface-gray-9);
-}
-
-.ql-btn-approve.is-destructive:hover:not(:disabled) {
-	background: var(--surface-red-8);
-}
-
-.ql-btn-reject:hover:not(:disabled) {
-	color: var(--ink-gray-8);
-	background: var(--surface-gray-3);
-}
-
-/* Narrow cards (phone, Desk widget): the stacked decision buttons fill the width. */
+/* Narrow cards (phone, Desk widget): the stacked decision buttons fill the width. The frappe-ui Button
+   keeps its own colours, border and hover. */
 @container (max-width: 420px) {
 	.ql-btn-approve,
 	.ql-btn-reject {

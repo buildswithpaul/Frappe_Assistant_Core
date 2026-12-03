@@ -1,5 +1,5 @@
 <template>
-	<div class="btc" role="group" :aria-label="t(copy.action)">
+	<div :class="[FUI_SCOPE, 'btc']" role="group" :aria-label="t(copy.action)">
 		<div class="btc-head">
 			<span class="btc-icon" aria-hidden="true">
 				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -16,37 +16,40 @@
 			</div>
 		</div>
 		<div class="btc-actions">
-			<button
-				type="button"
-				class="ql-btn ql-btn-approve"
+			<Button
+				class="ql-btn-approve"
+				variant="solid"
+				theme="gray"
 				data-test="confirm-approve"
 				@click="$emit('decide', 'approve')"
 			>
 				{{ t("Approve") }}
-			</button>
-			<button type="button" class="ql-btn ql-btn-reject" data-test="confirm-deny" @click="$emit('decide', 'deny')">
+			</Button>
+			<Button class="ql-btn-reject" variant="subtle" data-test="confirm-deny" @click="$emit('decide', 'deny')">
 				{{ t("Reject") }}
-			</button>
+			</Button>
 		</div>
 		<div class="btc-trust">
-			<button type="button" class="btc-link" data-test="confirm-trust-page" @click="$emit('decide', 'trust_page')">
+			<Button class="btc-link" variant="ghost" data-test="confirm-trust-page" @click="$emit('decide', 'trust_page')">
 				{{ t("Allow on this page in this chat") }}
-			</button>
-			<button
+			</Button>
+			<Button
 				v-if="request.alwaysAllow !== false"
-				type="button"
 				class="btc-link"
+				variant="ghost"
 				data-test="confirm-trust"
 				@click="$emit('decide', 'trust')"
 			>
 				{{ t("Always allow") }}
-			</button>
+			</Button>
 		</div>
 	</div>
 </template>
 
 <script setup>
 import { computed } from "vue";
+import { FUI_SCOPE } from "@/constants/frappeUiScope.js";
+import { Button } from "@/ui/fui.js";
 import { TOOL_CONFIRMATION_COPY } from "../desk/toolConfirmationCopy.js";
 import { t } from "./i18n.js";
 
@@ -67,8 +70,6 @@ const copy = computed(
 		}
 );
 </script>
-
-<style src="../../components/chat/interactions/interactionButtons.css"></style>
 
 <style scoped>
 .btc {
@@ -133,27 +134,5 @@ const copy = computed(
 	flex-wrap: wrap;
 	gap: 4px 16px;
 	margin-top: 10px;
-}
-
-.btc-link {
-	padding: 0;
-	border: none;
-	background: transparent;
-	font: inherit;
-	font-size: 12.5px;
-	color: var(--ql-accent);
-	cursor: pointer;
-}
-
-.btc-link:hover {
-	color: var(--ql-accent-hover);
-	text-decoration: underline;
-	text-underline-offset: 2px;
-}
-
-.btc-link:focus-visible {
-	outline: 2px solid var(--ql-accent);
-	outline-offset: 2px;
-	border-radius: 4px;
 }
 </style>

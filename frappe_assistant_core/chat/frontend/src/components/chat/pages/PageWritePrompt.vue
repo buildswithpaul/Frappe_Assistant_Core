@@ -1,5 +1,5 @@
 <template>
-	<div class="pwp" role="alertdialog" aria-modal="false" :aria-label="__('Allow this?')">
+	<div :class="[FUI_SCOPE, 'pwp']" role="alertdialog" aria-modal="false" :aria-label="__('Allow this?')">
 		<div class="pwp-head">
 			<svg class="pwp-icon" viewBox="0 0 24 24" aria-hidden="true">
 				<path d="M12 20h9" />
@@ -19,28 +19,29 @@
 		</dl>
 		<p v-if="request.note" class="pwp-note">{{ request.note }}</p>
 		<div class="pwp-buttons">
-			<button type="button" class="ql-btn ql-btn-reject" data-test="page-write-deny" @click="emit('decide', false)">
+			<Button class="ql-btn-reject" variant="subtle" data-test="page-write-deny" @click="emit('decide', false)">
 				{{ __("Don't allow") }}
-			</button>
-			<button
+			</Button>
+			<Button
 				v-if="request.trustable"
-				type="button"
-				class="ql-btn ql-btn-reject"
+				class="ql-btn-reject"
+				variant="subtle"
 				data-test="page-write-trust"
 				:disabled="!armed"
 				@click="emit('decide', 'page')"
 			>
 				{{ __("Allow for this page") }}
-			</button>
-			<button
-				type="button"
-				class="ql-btn ql-btn-approve"
+			</Button>
+			<Button
+				class="ql-btn-approve"
+				variant="solid"
+				theme="gray"
 				data-test="page-write-allow"
 				:disabled="!armed"
 				@click="emit('decide', 'once')"
 			>
 				{{ request.trustable ? __("Allow once") : __("Allow") }}
-			</button>
+			</Button>
 		</div>
 	</div>
 </template>
@@ -50,6 +51,8 @@
 import "@/styles/fui.js";
 import { onBeforeUnmount, ref, watch } from "vue";
 
+import { FUI_SCOPE } from "@/constants/frappeUiScope";
+import { Button } from "@/ui/fui";
 import { __ } from "@/utils/i18n";
 
 import PageWriteField from "./PageWriteField.vue";
@@ -81,8 +84,6 @@ watch(
 );
 onBeforeUnmount(() => clearTimeout(timer));
 </script>
-
-<style src="../interactions/interactionButtons.css"></style>
 
 <style scoped>
 /* Pinned over the top of the page, so the page under it never moves. */
