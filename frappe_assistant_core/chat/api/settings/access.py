@@ -12,6 +12,7 @@ from frappe import _
 from frappe_assistant_core.chat.api.auth import _ar_user_id, _is_tenant_owner
 from frappe_assistant_core.chat.cloud_url import get_fac_cloud_url
 from frappe_assistant_core.chat.gate import is_chat_enabled
+from frappe_assistant_core.chat.site_logo import site_logo_url
 
 # Membership-cache TTLs (seconds). A definitive AR answer is trusted for a
 # minute; a fail-OPEN grant (transient blip / internal error) is trusted only
@@ -146,6 +147,14 @@ def _discovery_preferences(prefs) -> dict:
     }
 
 
+def _safe_site_logo() -> str:
+    """The logo for the error response: a failed lookup must not break the error path itself."""
+    try:
+        return site_logo_url()
+    except Exception:
+        return ""
+
+
 # Called on every page load to decide whether to render the chat widget.
 # Must work pre-auth so guests see an onboarding CTA; returns only a
 # boolean + a public reason string, never tenant data or tokens.
@@ -173,6 +182,7 @@ def can_use_faco() -> dict:
                     "status": str (ready|not_registered|disabled|no_role|error),
                     "is_admin": bool,
                     "fac_cloud_url": str,
+                    "site_logo": str (this site's logo address; public),
                     "reason": str (if can_use is False),
                     "reason_code": "assistant_disabled" (no_role because
                             Enable Assistant Access is off, not for want of a seat),
@@ -196,6 +206,7 @@ def can_use_faco() -> dict:
                 "status": "chat_module_disabled",
                 "is_admin": "System Manager" in frappe.get_roles(frappe.session.user),
                 "user": frappe.session.user,
+                "site_logo": site_logo_url(),
                 "enable_browser_diagnostics": False,
             }
 
@@ -217,6 +228,7 @@ def can_use_faco() -> dict:
             "is_admin": is_admin,
             "user": user,
             "fac_cloud_url": get_fac_cloud_url(),
+            "site_logo": site_logo_url(),
             "enable_browser_diagnostics": enable_browser_diagnostics,
         }
 
@@ -356,6 +368,7 @@ def can_use_faco() -> dict:
             "status": "error",
             "is_admin": False,
             "fac_cloud_url": "",  # Empty - widget won't show anyway on error
+            "site_logo": _safe_site_logo(),
             "reason": _("Error checking FACO availability"),
             # No enable_browser_diagnostics key here, deliberately: its
             # ABSENCE is what tells the client this is an inferred fail-open

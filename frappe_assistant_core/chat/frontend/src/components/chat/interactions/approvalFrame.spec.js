@@ -1,6 +1,7 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect } from "vitest";
 
 import { approvalHeadline, trustLabel } from "./approvalHeadline";
+import { setSiteLogo } from "@/utils/siteLogo";
 import { frameFor, siteApp, trustLabelFor } from "./approvalFrame";
 import { GMAIL_SEND, GMAIL_SEND_FULL } from "./preview/previews.testdata";
 
@@ -23,7 +24,9 @@ const managed = (toolName, input, reason = {}) => ({
 	interrupts: [{ id: "i1", reason: { type: "approval", ...reason } }],
 });
 
-const SITE = { name: window.location.hostname };
+afterEach(() => setSiteLogo(undefined));
+
+const SITE = { name: window.location.hostname, logo: null };
 
 const STANDUP = {
 	calendarId: "primary",
@@ -281,5 +284,15 @@ describe("trustLabelFor and siteApp", () => {
 
 	it("names this site by its host", () => {
 		expect(siteApp()).toEqual(SITE);
+	});
+
+	it("carries this site's logo from the access gate, and none when it has none", () => {
+		setSiteLogo("https://erp.example.com/files/logo.png");
+		expect(siteApp().logo).toBe("https://erp.example.com/files/logo.png");
+		expect(frameFor(managed("create_document", { doctype: "ToDo" })).app.logo).toBe(
+			"https://erp.example.com/files/logo.png"
+		);
+		setSiteLogo(null);
+		expect(siteApp().logo).toBeNull();
 	});
 });

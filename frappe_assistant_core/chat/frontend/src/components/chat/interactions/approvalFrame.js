@@ -9,6 +9,7 @@
 
 import { __ } from "@/utils/i18n";
 import { httpsIconUrl } from "@/utils/iconUrl";
+import { getSiteLogo } from "@/utils/siteLogo";
 import { MESSAGE_TOOLS, isMessageTool } from "@/utils/messageTools";
 import { humanToolName, toolVerb } from "@/utils/toolLabel";
 import { approvalLevel, baseToolName, isCustomisationRisk, reasonField } from "@/utils/toolNames";
@@ -67,7 +68,7 @@ export const reviewRisk = () => amber(__("Check before approving"));
 
 /** This site, as the chip of a card for FAC's own tools names it. */
 export function siteApp() {
-	return { name: globalThis.location?.hostname || __("This site") };
+	return { name: globalThis.location?.hostname || __("This site"), logo: getSiteLogo() };
 }
 
 function isManaged(block) {
