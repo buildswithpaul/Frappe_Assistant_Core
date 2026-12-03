@@ -1,6 +1,6 @@
 <template>
 	<!-- single_select (pill buttons) -->
-	<div v-if="interactionType === 'single_select'" class="question-block">
+	<div v-if="interactionType === 'single_select'" :class="[FUI_SCOPE, 'question-block']">
 		<div class="question-text" v-html="questionHtml"></div>
 		<div v-if="block.description" class="question-description" v-html="descriptionHtml"></div>
 		<div class="option-pills">
@@ -50,7 +50,7 @@
 	</div>
 
 	<!-- multi_select (checkboxes) -->
-	<div v-else-if="interactionType === 'multi_select'" class="question-block">
+	<div v-else-if="interactionType === 'multi_select'" :class="[FUI_SCOPE, 'question-block']">
 		<div class="question-text" v-html="questionHtml"></div>
 		<div v-if="block.description" class="question-description" v-html="descriptionHtml"></div>
 		<div class="multi-options">
@@ -78,7 +78,7 @@
 	</div>
 
 	<!-- confirm (yes/no) -->
-	<div v-else-if="interactionType === 'confirm'" class="question-block">
+	<div v-else-if="interactionType === 'confirm'" :class="[FUI_SCOPE, 'question-block']">
 		<div class="question-text" v-html="questionHtml"></div>
 		<div v-if="block.description" class="question-description" v-html="descriptionHtml"></div>
 		<div class="confirm-actions">
@@ -106,7 +106,7 @@
 	</div>
 
 	<!-- text_input -->
-	<div v-else-if="interactionType === 'text_input'" class="question-block">
+	<div v-else-if="interactionType === 'text_input'" :class="[FUI_SCOPE, 'question-block']">
 		<div class="question-text" v-html="questionHtml"></div>
 		<div v-if="block.description" class="question-description" v-html="descriptionHtml"></div>
 		<div class="text-input-row">
@@ -132,6 +132,7 @@
 
 <script setup>
 import { computed, nextTick, ref, watch } from "vue";
+import { FUI_SCOPE } from "@/constants/frappeUiScope";
 import { renderMarkdown } from "@/utils/markdown";
 import { __ } from "@/utils/i18n";
 import { Button, Checkbox, TextInput } from "@/ui/fui";

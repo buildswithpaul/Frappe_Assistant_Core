@@ -5,6 +5,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import QuestionGroupCard from "./QuestionGroupCard.vue";
 import { useChatStore } from "@/stores/chatStore";
 import { Button } from "@/ui/fui";
+import { FUI_SCOPE } from "@/constants/frappeUiScope";
 
 vi.mock("frappe-ui", () => ({ call: vi.fn() }));
 
@@ -197,3 +198,9 @@ describe("QuestionGroupCard on frappe-ui", () => {
 	});
 });
 
+describe("QuestionGroupCard inside the frappe-ui scope", () => {
+	// MessageBlockRenderer renders the group with no InteractionShell around it.
+	it("scopes its root, so its own Buttons are styled", () => {
+		expect(mountGroup().classes()).toContain(FUI_SCOPE);
+	});
+});

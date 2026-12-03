@@ -1,5 +1,5 @@
 <template>
-	<section ref="rootEl" class="qgroup" :aria-label="__('Questions from FACO')">
+	<section ref="rootEl" :class="[FUI_SCOPE, 'qgroup']" :aria-label="__('Questions from FACO')">
 		<header class="qg-head">
 			<span class="qg-title">{{ __("{0} questions", [blocks.length]) }}</span>
 			<span class="qg-dots" aria-hidden="true">
@@ -76,6 +76,7 @@ import QuestionCard from "./QuestionCard.vue";
 import { answerText, plainQuestion, responsesFor } from "./questionGroup";
 import { useChatStore } from "@/stores/chatStore";
 import { __ } from "@/utils/i18n";
+import { FUI_SCOPE } from "@/constants/frappeUiScope";
 import { Button } from "@/ui/fui";
 import { useDecisionClaim } from "./useDecisionClaim";
 
