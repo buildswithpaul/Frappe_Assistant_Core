@@ -137,7 +137,6 @@ const meta = computed(() => {
 	gap: 12px;
 }
 
-
 .code-scroll:focus-visible {
 	outline: 2px solid var(--ql-accent);
 	outline-offset: -2px;

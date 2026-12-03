@@ -77,7 +77,4 @@ const hasMoreFields = computed(() => {
 .preview-fields {
 	padding: 0 16px 12px;
 }
-
-
-
 </style>

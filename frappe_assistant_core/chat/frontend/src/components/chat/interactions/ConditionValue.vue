@@ -29,7 +29,6 @@ const open = ref(false);
 	gap: 3px;
 }
 
-
 .condition-code {
 	font-family: ui-monospace, "SF Mono", "Cascadia Code", monospace;
 	font-size: 11px;

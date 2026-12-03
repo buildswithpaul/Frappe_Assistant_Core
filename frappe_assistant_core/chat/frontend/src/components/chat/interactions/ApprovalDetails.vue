@@ -314,9 +314,6 @@ function previousCode(key) {
 	align-self: start;
 }
 
-
-
-
 .field-toggle {
 	justify-self: start;
 }
