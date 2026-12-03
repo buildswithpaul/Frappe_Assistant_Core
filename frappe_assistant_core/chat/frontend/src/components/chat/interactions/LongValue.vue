@@ -56,6 +56,4 @@ const open = ref(false);
 	font-family: ui-monospace, "SF Mono", "Cascadia Code", monospace;
 	font-size: 11px;
 }
-
-
 </style>

@@ -48,7 +48,6 @@ const columns = computed(() => [...new Set(props.rows.flatMap((row) => Object.ke
 	gap: 4px;
 }
 
-
 .rows-toggle::after {
 	content: " ›";
 }

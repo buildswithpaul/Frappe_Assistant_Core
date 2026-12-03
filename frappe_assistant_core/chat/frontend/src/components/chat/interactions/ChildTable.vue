@@ -101,8 +101,6 @@ const columns = computed(() => {
 	border-bottom: none;
 }
 
-
-
 .child-rows-toggle {
 	margin-top: 4px;
 }

@@ -1659,6 +1659,25 @@ describe("ApprovalCard on frappe-ui controls", () => {
 		expect(wrapper.emitted("reject")).toBeUndefined();
 	});
 
+	it("two synchronous clicks, before submitting re-renders, emit one decision", async () => {
+		const wrapper = mount(ApprovalCard, { props: { block: plainBlock } });
+		const approve = wrapper.find(".ql-btn-approve");
+		const reject = wrapper.find(".ql-btn-reject");
+		approve.element.click();
+		approve.element.click();
+		reject.element.click();
+		await flushPromises();
+		expect(wrapper.emitted("approve")).toHaveLength(1);
+		expect(wrapper.emitted("reject")).toBeUndefined();
+	});
+
+	it("marks a destructive primary with its own hook class", () => {
+		const destructive = mount(ApprovalCard, { props: { block: deleteBlock } });
+		expect(destructive.find(".ql-btn-approve").classes()).toContain("is-destructive");
+		const plain = mount(ApprovalCard, { props: { block: plainBlock } });
+		expect(plain.find(".ql-btn-approve").classes()).not.toContain("is-destructive");
+	});
+
 	it("a detail toggle is a ghost Button keeping its class, data-test and aria-expanded", () => {
 		const wrapper = mount(ApprovalCard, { props: { block: { id: "m1", tool_name: "create_document", input: { doctype: "ToDo", data: Object.fromEntries("abcdefghij".split("").map((k) => [`field_${k}`, k])) }, interrupts } } });
 		const toggle = fuiButton(wrapper, (b) => b.attributes("data-test") === "field-toggle");

@@ -121,8 +121,6 @@ const isEmptyList = (value) => Array.isArray(value) && value.length === 0;
 	font-weight: 600;
 }
 
-
-
 .records-scroll {
 	overflow: auto;
 	border: 1px solid var(--ql-border);
