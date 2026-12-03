@@ -32,7 +32,14 @@
 				</Button>
 			</template>
 		</div>
-		<div v-if="codeRows.length || storedLiveRows.length" class="code-stack">
+		<div v-if="codeRows.length || storedLiveRows.length || jsonRows.length" class="code-stack">
+			<CodePreview
+				v-for="[key, value] in jsonRows"
+				:key="`json-${key}`"
+				:label="fieldLabel(key)"
+				:code="JSON.stringify(value, null, 2)"
+				language="json"
+			/>
 			<CodePreview
 				v-for="[key, value] in codeRows"
 				:key="key"
@@ -110,7 +117,7 @@ import { headlineKeys } from "./approvalHeadline";
 import { describeCondition } from "./conditions";
 import { goesLiveAudience, goesLiveFields, renameKeys, writesCondition } from "./customisation";
 import { applyEdits, unappliedEdits } from "./edits";
-import { orderAppFields } from "./detailFields";
+import { isNestedValue, orderAppFields } from "./detailFields";
 import { useCurrentCode } from "./useCurrentCode";
 import {
 	flattenInput,
@@ -146,9 +153,16 @@ watch(() => codeLoading.value || openingLoading.value, (loading) => emit("blocki
 // A parent that unmounts this card (a preview's "Hide fields") must not leave Approve disabled.
 onBeforeUnmount(() => emit("blocking", false));
 
-// A rename the tool will not make is a notice (ApprovalNotes), never a changed field.
+// A connected app's tool (AR sends app_tool): its fields read as a form, required ones first. FAC's
+// own doctype tools keep their headline and field logic.
+const isApp = computed(() => Boolean(reasonField(props.block, "app_tool")));
+
+// A rename the tool will not make is a notice (ApprovalNotes), never a changed field. A connected
+// app's call shows as sent: flattenInput's FAC rules (merging `data`, dropping an object or
+// `edits`) would hide part of what the app receives.
 const writtenFlat = computed(() => {
 	if (!props.block.input) return {};
+	if (isApp.value) return { ...props.block.input };
 	const hidden = renameKeys(props.block.tool_name, props.block.input);
 	return Object.fromEntries(
 		Object.entries(flattenInput(props.block.input)).filter(([key]) => !hidden.includes(key)),
@@ -156,7 +170,7 @@ const writtenFlat = computed(() => {
 });
 // Edits to code fields apply to the stored text once it has loaded; the card then shows and diffs
 // the result as if it had been written whole. Edits to other fields, or that do not apply, show raw.
-const edits = computed(() => (Array.isArray(props.block.input?.edits) ? props.block.input.edits : []));
+const edits = computed(() => (!isApp.value && Array.isArray(props.block.input?.edits) ? props.block.input.edits : []));
 const codeEdits = computed(() => edits.value.filter((e) => isCodeField(e?.field, writtenFlat.value.doctype, writtenFlat.value)));
 const appliedEdits = computed(() =>
 	currentCode.value === null ? { values: {}, error: null, failedFields: [] } : applyEdits(currentCode.value, codeEdits.value),
@@ -165,10 +179,6 @@ const flat = computed(() => ({ ...writtenFlat.value, ...appliedEdits.value.value
 const rawEdits = computed(() => unappliedEdits(edits.value, appliedEdits.value.values));
 const hasContent = computed(() => Object.keys(flat.value).length > 0 || liveFields.value.length > 0);
 const doctype = computed(() => flat.value.doctype);
-// A connected app's tool (AR sends app_tool): its fields read as a form, required ones first. FAC's
-// own doctype tools keep their headline and field logic.
-const isApp = computed(() => Boolean(reasonField(props.block, "app_tool")));
-
 // Code and child tables always show in full; only the plain fields fold behind "Show all fields".
 const codeRows = computed(() =>
 	Object.entries(flat.value).filter(
@@ -178,6 +188,9 @@ const codeRows = computed(() =>
 			v !== "",
 	),
 );
+// An app's nested value (a Docs batch's requests, a settings object) as formatted JSON: a form row
+// would say "3 fields" and a table drops its nested columns, so either would hide what is sent.
+const jsonRows = computed(() => (isApp.value ? Object.entries(flat.value).filter(([, v]) => isNestedValue(v)) : []));
 const rowLanguage = (key) =>
 	toolCodeLanguage(props.block.tool_name, key) || codeLanguage(key, doctype.value, flat.value);
 // Every line of a list in sight, not "2 items" behind "+ more": the user approves them (#34547)
@@ -192,7 +205,7 @@ const clearedTables = computed(() =>
 const rowCode = computed(() => rowCodeCells(doctype.value, flat.value, currentCode.value));
 const tableRows = computed(() =>
 	Object.entries(flat.value)
-		.filter(([, v]) => isChildTable(v))
+		.filter(([, v]) => isChildTable(v) && !(isApp.value && isNestedValue(v)))
 		.map(([key, rows]) => [key, rowsWithoutCode(doctype.value, key, rows, rowCode.value)]),
 );
 
@@ -211,6 +224,7 @@ const plainFields = computed(() =>
 			([k, v]) =>
 				!codeRows.value.some(([ck]) => ck === k) &&
 				!isChildTable(v) &&
+				!(isApp.value && isNestedValue(v)) &&
 				(isApp.value || !isTextList(v)) &&
 				!clearedTables.value.some(([ck]) => ck === k) &&
 				!shownInTitle.value.includes(k) &&

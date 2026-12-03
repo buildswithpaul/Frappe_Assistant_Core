@@ -4,18 +4,39 @@
  * key, its type, as the Google MCP tool definitions (update_doc, update_spreadsheet,
  * update_presentation) document them. A type this table doesn't know reads as its own name in words.
  *
+ * A sentence quotes the user's text short; any text it cut is also given whole (`full`), and any
+ * link a request sets is named by its whole address, so nothing the batch writes is hidden.
+ *
  * Part of ApprovalPreview's lazy chunk, so its table stays out of the chat's first screen.
  */
 import { __ } from "@/utils/i18n";
 import { fieldLabel } from "@/utils/toolLabel";
-import { quote } from "./presenters/shared";
+import { groupRequests, hasText, isObject, quote } from "./presenters/shared";
 
-const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const span = (range) => Math.max(1, Number(range?.endIndex) - Number(range?.startIndex) || 1);
 const rows = (list) => (Array.isArray(list) ? list.length : 0);
 
-const named = (text, withName, without) => (text ? withName(quote(text)) : without());
-const replace = (find, replacement) => __("Replace “{0}” with “{1}”", [quote(find, 40), quote(replacement, 40)]);
+// A request's quotes, short in the sentence; what one cuts goes to `cut`, to be shown whole.
+function quoter(cut) {
+	return (text, max = 60) => {
+		const short = quote(text, max);
+		const whole = String(text ?? "");
+		if (short !== whole.replace(/\s+/g, " ").trim()) cut.push(whole);
+		return short;
+	};
+}
+
+// Every link address a request sets, at any depth: Docs' textStyle.link.url, Slides' style.link.url,
+// Sheets' textFormat.link.uri.
+function linksIn(value, found = new Set(), depth = 0) {
+	if (depth > 8 || value === null || typeof value !== "object") return found;
+	if (isObject(value.link)) [value.link.url, value.link.uri].filter(hasText).forEach((url) => found.add(url));
+	Object.values(value).forEach((child) => linksIn(child, found, depth + 1));
+	return found;
+}
+
+const named = (text, withName, without) => (hasText(text) ? withName(text) : without());
+const replace = (q, find, replacement) => __("Replace “{0}” with “{1}”", [q(find, 40), q(replacement, 40)]);
 
 function dimension(range, add) {
 	const count = span(range);
@@ -27,13 +48,13 @@ function dimension(range, add) {
 function renamed(body, ofWhat, otherwise) {
 	const title = body.properties?.title;
 	const fields = String(body.fields ?? "");
-	return title && (fields === "*" || fields.split(",").includes("title")) ? ofWhat(quote(title)) : otherwise();
+	return hasText(title) && (fields === "*" || fields.split(",").includes("title")) ? ofWhat(title) : otherwise();
 }
 
 const DESCRIBE = {
 	// Docs and Slides
-	insertText: (body) => __("Insert text “{0}”", [quote(body.text)]),
-	replaceAllText: (body) => replace(body.containsText?.text, body.replaceText),
+	insertText: (body, q) => __("Insert text “{0}”", [q(body.text)]),
+	replaceAllText: (body, q) => replace(q, body.containsText?.text, body.replaceText),
 	deleteContentRange: () => __("Delete part of the text"),
 	deleteText: () => __("Delete text"),
 	updateTextStyle: () => __("Change the text style"),
@@ -46,7 +67,7 @@ const DESCRIBE = {
 	createImage: () => __("Insert an image"),
 	insertPageBreak: () => __("Insert a page break"),
 	deletePositionedObject: () => __("Delete an image or drawing"),
-	createNamedRange: (body) => named(body.name, (name) => __("Name a range “{0}”", [name]), () => __("Name a range")),
+	createNamedRange: (body, q) => named(body.name, (name) => __("Name a range “{0}”", [q(name)]), () => __("Name a range")),
 	// Slides
 	createSlide: () => __("Add a slide"),
 	createShape: (body) => (body.shapeType === "TEXT_BOX" ? __("Add a text box") : __("Add a shape")),
@@ -60,13 +81,14 @@ const DESCRIBE = {
 	updateShapeProperties: () => __("Change a shape's look"),
 	updatePageProperties: () => __("Change a slide's background"),
 	// Sheets
-	updateSpreadsheetProperties: (body) =>
-		renamed(body, (title) => __("Rename the spreadsheet to “{0}”", [title]), () => __("Change the spreadsheet's settings")),
-	updateSheetProperties: (body) => renamed(body, (title) => __("Rename a sheet to “{0}”", [title]), () => __("Change a sheet's settings")),
-	addSheet: (body) => named(body.properties?.title, (title) => __("Add a sheet “{0}”", [title]), () => __("Add a sheet")),
+	updateSpreadsheetProperties: (body, q) =>
+		renamed(body, (title) => __("Rename the spreadsheet to “{0}”", [q(title)]), () => __("Change the spreadsheet's settings")),
+	updateSheetProperties: (body, q) =>
+		renamed(body, (title) => __("Rename a sheet to “{0}”", [q(title)]), () => __("Change a sheet's settings")),
+	addSheet: (body, q) => named(body.properties?.title, (title) => __("Add a sheet “{0}”", [q(title)]), () => __("Add a sheet")),
 	deleteSheet: () => __("Delete a sheet"),
-	duplicateSheet: (body) => named(body.newSheetName, (title) => __("Copy a sheet as “{0}”", [title]), () => __("Copy a sheet")),
-	findReplace: (body) => replace(body.find, body.replacement),
+	duplicateSheet: (body, q) => named(body.newSheetName, (title) => __("Copy a sheet as “{0}”", [q(title)]), () => __("Copy a sheet")),
+	findReplace: (body, q) => replace(q, body.find, body.replacement),
 	updateCells: (body) => __("Write {0} rows of cells", [rows(body.rows)]),
 	appendCells: (body) => __("Add {0} rows at the end of a sheet", [rows(body.rows)]),
 	repeatCell: () => __("Fill or format a range of cells"),
@@ -82,24 +104,16 @@ const DESCRIBE = {
 	updateBorders: () => __("Change borders"),
 };
 
-function describe(type, body) {
-	if (!Object.hasOwn(DESCRIBE, type)) return fieldLabel(type);
-	return DESCRIBE[type](isObject(body) ? body : {});
-}
-
-/** Each request as a line. A Slides text box and the text then put in it read as one line. */
+/** Each change as `{text, full}`: its sentence, and the user's text it quoted short, whole. */
 export function describeRequests(requests) {
-	const list = (Array.isArray(requests) ? requests : []).filter(isObject);
-	const lines = [];
-	for (let i = 0; i < list.length; i++) {
-		const [type, body] = Object.entries(list[i])[0] ?? [];
-		if (!type) continue;
-		const next = list[i + 1]?.insertText;
-		const boxText = type === "createShape" && body?.shapeType === "TEXT_BOX" && next && next.objectId === body.objectId;
-		if (boxText && next.text) {
-			lines.push(__("Add a text box “{0}”", [quote(next.text)]));
-			i += 1;
-		} else lines.push(describe(type, body));
-	}
-	return lines;
+	return groupRequests(requests).map(({ type, body, boxText }) => {
+		const full = [];
+		const q = quoter(full);
+		let text;
+		if (boxText !== null) text = __("Add a text box “{0}”", [q(boxText)]);
+		else text = Object.hasOwn(DESCRIBE, type) ? DESCRIBE[type](body, q) : fieldLabel(type);
+		const links = [...linksIn(body)];
+		if (links.length) text = __("{0}, linking to {1}", [text, links.join(", ")]);
+		return { text, full };
+	});
 }

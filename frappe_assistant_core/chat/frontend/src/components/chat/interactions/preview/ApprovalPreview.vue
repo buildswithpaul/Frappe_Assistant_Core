@@ -36,6 +36,7 @@ import { deleteTile } from "./deleteTile";
 import { eventView } from "./eventView";
 import { appPresentation } from "./presenters";
 import { messageDraft } from "./previewKind";
+import { reasonField } from "@/utils/toolNames";
 import { changeRows, updateChanges } from "./updateChanges";
 import { useRecordPreview } from "./useRecordPreview";
 
@@ -78,7 +79,9 @@ const body = computed(() => {
 const hasMoreFields = computed(() => {
 	if (props.kind === "update" || !props.block.input) return false;
 	const named = headlineKeys(props.block);
-	return Object.keys(flattenInput(props.block.input)).some((key) => !named.includes(key));
+	// An app's field list shows its call as sent (ApprovalDetails), nested objects included.
+	const shown = reasonField(props.block, "app_tool") ? props.block.input : flattenInput(props.block.input);
+	return Object.keys(shown).some((key) => !named.includes(key));
 });
 </script>
 

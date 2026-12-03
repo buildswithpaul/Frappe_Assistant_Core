@@ -26,6 +26,18 @@ export function isEmptyValue(value) {
 	return typeof value === "object" && Object.keys(value).length === 0;
 }
 
+const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const holdsStructure = (item) => item !== null && typeof item === "object" && Object.values(item).some((x) => x !== null && typeof x === "object");
+
+/**
+ * True for a value a form row or a table can't show whole: an object with fields, or a list holding
+ * lists or rows with objects in them (a Docs batch's requests). The card shows it as formatted JSON.
+ */
+export function isNestedValue(value) {
+	if (isObject(value)) return Object.keys(value).length > 0;
+	return Array.isArray(value) && value.some((item) => Array.isArray(item) || holdsStructure(item));
+}
+
 /** True for a string carrying markup, which a card shows rendered (and sanitised), not as source. */
 export function looksLikeHtml(value) {
 	return typeof value === "string" && HTML_RE.test(value);

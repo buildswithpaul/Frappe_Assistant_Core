@@ -25,8 +25,12 @@ const SYSTEM_LABELS = {
 
 const idsOf = (value) => (Array.isArray(value) ? value.filter(hasText) : []);
 const labelName = (id) => (Object.hasOwn(SYSTEM_LABELS, id) ? SYSTEM_LABELS[id]() : null);
-// A thread is what Gmail's inbox calls a conversation.
-const target = (input) => (hasText(input.threadId) ? __("a conversation") : __("an email"));
+// A thread is what Gmail's inbox calls a conversation. The tool's name says which it acts on; an
+// input can carry both ids.
+const target = (tool) => (/(^|_)thread(_|$)/.test(tool) ? __("a conversation") : __("an email"));
+// Gmail's labels that move an item rather than tag it: label_* and unlabel_* with one of these say
+// what trash and spam say.
+const MOVING = ["TRASH", "SPAM"];
 
 /** "“Starred”, “Important” and 2 labels you made". */
 export function labelText(ids) {
@@ -36,11 +40,13 @@ export function labelText(ids) {
 	return listText(named);
 }
 
-function labels(input, { tool }) {
+function labels(input, context) {
 	const ids = idsOf(input.labelIds);
 	if (!ids.length) return null;
-	const add = tool.startsWith("label_");
-	const what = target(input);
+	const add = context.tool.startsWith("label_");
+	const moved = moving(ids, add, input, context);
+	if (moved) return moved;
+	const what = target(context.tool);
 	const one = ids.length === 1 ? labelName(ids[0]) : null;
 	let title;
 	if (add) {
@@ -59,34 +65,51 @@ function labels(input, { tool }) {
 	};
 }
 
-function relabel(input) {
+// Labelling with TRASH or SPAM moves the item (unlabelling takes it back): the card says so, and
+// any other label the call also sets stays listed.
+function moving(ids, add, input, context) {
+	const label = MOVING.find((id) => ids.includes(id));
+	if (!label) return null;
+	const present = add ? { TRASH: trash, SPAM: spam }[label] : { TRASH: restore, SPAM: notSpam }[label];
+	const others = ids.filter((id) => id !== label);
+	const shown = present(input, context);
+	if (!others.length) return shown;
+	const rowLabel = add ? __("Also adds") : __("Also removes");
+	return { ...shown, body: rowsBody([changeRow("labelIds", rowLabel, labelText(others), true)]) };
+}
+
+function relabel(input, { tool }) {
 	const added = idsOf(input.addLabelIds);
 	const removed = idsOf(input.removeLabelIds);
 	if (!added.length && !removed.length) return null;
 	const rows = [];
 	if (added.length) rows.push(changeRow("addLabelIds", __("Adds"), labelText(added), true));
 	if (removed.length) rows.push(changeRow("removeLabelIds", __("Removes"), labelText(removed), true));
-	return { frame: { title: __("Change labels on {0}", [target(input)]), primaryVerb: __("Change labels") }, body: rowsBody(rows) };
+	const moves = added.includes("TRASH") ? __("Moves to Trash") : added.includes("SPAM") ? __("Moves to Spam") : null;
+	return {
+		frame: { title: __("Change labels on {0}", [target(tool)]), primaryVerb: __("Change labels"), risk: moves && amber(moves) },
+		body: rowsBody(rows),
+	};
 }
 
-const spam = (input, { app }) => ({
+const spam = (input, { app, tool }) => ({
 	frame: {
-		title: __("Mark {0} as spam", [target(input)]),
+		title: __("Mark {0} as spam", [target(tool)]),
 		consequence: __("It moves to Spam in {0}", [app]),
 		primaryVerb: __("Mark as spam"),
 	},
 	body: null,
 });
 
-const notSpam = (input) => ({
-	frame: { title: __("Move {0} out of Spam", [target(input)]), primaryVerb: __("Not spam") },
+const notSpam = (input, { tool }) => ({
+	frame: { title: __("Move {0} out of Spam", [target(tool)]), primaryVerb: __("Not spam") },
 	body: null,
 });
 
 // Trash keeps the item for 30 days: a plain button, not a red one.
-const trash = (input, { app }) => ({
+const trash = (input, { app, tool }) => ({
 	frame: {
-		title: __("Move {0} to Trash", [target(input)]),
+		title: __("Move {0} to Trash", [target(tool)]),
 		consequence: __("You can restore it from Trash in {0}", [app]),
 		risk: amber(__("Moves to Trash")),
 		primaryVerb: __("Move to Trash"),
@@ -96,8 +119,8 @@ const trash = (input, { app }) => ({
 	body: null,
 });
 
-const restore = (input) => ({
-	frame: { title: __("Restore {0} from Trash", [target(input)]), primaryVerb: __("Restore") },
+const restore = (input, { tool }) => ({
+	frame: { title: __("Restore {0} from Trash", [target(tool)]), primaryVerb: __("Restore") },
 	body: null,
 });
 

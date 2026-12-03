@@ -12,7 +12,7 @@ import { __ } from "@/utils/i18n";
 import { fieldLabel } from "@/utils/toolLabel";
 import { isEmptyValue, isUnsetEnum } from "../../detailFields";
 import { displayValue } from "../../helpers";
-import { changeRow, hasText, isObject, rowsBody } from "./shared";
+import { changeRow, describedAs, hasText, isObject, rowsBody } from "./shared";
 
 // Keys the card says in its own way, or that name the event rather than change it.
 const NOT_CHANGES = new Set(["eventId", "calendarId", "notificationLevel"]);
@@ -51,29 +51,54 @@ export function calendarName(id) {
 	return hasText(id) && /^[^@\s]+@[^@\s]+$/.test(id) && !id.endsWith("calendar.google.com") ? id : null;
 }
 
-// Google tells every guest by default; the card says so only when the call says otherwise.
-function notifyLine(level) {
+// Who hears of the change. A delete that leaves the level unset notifies every guest, so it says so;
+// an update says only what the call sets.
+function notifyLine(level, deleting = false) {
 	if (level === "NONE") return __("Guests won't be notified");
-	return level === "EXTERNAL_ONLY" ? __("Only guests outside your organisation are notified") : null;
+	if (level === "EXTERNAL_ONLY") return __("Only guests outside your organisation are notified");
+	const unset = level === undefined || level === null || level === "" || isUnsetEnum("notificationLevel", level);
+	return level === "ALL" || (deleting && unset) ? __("Guests will be notified") : null;
 }
 
-/** `[{field, label, after}]`: what an update_event changes, nested settings one row each. */
+const labelOf = (field) => (Object.hasOwn(LABELS, field) ? LABELS[field]() : fieldLabel(field));
+const yesNo = (value) => (value ? __("Yes") : __("No"));
+
+// A group of on/off settings (guestPermissions) is one row with every flag the call sends, off ones
+// too: an "off" is a setting the call makes, not padding to drop.
+function flagsRow(key, flags) {
+	const said = flags.map(([field, value]) => __("{0}: {1}", [labelOf(field), yesNo(value)]));
+	return changeRow(key, labelOf(key), said.join(", "));
+}
+
+/**
+ * `[{field, label, after}]`: what an update_event changes. A nested setting's label names its group
+ * ("Reminders: Minutes"), so a nested `summary` never reads as the event's Title.
+ */
 export function eventChanges(input) {
 	const rows = [];
 	for (const [key, value] of Object.entries(input)) {
 		if (NOT_CHANGES.has(key)) continue;
-		const entries = isObject(value) ? Object.entries(value) : [[key, value]];
+		if (!isObject(value)) {
+			const after = newValue(key, value);
+			if (after !== null) rows.push(changeRow(key, labelOf(key), after));
+			continue;
+		}
+		const entries = Object.entries(value);
+		if (entries.length && entries.every(([, setting]) => typeof setting === "boolean")) {
+			rows.push(flagsRow(key, entries));
+			continue;
+		}
 		for (const [field, setting] of entries) {
 			const after = newValue(field, setting);
-			if (after !== null) rows.push(changeRow(field, Object.hasOwn(LABELS, field) ? LABELS[field]() : fieldLabel(field), after));
+			if (after !== null) rows.push(changeRow(`${key}.${field}`, __("{0}: {1}", [labelOf(key), labelOf(field)]), after));
 		}
 	}
 	return rows;
 }
 
-function facts(input) {
+function facts(input, deleting = false) {
 	const calendar = calendarName(input.calendarId);
-	const notify = notifyLine(input.notificationLevel);
+	const notify = notifyLine(input.notificationLevel, deleting);
 	return [
 		calendar && changeRow("calendarId", __("Calendar"), calendar, true),
 		notify && changeRow("notificationLevel", __("Guests"), notify, true),
@@ -85,13 +110,15 @@ const updateEvent = (input, { app }) => ({
 	body: rowsBody([...eventChanges(input), ...facts(input)]),
 });
 
-const deleteEvent = (input) => ({
-	frame: { title: __("Delete an event from your calendar") },
-	body: {
-		component: "delete",
-		props: { identifier: "", details: facts(input).map((row) => row.after), trash: false },
-	},
-});
+// The event id is what the call deletes, so it is the struck name (deleteTile's rule).
+function deleteEvent(input) {
+	const label = [input.summary, input.title].find(hasText);
+	const details = [label && describedAs(label), ...facts(input, true).map((row) => row.after)].filter(Boolean);
+	return {
+		frame: { title: __("Delete an event from your calendar") },
+		body: { component: "delete", props: { identifier: input.eventId, details, trash: false } },
+	};
+}
 
 const withEvent = (present) => (input, context) => (hasText(input.eventId) ? present(input, context) : null);
 // An update that sets the title and both times reads best as the event itself (EventPreview).

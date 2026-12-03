@@ -15,9 +15,8 @@ import { updateChanges } from "./updateChanges";
 const MESSAGE_APP_TOOLS = new Set(["send_message", "send_email", "create_draft", "update_draft", "reply", "forward"]);
 const RECIPIENT_KEYS = ["to", "recipients", "email"];
 const COPY_KEYS = ["cc", "bcc"];
-// A reply or a draft in a thread can name no recipient: the thread decides who reads it, and an
-// update_draft keeps the draft's own.
-const THREAD_KEYS = ["threadId", "thread_id", "messageId", "message_id", "draftId"];
+// A reply in a thread can name no recipient: the thread decides who reads it.
+const THREAD_KEYS = ["threadId", "thread_id", "messageId", "message_id"];
 // An HTML body first: it is what the recipient reads when a call sends both. Gmail's forward calls
 // its note forwardText.
 const BODY_KEYS = ["htmlBody", "html_body", "body", "message", "text", "content", "forwardText"];
@@ -112,9 +111,13 @@ export function messageDraft(input) {
 	};
 }
 
-/** True for an app tool that moves its item to the trash rather than deleting it. */
+// Gmail's and Drive's trash tools, whose trash keeps an item for 30 days. Another app's trash_* may
+// not keep anything, so it reads as the delete it may be.
+const TRASH_TOOLS = new Set(["trash_thread", "trash_message", "trash_file"]);
+
+/** True for an app tool that moves its item to a trash it can be restored from. */
 export function isTrashTool(appTool) {
-	return /^trash_/i.test(String(appTool ?? ""));
+	return TRASH_TOOLS.has(String(appTool ?? "").toLowerCase());
 }
 
 /** True for an input that reads as a calendar event: a start, an end and a title. */
@@ -126,7 +129,9 @@ export function isEventInput(input) {
 
 function isAppMessage(appTool, input) {
 	if (!MESSAGE_APP_TOOLS.has(appTool)) return false;
-	return RECIPIENT_KEYS.some((key) => peopleOf(input[key]).length) || THREAD_KEYS.some((key) => hasText(input[key]));
+	// An update_draft keeps its draft's recipients, so it may name only the draft.
+	const draft = appTool === "update_draft" && hasText(input.draftId);
+	return draft || RECIPIENT_KEYS.some((key) => peopleOf(input[key]).length) || THREAD_KEYS.some((key) => hasText(input[key]));
 }
 
 /**
