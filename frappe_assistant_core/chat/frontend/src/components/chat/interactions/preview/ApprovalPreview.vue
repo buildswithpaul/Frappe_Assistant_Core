@@ -3,15 +3,16 @@
 		<component :is="body.component" v-if="body" v-bind="body.props" />
 
 		<div v-if="hasMoreFields" class="preview-fields">
-			<button
-				type="button"
+			<Button
 				class="preview-fields-toggle"
+				variant="ghost"
+				size="xs"
 				data-test="preview-show-fields"
 				:aria-expanded="String(showFields)"
 				@click="showFields = !showFields"
 			>
 				{{ showFields ? __("Hide fields") : __("Show all fields") }}
-			</button>
+			</Button>
 		</div>
 		<ApprovalDetails v-if="showFields" :block="block" expanded @blocking="emit('blocking', $event)" />
 	</div>
@@ -22,6 +23,7 @@
 // with the call's every field one click away under it.
 import { computed, ref } from "vue";
 import { __ } from "@/utils/i18n";
+import { Button } from "@/ui/fui";
 import ApprovalDetails from "../ApprovalDetails.vue";
 import { headlineKeys } from "../approvalHeadline";
 import { flattenInput } from "../helpers";
@@ -76,23 +78,6 @@ const hasMoreFields = computed(() => {
 	padding: 0 16px 12px;
 }
 
-.preview-fields-toggle {
-	padding: 0;
-	border: none;
-	background: transparent;
-	font: inherit;
-	font-size: 12.5px;
-	color: var(--ql-accent);
-	cursor: pointer;
-}
 
-.preview-fields-toggle:hover {
-	color: var(--ql-accent-hover);
-}
 
-.preview-fields-toggle:focus-visible {
-	outline: 2px solid var(--ql-accent);
-	outline-offset: 2px;
-	border-radius: 4px;
-}
 </style>

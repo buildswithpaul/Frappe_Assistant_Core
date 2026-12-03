@@ -6,12 +6,12 @@
 				<span class="code-meta">{{ meta }}</span>
 			</span>
 			<span class="code-actions">
-				<button v-if="copyable && canCopy" type="button" class="code-toggle" @click="copy">
+				<Button v-if="copyable && canCopy" class="code-toggle" variant="ghost" size="xs" @click="copy">
 					{{ copied ? __("Copied") : __("Copy") }}
-				</button>
-				<button v-if="collapsible" type="button" class="code-toggle" :aria-expanded="expanded" @click="expanded = !expanded">
+				</Button>
+				<Button v-if="collapsible" class="code-toggle" variant="ghost" size="xs" :aria-expanded="expanded" @click="expanded = !expanded">
 					{{ expanded ? __("Show less") : showAllLabel }}
-				</button>
+				</Button>
 			</span>
 		</div>
 		<!-- Collapsed still scrolls: every line of code the card asks about stays reachable. -->
@@ -32,6 +32,7 @@
 <script setup>
 import { computed, onMounted, ref } from "vue";
 import { __ } from "@/utils/i18n";
+import { Button } from "@/ui/fui";
 import { ensureHljs, highlightCode } from "@/utils/markdown";
 import { highlightedLines } from "./highlightLines";
 import { lineDiff } from "./lineDiff";
@@ -135,21 +136,8 @@ const meta = computed(() => {
 	flex-shrink: 0;
 	gap: 12px;
 }
-.code-toggle {
-	flex-shrink: 0;
-	background: transparent;
-	border: none;
-	padding: 0;
-	font: inherit;
-	color: var(--ql-accent);
-	cursor: pointer;
-}
 
-.code-toggle:hover {
-	color: var(--ql-accent-hover);
-}
 
-.code-toggle:focus-visible,
 .code-scroll:focus-visible {
 	outline: 2px solid var(--ql-accent);
 	outline-offset: -2px;

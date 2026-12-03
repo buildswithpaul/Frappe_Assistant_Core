@@ -2,15 +2,16 @@
 	<div class="approval-records" data-test="records">
 		<div class="records-bar">
 			<span class="records-heading" data-test="records-heading">{{ heading }}</span>
-			<button
-				type="button"
+			<Button
 				class="records-toggle"
+				variant="ghost"
+				size="xs"
 				:aria-expanded="String(expanded)"
 				:aria-controls="scrollId"
 				@click="expanded = !expanded"
 			>
 				{{ expanded ? __("Collapse") : __("Expand") }}
-			</button>
+			</Button>
 		</div>
 		<!-- Every record is here; the height is bounded so Approve and Reject stay near them -->
 		<div
@@ -60,6 +61,7 @@
 // so the user sees exactly what they approve. A key a record doesn't send is an empty cell.
 import { computed, ref, useId } from "vue";
 import { __ } from "@/utils/i18n";
+import { Button } from "@/ui/fui";
 import LongValue from "./LongValue.vue";
 import RowsToggle from "./RowsToggle.vue";
 import {
@@ -119,19 +121,7 @@ const isEmptyList = (value) => Array.isArray(value) && value.length === 0;
 	font-weight: 600;
 }
 
-.records-toggle {
-	flex-shrink: 0;
-	background: transparent;
-	border: none;
-	padding: 0;
-	font-size: 11.5px;
-	color: var(--ql-accent);
-	cursor: pointer;
-}
 
-.records-toggle:hover {
-	color: var(--ql-accent-hover);
-}
 
 .records-scroll {
 	overflow: auto;

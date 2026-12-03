@@ -18,21 +18,23 @@
 				</tbody>
 			</table>
 		</div>
-		<button
+		<Button
 			v-if="rows.length > MAX_ROWS"
-			type="button"
 			class="child-rows-toggle"
+			variant="ghost"
+			size="xs"
 			:aria-expanded="String(showAll)"
 			@click="showAll = !showAll"
 		>
 			{{ showAll ? __("Show fewer rows ‹") : __("Show all {0} rows", [rows.length]) }}
-		</button>
+		</Button>
 	</div>
 </template>
 
 <script setup>
 import { computed, ref } from "vue";
 import { __ } from "@/utils/i18n";
+import { Button } from "@/ui/fui";
 import LongValue from "./LongValue.vue";
 import { formatKey, formatValue, isLongValue } from "./helpers";
 
@@ -99,17 +101,9 @@ const columns = computed(() => {
 	border-bottom: none;
 }
 
+
+
 .child-rows-toggle {
 	margin-top: 4px;
-	background: transparent;
-	border: none;
-	padding: 0;
-	font-size: 11.5px;
-	color: var(--ql-accent);
-	cursor: pointer;
-}
-
-.child-rows-toggle:hover {
-	color: var(--ql-accent-hover);
 }
 </style>

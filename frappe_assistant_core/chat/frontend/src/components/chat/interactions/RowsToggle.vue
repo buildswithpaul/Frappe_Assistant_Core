@@ -1,8 +1,8 @@
 <template>
 	<span class="child-rows">
-		<button type="button" class="rows-toggle" :aria-expanded="String(open)" @click="open = !open">
+		<Button class="rows-toggle" variant="ghost" size="xs" :aria-expanded="String(open)" @click="open = !open">
 			{{ rows.length === 1 ? __("1 row") : __("{0} rows", [rows.length]) }}
-		</button>
+		</Button>
 		<table v-if="open" class="rows-table">
 			<thead>
 				<tr>
@@ -28,6 +28,7 @@
 // every key it sends (name and _delete included, so a removed row shows as removed).
 import { computed, ref } from "vue";
 import { __ } from "@/utils/i18n";
+import { Button } from "@/ui/fui";
 import LongValue from "./LongValue.vue";
 import { cellText, columnLabel, isCodeKey, isLongValue } from "./helpers";
 
@@ -47,14 +48,6 @@ const columns = computed(() => [...new Set(props.rows.flatMap((row) => Object.ke
 	gap: 4px;
 }
 
-.rows-toggle {
-	background: transparent;
-	border: none;
-	padding: 0;
-	font-size: 11px;
-	color: var(--ql-accent);
-	cursor: pointer;
-}
 
 .rows-toggle::after {
 	content: " ›";
