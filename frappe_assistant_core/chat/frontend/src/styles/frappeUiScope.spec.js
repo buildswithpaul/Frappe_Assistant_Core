@@ -313,17 +313,33 @@ describe("where frappe-ui's stylesheet loads", () => {
 		expect(order).toEqual([...order].sort((a, b) => a - b));
 	});
 
-	it("loads with the pages that render frappe-ui: Connections, the chat view and the widget panel", () => {
+	it("loads with what renders frappe-ui: Connections, the chat view, the page write prompt, the widget panel", () => {
 		const FUI_MODULE = /^\s*import\s+["']@\/styles\/fui\.js["']/m;
 		const importers = sources().filter((f) => FUI_MODULE.test(read(f)));
 		expect(importers.sort()).toEqual(
-			[join("views", "ChatView.vue"), join("views", "ConnectionsView.vue"), join("widget", "panel", "main.js")].sort()
+			[
+				join("views", "ChatView.vue"),
+				join("views", "ConnectionsView.vue"),
+				join("components", "chat", "pages", "PageWritePrompt.vue"),
+				join("widget", "panel", "main.js"),
+			].sort()
 		);
+	});
+
+	it("reaches the page write prompt only through the chat view and the lazy /pages view", () => {
+		// PageWritePrompt <- PagePanel <- PageDock (ChatView) and PagesView.
+		const importersOf = (name) =>
+			sources().filter((f) => new RegExp(`^import\\s+\\w+\\s+from\\s+["'][^"']*/${name}\\.vue["']`, "m").test(read(f)));
+		expect(importersOf("PageWritePrompt")).toEqual([join("components", "chat", "pages", "PagePanel.vue")]);
+		expect(importersOf("PagePanel").sort()).toEqual(
+			[join("components", "chat", "pages", "PageDock.vue"), join("views", "PagesView.vue")].sort()
+		);
+		expect(importersOf("PageDock")).toEqual([join("views", "ChatView.vue")]);
 	});
 
 	it("reaches the SPA only through lazy routes", () => {
 		const router = read(join("router", "index.js"));
-		for (const view of ["ConnectionsView", "ChatView"]) {
+		for (const view of ["ConnectionsView", "ChatView", "PagesView"]) {
 			expect(router).toMatch(new RegExp(`component: \\(\\) => import\\("@\\/views\\/${view}\\.vue"\\)`));
 			expect(router).not.toMatch(new RegExp(`^import\\s[^;]*${view}`, "m"));
 		}

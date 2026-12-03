@@ -46,6 +46,8 @@
 </template>
 
 <script setup>
+// Rendered on /pages too, where ChatView's import of the styles never runs.
+import "@/styles/fui.js";
 import { onBeforeUnmount, ref, watch } from "vue";
 
 import { __ } from "@/utils/i18n";
