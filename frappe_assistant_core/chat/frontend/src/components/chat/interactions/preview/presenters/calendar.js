@@ -123,7 +123,7 @@ function deleteEvent(input) {
 const withEvent = (present) => (input, context) => (hasText(input.eventId) ? present(input, context) : null);
 // An update that sets the title and both times, and nothing else, reads best as the event itself
 // (EventPreview, which shows no added guest, notification level or description).
-const EVENT_KEYS = new Set(["eventId", "calendarId", "summary", "startTime", "endTime"]);
+const EVENT_KEYS = new Set(["eventId", "calendarId", "summary", "startTime", "endTime", "timeZone"]);
 function wholeEvent(input) {
 	if (!hasText(input.summary) || !hasText(input.startTime) || !hasText(input.endTime)) return false;
 	const rest = Object.fromEntries(Object.entries(input).filter(([key]) => !EVENT_KEYS.has(key)));
