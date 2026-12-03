@@ -19,7 +19,7 @@
 		</template>
 
 		<!-- B: the email, event, record or change itself, with every field one click away -->
-		<ApprovalPreview v-else-if="frame.kind" :block="block" :kind="frame.kind" @blocking="codeLoading = $event" />
+		<ApprovalPreview v-else-if="frame.kind" :block="block" :kind="frame.kind" @blocking="previewShown" />
 
 		<template v-else>
 			<div v-if="toolDescription" class="approval-description">{{ toolDescription }}</div>
@@ -89,7 +89,7 @@
 					variant="solid"
 					:class="{ 'is-destructive': frame.destructive }"
 					:theme="frame.destructive ? 'red' : 'gray'"
-					:disabled="submitting || message.loading.value || codeLoading"
+					:disabled="submitting || message.loading.value || codeLoading || awaitingPreview"
 					:loading="clicked === 'approve' && submitting"
 					@click="handleApprove(dontAskAgain && trustAllowed ? 'trust' : 'approve')"
 				>
@@ -101,7 +101,7 @@
 </template>
 
 <script setup>
-import { computed, ref } from "vue";
+import { computed, defineAsyncComponent, ref } from "vue";
 import { __ } from "@/utils/i18n";
 import { Button, Checkbox } from "@/ui/fui";
 import { baseToolName, canTrust } from "@/utils/toolNames";
@@ -110,12 +110,18 @@ import ImportApprovalSummary from "./ImportApprovalSummary.vue";
 import OpeningBalancesApprovalSummary from "./OpeningBalancesApprovalSummary.vue";
 import InteractionShell from "./InteractionShell.vue";
 import RecordTables from "./RecordTables.vue";
-import ApprovalPreview from "./preview/ApprovalPreview.vue";
 import MessagePreview from "./preview/MessagePreview.vue";
 import { frameFor, trustLabelFor } from "./approvalFrame";
 import { documentCount } from "./helpers";
 import { useDecisionClaim } from "./useDecisionClaim";
 import { useMessagePreview } from "./useMessagePreview";
+
+// The preview body loads with the first card that shows one, out of the chat's first screen. Should
+// the chunk fail to load, the card falls back to its field list, so it is never approved unseen.
+const ApprovalPreview = defineAsyncComponent({
+	loader: () => import("./preview/ApprovalPreview.vue"),
+	errorComponent: ApprovalDetails,
+});
 
 const props = defineProps({
 	block: { type: Object, required: true },
@@ -132,6 +138,13 @@ const trustAllowed = computed(() => canTrust(props.block));
 const dontAskAgain = ref(false);
 // True while the stored code a switch-on would run is loading; approving it unseen is the hole.
 const codeLoading = ref(false);
+// A preview card's body loads lazily: Approve waits until it has shown what is approved.
+const previewLoaded = ref(false);
+const awaitingPreview = computed(() => Boolean(frame.value.kind) && !message.entry.value && !previewLoaded.value);
+function previewShown(blocking) {
+	previewLoaded.value = true;
+	codeLoading.value = blocking;
+}
 // Which button sent the decision, so only that one shows it is working.
 const clicked = ref(null);
 

@@ -142,18 +142,20 @@ describe("frameFor: deletes", () => {
 		expect(titled.title).toBe("Delete message");
 		expect(titled.title).not.toContain("Lunch");
 		expect(titled.primaryVerb).toBe("Delete message");
-		const bare = frameFor(appBlock("Google Calendar", "delete_event", { calendarId: "primary", eventId: "e1" }));
-		expect(bare.title).toBe("Delete event");
-		expect(bare.primaryVerb).toBe("Delete event");
+		const bare = frameFor(appBlock("Google Drive", "delete_file", { fileId: "f1" }));
+		expect(bare.title).toBe("Delete file");
+		expect(bare.primaryVerb).toBe("Delete file");
 		expect(bare.risk).toEqual({ label: "Can't be undone", tone: "red" });
 	});
 
-	it("a trash tool says it moves to the trash", () => {
+	// Live run 2026-12-03: trash_thread's button said "Delete" in red; the trash keeps the item.
+	it("a trash tool says Move to Trash, amber, and is not destructive", () => {
 		const frame = frameFor(appBlock("Google Drive", "trash_file", { fileId: "f1" }));
-		expect(frame.primaryVerb).toBe("Delete file");
-		expect(frame.risk).toEqual({ label: "Moves to trash", tone: "red" });
+		expect(frame.title).toBe("Move to Trash");
+		expect(frame.primaryVerb).toBe("Move to Trash");
+		expect(frame.risk).toEqual({ label: "Moves to Trash", tone: "amber" });
 		expect(frame.consequence).toBe("FACO will move this to the trash in Google Drive");
-		expect(frame.destructive).toBe(true);
+		expect(frame.destructive).toBe(false);
 	});
 
 	// The button's noun is ours, never the app's: an app names its tools as it likes.
@@ -166,9 +168,9 @@ describe("frameFor: deletes", () => {
 
 	it("reads a trash tool whatever its case", () => {
 		const frame = frameFor(appBlock("Google Drive", "Trash_File", { fileId: "f1" }));
-		expect(frame.risk).toEqual({ label: "Moves to trash", tone: "red" });
+		expect(frame.risk).toEqual({ label: "Moves to Trash", tone: "amber" });
 		expect(frame.consequence).toBe("FACO will move this to the trash in Google Drive");
-		expect(frame.primaryVerb).toBe("Delete file");
+		expect(frame.primaryVerb).toBe("Move to Trash");
 	});
 });
 
@@ -188,7 +190,7 @@ describe("frameFor: calendar events", () => {
 		expect(update.title).toBe("Change Standup in your calendar");
 		expect(update.primaryVerb).toBe("Save changes");
 		const remove = frameFor(appBlock("Google Calendar", "delete_event", { ...STANDUP, eventId: "e1" }));
-		expect(remove.title).toBe("Delete event");
+		expect(remove.title).toBe("Delete an event from your calendar");
 		expect(remove.title).not.toContain("Standup");
 		expect(remove.primaryVerb).toBe("Delete event");
 		expect(remove.destructive).toBe(true);

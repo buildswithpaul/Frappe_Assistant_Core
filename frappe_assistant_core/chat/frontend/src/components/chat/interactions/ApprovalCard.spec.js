@@ -19,6 +19,8 @@ vi.mock("@/api/client", () => ({
 }));
 
 import ApprovalCard from "@/components/chat/interactions/ApprovalCard.vue";
+// ApprovalCard loads its preview body lazily; loaded here once, a card's body shows after one flush.
+import "@/components/chat/interactions/preview/ApprovalPreview.vue";
 import CodePreview from "@/components/chat/interactions/CodePreview.vue";
 import { Button, Checkbox } from "@/ui/fui";
 import { GMAIL_SEND_FULL, INVOICE_RECORD, TODO_RECORD } from "@/components/chat/interactions/preview/previews.testdata";
@@ -242,8 +244,9 @@ describe("ApprovalCard preview-first bodies", () => {
 	};
 	const invoiceDelete = { id: "d2", tool_name: "delete_document", input: { doctype: "Sales Invoice", name: "ACC-SINV-2026-00412" }, interrupts };
 
-	it("shows the email itself, and the frame counts the same people the envelope names", () => {
+	it("shows the email itself, and the frame counts the same people the envelope names", async () => {
 		const wrapper = mount(ApprovalCard, { props: { block: gmailFull } });
+		await flushPromises();
 		expect(wrapper.findComponent({ name: "MessagePreview" }).exists()).toBe(true);
 		expect(wrapper.findAll(".envelope-value").map((v) => v.text())).toHaveLength(3);
 		expect(wrapper.find('[data-test="ix-risk"]').text()).toBe("Sends to 3 people");
@@ -842,6 +845,7 @@ describe("ApprovalCard plain-language copy and trust", () => {
 		const interrupts = [{ id: "i1", reason: { type: "approval", level: "R3" } }];
 		const block = { id: "c4", tool_name: "delete_document", input: { doctype: "ToDo", name: "TD-1" }, interrupts };
 		const wrapper = mount(ApprovalCard, { props: { block } });
+		await flushPromises();
 		expect(wrapper.find(".trust-choice").exists()).toBe(false);
 		expect(wrapper.text()).not.toContain("Don't ask again");
 		await wrapper.find(".ql-btn-approve").trigger("click");
@@ -1413,7 +1417,7 @@ describe("ApprovalCard on an update that empties or replaces a child table", () 
 });
 
 describe("ApprovalCard blank values", () => {
-	it("leaves out a blank field on an action, but keeps one an update clears", () => {
+	it("leaves out a blank field on an action, but keeps one an update clears", async () => {
 		const action = mount(ApprovalCard, {
 			props: { block: { id: "b1", tool_name: "document_action", input: { doctype: "Sales Order", name: "SO-1", action: "submit", reason: "" }, interrupts } },
 		});
@@ -1421,6 +1425,7 @@ describe("ApprovalCard blank values", () => {
 		const update = mount(ApprovalCard, {
 			props: { block: { id: "b2", tool_name: "update_document", input: { doctype: "ToDo", name: "TD-1", data: { description: "" } }, interrupts } },
 		});
+		await flushPromises();
 		expect(rowText(update.find('[data-test="change-row"]'))).toBe("Description → —");
 	});
 });
@@ -1651,6 +1656,7 @@ describe("ApprovalCard on frappe-ui controls", () => {
 
 	it("while submitting both buttons are disabled and a second click emits nothing", async () => {
 		const wrapper = mount(ApprovalCard, { props: { block: plainBlock } });
+		await flushPromises();
 		await wrapper.find(".ql-btn-approve").trigger("click");
 		await wrapper.setProps({ submitting: true });
 		expect(wrapper.find(".ql-btn-approve").attributes("disabled")).toBeDefined();
@@ -1663,6 +1669,7 @@ describe("ApprovalCard on frappe-ui controls", () => {
 
 	it("two synchronous clicks, before submitting re-renders, emit one decision", async () => {
 		const wrapper = mount(ApprovalCard, { props: { block: plainBlock } });
+		await flushPromises();
 		const approve = wrapper.find(".ql-btn-approve");
 		const reject = wrapper.find(".ql-btn-reject");
 		approve.element.click();
@@ -1690,6 +1697,7 @@ describe("ApprovalCard on frappe-ui controls", () => {
 
 	it("a decision whose send failed can be made again", async () => {
 		const wrapper = mount(ApprovalCard, { props: { block: plainBlock } });
+		await flushPromises();
 		await wrapper.find(".ql-btn-approve").trigger("click");
 		// The parent sets submitting while it sends, and clears it when the send fails.
 		await wrapper.setProps({ submitting: true });

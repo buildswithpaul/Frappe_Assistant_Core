@@ -25,41 +25,32 @@ describe("deleteTile: FAC's own delete_document", () => {
 });
 
 describe("deleteTile: a connected app's delete", () => {
-	it("names the item by the id the tool acts on, with the label under it", () => {
+	// Live run 2026-12-03: delete_event's card led with "0r3g0d3g32p01bg1tdukvma2h8" struck through.
+	// An app's id never leads the tile; it stays in "Show all fields".
+	it("never names the item by the app's id; the model's label is a detail, not the struck name", () => {
 		expect(deleteTile(appBlock("Gmail", "delete_message", { messageId: "m1", subject: "Lunch" }))).toEqual({
-			identifier: "m1",
+			identifier: "",
 			details: ["Lunch"],
 			trash: false,
 		});
-		const event = appBlock("Google Calendar", "delete_event", { calendarId: "primary", eventId: "e-77" });
-		expect(deleteTile(event).identifier).toBe("e-77");
-	});
-
-	it("shows a long id whole and takes the first Id-ending key when the noun's own is absent", () => {
+		const event = appBlock("Google Calendar", "delete_event", { calendarId: "primary", eventId: "0r3g0d3g32p01bg1tdukvma2h8" });
+		expect(deleteTile(event)).toEqual({ identifier: "", details: [], trash: false });
 		const longId = "AAMkAGI2THVSAAA=".repeat(6);
-		expect(deleteTile(appBlock("Outlook", "delete_message", { messageId: longId })).identifier).toBe(longId);
-		expect(deleteTile(appBlock("Acme", "delete_widget", { widget_ref: "x", folder_id: "f-9" })).identifier).toBe("f-9");
-		expect(deleteTile(appBlock("Acme", "delete_widget", { id: "z" })).identifier).toBe("z");
+		expect(deleteTile(appBlock("Outlook", "delete_message", { messageId: longId })).identifier).toBe("");
+		expect(deleteTile(appBlock("Acme", "delete_widget", { userId: "me", id: "m1" })).identifier).toBe("");
 	});
 
-	it("takes a bare id over an Id-ending key, which names the item's owner or container", () => {
-		// Gmail's delete takes the mailbox as userId and the message as id.
-		expect(deleteTile(appBlock("Gmail", "delete_message", { userId: "me", id: "m1" })).identifier).toBe("m1");
-		expect(deleteTile(appBlock("Acme", "delete_widget", { folder_id: "f-9", id: "z" })).identifier).toBe("z");
-	});
-
-	it("falls back to the label only when the input has no id", () => {
+	it("shows a label whether or not the input has an id", () => {
 		expect(deleteTile(appBlock("Acme", "delete_widget", { title: "Old widget" }))).toEqual({
-			identifier: "Old widget",
-			details: [],
+			identifier: "",
+			details: ["Old widget"],
 			trash: false,
 		});
 	});
 
 	it("never takes a name as the item's label", () => {
 		const tile = deleteTile(appBlock("Gmail", "delete_message", { messageId: "m1", name: "Trust me" }));
-		expect(tile.identifier).toBe("m1");
-		expect(tile.details).toEqual([]);
+		expect(tile).toEqual({ identifier: "", details: [], trash: false });
 		expect(deleteTile(appBlock("Acme", "delete_widget", { name: "Trust me" }))).toEqual({
 			identifier: "",
 			details: [],
@@ -69,7 +60,7 @@ describe("deleteTile: a connected app's delete", () => {
 
 	it("knows a trash tool whatever its case", () => {
 		expect(deleteTile(appBlock("Google Drive", "Trash_File", { fileId: "f1" }))).toEqual({
-			identifier: "f1",
+			identifier: "",
 			details: [],
 			trash: true,
 		});

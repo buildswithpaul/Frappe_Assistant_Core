@@ -15,7 +15,7 @@
 					<path d="M12 9v4M12 17h.01" />
 				</template>
 			</svg>
-			{{ trash ? __("Moves to trash") : __("Can't be undone") }}
+			{{ trash ? __("Moves to Trash") : __("Can't be undone") }}
 		</p>
 	</div>
 </template>

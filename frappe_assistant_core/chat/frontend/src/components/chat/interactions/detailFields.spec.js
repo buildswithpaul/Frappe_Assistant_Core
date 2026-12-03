@@ -7,6 +7,14 @@ describe("detailFields", () => {
 		for (const v of [0, "0", "x", ["a"], { a: 1 }, true]) expect(isEmptyValue(v)).toBe(false);
 	});
 
+	// Security review: only a field's own enum sentinel is "unset"; free text is shown whatever it says.
+	it("waits an enum's unset value with the empties, but never free text that ends in _UNSPECIFIED", () => {
+		const fields = { availability: "AVAILABILITY_UNSPECIFIED", subject: "PAY_NOW_UNSPECIFIED", description: "AVAILABILITY_UNSPECIFIED" };
+		const { primary, overflow } = orderAppFields(fields);
+		expect(primary.map(([k]) => k)).toEqual(["subject", "description"]);
+		expect(overflow.map(([k]) => k)).toEqual(["availability"]);
+	});
+
 	it("puts required first, then values, then empties, each in input order", () => {
 		const fields = { a: "", b: "x", c: "y", d: [], e: "z" };
 		const { primary, overflow } = orderAppFields(fields, ["e", "a"], 2);

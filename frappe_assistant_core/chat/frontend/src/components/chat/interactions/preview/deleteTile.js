@@ -49,13 +49,13 @@ export function deleteTile(block, record = null) {
 	const appTool = reasonField(block, "app_tool");
 	if (appTool) {
 		const label = ITEM_LABEL_KEYS.map((key) => input[key]).find(hasText);
-		// Another FAC site's delete_document names its record by doctype and name.
-		const id = appItemId(appTool, input) || (doctype ? asText(flat.name ?? flat.docname) : "");
+		// Another FAC site's delete_document names its record by doctype and name, which a person
+		// reads. An app's own id ("0r3g0d3g32p01…") never leads the card: it stays in the field
+		// list. The label is the model's description, so it is a detail, never the struck name.
+		const record = appItemId(appTool, input) ? "" : doctype && asText(flat.name ?? flat.docname);
 		return {
-			// The id is what the tool acts on; the label is the model's description of it, so it
-			// goes on the secondary line (and is the only line when there is no id).
-			identifier: id || label || "",
-			details: [id ? label : null, doctype].filter(hasText),
+			identifier: record || "",
+			details: [label, doctype].filter(hasText),
 			trash: isTrashTool(appTool),
 		};
 	}

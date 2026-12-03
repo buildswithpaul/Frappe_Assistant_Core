@@ -17,6 +17,7 @@ import { approvalHeadline, trustLabel } from "./approvalHeadline";
 import { goesLiveFields, isValidateOnly, writeConsequence } from "./customisation";
 import { editedFields } from "./edits";
 import { documentCount, flattenInput } from "./helpers";
+import { appPresentation } from "./preview/presenters";
 import {
 	isTrashTool,
 	peopleOf,
@@ -103,8 +104,8 @@ function reachRisk(action, count) {
 	return amber(count === 1 ? __("Sends to 1 person") : __("Sends to {0} people", [count]));
 }
 
-function messageTitle(action, who, email) {
-	if (action === "draft") return __("Save a draft to {0}", [who]);
+function messageTitle(action, who, email, updating = false) {
+	if (action === "draft") return updating ? __("Update the draft to {0}", [who]) : __("Save a draft to {0}", [who]);
 	if (action === "reply") return __("Reply to {0}", [who]);
 	if (action === "forward") return __("Forward to {0}", [who]);
 	return email ? __("Send an email to {0}", [who]) : __("Send a message to {0}", [who]);
@@ -133,12 +134,17 @@ function appMessage(block) {
 	const people = recipientsOf(input);
 	const email = hasText(input.subject) || people.some((who) => who.includes("@"));
 	const sendVerb = email ? __("Send email") : __("Send message");
+	// update_draft changes a draft that exists; create_draft saves a new one.
+	const updating = /^update_draft/i.test(appToolOf(block));
+	let consequence = __("FACO will send this from your {0} account", [blockApp(block)]);
+	if (action === "draft") {
+		consequence = updating
+			? __("FACO will update this draft in {0}", [blockApp(block)])
+			: __("FACO will save this as a draft in {0}", [blockApp(block)]);
+	}
 	return {
-		title: people.length ? messageTitle(action, people[0], email) : appAction(block),
-		consequence:
-			action === "draft"
-				? __("FACO will save this as a draft in {0}", [blockApp(block)])
-				: __("FACO will send this from your {0} account", [blockApp(block)]),
+		title: people.length ? messageTitle(action, people[0], email, updating) : appAction(block),
+		consequence,
 		risk: reachRisk(action, reachCount(people)),
 		primaryVerb: action === "send" ? sendVerb : verb,
 		secondaryVerb: action === "draft" ? __("Not now") : __("Don't send"),
@@ -152,16 +158,22 @@ function deleteNoun(appTool) {
 }
 
 function appDelete(block) {
-	const trash = isTrashTool(appToolOf(block));
 	const noun = deleteNoun(appToolOf(block));
+	// The trash keeps the item: it can be restored, so the button is not a red Delete.
+	if (isTrashTool(appToolOf(block))) {
+		return {
+			title: __("Move to Trash"),
+			consequence: __("FACO will move this to the trash in {0}", [blockApp(block)]),
+			risk: amber(__("Moves to Trash")),
+			primaryVerb: __("Move to Trash"),
+			secondaryVerb: __("Keep it"),
+		};
+	}
 	return {
-		// The noun only: a label in the title would be the model's word for what gets deleted. The tile
-		// under it names the item by the id the tool acts on.
+		// The noun only: a label in the title would be the model's word for what gets deleted.
 		title: noun ? DELETE_VERBS[noun]() : __("Delete"),
-		consequence: trash
-			? __("FACO will move this to the trash in {0}", [blockApp(block)])
-			: __("FACO will delete this in your {0} account", [blockApp(block)]),
-		risk: red(trash ? __("Moves to trash") : __("Can't be undone")),
+		consequence: __("FACO will delete this in your {0} account", [blockApp(block)]),
+		risk: red(__("Can't be undone")),
 		primaryVerb: noun ? DELETE_VERBS[noun]() : __("Delete"),
 		secondaryVerb: __("Keep it"),
 		destructive: true,
@@ -197,7 +209,14 @@ function appEvent(block) {
 	return appGeneric(block);
 }
 
-const APP_FRAMES = { message: appMessage, delete: appDelete, event: appEvent };
+// A presented tool's own words over the frame its verb gives (a delete's red button, an update's
+// Save changes).
+function appPresented(block) {
+	const base = /^(delete|trash)_/i.test(appToolOf(block)) ? appDelete(block) : appGeneric(block);
+	return { ...base, ...appPresentation(block).frame };
+}
+
+const APP_FRAMES = { message: appMessage, delete: appDelete, event: appEvent, app: appPresented };
 
 function managedRisk(block) {
 	if (approvalLevel(block) === "R3") return red(__("High impact"));

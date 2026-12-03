@@ -3,7 +3,7 @@
 		<div v-for="row in rows" :key="row.field" class="change-row" data-test="change-row">
 			<span class="change-label">{{ row.label }}</span>
 			<span class="change-values">
-				<template v-if="!row.unchanged">
+				<template v-if="!row.unchanged && !row.fact">
 					<span v-if="row.before !== null" class="change-before">
 						<LongValue v-if="isLongValue(row.before)" :value="row.before" />
 						<template v-else>{{ row.before }}</template>
@@ -22,7 +22,8 @@
 
 <script setup>
 // Each field an update changes: its value now → the value it gets, from changeRows(). Without the
-// value now (the record could not be read) a row reads "field → new value".
+// value now (the record could not be read) a row reads "field → new value". An app presenter's fact
+// row ("Calendar  Your main calendar") has no arrow.
 import { __ } from "@/utils/i18n";
 import LongValue from "../LongValue.vue";
 import { isLongValue } from "../helpers";
@@ -30,7 +31,7 @@ import { isLongValue } from "../helpers";
 defineOptions({ name: "UpdatePreview" });
 
 defineProps({
-	// `[{field, label, before, after, unchanged}]`; `before` is null when unknown.
+	// `[{field, label, before, after, unchanged, fact}]`; `before` is null when unknown.
 	rows: { type: Array, required: true },
 });
 </script>

@@ -4,6 +4,21 @@ import { isTextList } from "./helpers";
 
 const HTML_RE = /<\/?[a-z][a-z0-9-]*(\s[^<>]*)?\/?>/i;
 
+// A Google enum field's "not set" value, by field, from the Calendar and Gmail MCP tool schemas.
+// Keyed by field so free text that happens to end in _UNSPECIFIED is never taken for one.
+const UNSET_ENUMS = {
+	availability: "AVAILABILITY_UNSPECIFIED",
+	notificationLevel: "NOTIFICATION_LEVEL_UNSPECIFIED",
+	labelOption: "LABEL_OPTION_UNSPECIFIED",
+	colorPreset: "LABEL_COLOR_PRESET_UNSPECIFIED",
+	labelListVisibility: "LABEL_LIST_VISIBILITY_UNSPECIFIED",
+	messageListVisibility: "MESSAGE_LIST_VISIBILITY_UNSPECIFIED",
+	writeMode: "WRITE_MODE_UNSPECIFIED",
+};
+
+/** True when `key`'s value is its enum's unset sentinel (availability: AVAILABILITY_UNSPECIFIED). */
+export const isUnsetEnum = (key, value) => Object.hasOwn(UNSET_ENUMS, key) && UNSET_ENUMS[key] === value;
+
 /** Empty or default: "", null, [], {} and false say nothing a person needs to approve. */
 export function isEmptyValue(value) {
 	if (value === null || value === undefined || value === "" || value === false) return true;
@@ -31,8 +46,9 @@ export function orderAppFields(fields, required = [], primaryCount = 4) {
 	const entries = Object.entries(fields || {});
 	const asked = new Set(Array.isArray(required) ? required : []);
 	const lead = entries.filter(([k]) => asked.has(k));
-	const set = entries.filter(([k, v]) => !asked.has(k) && !isEmptyValue(v));
-	const empty = entries.filter(([k, v]) => !asked.has(k) && isEmptyValue(v));
+	const unset = (k, v) => isEmptyValue(v) || isUnsetEnum(k, v);
+	const set = entries.filter(([k, v]) => !asked.has(k) && !unset(k, v));
+	const empty = entries.filter(([k, v]) => !asked.has(k) && unset(k, v));
 	const shown = [...lead, ...set];
 	const cut = Math.max(primaryCount, lead.length);
 	const primary = shown.slice(0, cut);

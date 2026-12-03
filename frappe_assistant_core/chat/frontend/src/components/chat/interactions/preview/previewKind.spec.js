@@ -61,7 +61,7 @@ describe("previewKind: delete", () => {
 	});
 
 	it("is a delete for an app tool that starts with delete_ or trash_", () => {
-		expect(previewKind(appBlock("delete_event", { eventId: "e1" }, "Google Calendar"))).toBe("delete");
+		expect(previewKind(appBlock("delete_file", { fileId: "f1" }, "Google Drive"))).toBe("delete");
 		expect(previewKind(appBlock("trash_file", { fileId: "f1" }, "Google Drive"))).toBe("delete");
 	});
 
