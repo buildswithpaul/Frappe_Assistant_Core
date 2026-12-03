@@ -3,7 +3,7 @@
 		<h4 class="goes-live" data-test="goes-live">{{ __("This goes live") }}</h4>
 		<div v-if="audience" class="goes-live-audience" data-test="goes-live-audience">
 			<span class="goes-live-label">{{ __("Goes live to") }}</span>
-			<span v-for="role in audience.roles" :key="role" class="role-chip">{{ role }}</span>
+			<Badge v-for="role in audience.roles" :key="role" class="role-chip" variant="outline" theme="gray">{{ role }}</Badge>
 		</div>
 		<div v-if="audience?.everyone" class="goes-live-missing" data-test="goes-live-everyone">
 			{{ __("All and Guest include every user who can log in.") }}
@@ -21,6 +21,7 @@
 <script setup>
 // The "This goes live" box of an approval card: who the change reaches and the state of the code.
 import { __ } from "@/utils/i18n";
+import { Badge } from "@/ui/fui";
 
 defineProps({
 	// { roles, everyone } from goesLiveAudience, or null when the roles are not what changes.
@@ -59,16 +60,6 @@ defineProps({
 .goes-live-label {
 	color: var(--ql-text-secondary);
 	margin-right: 2px;
-}
-
-.role-chip {
-	padding: 2px 8px;
-	border-radius: 999px;
-	background: var(--ql-surface);
-	border: 1px solid var(--ql-border-hover);
-	font-size: 12px;
-	font-weight: 500;
-	color: var(--ql-text);
 }
 
 .goes-live-note {

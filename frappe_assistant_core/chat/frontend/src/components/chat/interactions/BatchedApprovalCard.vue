@@ -30,17 +30,24 @@
 			<span v-if="allDecided" class="bac-status" role="status">
 				{{ submitting ? __("Submitting…") : __("Decided") }}
 			</span>
-			<button v-else type="button" class="bac-review" :disabled="submitting" @click="reviewing = true">
+			<Button v-else class="bac-review" variant="ghost" size="sm" :disabled="submitting" @click="reviewing = true">
 				{{ __("Review each") }}
-			</button>
+			</Button>
 		</template>
 		<template v-if="!allDecided" #actions>
-			<button type="button" class="ql-btn ql-btn-reject ql-btn-ghost" :disabled="submitting" @click="decideAll('reject')">
+			<Button class="ql-btn-reject" variant="subtle" :disabled="submitting" @click="decideAll('reject')">
 				{{ __("Reject all") }}
-			</button>
-			<button type="button" class="ql-btn ql-btn-approve" :disabled="submitting" @click="decideAll('approve')">
+			</Button>
+			<Button
+				class="ql-btn-approve"
+				variant="solid"
+				:class="{ 'is-destructive': destructive }"
+				:theme="destructive ? 'red' : 'gray'"
+				:disabled="submitting"
+				@click="decideAll('approve')"
+			>
 				{{ __("Approve all") }}
-			</button>
+			</Button>
 		</template>
 	</InteractionShell>
 </template>
@@ -48,9 +55,11 @@
 <script setup>
 import { computed, ref } from "vue";
 import { __ } from "@/utils/i18n";
+import { Button } from "@/ui/fui";
 import InteractionCard from "../InteractionCard.vue";
 import InteractionShell from "./InteractionShell.vue";
 import { frameFor, reviewRisk, siteApp } from "./approvalFrame";
+import { useDecisionClaim } from "./useDecisionClaim";
 
 const props = defineProps({
 	// Waiting R2 approvals on one message (see findApprovalBatch), in the order AR asked.
@@ -71,14 +80,18 @@ const risk = reviewRisk();
 const rows = computed(() =>
 	props.blocks.map((block) => {
 		const frame = frameFor(block);
-		return { block, title: frame.title, verb: frame.primaryVerb };
+		return { block, title: frame.title, verb: frame.primaryVerb, destructive: frame.destructive };
 	}),
 );
+// One delete among the writes makes the batch's primary the red one, as a single card's would be.
+const destructive = computed(() => rows.value.some((row) => row.destructive));
 
 const RESPONSE = { approve: "approve", reject: "rejected" };
 
 // Each block goes through the ordinary per-card decision, so the store still sends one resume.
+const claimDecision = useDecisionClaim();
 function decideAll(choice) {
+	if (!claimDecision()) return;
 	for (const block of props.blocks) {
 		if (block.decision) continue;
 		const responses = (block.interrupts || []).map((i) => ({ interruptId: i.id, response: RESPONSE[choice] }));
@@ -130,30 +143,10 @@ function decisionLabel(block) {
 	color: var(--ql-text-secondary);
 }
 
-.bac-review {
-	padding: 2px 4px;
-	font-family: inherit;
-	font-size: 12.5px;
-	color: var(--ql-accent);
-	background: none;
-	border: none;
-	text-decoration: underline;
-	text-underline-offset: 2px;
-	cursor: pointer;
-}
-
-.bac-review:disabled {
-	opacity: 0.45;
-	cursor: not-allowed;
-}
-
-.bac-review:focus-visible {
-	outline: 2px solid var(--ql-accent);
-	outline-offset: 2px;
-}
-
 .bac-status {
 	font-size: 13px;
 	color: var(--ql-text-secondary);
 }
 </style>
+
+<style scoped src="./decisionButtons.css"></style>

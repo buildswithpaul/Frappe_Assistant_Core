@@ -1685,4 +1685,14 @@ describe("ApprovalCard on frappe-ui controls", () => {
 		expect(toggle.classes()).toContain("field-toggle");
 		expect(toggle.attributes("aria-expanded")).toBe("false");
 	});
+
+	it("a decision whose send failed can be made again", async () => {
+		const wrapper = mount(ApprovalCard, { props: { block: plainBlock } });
+		await wrapper.find(".ql-btn-approve").trigger("click");
+		// The parent sets submitting while it sends, and clears it when the send fails.
+		await wrapper.setProps({ submitting: true });
+		await wrapper.setProps({ submitting: false });
+		await wrapper.find(".ql-btn-approve").trigger("click");
+		expect(wrapper.emitted("approve")).toHaveLength(2);
+	});
 });

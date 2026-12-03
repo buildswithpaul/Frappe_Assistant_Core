@@ -10,22 +10,25 @@
 			<div v-if="hasDecision" class="decided-banner" role="status">{{ decidedLabel }}</div>
 		</template>
 		<template v-if="!hasDecision" #actions>
-			<button
-				class="ql-btn ql-btn-reject ql-btn-ghost"
+			<Button
+				class="ql-btn-reject"
+				variant="subtle"
 				data-test="app-confirmation-deny"
 				:disabled="submitting"
-				@click="emit('respond', answers.deny)"
+				@click="respond(answers.deny)"
 			>
 				{{ answers.denyText }}
-			</button>
-			<button
-				class="ql-btn ql-btn-approve"
+			</Button>
+			<Button
+				class="ql-btn-approve"
+				variant="solid"
+				theme="gray"
 				data-test="app-confirmation-allow"
 				:disabled="submitting"
-				@click="emit('respond', answers.allow)"
+				@click="respond(answers.allow)"
 			>
 				{{ answers.allowText }}
-			</button>
+			</Button>
 		</template>
 	</InteractionShell>
 </template>
@@ -33,11 +36,13 @@
 <script setup>
 import { computed } from "vue";
 import { __ } from "@/utils/i18n";
+import { Button } from "@/ui/fui";
 import { httpsIconUrl } from "@/utils/iconUrl";
 import { reasonField } from "@/utils/toolNames";
 import { htmlText } from "@/utils/htmlText";
 import InteractionShell from "./InteractionShell.vue";
 import { confirmationAnswers, confirmationApp, wasAllowed } from "./appConfirmation";
+import { useDecisionClaim } from "./useDecisionClaim";
 
 const props = defineProps({
 	block: { type: Object, required: true },
@@ -45,6 +50,13 @@ const props = defineProps({
 });
 // respond: the exact answer string AR sent for the button pressed.
 const emit = defineEmits(["respond"]);
+
+const claimDecision = useDecisionClaim();
+// The answer goes out exactly as AR sent it, whichever button is pressed.
+function respond(answer) {
+	if (!claimDecision()) return;
+	emit("respond", answer);
+}
 
 const app = computed(() => confirmationApp(props.block));
 const logo = computed(() => httpsIconUrl(reasonField(props.block, "app_icon")));
@@ -88,3 +100,5 @@ const decidedLabel = computed(() =>
 	color: var(--ql-accent);
 }
 </style>
+
+<style scoped src="./decisionButtons.css"></style>
