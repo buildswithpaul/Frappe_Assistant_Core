@@ -1617,9 +1617,11 @@ describe("ApprovalCard on frappe-ui controls", () => {
 		interrupts: [{ id: "i1", reason: { type: "approval", app: "Gmail", app_tool: "send_message", required: ["to"] } }],
 	};
 	const plainBlock = { id: "u1", tool_name: "update_document", input: { doctype: "ToDo", name: "TD-1", data: { status: "Closed" } }, interrupts };
+	// A create shows the ledger (A) card; plainBlock, an update, shows a preview (B) card.
+	const ledgerBlock = { id: "c1", tool_name: "create_document", input: { doctype: "ToDo", data: { description: "x" } }, interrupts };
 
 	it("approve is a solid Button and reject a subtle one, each hook on the <button> itself", () => {
-		const wrapper = mount(ApprovalCard, { props: { block: plainBlock } });
+		const wrapper = mount(ApprovalCard, { props: { block: ledgerBlock } });
 		expect(wrapper.find("button.ql-btn-approve").exists()).toBe(true);
 		expect(wrapper.find("button.ql-btn-reject").exists()).toBe(true);
 		const approve = fuiButton(wrapper, (b) => b.classes().includes("ql-btn-approve"));
@@ -1694,5 +1696,17 @@ describe("ApprovalCard on frappe-ui controls", () => {
 		await wrapper.setProps({ submitting: false });
 		await wrapper.find(".ql-btn-approve").trigger("click");
 		expect(wrapper.emitted("approve")).toHaveLength(2);
+	});
+
+	// A preview (B) card's action bar is --ql-subtle, a subtle Button's own fill: its secondary would
+	// read as plain text there, so it takes an outline. Ledger cards keep the subtle secondary.
+	it("outlines the secondary button on a preview card and keeps it subtle on a ledger card", () => {
+		const isReject = (b) => b.classes().includes("ql-btn-reject");
+		const preview = mount(ApprovalCard, { props: { block: gmailFull } });
+		expect(preview.find("section.ix-preview").exists()).toBe(true);
+		expect(fuiButton(preview, isReject).props("variant")).toBe("outline");
+		const ledger = mount(ApprovalCard, { props: { block: ledgerBlock } });
+		expect(ledger.find("section.ix-preview").exists()).toBe(false);
+		expect(fuiButton(ledger, isReject).props("variant")).toBe("subtle");
 	});
 });
