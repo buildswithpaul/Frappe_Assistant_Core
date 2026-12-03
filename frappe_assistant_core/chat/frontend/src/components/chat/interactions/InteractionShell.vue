@@ -66,8 +66,6 @@ const riskTheme = computed(() => (isRed.value ? "red" : "amber"));
 const initial = computed(() => String(props.app?.name || "").trim().charAt(0).toUpperCase());
 </script>
 
-<style src="./interactionButtons.css"></style>
-
 <style scoped>
 .ix-card {
 	container-type: inline-size;
@@ -191,8 +189,48 @@ img.ix-app-logo {
 	color: var(--ql-text-secondary);
 }
 
+/* The frame's action bar: start holds a toggle or link, end the two buttons. */
+.ix-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 12px;
+	padding: 12px 16px;
+	border-top: 1px solid var(--ql-border);
+}
+
+.ix-preview .ix-actions {
+	background: var(--ql-subtle);
+}
+
+.ix-actions-start {
+	display: flex;
+	flex: 1 1 auto;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 12px;
+	min-width: 0;
+}
+
+.ix-actions-end {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-left: auto;
+}
+
 .ix-body:empty {
 	display: none;
+}
+
+/* Narrow cards (phone, Desk widget): the buttons stack full width, the primary on top. Each card's
+   decisionButtons.css makes the buttons themselves fill the width. */
+@container (max-width: 420px) {
+	.ix-actions-end {
+		flex-direction: column-reverse;
+		align-items: stretch;
+		width: 100%;
+	}
 }
 
 /* Narrow cards (phone, Desk widget) keep the dot and drop the words. */
