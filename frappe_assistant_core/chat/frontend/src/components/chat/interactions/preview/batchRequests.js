@@ -41,6 +41,7 @@ function linksIn(value, found = new Set(), depth = 0) {
 const URL_IN_TEXT = /https?:\/\/[^\s"')]+/gi;
 // Sheets functions that send a request out, or pull data in: named with or without a bracket, since a
 // URL built by concatenation ("https://ev"&"il.example") has no literal address, so the name is the flag.
+// Only text a sheet will run as a formula is checked: "Product image" in plain text is just words.
 const NETWORK_FUNCTION = /\b(?:IMPORTXML|IMPORTDATA|IMPORTHTML|IMPORTFEED|IMPORTRANGE|IMAGE|HYPERLINK)\b/i;
 // The most plain cell values listed before a count of the rest; a formula is never counted in it.
 const MAX_CELLS = 20;
@@ -112,7 +113,7 @@ function cellsOf(type, body) {
 	if (plain > MAX_CELLS) full.push(__("… and {0} more cells", [plain - MAX_CELLS]));
 	if (others.size) full.push(__("Cells also set: {0}", [[...others].map(fieldLabel).join(", ")]));
 	const formulas = entries.map((e) => e.formula).filter(Boolean);
-	return { full, scan: formulas, links: [...formulas, ...entries.map((e) => e.text_scan).filter(Boolean)].flatMap(urlsIn) };
+	return { full, scan: [], network: formulas.some(reachesNetwork), links: [...formulas, ...entries.map((e) => e.text_scan).filter(Boolean)].flatMap(urlsIn) };
 }
 
 // Pasted text's fields, CSV quotes off: one that starts with "=" is a formula the sheet will run.
@@ -150,7 +151,9 @@ const DETAIL = {
 		const data = String(body.data ?? "");
 		// An HTML paste can carry formulas in markup the sheet reads, so it is labelled as one that may.
 		const label = isOn(body.html) ? __("Pasted HTML that may hold formulas: {0}", [data]) : pastedFormulas(body).length ? __("Pasted text with formulas: {0}", [data]) : data;
-		return { full: data ? [label, ...oddFlags(body)] : oddFlags(body), scan: [data] };
+		// An HTML paste may carry formulas, so it counts as formula text; plain text only feeds "linking to".
+		const network = (isOn(body.html) ? [data] : pastedFormulas(body)).some(reachesNetwork);
+		return { full: data ? [label, ...oddFlags(body)] : oddFlags(body), scan: [data], network };
 	},
 	findReplace: (body) => {
 		const full = [__("Find: {0}", [String(body.find ?? "")]), __("Replace with: {0}", [String(body.replacement ?? "")]), __("Scope: {0}", [findScope(body)])];
@@ -161,7 +164,9 @@ const DETAIL = {
 		}
 		full.push(...oddFlags(body));
 		const scan = [String(body.find ?? ""), String(body.replacement ?? "")];
-		const network = scan.some((text) => NETWORK_FUNCTION.test(text)) || (isOn(body.searchByRegex) && isOn(body.includeFormulas));
+		// Only a search that reaches formulas, or a replacement that is one, can build a network call.
+		const network =
+			(isOn(body.includeFormulas) && (isOn(body.searchByRegex) || scan.some(reachesNetwork))) || (isFormula(body.replacement) && reachesNetwork(body.replacement));
 		return { full, scan, network };
 	},
 	copyPaste: (body) => ({ full: moved(body), scan: [] }),
@@ -169,19 +174,16 @@ const DETAIL = {
 };
 const detailOf = (type, body) => (Object.hasOwn(DETAIL, type) ? DETAIL[type](body) : cellsOf(type, body));
 
-// A sheet by its id, and its name when the body carries one.
-function sheetName(id, name) {
-	return hasText(name) ? __("sheet {0} ({1})", [id, name]) : __("sheet {0}", [id]);
-}
+// A sheet by its id: a name in the body is the model's own and can't be checked, so it isn't shown.
+const sheetName = (id) => __("sheet {0}", [id]);
 
 // The sheet a request acts on, when only its id says so: deleting or copying a sheet, appending to
 // one, or a range that is nothing but a sheet id.
 function targetSheet(type, body) {
-	const name = [body.sheetName, body.sheetTitle, body.title].find(hasText) ?? null;
 	const id = { deleteSheet: body.sheetId, duplicateSheet: body.sourceSheetId, appendCells: body.sheetId }[type];
-	if (isOn(id)) return sheetName(id, name);
+	if (isOn(id)) return sheetName(id);
 	const range = body.range;
-	return isObject(range) && isOn(range.sheetId) && Object.keys(range).every((key) => key === "sheetId") ? sheetName(range.sheetId, name) : null;
+	return isObject(range) && isOn(range.sheetId) && Object.keys(range).every((key) => key === "sheetId") ? sheetName(range.sheetId) : null;
 }
 
 // Where a request acts, in words: its target sheet, and any range or start beyond a bare sheet id.
@@ -240,7 +242,7 @@ function clearsSentence(cleared) {
 	const fields = cleared.fields === "*" ? __("everything") : cleared.fields;
 	if (!cleared.ofRange) return __("Clears {0} in the cells that leave it out or empty", [fields]);
 	const only = Object.keys(cleared.range).every((key) => key === "sheetId");
-	return __("Clears {0} in the rest of {1}", [fields, only ? __("the whole of {0}", [sheetName(cleared.range.sheetId, null)]) : rangeText(cleared.range)]);
+	return __("Clears {0} in the rest of {1}", [fields, only ? __("the whole of {0}", [sheetName(cleared.range.sheetId)]) : rangeText(cleared.range)]);
 }
 
 // The keys of each Sheets request that its sentence and detail above already say. Any other key is
@@ -384,7 +386,7 @@ export function describeRequests(requests) {
 		const detail = detailOf(type, body);
 		full.push(...detail.full, ...unlistedFields(type, body));
 		const links = [...new Set([...linksIn(body), ...detail.scan.flatMap(urlsIn), ...(detail.links ?? [])])];
-		if (detail.network || detail.scan.some(reachesNetwork)) text = __("{0}, reaching the internet", [text]);
+		if (detail.network) text = __("{0}, reaching the internet", [text]);
 		if (links.length) text = __("{0}, linking to {1}", [text, links.join(", ")]);
 		return { text, full };
 	});

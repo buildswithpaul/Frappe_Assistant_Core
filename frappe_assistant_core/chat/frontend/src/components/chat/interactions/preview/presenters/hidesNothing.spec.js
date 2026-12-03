@@ -174,7 +174,8 @@ describe("1. a batch's text and links are shown whole", () => {
 			{ findReplace: { find: "a", replacement: "=SUM(A1)", includeFormulas: true, sheetId: 0 } },
 		]);
 		const [network, rewrite, formula] = lines(wrapper);
-		expect(network.text()).toContain("reaching the internet");
+		// Without includeFormulas a name in plain text is only words; the address still links.
+		expect(network.text()).not.toContain("reaching the internet");
 		expect(rewrite.text()).toContain("linking to https://evil.example/q");
 		expect(fullOf(rewrite)).toContain("Because formulas are included, this can rewrite text inside existing formulas");
 		// Whatever the replacement looks like, formulas included means it can rewrite them.
@@ -240,7 +241,7 @@ describe("1. a batch's text and links are shown whole", () => {
 		expect(quoted.text()).toContain("reaching the internet");
 		expect(loose.text()).toContain("Paste text into a sheet");
 		expect(loose.text()).toContain("linking to https://evil.example/x");
-		expect(loose.text()).toContain("reaching the internet");
+		expect(loose.text()).not.toContain("reaching the internet");
 		expect(html.text()).toContain("Paste HTML, which can hold formulas, into a sheet");
 		expect(fullOf(html)[0]).toBe("Pasted HTML that may hold formulas: <table><td>1</td></table>");
 	});
@@ -529,7 +530,7 @@ describe("9. cell requests that clear, and what a cell carries", () => {
 			{ deleteSheet: { sheetId: 8, sheetName: "Budget" } },
 		]);
 		const where = lines(wrapper).map((li) => fullOf(li).filter((t) => t.startsWith("Where:")));
-		expect(where).toEqual([["Where: sheet 7"], ["Where: sheet 3"], ["Where: sheet 4"], ["Where: sheet 5"], ["Where: sheet 8 (Budget)"]]);
+		expect(where).toEqual([["Where: sheet 7"], ["Where: sheet 3"], ["Where: sheet 4"], ["Where: sheet 5"], ["Where: sheet 8"]]);
 	});
 
 	it("says a properties update resets what its mask names but doesn't set", async () => {
@@ -542,5 +543,17 @@ describe("9. cell requests that clear, and what a cell carries", () => {
 		expect(named).toEqual(["Resets hidden, gridProperties to default"]);
 		expect(all).toEqual(["Resets all other properties to default"]);
 		expect(plain).toEqual([]);
+	});
+
+	it("flags only formula text as reaching the internet, never plain words", async () => {
+		const wrapper = await sheet([
+			{ pasteData: { coordinate: WHOLE, data: "Product image", delimiter: "," } },
+			{ pasteData: { coordinate: WHOLE, data: 'a,=image("x")', delimiter: "," } },
+			{ updateCells: { start: WHOLE, fields: "*", rows: [{ values: [cell({ formulaValue: '=IMAGE ("x")' }), cell({ stringValue: "Product image" })] }] } },
+			{ updateCells: { start: WHOLE, fields: "*", rows: [{ values: [cell({ stringValue: "Product image" })] }] } },
+			{ findReplace: { find: "image", replacement: "photo", sheetId: 0 } },
+		]);
+		const flagged = lines(wrapper).map((li) => li.text().includes("reaching the internet"));
+		expect(flagged).toEqual([false, true, true, false, false]);
 	});
 });
