@@ -60,9 +60,12 @@ export default defineConfig({
 	// browser's copy, since the same `npm run build` rebuilds it.
 	define: { __FAC_BUILD_ID__: JSON.stringify(Date.now().toString(36)) },
 	resolve: {
-		alias: {
-			"@": resolve(import.meta.dirname, "src"),
-		},
+		// The `@fui/` entry reaches frappe-ui components by file: the package `exports` only
+		// exposes the barrel. Exact regexes, since the object form prefix-matches.
+		alias: [
+			{ find: /^@fui\//, replacement: resolve(import.meta.dirname, "node_modules/frappe-ui/src/components") + "/" },
+			{ find: /^@\//, replacement: resolve(import.meta.dirname, "src") + "/" },
+		],
 	},
 	server: { fs: { allow: fsAllow } },
 	build: {

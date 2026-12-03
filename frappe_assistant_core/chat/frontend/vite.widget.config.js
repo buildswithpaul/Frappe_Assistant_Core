@@ -14,6 +14,10 @@ export default defineConfig({
 		// Exact matches: the object form prefix-matches, which would rewrite subpath imports
 		// such as vue-echarts/dist/csp/style.css.
 		alias: [
+			{
+				find: /^@fui\//,
+				replacement: resolve(import.meta.dirname, "node_modules/frappe-ui/src/components") + "/",
+			},
 			{ find: /^@\//, replacement: resolve(import.meta.dirname, "src") + "/" },
 			{ find: /^frappe-ui$/, replacement: resolve(import.meta.dirname, "build/frappeUiCallShim.js") },
 			{

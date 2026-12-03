@@ -19,8 +19,12 @@ export default defineConfig({
 	},
 	server: { fs: { allow: fsAllow } },
 	resolve: {
-		alias: {
-			"@": fileURLToPath(new URL("./src", import.meta.url)),
-		},
+		alias: [
+			{
+				find: /^@fui\//,
+				replacement: fileURLToPath(new URL("./node_modules/frappe-ui/src/components/", import.meta.url)),
+			},
+			{ find: /^@\//, replacement: fileURLToPath(new URL("./src/", import.meta.url)) },
+		],
 	},
 });
