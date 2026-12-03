@@ -121,6 +121,8 @@ Field permissions apply too. A field above the user's permission level is never 
 - In `link_value` mode, a DocType whose title or search fields include such a field is matched on the readable ones only, and each result's `description` shows only readable values. A DocType with its own link query (an app's `standard_queries` hook, such as User) also takes the filter keys that query understands, even if they aren't fields.
 - In global mode, a DocType whose index text holds such a field is searched again over its readable fields. Its hits show only readable values in `content`, so a record may be missing that a user with more access would find.
 
+A user with the Assistant User role, or no assistant role, finds only their own record when searching the User DocType, in either `doctype` or `link_value` mode, even where the site lets them read User. `list_documents` applies the same rule. A colleague missing from the results is not proof that the user doesn't exist.
+
 ## Edge Cases
 
 - **Global search needs a synced index.** `__global_search` is populated by Frappe's scheduled sync and only covers DocTypes marked for global search. Where it is empty, the `name_scan` fallback matches document IDs only.
