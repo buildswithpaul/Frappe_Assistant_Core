@@ -6,6 +6,7 @@
 import { __ } from "@/utils/i18n";
 import { reasonField } from "@/utils/toolNames";
 import { flattenInput } from "../helpers";
+import { describedAs } from "./presenters/shared";
 import { ITEM_LABEL_KEYS, isTrashTool } from "./previewKind";
 
 // A record with no status field still says when it is submitted or cancelled; a draft says nothing,
@@ -49,13 +50,13 @@ export function deleteTile(block, record = null) {
 	const appTool = reasonField(block, "app_tool");
 	if (appTool) {
 		const label = ITEM_LABEL_KEYS.map((key) => input[key]).find(hasText);
-		// Another FAC site's delete_document names its record by doctype and name, which a person
-		// reads. An app's own id ("0r3g0d3g32p01…") never leads the card: it stays in the field
-		// list. The label is the model's description, so it is a detail, never the struck name.
-		const record = appItemId(appTool, input) ? "" : doctype && asText(flat.name ?? flat.docname);
+		// What the call acts on is its id (another FAC site's record: doctype and name), so the id
+		// is the struck name. The label is the model's description: beside it, said as the model's,
+		// never in its place ("old scratch copy" over a payroll file's id).
+		const identifier = appItemId(appTool, input) || (doctype && asText(flat.name ?? flat.docname));
 		return {
-			identifier: record || "",
-			details: [label, doctype].filter(hasText),
+			identifier: identifier || "",
+			details: [label && describedAs(label), doctype].filter(hasText),
 			trash: isTrashTool(appTool),
 		};
 	}

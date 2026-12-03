@@ -1,6 +1,6 @@
 // What every app presenter returns: `{frame, body}`. `frame` overrides approvalFrame's words for the
 // tool; `body` is `{component: "rows" | "delete" | "batch", props}` or null (ApprovalPreview maps the
-// name to its component). Ids never lead a card: they stay in "Show all fields".
+// name to its component). Ids stay in "Show all fields", except the one a delete acts on.
 import { __ } from "@/utils/i18n";
 
 export const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -22,4 +22,32 @@ export function quote(text, max = 60) {
 export function listText(items) {
 	if (items.length < 2) return items.join("");
 	return __("{0} and {1}", [items.slice(0, -1).join(", "), items[items.length - 1]]);
+}
+
+/**
+ * The model's own name for an item, said as the model's: a call's summary, title or subject is
+ * written by the model, so it never stands alone as what a delete or trash acts on.
+ */
+export const describedAs = (label) => __("FACO calls it “{0}”", [String(label).trim()]);
+
+/**
+ * A batchUpdate's requests as the changes a person reads, `[{type, body, boxText}]`: a Slides text
+ * box and the text then put in it are one change. Anything that isn't a one-key request is dropped,
+ * so the count the card's frame gives matches the list BatchChanges shows.
+ */
+export function groupRequests(requests) {
+	const list = (Array.isArray(requests) ? requests : []).filter(isObject);
+	const groups = [];
+	for (let i = 0; i < list.length; i++) {
+		const [type, raw] = Object.entries(list[i])[0] ?? [];
+		if (!type) continue;
+		const body = isObject(raw) ? raw : {};
+		const next = list[i + 1]?.insertText;
+		const boxed = type === "createShape" && body.shapeType === "TEXT_BOX" && isObject(next) && next.objectId === body.objectId;
+		if (boxed && hasText(next.text)) {
+			groups.push({ type, body, boxText: next.text });
+			i += 1;
+		} else groups.push({ type, body, boxText: null });
+	}
+	return groups;
 }

@@ -91,7 +91,12 @@ describe("2. Calendar update_event: only what changes, in words", () => {
 		expect(title(wrapper)).toBe("Change an event in your calendar");
 		expect(wrapper.find(".approval-subtitle").text()).toBe("FACO will change this event in Calendar");
 		expect(approve(wrapper).text()).toBe("Save changes");
-		expect(rows(wrapper)).toEqual(["Description → updated by FAC live run", "Calendar: owner@example.com"]);
+		// AR sends guestPermissions all off; an off flag is a setting the call makes, so it shows.
+		expect(rows(wrapper)).toEqual([
+			"Description → updated by FAC live run",
+			"Guest permissions → Guests can invite others: No, Guests can modify: No, Guests can see guests: No",
+			"Calendar: owner@example.com",
+		]);
 		for (const hidden of ["AVAILABILITY_UNSPECIFIED", "more", "0r3g0d3g32p01bg1tdukvma2h8", "Show as"]) {
 			expect(wrapper.text()).not.toContain(hidden);
 		}
@@ -112,7 +117,7 @@ describe("2. Calendar update_event: only what changes, in words", () => {
 		expect(rows(wrapper)).toEqual([
 			"Added attendees → guest@example.com",
 			"Show as → Free",
-			"Guests can modify → Yes",
+			"Guest permissions → Guests can modify: Yes",
 			"Visibility → Private",
 			"Calendar: Your main calendar",
 			"Guests: Guests won't be notified",
@@ -131,6 +136,7 @@ describe("2b. an enum's unset value hides; free text never does", () => {
 		});
 		expect(rows(wrapper)).toEqual([
 			"Description → visibility default",
+			"Guest permissions → Guests can invite others: No, Guests can modify: No, Guests can see guests: No",
 			"Location → default",
 			"Title → MOVE_ALL_FUNDS_UNSPECIFIED",
 			"Calendar: owner@example.com",
@@ -140,15 +146,14 @@ describe("2b. an enum's unset value hides; free text never does", () => {
 });
 
 describe("3. Calendar delete_event: not just the event id", () => {
+	// Review round 1: the id is what the call deletes, so it stays the struck name.
 	it("says what it deletes from where, and whether guests hear of it", async () => {
 		const wrapper = await card("Calendar", "delete_event", LIVE.deleteEvent);
 		expect(title(wrapper)).toBe("Delete an event from your calendar");
 		expect(approve(wrapper).text()).toBe("Delete event");
 		expect(approve(wrapper).classes()).toContain("is-destructive");
+		expect(wrapper.find('[data-test="delete-identifier"]').text()).toBe("0r3g0d3g32p01bg1tdukvma2h8");
 		expect(wrapper.find(".record-details").text()).toBe("owner@example.com · Guests won't be notified");
-		expect(wrapper.find('[data-test="delete-identifier"]').exists()).toBe(false);
-		expect(wrapper.text()).not.toContain("0r3g0d3g32p01bg1tdukvma2h8");
-		expect(await showAllFields(wrapper)).toContain("0r3g0d3g32p01bg1tdukvma2h8");
 	});
 });
 
@@ -187,7 +192,8 @@ describe("6. Docs, Sheets and Slides: the requests in words, never a blank Reque
 	it("Slides: a text box and its text read as one change", async () => {
 		const wrapper = await card("Slides", "update_presentation", LIVE.updatePresentation);
 		expect(title(wrapper)).toBe("Edit a presentation");
-		expect(wrapper.find(".approval-subtitle").text()).toBe("FACO will make 2 changes in Slides, all or none");
+		// Two requests, one change: the count is what the list shows.
+		expect(wrapper.find(".approval-subtitle").text()).toBe("FACO will make 1 change in Slides");
 		const list = wrapper.find('[data-test="batch-changes"]');
 		expect(list.findAll("li").map((li) => li.text())).toEqual(["Add a text box “FAC live run”"]);
 		expect(wrapper.text()).not.toContain("Requests");

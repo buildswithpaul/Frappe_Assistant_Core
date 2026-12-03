@@ -5,7 +5,7 @@
  * loaded preview, says each request in words.
  */
 import { __ } from "@/utils/i18n";
-import { amber, isObject } from "./shared";
+import { amber, groupRequests, hasText } from "./shared";
 
 const TITLES = {
 	update_doc: () => __("Edit a document"),
@@ -13,20 +13,31 @@ const TITLES = {
 	update_presentation: () => __("Edit a presentation"),
 };
 
-// deleteSheet, deleteContentRange, deleteObject, deleteDimension ...
-const removes = (requests) => requests.some((request) => isObject(request) && Object.keys(request).some((key) => key.startsWith("delete")));
+// What takes content away: a delete (deleteSheet, deleteContentRange, deleteObject ...), cells
+// written over, values filled over a range, or text replaced with nothing.
+const writesValues = (fields) => /(^|,)\s*(\*|userEnteredValue)/.test(String(fields ?? ""));
+const REMOVES = {
+	updateCells: () => true,
+	repeatCell: (body) => writesValues(body.fields),
+	replaceAllText: (body) => !hasText(body.replaceText),
+	findReplace: (body) => !hasText(body.replacement),
+};
+const removes = (groups) =>
+	groups.some(({ type, body }) => type.startsWith("delete") || (Object.hasOwn(REMOVES, type) && REMOVES[type](body)));
 
 function workspaceEdit(input, { app, tool }) {
 	const requests = Array.isArray(input.requests) ? input.requests : [];
-	if (!requests.length) return null;
-	const count = requests.length;
+	// Counted as BatchChanges lists them: a text box and its text are one change.
+	const groups = groupRequests(requests);
+	if (!groups.length) return null;
+	const count = groups.length;
 	return {
 		frame: {
 			title: TITLES[tool](),
 			// Google applies a batch whole or not at all.
 			consequence:
 				count === 1 ? __("FACO will make 1 change in {0}", [app]) : __("FACO will make {0} changes in {1}, all or none", [count, app]),
-			risk: removes(requests) ? amber(__("Removes content")) : null,
+			risk: removes(groups) ? amber(__("Removes content")) : null,
 		},
 		body: { component: "batch", props: { requests } },
 	};

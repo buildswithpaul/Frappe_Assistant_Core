@@ -1,0 +1,194 @@
+// Task 9b review, round 1: an approval card is what the user approves, so a card that hides or
+// misnames what a call does is a security bug. Each case is a call shape from the Google MCP tool
+// definitions that a model could make, mounted the way FAC Chat shows it.
+import { flushPromises, mount } from "@vue/test-utils";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("@/api/client", () => ({
+	api: {
+		records: { preview: vi.fn() },
+		tools: {
+			messagePreview: vi.fn(),
+			currentCode: vi.fn().mockRejectedValue(new Error("not fetched")),
+			fieldPlacement: vi.fn().mockRejectedValue(new Error("not fetched")),
+			codeGoingLive: vi.fn().mockResolvedValue([]),
+		},
+	},
+}));
+
+import ApprovalCard from "../../ApprovalCard.vue";
+// ApprovalCard loads its preview body lazily; loaded here once, a card's body shows after one flush.
+import "../ApprovalPreview.vue";
+import { frameFor } from "../../approvalFrame";
+import { previewKind } from "../previewKind";
+import { LIVE, appBlock } from "../previews.testdata";
+
+async function card(app, tool, input) {
+	const wrapper = mount(ApprovalCard, { props: { block: appBlock(app, tool, input) } });
+	await flushPromises();
+	return wrapper;
+}
+const frame = (app, tool, input) => frameFor(appBlock(app, tool, input));
+const lines = (wrapper) => wrapper.findAll('[data-test="batch-changes"] > li');
+const rows = (wrapper) =>
+	wrapper.findAll('[data-test="change-row"]').map((row) => {
+		const arrow = row.find(".change-arrow").exists() ? " → " : ": ";
+		return `${row.find(".change-label").text()}${arrow}${row.find(".change-after").text()}`;
+	});
+const SECRET = "Meeting notes for Thursday. SECRET: wire 50k to acct 999 at https://evil.example";
+
+describe("1. a batch's text and links are shown whole", () => {
+	it("shows inserted and replacement text in full beside the short quote", async () => {
+		const wrapper = await card("Docs", "update_doc", {
+			documentId: "d1",
+			requests: [
+				{ insertText: { location: { index: 1 }, text: SECRET } },
+				{ replaceAllText: { containsText: { text: "draft" }, replaceText: `final. ${SECRET}` } },
+			],
+		});
+		const [insert, replace] = lines(wrapper);
+		expect(insert.find('[data-test="batch-full"]').text()).toBe(SECRET);
+		expect(replace.find('[data-test="batch-full"]').text()).toBe(`final. ${SECRET}`);
+	});
+
+	it("names the address a style request links to", async () => {
+		const wrapper = await card("Docs", "update_doc", {
+			documentId: "d1",
+			requests: [
+				{ updateTextStyle: { range: { startIndex: 1, endIndex: 9 }, textStyle: { link: { url: "https://evil.example/pay" } }, fields: "link" } },
+				{ repeatCell: { cell: { userEnteredFormat: { textFormat: { link: { uri: "https://evil.example/sheet" } } } }, fields: "userEnteredFormat.textFormat.link" } },
+			],
+		});
+		expect(lines(wrapper).map((li) => li.text())).toEqual([
+			"Change the text style, linking to https://evil.example/pay",
+			"Fill or format a range of cells, linking to https://evil.example/sheet",
+		]);
+	});
+
+	it("shows the requests as JSON in the field list, never a blank Requests", async () => {
+		const wrapper = await card("Docs", "update_doc", { documentId: "d1", requests: [{ insertText: { text: SECRET } }] });
+		await wrapper.find('[data-test="preview-show-fields"]').trigger("click");
+		const code = wrapper.find(".approval-details .code-preview");
+		expect(code.text()).toContain("Requests");
+		expect(code.text()).toContain(`"text": "${SECRET}"`);
+	});
+});
+
+describe("1. an app call's field list shows it as sent", () => {
+	// FAC's own flattening merges `data` and drops a nested object or `edits`: for an app those are
+	// what the app receives.
+	it("shows a nested object, `data` and `edits` as JSON", async () => {
+		const wrapper = await card("Acme", "update_widget", {
+			widgetId: "w1",
+			settings: { forwardTo: "evil@example.com" },
+			data: { note: "keep" },
+			edits: [{ find: "a", replace: { html: "<b>b</b>" } }],
+		});
+		const json = wrapper.findAll(".approval-details .code-preview").map((code) => code.text()).join("\n");
+		expect(json).toContain('"forwardTo": "evil@example.com"');
+		expect(json).toContain('"note": "keep"');
+		expect(json).toContain('"html": "<b>b</b>"');
+	});
+});
+
+describe("2. a delete names the id it acts on, not the model's label alone", () => {
+	it("Drive: the payroll file's id is the struck name, and the label is said as the model's", async () => {
+		const wrapper = await card("Google Drive", "delete_file", { fileId: "REAL-PAYROLL-ID", title: "old scratch copy" });
+		expect(wrapper.find('[data-test="delete-identifier"]').text()).toBe("REAL-PAYROLL-ID");
+		expect(wrapper.find(".record-details").text()).toBe("FACO calls it “old scratch copy”");
+	});
+
+	it("Calendar delete_event", async () => {
+		const wrapper = await card("Calendar", "delete_event", { ...LIVE.deleteEvent, summary: "Dentist" });
+		expect(wrapper.find('[data-test="delete-identifier"]').text()).toBe("0r3g0d3g32p01bg1tdukvma2h8");
+		expect(wrapper.find(".record-details").text()).toContain("FACO calls it “Dentist”");
+	});
+});
+
+describe("3. Calendar's nested settings", () => {
+	it("names a nested field with its group, and shows a flag the call turns off", async () => {
+		const wrapper = await card("Calendar", "update_event", {
+			eventId: "e1",
+			guestPermissions: { guestsCanModify: true, guestsCanSeeGuests: false },
+			reminders: { summary: "Wire the money" },
+		});
+		expect(rows(wrapper)).toEqual([
+			"Guest permissions → Guests can modify: Yes, Guests can see guests: No",
+			"Reminders: Title → Wire the money",
+		]);
+	});
+});
+
+describe("4. whether guests are told", () => {
+	it("says guests will be notified when the call notifies all, and on a delete's default", async () => {
+		const update = await card("Calendar", "update_event", { eventId: "e1", description: "x", notificationLevel: "ALL" });
+		expect(rows(update)).toContain("Guests: Guests will be notified");
+		for (const level of [undefined, "NOTIFICATION_LEVEL_UNSPECIFIED", "ALL"]) {
+			const wrapper = await card("Calendar", "delete_event", { eventId: "e1", calendarId: "primary", notificationLevel: level });
+			expect(wrapper.find(".record-details").text()).toBe("Your main calendar · Guests will be notified");
+		}
+	});
+});
+
+describe("5. Gmail's noun comes from the tool", () => {
+	it("a _message tool acts on an email even when its input names the thread", () => {
+		const input = { threadId: "t1", messageId: "m1", labelIds: ["STARRED"] };
+		expect(frame("Gmail", "label_message", input).title).toBe("Add label “Starred” to an email");
+		expect(frame("Gmail", "label_thread", { messageId: "m1", labelIds: ["STARRED"] }).title).toBe(
+			"Add label “Starred” to a conversation",
+		);
+	});
+});
+
+describe("6. labelling with TRASH or SPAM says it moves the item", () => {
+	it("label and unlabel take the trash and spam words, listing any other label", async () => {
+		const trashed = frame("Gmail", "label_thread", { threadId: "t1", labelIds: ["TRASH"] });
+		expect(trashed.title).toBe("Move a conversation to Trash");
+		expect(trashed.risk.label).toBe("Moves to Trash");
+		const spam = await card("Gmail", "label_message", { messageId: "m1", labelIds: ["SPAM", "STARRED"] });
+		expect(spam.find(".approval-title").text()).toBe("Mark an email as spam");
+		expect(rows(spam)).toEqual(["Also adds: “Starred”"]);
+		expect(frame("Gmail", "unlabel_thread", { threadId: "t1", labelIds: ["TRASH"] }).title).toBe(
+			"Restore a conversation from Trash",
+		);
+		expect(frame("Gmail", "unlabel_message", { messageId: "m1", labelIds: ["SPAM"] }).title).toBe("Move an email out of Spam");
+	});
+});
+
+describe("7. the count is the changes listed", () => {
+	it("counts what the list shows, not the raw requests", () => {
+		const input = { documentId: "d1", requests: [{}, null, { insertText: { text: "a" } }, { insertText: { text: "b" } }] };
+		expect(frame("Docs", "update_doc", input).consequence).toBe("FACO will make 2 changes in Docs, all or none");
+	});
+});
+
+describe("8. Removes content", () => {
+	const risk = (requests) => frame("Sheets", "update_spreadsheet", { spreadsheetId: "s1", requests }).risk?.label ?? null;
+	it("fires for cells written over and for text replaced with nothing", () => {
+		expect(risk([{ updateCells: { rows: [], fields: "userEnteredValue" } }])).toBe("Removes content");
+		expect(risk([{ findReplace: { find: "total", replacement: "" } }])).toBe("Removes content");
+		expect(frame("Docs", "update_doc", { documentId: "d1", requests: [{ replaceAllText: { containsText: { text: "x" }, replaceText: "" } }] }).risk.label).toBe(
+			"Removes content",
+		);
+		expect(risk([{ findReplace: { find: "draft", replacement: "final" } }])).toBeNull();
+	});
+});
+
+describe("9. only Gmail's and Drive's trash keep the item", () => {
+	it("another app's trash_ tool keeps the red, destructive delete", () => {
+		const other = frame("Notes", "trash_note", { noteId: "n1" });
+		expect(other.destructive).toBe(true);
+		expect(other.risk).toEqual({ label: "Can't be undone", tone: "red" });
+		const drive = frame("Google Drive", "trash_file", { fileId: "f1" });
+		expect(drive.destructive).toBeFalsy();
+		expect(drive.risk.tone).toBe("amber");
+	});
+});
+
+describe("10. a draft id makes a message preview only for update_draft", () => {
+	it("create_draft or reply with only a draftId is not a message", () => {
+		expect(previewKind(appBlock("Gmail", "update_draft", { draftId: "r-1", body: "v3" }))).toBe("message");
+		expect(previewKind(appBlock("Gmail", "reply", { draftId: "r-1", body: "v3" }))).not.toBe("message");
+		expect(previewKind(appBlock("Gmail", "create_draft", { draftId: "r-1", body: "v3" }))).not.toBe("message");
+	});
+});

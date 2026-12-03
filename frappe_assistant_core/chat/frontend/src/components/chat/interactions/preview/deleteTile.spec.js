@@ -25,32 +25,33 @@ describe("deleteTile: FAC's own delete_document", () => {
 });
 
 describe("deleteTile: a connected app's delete", () => {
-	// Live run 2026-12-03: delete_event's card led with "0r3g0d3g32p01bg1tdukvma2h8" struck through.
-	// An app's id never leads the tile; it stays in "Show all fields".
-	it("never names the item by the app's id; the model's label is a detail, not the struck name", () => {
-		expect(deleteTile(appBlock("Gmail", "delete_message", { messageId: "m1", subject: "Lunch" }))).toEqual({
-			identifier: "",
-			details: ["Lunch"],
+	// Review round 1: a label is the model's word for the item, so it never stands alone as what a
+	// delete acts on. The id the call acts on is the struck name; the label sits beside it.
+	it("names the item by the id the call acts on, with the model's label as its description", () => {
+		const payroll = appBlock("Google Drive", "delete_file", { fileId: "REAL-PAYROLL-ID", title: "old scratch copy" });
+		expect(deleteTile(payroll)).toEqual({
+			identifier: "REAL-PAYROLL-ID",
+			details: ["FACO calls it “old scratch copy”"],
 			trash: false,
 		});
 		const event = appBlock("Google Calendar", "delete_event", { calendarId: "primary", eventId: "0r3g0d3g32p01bg1tdukvma2h8" });
-		expect(deleteTile(event)).toEqual({ identifier: "", details: [], trash: false });
+		expect(deleteTile(event)).toEqual({ identifier: "0r3g0d3g32p01bg1tdukvma2h8", details: [], trash: false });
 		const longId = "AAMkAGI2THVSAAA=".repeat(6);
-		expect(deleteTile(appBlock("Outlook", "delete_message", { messageId: longId })).identifier).toBe("");
-		expect(deleteTile(appBlock("Acme", "delete_widget", { userId: "me", id: "m1" })).identifier).toBe("");
+		expect(deleteTile(appBlock("Outlook", "delete_message", { messageId: longId })).identifier).toBe(longId);
+		expect(deleteTile(appBlock("Acme", "delete_widget", { userId: "me", id: "m1" })).identifier).toBe("m1");
 	});
 
-	it("shows a label whether or not the input has an id", () => {
+	it("says a label is the model's even when the input has no id", () => {
 		expect(deleteTile(appBlock("Acme", "delete_widget", { title: "Old widget" }))).toEqual({
 			identifier: "",
-			details: ["Old widget"],
+			details: ["FACO calls it “Old widget”"],
 			trash: false,
 		});
 	});
 
 	it("never takes a name as the item's label", () => {
 		const tile = deleteTile(appBlock("Gmail", "delete_message", { messageId: "m1", name: "Trust me" }));
-		expect(tile).toEqual({ identifier: "", details: [], trash: false });
+		expect(tile).toEqual({ identifier: "m1", details: [], trash: false });
 		expect(deleteTile(appBlock("Acme", "delete_widget", { name: "Trust me" }))).toEqual({
 			identifier: "",
 			details: [],
@@ -58,12 +59,13 @@ describe("deleteTile: a connected app's delete", () => {
 		});
 	});
 
-	it("knows a trash tool whatever its case", () => {
+	it("knows Drive's trash tool whatever its case, and no other app's", () => {
 		expect(deleteTile(appBlock("Google Drive", "Trash_File", { fileId: "f1" }))).toEqual({
-			identifier: "",
+			identifier: "f1",
 			details: [],
 			trash: true,
 		});
+		expect(deleteTile(appBlock("Acme", "trash_note", { noteId: "n1" })).trash).toBe(false);
 	});
 
 	it("names another FAC site's record by its doctype and name", () => {

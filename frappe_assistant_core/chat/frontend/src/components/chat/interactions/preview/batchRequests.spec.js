@@ -16,17 +16,18 @@ describe("describeRequests", () => {
 				{ insertTable: { rows: 3, columns: 2, endOfSegmentLocation: {} } },
 			]),
 		).toEqual([
-			`Insert text “Line one line two ${"A".repeat(41)}…”`,
-			"Rename the spreadsheet to “Q4 budget”",
-			"Change a sheet's settings",
-			"Insert 2 columns",
-			"Insert a table of 3 × 2",
+			// Cut in the sentence, and given whole beside it.
+			{ text: `Insert text “Line one line two ${"A".repeat(41)}…”`, full: [`Line one\nline two ${long}`] },
+			{ text: "Rename the spreadsheet to “Q4 budget”", full: [] },
+			{ text: "Change a sheet's settings", full: [] },
+			{ text: "Insert 2 columns", full: [] },
+			{ text: "Insert a table of 3 × 2", full: [] },
 		]);
 	});
 
 	it("names a request type it doesn't know by its own name, and skips what isn't a request", () => {
 		expect(describeRequests([{ updateEmbeddedObjectBorder: { objectId: 1 } }, null, "x", {}])).toEqual([
-			"Update embedded object border",
+			{ text: "Update embedded object border", full: [] },
 		]);
 	});
 
@@ -36,6 +37,9 @@ describe("describeRequests", () => {
 				{ createShape: { objectId: "box", shapeType: "TEXT_BOX", elementProperties: { pageObjectId: "p" } } },
 				{ insertText: { objectId: "title", text: "Hello" } },
 			]),
-		).toEqual(["Add a text box", "Insert text “Hello”"]);
+		).toEqual([
+			{ text: "Add a text box", full: [] },
+			{ text: "Insert text “Hello”", full: [] },
+		]);
 	});
 });
