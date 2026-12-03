@@ -1250,7 +1250,11 @@ export const useChatStore = defineStore("chat", () => {
 					b.status = "aborted";
 				}
 			}
-			const hasContent = (lastMsg.blocks || []).length > 0 || lastMsg.content;
+			// A turn that failed after its model calls is still charged; the relay sends
+			// the turn's stored total, so this matches what a reload shows.
+			if (payload?.credits_used) lastMsg.credits_used = payload.credits_used;
+			const hasContent =
+				(lastMsg.blocks || []).length > 0 || lastMsg.content || lastMsg.credits_used;
 			if (lastMsg._continuing) {
 				// A continue turn failed mid-stream. The prior answer is intact,
 				// just still truncated — restore the Continue affordance so the
