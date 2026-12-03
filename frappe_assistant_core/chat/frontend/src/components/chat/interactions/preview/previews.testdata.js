@@ -89,3 +89,82 @@ export const TODO_RECORD = {
 	identifying: [],
 	values: { status: "Open", priority: "Low" },
 };
+
+// The live run of 2026-12-03 (demo.fac-cloud.com): each call as its card showed it, its keys from
+// the tool's own schema (Gmail's MCP tools/list; the Calendar, Docs, Sheets and Slides MCP tool
+// definitions). Ids are the run's own; addresses are placeholders.
+export const LIVE = {
+	// r2-gmail-labelthread-card.png: "Label ids Label_8 / Thread ID 1a23a0ab2988e1e1"
+	labelThread: { threadId: "1a23a0ab2988e1e1", labelIds: ["Label_8"] },
+	// r2-gmail-trashthread-card.png
+	trashThread: { threadId: "1a23a0ab2988e1e1" },
+	// cal-update-card.png: four fields shown and "+ 18 more", AR padding every schema key
+	updateEvent: {
+		eventId: "0r3g0d3g32p01bg1tdukvma2h8",
+		addGoogleMeetUrl: false,
+		addedAttachments: [],
+		addedAttendeeEmails: [],
+		addedAttendees: [],
+		allDay: false,
+		availability: "AVAILABILITY_UNSPECIFIED",
+		calendarId: "owner@example.com",
+		colorId: "",
+		description: "updated by FAC live run",
+		endTime: "",
+		googleMeetUrl: "",
+		guestPermissions: { guestsCanInviteOthers: false, guestsCanModify: false, guestsCanSeeGuests: false },
+		location: "",
+		notificationLevel: "NOTIFICATION_LEVEL_UNSPECIFIED",
+		overrideReminders: [],
+		removedAttachmentFileUrls: [],
+		removedAttendeeEmails: [],
+		startTime: "",
+		summary: "",
+		timeZone: "",
+		useDefaultReminders: false,
+		visibility: "default",
+	},
+	// cal-delete-card.png; the run asked for "no notifications to anyone"
+	deleteEvent: { eventId: "0r3g0d3g32p01bg1tdukvma2h8", calendarId: "owner@example.com", notificationLevel: "NONE" },
+	// gmail-update-draft-card.png
+	updateDraft: {
+		draftId: "r-4266955815206384474",
+		to: ["owner@example.com"],
+		subject: "[FAC live run] draft",
+		body: "draft body v2",
+	},
+	// r2-gmail-reply-card.png's prompt: forward with the note "forward from FAC live run"
+	forward: { messageId: "1a23a0ab2988e1e1", to: ["owner@example.com"], forwardText: "forward from FAC live run" },
+	// r2-slides-update-card.png: one text box with "FAC live run" on the first slide
+	updatePresentation: {
+		presentationId: "1nBb0X9xL68ikb-_zT37bsDsE7l6qu4Opf8l5yKW8ECY",
+		requests: [
+			{
+				createShape: {
+					objectId: "fac_live_run_box",
+					shapeType: "TEXT_BOX",
+					elementProperties: { pageObjectId: "p", size: { width: { magnitude: 300, unit: "PT" }, height: { magnitude: 50, unit: "PT" } } },
+				},
+			},
+			{ insertText: { objectId: "fac_live_run_box", text: "FAC live run", insertionIndex: 0 } },
+		],
+	},
+	updateDoc: {
+		documentId: "1kQ3docLiveRun",
+		requests: [
+			{ insertText: { location: { index: 1 }, text: "FAC live run\n" } },
+			{ replaceAllText: { containsText: { text: "draft", matchCase: true }, replaceText: "final" } },
+		],
+	},
+	updateSpreadsheet: {
+		spreadsheetId: "1sQ3sheetLiveRun",
+		requests: [
+			{ updateSheetProperties: { properties: { sheetId: 0, title: "FAC live run" }, fields: "title" } },
+			{ duplicateSheet: { sourceSheetId: 0, newSheetName: "FAC live run copy" } },
+			{ deleteDimension: { range: { sheetId: 0, dimension: "ROWS", startIndex: 10, endIndex: 13 } } },
+		],
+	},
+	// r2-calendar-confirm-card.png: Calendar's own message, with its markdown
+	calendarConfirm:
+		'This agent wants to read **"Team offsite planning"** from an external user (**someone@example.org**). Do you want to allow this?',
+};

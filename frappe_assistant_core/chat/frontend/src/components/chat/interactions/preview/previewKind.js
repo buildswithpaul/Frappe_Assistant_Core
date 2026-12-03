@@ -8,16 +8,19 @@
 
 import { isMessageTool } from "@/utils/messageTools";
 import { reasonField } from "@/utils/toolNames";
+import { appPresentation } from "./presenters";
 import { updateChanges } from "./updateChanges";
 
 // A connected app's own tool names (AR's reason.app_tool) that send, draft or answer a message.
 const MESSAGE_APP_TOOLS = new Set(["send_message", "send_email", "create_draft", "update_draft", "reply", "forward"]);
 const RECIPIENT_KEYS = ["to", "recipients", "email"];
 const COPY_KEYS = ["cc", "bcc"];
-// A reply or a draft in a thread can name no recipient: the thread decides who reads it.
-const THREAD_KEYS = ["threadId", "thread_id", "messageId", "message_id"];
-// An HTML body first: it is what the recipient reads when a call sends both.
-const BODY_KEYS = ["htmlBody", "html_body", "body", "message", "text", "content"];
+// A reply or a draft in a thread can name no recipient: the thread decides who reads it, and an
+// update_draft keeps the draft's own.
+const THREAD_KEYS = ["threadId", "thread_id", "messageId", "message_id", "draftId"];
+// An HTML body first: it is what the recipient reads when a call sends both. Gmail's forward calls
+// its note forwardText.
+const BODY_KEYS = ["htmlBody", "html_body", "body", "message", "text", "content", "forwardText"];
 const ATTACHMENT_KEYS = ["attachments", "attachmentIds", "attachment_ids"];
 const DELETE_PREFIXES = /^(delete|trash)_/;
 
@@ -126,7 +129,10 @@ function isAppMessage(appTool, input) {
 	return RECIPIENT_KEYS.some((key) => peopleOf(input[key]).length) || THREAD_KEYS.some((key) => hasText(input[key]));
 }
 
-/** 'message' | 'delete' | 'event' | 'update', or null when the card shows its fields. */
+/**
+ * 'message' | 'app' | 'delete' | 'event' | 'update', or null when the card shows its fields. 'app' is
+ * a connected app's tool its presenter says in words (presenters/).
+ */
 export function previewKind(block) {
 	if (!block) return null;
 	const input = isObject(block.input) ? block.input : {};
@@ -135,6 +141,7 @@ export function previewKind(block) {
 	// `prod_delete_document` is another site's record, which this site cannot preview.
 	const managed = !appTool;
 	if (isMessageTool(block.tool_name) || isAppMessage(appTool, input)) return "message";
+	if (appTool && appPresentation(block)) return "app";
 	if ((managed && block.tool_name === "delete_document") || DELETE_PREFIXES.test(appTool)) return "delete";
 	if (isEventInput(input)) return "event";
 	// Only an update the preview can show whole: a diff, a rename or a table keeps the field list.

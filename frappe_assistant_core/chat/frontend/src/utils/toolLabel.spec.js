@@ -69,7 +69,7 @@ describe("toolVerb", () => {
 		["reply_to_thread", "Reply", "reply"],
 		["forward_email", "Forward", "forward"],
 		["create_draft", "Save draft", "draft"],
-		["update_draft", "Save draft", "draft"],
+		["update_draft", "Update draft", "draft"],
 		["create_event", "Create", "create"],
 		["update_event", "Save changes", "update"],
 		["delete_event", "Delete", "delete"],

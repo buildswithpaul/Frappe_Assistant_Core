@@ -25,7 +25,7 @@ describe("DeletePreview", () => {
 
 	it("says a trash tool moves the item to the trash", () => {
 		const wrapper = mount(DeletePreview, { props: { identifier: "Q4 plan.xlsx", details: [], trash: true } });
-		expect(wrapper.find('[data-test="delete-consequence"]').text()).toBe("Moves to trash");
+		expect(wrapper.find('[data-test="delete-consequence"]').text()).toBe("Moves to Trash");
 		expect(wrapper.find(".record-details").exists()).toBe(false);
 	});
 

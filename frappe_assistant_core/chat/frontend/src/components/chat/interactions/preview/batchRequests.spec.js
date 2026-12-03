@@ -1,0 +1,41 @@
+// Request shapes from the Google MCP tool definitions (update_doc, update_spreadsheet,
+// update_presentation), which document each batchUpdate request type and its fields.
+import { describe, expect, it } from "vitest";
+
+import { describeRequests } from "./batchRequests";
+
+describe("describeRequests", () => {
+	it("says each request in words, quoting the user's text on one line", () => {
+		const long = "A".repeat(80);
+		expect(
+			describeRequests([
+				{ insertText: { location: { index: 1 }, text: `Line one\nline two ${long}` } },
+				{ updateSpreadsheetProperties: { properties: { title: "Q4 budget" }, fields: "title" } },
+				{ updateSheetProperties: { properties: { sheetId: 0, gridProperties: { frozenRowCount: 1 } }, fields: "gridProperties.frozenRowCount" } },
+				{ insertDimension: { range: { sheetId: 0, dimension: "COLUMNS", startIndex: 2, endIndex: 4 } } },
+				{ insertTable: { rows: 3, columns: 2, endOfSegmentLocation: {} } },
+			]),
+		).toEqual([
+			`Insert text “Line one line two ${"A".repeat(41)}…”`,
+			"Rename the spreadsheet to “Q4 budget”",
+			"Change a sheet's settings",
+			"Insert 2 columns",
+			"Insert a table of 3 × 2",
+		]);
+	});
+
+	it("names a request type it doesn't know by its own name, and skips what isn't a request", () => {
+		expect(describeRequests([{ updateEmbeddedObjectBorder: { objectId: 1 } }, null, "x", {}])).toEqual([
+			"Update embedded object border",
+		]);
+	});
+
+	it("keeps a text box and its text apart when the text goes into another shape", () => {
+		expect(
+			describeRequests([
+				{ createShape: { objectId: "box", shapeType: "TEXT_BOX", elementProperties: { pageObjectId: "p" } } },
+				{ insertText: { objectId: "title", text: "Hello" } },
+			]),
+		).toEqual(["Add a text box", "Insert text “Hello”"]);
+	});
+});

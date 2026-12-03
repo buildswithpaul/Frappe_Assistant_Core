@@ -38,8 +38,9 @@ describe("ApprovalDetails field list", () => {
 	it("test_required_first_then_values_then_hidden_empties", async () => {
 		const wrapper = mountDetails(calendarBlock());
 		// required first (input order is calendarId ... eventId last), then what is set, in input order
-		expect(keys(wrapper)).toEqual(["Calendar ID", "Event ID", "Availability", "Event type"]);
-		for (const empty of ["Add google meet URL", "All day", "Attachments", "Color ID", "Description", "Location"]) {
+		// AVAILABILITY_UNSPECIFIED is the enum's unset value: it waits with the empties.
+		expect(keys(wrapper)).toEqual(["Calendar ID", "Event ID", "Event type", "Notification level"]);
+		for (const empty of ["Add google meet URL", "All day", "Attachments", "Availability", "Color ID", "Description", "Location"]) {
 			expect(keys(wrapper)).not.toContain(empty);
 		}
 		await wrapper.find('[data-test="field-toggle"]').trigger("click");
@@ -47,7 +48,8 @@ describe("ApprovalDetails field list", () => {
 		expect(all.slice(0, 2)).toEqual(["Calendar ID", "Event ID"]);
 		// every set value precedes every empty one
 		expect(all.indexOf("Visibility")).toBeLessThan(all.indexOf("Add google meet URL"));
-		for (const empty of ["Add google meet URL", "All day", "Attachments", "Color ID", "Description", "Location", "Recurrence data"]) {
+		expect(all.indexOf("Visibility")).toBeLessThan(all.indexOf("Availability"));
+		for (const empty of ["Add google meet URL", "All day", "Attachments", "Availability", "Color ID", "Description", "Location", "Recurrence data"]) {
 			expect(all).toContain(empty);
 		}
 	});

@@ -21,18 +21,20 @@
 <script setup>
 // A preview-first body (approval-cards spec §5.2): the message, event, record or change itself,
 // with the call's every field one click away under it.
-import { computed, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { __ } from "@/utils/i18n";
 import { Button } from "@/ui/fui";
 import ApprovalDetails from "../ApprovalDetails.vue";
 import { headlineKeys } from "../approvalHeadline";
 import { flattenInput } from "../helpers";
+import BatchChanges from "./BatchChanges.vue";
 import DeletePreview from "./DeletePreview.vue";
 import EventPreview from "./EventPreview.vue";
 import MessagePreview from "./MessagePreview.vue";
 import UpdatePreview from "./UpdatePreview.vue";
 import { deleteTile } from "./deleteTile";
 import { eventView } from "./eventView";
+import { appPresentation } from "./presenters";
 import { messageDraft } from "./previewKind";
 import { changeRows, updateChanges } from "./updateChanges";
 import { useRecordPreview } from "./useRecordPreview";
@@ -44,8 +46,11 @@ const props = defineProps({
 });
 // The field list, once open, may load code the user must see before approving (ApprovalDetails).
 const emit = defineEmits(["blocking"]);
+// ApprovalCard loads this lazily and keeps Approve off until it has shown the preview.
+onMounted(() => emit("blocking", false));
 
 const showFields = ref(false);
+const APP_BODIES = { rows: UpdatePreview, delete: DeletePreview, batch: BatchChanges };
 const { record } = useRecordPreview(
 	() => props.block,
 	() => props.kind,
@@ -58,6 +63,10 @@ const body = computed(() => {
 	if (kind === "message") return { component: MessagePreview, props: messageDraft(block.input) };
 	if (kind === "event") return { component: EventPreview, props: eventView(block.input) };
 	if (kind === "delete") return { component: DeletePreview, props: deleteTile(block, record.value) };
+	if (kind === "app") {
+		const shown = appPresentation(block)?.body;
+		return shown ? { component: APP_BODIES[shown.component], props: shown.props } : null;
+	}
 	if (kind === "update") {
 		return { component: UpdatePreview, props: { rows: changeRows(updateChanges(block.input) || [], record.value?.values) } };
 	}

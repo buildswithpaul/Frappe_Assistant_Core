@@ -42,7 +42,8 @@ export function plainDescription(text) {
 
 // Ordered: create_draft/update_draft must win over plain create/update.
 const VERB_RULES = [
-	{ prefixes: ["create_draft", "update_draft"], kind: "draft", verb: () => __("Save draft") },
+	{ prefixes: ["update_draft"], kind: "draft", verb: () => __("Update draft") },
+	{ prefixes: ["create_draft"], kind: "draft", verb: () => __("Save draft") },
 	{ prefixes: ["send"], kind: "send", verb: () => __("Send") },
 	{ prefixes: ["reply"], kind: "reply", verb: () => __("Reply") },
 	{ prefixes: ["forward"], kind: "forward", verb: () => __("Forward") },

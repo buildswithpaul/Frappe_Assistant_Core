@@ -106,9 +106,10 @@ describe("ApprovalPreview: a connected app's action", () => {
 
 	it("previews an app delete from its input, and fetches nothing", () => {
 		const wrapper = mountPreview(appBlock("Google Drive", "trash_file", { fileId: "f1", title: "Q4 plan.xlsx" }));
-		expect(wrapper.find('[data-test="delete-identifier"]').text()).toBe("f1");
+		// The id waits in the field list; the model's label is the tile's detail.
+		expect(wrapper.find('[data-test="delete-identifier"]').exists()).toBe(false);
 		expect(wrapper.find(".record-details").text()).toBe("Q4 plan.xlsx");
-		expect(wrapper.find('[data-test="delete-consequence"]').text()).toBe("Moves to trash");
+		expect(wrapper.find('[data-test="delete-consequence"]').text()).toBe("Moves to Trash");
 		expect(recordPreview).not.toHaveBeenCalled();
 	});
 });
