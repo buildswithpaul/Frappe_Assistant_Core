@@ -1,6 +1,8 @@
 import preset from "frappe-ui/tailwind";
 
-const FUI_COMPONENT_DIRS = [
+// src/styles/frappeUiContent.spec.js fails when a component FAC renders, or a file it imports,
+// sits outside these folders.
+export const FUI_COMPONENT_DIRS = [
 	"Badge",
 	"Button",
 	"Checkbox",
