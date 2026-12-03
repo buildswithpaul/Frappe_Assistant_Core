@@ -4,6 +4,7 @@
 
 """This site's own logo, resolved once on the server for the chip and the Connections row."""
 
+import os
 from unittest.mock import patch
 
 import frappe
@@ -24,8 +25,11 @@ class TestSiteLogo(BaseAssistantTest):
         frappe.db.set_single_value(NAVBAR, "app_logo", "")
         frappe.db.set_single_value(WEBSITE, "app_logo", "")
 
-    def test_frappe_mark_is_the_pinned_asset(self):
-        self.assertEqual(FRAPPE_MARK, "/assets/frappe/images/frappe-framework-logo.svg")
+    def test_frappe_mark_is_an_asset_frappe_ships(self):
+        # /assets/frappe/ is frappe/public/, so the fallback address must name a file that exists there.
+        self.assertTrue(FRAPPE_MARK.startswith("/assets/frappe/"))
+        path = frappe.get_app_path("frappe", "public", FRAPPE_MARK.removeprefix("/assets/frappe/"))
+        self.assertTrue(os.path.isfile(path), path)
 
     def test_falls_back_to_the_frappe_mark(self):
         self.assertEqual(site_logo_url(), FRAPPE_MARK)
@@ -82,7 +86,18 @@ class TestSiteLogo(BaseAssistantTest):
         # Production reaches both: an administrator switches FAC Chat off; a check raises.
         with patch("frappe_assistant_core.chat.api.settings.access.is_chat_enabled", return_value=False):
             self.assertEqual(can_use_faco()["site_logo"], FRAPPE_MARK)
-        with patch(
-            "frappe_assistant_core.chat.api.settings.access.is_chat_enabled", side_effect=RuntimeError
+        # The error path logs the failure; Error Log is MyISAM and survives rollback, so keep it out.
+        with (
+            patch("frappe_assistant_core.chat.api.settings.access.is_chat_enabled", side_effect=RuntimeError),
+            patch("frappe_assistant_core.chat.api.settings.access.frappe.log_error"),
         ):
             self.assertEqual(can_use_faco()["site_logo"], FRAPPE_MARK)
+
+    def test_error_response_has_no_logo_when_the_lookup_itself_fails(self):
+        # Production reaches this when the settings read raises while the access check is already failing.
+        with (
+            patch("frappe_assistant_core.chat.api.settings.access.is_chat_enabled", side_effect=RuntimeError),
+            patch("frappe_assistant_core.chat.api.settings.access.site_logo_url", side_effect=RuntimeError),
+            patch("frappe_assistant_core.chat.api.settings.access.frappe.log_error"),
+        ):
+            self.assertEqual(can_use_faco()["site_logo"], "")
