@@ -16,6 +16,8 @@ import unittest
 from contextlib import ExitStack
 from unittest.mock import MagicMock, patch
 
+import frappe
+
 from frappe_assistant_core.chat.api.chat import relay
 
 
@@ -26,7 +28,7 @@ def _error(**data) -> dict:
     }
 
 
-def _run_relay(target, events, stored_credits, this_turns_row=True, **kwargs):
+def _run_relay(target, events, stored_credits, this_turns_row=True, continued_row=None, **kwargs):
     """Drive one relay loop; return emitted payloads, the persist mock and the quota mock."""
     client = MagicMock()
     client.stream_chat.return_value = iter(events)
@@ -34,6 +36,9 @@ def _run_relay(target, events, stored_credits, this_turns_row=True, **kwargs):
     emitted = []
 
     def get_value(doctype, name=None, fieldname=None, *args, **kwargs):
+        if isinstance(fieldname, list):
+            # The row a Continue extends, read once when the Continue starts.
+            return continued_row
         # The turn's row after the errored cycle was added to it.
         return stored_credits if fieldname == "credits_used" else None
 
@@ -65,12 +70,15 @@ def _run_relay(target, events, stored_credits, this_turns_row=True, **kwargs):
     return [p for p in emitted if p.get("event") == "stream_error"], persist, quota
 
 
-def _send(events, stored_credits=None, this_turns_row=True):
+def _send(events, stored_credits=None, this_turns_row=True, **extra):
+    continued_row = extra.pop("continued_row", None)
     return _run_relay(
         relay._relay_ar_stream,
         events,
         stored_credits,
         this_turns_row,
+        continued_row,
+        **extra,
         session_id="s1",
         full_prompt="hi",
         original_message="hi",
@@ -112,6 +120,37 @@ class TestSendFunnel(unittest.TestCase):
 
         quota.assert_called_once_with(12.5)
         self.assertEqual(errors[-1]["credits_used"], 12.5)
+
+
+class TestRefusedContinue(unittest.TestCase):
+    ANSWER = frappe._dict(
+        name="MSG-OLD",
+        content="first part",
+        credits_used=40.0,
+        model_breakdown=None,
+        tool_calls=None,
+        blocks="[]",
+    )
+
+    def _continue(self, events):
+        return _send(events, continued_row=self.ANSWER, continue_from_message_id="ar-old")
+
+    def test_a_continue_refused_with_no_cost_leaves_the_answer_continuable(self):
+        # Production: AR refuses the Continue at its gate (SESSION_BUSY) before any model call,
+        # so its stream_error carries no credits_used.
+        errors, persist, quota = self._continue([_error(error_code="SESSION_BUSY")])
+
+        persist.assert_not_called()
+        quota.assert_not_called()
+        self.assertEqual(errors[-1]["error_code"], "SESSION_BUSY")
+        self.assertIsNone(errors[-1]["credits_used"])
+
+    def test_a_continue_that_cost_something_is_added_to_its_answer(self):
+        errors, persist, quota = self._continue([_error(credits_used=12.5)])
+
+        persist.assert_called_once()
+        self.assertEqual(persist.call_args.kwargs["credits_used"], 12.5)
+        quota.assert_called_once_with(12.5)
 
 
 class TestPartialWriterAddsTheCharge(unittest.TestCase):
