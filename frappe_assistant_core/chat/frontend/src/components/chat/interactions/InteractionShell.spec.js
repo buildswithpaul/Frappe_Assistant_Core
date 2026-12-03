@@ -1,6 +1,8 @@
 import { mount } from "@vue/test-utils";
 import { describe, it, expect } from "vitest";
 
+import { FUI_SCOPE } from "@/constants/frappeUiScope";
+import { Badge } from "@/ui/fui";
 import InteractionShell from "./InteractionShell.vue";
 import shellSource from "./InteractionShell.vue?raw";
 
@@ -54,6 +56,47 @@ describe("InteractionShell header", () => {
 
 	it("drops the waiting signal once decided", () => {
 		expect(mountShell({ decided: true }).find('[data-test="ix-waiting"]').exists()).toBe(false);
+	});
+});
+
+describe("InteractionShell on frappe-ui", () => {
+	it("carries the frappe-ui scope class on its root section", () => {
+		const wrapper = mountShell();
+		expect(wrapper.element.tagName).toBe("SECTION");
+		expect(wrapper.classes()).toContain(FUI_SCOPE);
+	});
+
+	it("renders the risk pill as a frappe-ui Badge in the amber or red theme", () => {
+		const amber = mountShell({ risk: { label: "Sends to 1 person", tone: "amber" } });
+		const amberBadge = amber.findComponent('[data-test="ix-risk"]');
+		expect(amberBadge.exists()).toBe(true);
+		expect(amberBadge.vm.$options.__name ?? amberBadge.vm.$options.name).toBe("Badge");
+		expect(amberBadge.props("theme")).toBe("amber");
+		const red = mountShell({ risk: { label: "Can't be undone", tone: "red" } });
+		expect(red.findComponent('[data-test="ix-risk"]').props("theme")).toBe("red");
+	});
+
+	it("renders the waiting signal as a Badge with the dot in its prefix slot", () => {
+		const wrapper = mountShell({ risk: { label: "Can't be undone", tone: "red" } });
+		const badge = wrapper.findComponent('[data-test="ix-waiting"]');
+		expect(badge.exists()).toBe(true);
+		expect(badge.findComponent(Badge).exists() || badge.vm.$options.__name === "Badge").toBe(true);
+		const prefix = badge.find(".ix-dot");
+		expect(prefix.exists()).toBe(true);
+		expect(prefix.element.parentElement.className).toContain("shrink-0");
+		expect(prefix.classes()).toContain("ix-tone-red");
+		expect(badge.text()).toBe("Waiting for you");
+	});
+
+	it("keeps a long app name on one line with the ellipsis class", () => {
+		const name = "A".repeat(60);
+		const chip = mountShell({ app: { name } }).find('[data-test="ix-app"]');
+		expect(chip.find(".ix-app-name").text()).toBe(name);
+		expect(shellSource).toMatch(/\.ix-app-name\s*\{[^}]*text-overflow:\s*ellipsis/);
+	});
+
+	it("sizes the logo chip at 20px", () => {
+		expect(shellSource).toMatch(/\.ix-app-logo\s*\{[^}]*width:\s*20px;[^}]*height:\s*20px/);
 	});
 });
 
