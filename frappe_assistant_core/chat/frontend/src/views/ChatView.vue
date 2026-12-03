@@ -261,6 +261,8 @@
 </template>
 
 <script setup>
+// The interaction cards render frappe-ui components.
+import "@/styles/fui.js";
 import { ref, computed, watch, nextTick, defineAsyncComponent, reactive } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useChatStore } from "@/stores/chatStore";
