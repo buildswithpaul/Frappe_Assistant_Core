@@ -616,13 +616,10 @@ class DocumentList(BaseTool):
                 "doctype": doctype,
             }
 
-        # Get current user context
-
-        current_user = frappe.session.user
-
         # Import security validation
         from frappe_assistant_core.core.security_config import (
             filter_sensitive_fields,
+            scope_user_filters,
             validate_document_access,
         )
 
@@ -639,13 +636,7 @@ class DocumentList(BaseTool):
 
         user_role = validation_result["role"]
 
-        # SECURITY: Special handling for User DocType - non-admins can only see themselves
-        if doctype == "User" and user_role in ["Assistant User", "Default"]:
-            # Filter to only show current user
-            if not filters:
-                filters = {}
-            filters["name"] = current_user
-
+        filters = scope_user_filters(doctype, user_role, filters)
         filters = expand_child_table_filters(doctype, filters)
 
         # Submittable DocTypes default to submitted documents only, so cancelled and

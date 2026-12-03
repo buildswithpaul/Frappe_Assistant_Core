@@ -41,7 +41,7 @@ from frappe_assistant_core.core.field_access import (
     check_query_fields,
     filter_references,
 )
-from frappe_assistant_core.core.security_config import get_user_primary_role
+from frappe_assistant_core.core.security_config import get_user_primary_role, scope_user_filters
 from frappe_assistant_core.utils.permissions import (
     INDEX_SEPARATOR,
     field_reader,
@@ -439,6 +439,7 @@ class SearchTools:
                 except FieldAccessError as e:
                     return {"success": False, "error": str(e), "doctype": doctype}
 
+            filters = scope_user_filters(doctype, user_role, filters)
             meta = frappe.get_meta(doctype)
             search_fields = readable_fieldnames(meta, resolve_search_fields(meta), user_role) or ["name"]
 
@@ -511,6 +512,7 @@ class SearchTools:
             except FieldAccessError as e:
                 return {"success": False, "error": str(e), "doctype": doctype}
 
+            filters = scope_user_filters(doctype, user_role, filters)
             if SearchTools._link_search_reads_hidden_field(meta, user_role):
                 try:
                     results = SearchTools._readable_link_search(

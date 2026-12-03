@@ -43,6 +43,12 @@ your permission level and fields FAC withholds for your role, such as passwords 
 
 Retry without that field. Do not look for another way to reach its value.
 
+## Listing Users
+
+A user with the Assistant User role, or no assistant role, sees only their own User record, even
+where the site lets them read User. A colleague missing from the list is not proof that the user
+doesn't exist. `search_documents` applies the same rule.
+
 ## Response Format
 
 ```json
