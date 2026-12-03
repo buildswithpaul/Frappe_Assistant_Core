@@ -48,6 +48,18 @@ const MAX_CELLS = 20;
 const rowCells = (body) => (Array.isArray(body.rows) ? body.rows.flatMap((row) => row?.values ?? []) : []);
 const CELLS = { updateCells: rowCells, appendCells: rowCells, repeatCell: (body) => [body.cell] };
 
+// A flag counts as set unless it is exactly false or absent: Google may accept "true" or 1, and a
+// card must never describe a weaker action than any value it takes.
+const isOn = (value) => value !== undefined && value !== null && value !== false;
+const flagLabels = () => ({ includeFormulas: __("Include formulas"), allSheets: __("All sheets"), searchByRegex: __("Search by regular expression"), matchCase: __("Match case"), matchEntireCell: __("Match entire cell"), html: __("HTML") });
+// A flag that is neither true nor false is shown as it was sent.
+const oddFlags = (body) =>
+	Object.entries(flagLabels())
+		.filter(([key]) => isOn(body[key]) && body[key] !== true)
+		.map(([key, label]) => __("{0}: {1}", [label, JSON.stringify(body[key])]));
+// Functions that reach the network, named with or without a bracket after them.
+const NETWORK_NAME = /\b(?:IMPORTXML|IMPORTDATA|IMPORTHTML|IMPORTFEED|IMPORTRANGE|IMAGE|HYPERLINK)\b/i;
+
 const isFormula = (text) => typeof text === "string" && text.trim().startsWith("=");
 const reachesNetwork = (text) => NETWORK_FUNCTION.test(String(text ?? ""));
 const urlsIn = (text) => String(text ?? "").match(URL_IN_TEXT) ?? [];
@@ -101,13 +113,13 @@ function moved(body) {
 
 // Everything that changes what a find and replace matches, and where.
 function findScope(body) {
-	const target = body.allSheets === true ? __("all sheets") : isObject(body.range) ? rangeText(body.range) : body.sheetId !== undefined && body.sheetId !== null ? __("Sheet ID {0}", [body.sheetId]) : __("no sheet given");
+	const target = isOn(body.allSheets) ? __("all sheets") : isObject(body.range) ? rangeText(body.range) : body.sheetId !== undefined && body.sheetId !== null ? __("Sheet ID {0}", [body.sheetId]) : __("no sheet given");
 	return [
 		target,
-		body.includeFormulas === true ? __("including formulas") : __("not formulas"),
-		body.searchByRegex === true ? __("as a regular expression") : null,
-		body.matchCase === true ? __("matching case") : null,
-		body.matchEntireCell === true ? __("whole cells only") : null,
+		isOn(body.includeFormulas) ? __("including formulas") : __("not formulas"),
+		isOn(body.searchByRegex) ? __("as a regular expression") : null,
+		isOn(body.matchCase) ? __("matching case") : null,
+		isOn(body.matchEntireCell) ? __("whole cells only") : null,
 	].filter(Boolean).join(", ");
 }
 
@@ -116,16 +128,20 @@ const DETAIL = {
 	pasteData: (body) => {
 		const data = String(body.data ?? "");
 		// An HTML paste can carry formulas in markup the sheet reads, so it is labelled as one that may.
-		const label = body.html === true ? __("Pasted HTML that may hold formulas: {0}", [data]) : pastedFormulas(body).length ? __("Pasted text with formulas: {0}", [data]) : data;
-		return { full: data ? [label] : [], scan: [data] };
+		const label = isOn(body.html) ? __("Pasted HTML that may hold formulas: {0}", [data]) : pastedFormulas(body).length ? __("Pasted text with formulas: {0}", [data]) : data;
+		return { full: data ? [label, ...oddFlags(body)] : oddFlags(body), scan: [data] };
 	},
 	findReplace: (body) => {
 		const full = [__("Find: {0}", [String(body.find ?? "")]), __("Replace with: {0}", [String(body.replacement ?? "")]), __("Scope: {0}", [findScope(body)])];
-		// Formulas included, and a replacement that isn't one: it can still rewrite text inside formulas.
-		if (body.includeFormulas === true && !isFormula(body.replacement)) {
+		// Formulas included: whatever the replacement looks like, it can rewrite text inside formulas, and
+		// a regex replacement ($1) or a bare function name can build a call the "(" check never sees.
+		if (isOn(body.includeFormulas)) {
 			full.push(__("Because formulas are included, this can rewrite text inside existing formulas"));
 		}
-		return { full, scan: [String(body.find ?? ""), String(body.replacement ?? "")] };
+		full.push(...oddFlags(body));
+		const scan = [String(body.find ?? ""), String(body.replacement ?? "")];
+		const network = scan.some((text) => NETWORK_NAME.test(text)) || (isOn(body.searchByRegex) && isOn(body.includeFormulas));
+		return { full, scan, network };
 	},
 	copyPaste: (body) => ({ full: moved(body), scan: [] }),
 	cutPaste: (body) => ({ full: moved(body), scan: [] }),
@@ -223,7 +239,7 @@ const DESCRIBE = {
 	// Its find, replacement and scope are given whole beside the sentence (DETAIL).
 	findReplace: (body) => __("Replace “{0}” with “{1}”", [quote(body.find, 40), quote(body.replacement, 40)]),
 	pasteData: (body) =>
-		body.html === true
+		isOn(body.html)
 			? __("Paste HTML, which can hold formulas, into a sheet")
 			: pastedFormulas(body).length
 				? __("Paste text, with formulas, into a sheet")
@@ -259,7 +275,7 @@ export function describeRequests(requests) {
 		const detail = detailOf(type, body);
 		full.push(...detail.full, ...unlistedFields(type, body));
 		const links = [...new Set([...linksIn(body), ...detail.scan.flatMap(urlsIn)])];
-		if (detail.scan.some(reachesNetwork)) text = __("{0}, reaching the internet", [text]);
+		if (detail.network || detail.scan.some(reachesNetwork)) text = __("{0}, reaching the internet", [text]);
 		if (links.length) text = __("{0}, linking to {1}", [text, links.join(", ")]);
 		return { text, full };
 	});
