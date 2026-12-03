@@ -247,14 +247,26 @@ class TestBulkUpdate(BaseAssistantTest):
         self.assertEqual((self.status(first), self.status(second)), ("Open", "Open"))
         self.assertEqual(frappe.db.get_value("ToDo", second, "allocated_to"), "Administrator")
 
-    def test_refuses_name_and_names_together(self):
+    def test_refuses_name_and_different_names_together(self):
+        first, second = make_todos(2)
+        result = DocumentUpdate().execute(
+            {"doctype": "ToDo", "name": first, "names": [second], "data": {"status": "Closed"}}
+        )
+
+        self.assertFalse(result["success"])
+        self.assertEqual((self.status(first), self.status(second)), ("Open", "Open"))
+
+    def test_names_that_repeat_name_update_one_record(self):
+        # Manufactured input: production reaches it when models like gpt-6-luna send every schema key.
         (name,) = make_todos(1)
         result = DocumentUpdate().execute(
             {"doctype": "ToDo", "name": name, "names": [name], "data": {"status": "Closed"}}
         )
 
-        self.assertFalse(result["success"])
-        self.assertEqual(self.status(name), "Open")
+        self.assertTrue(result["success"], result)
+        self.assertEqual(result.get("updated_count", 1), 1)
+        self.assertNotIn("results", result)
+        self.assertEqual(self.status(name), "Closed")
 
     def test_name_with_empty_names_and_records_is_a_single_update(self):
         # Manufactured input: production reaches it when models like gpt-6-luna send every schema key.

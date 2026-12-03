@@ -73,6 +73,15 @@ def provided_keys(arguments: Dict[str, Any], keys: tuple) -> List[str]:
     return [key for key in keys if arguments.get(key) not in (None, "", [])]
 
 
+def record_forms(arguments: Dict[str, Any], keys: tuple) -> List[str]:
+    """Which of ``keys`` (starting with 'name') the call uses. ``names == [name]`` is one
+    record: a model that sends every schema key repeats the name there."""
+    forms = provided_keys(arguments, keys)
+    if forms[:2] == ["name", "names"] and arguments["names"] == [arguments["name"]]:
+        forms.remove("names")
+    return forms
+
+
 def one_or_many_error(doctype: Any, several: str) -> Dict[str, Any]:
     """The refusal for a call that gives no record form, or more than one; ``several`` is the
     quoted key or keys that take many records, e.g. ``"'names'"``."""

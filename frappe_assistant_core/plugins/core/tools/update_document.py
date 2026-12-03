@@ -38,7 +38,7 @@ from frappe_assistant_core.utils.customisation import (
 from frappe_assistant_core.utils.edits import EditError, edit_target_problem, effective_data
 from frappe_assistant_core.utils.savepoint import open_savepoint, rollback_to_savepoint
 
-from .batch import MODE_SCHEMA, batch_refusal, one_or_many_error, provided_keys, run_batch, run_validation
+from .batch import MODE_SCHEMA, batch_refusal, one_or_many_error, record_forms, run_batch, run_validation
 from .child_tables import ChildRowError, child_table_fields, normalize_child_rows
 
 # A validate_only dry run is rolled back to this savepoint.
@@ -389,7 +389,7 @@ class DocumentUpdate(BaseTool):
                 "error": _("Pass doctype, name and data for one record, or documents for several."),
             }
         validate_only = arguments.get("validate_only", False)
-        forms = provided_keys(arguments, ("name", "names", "records"))
+        forms = record_forms(arguments, ("name", "names", "records"))
         if len(forms) != 1:
             return one_or_many_error(doctype, "'names' or 'records'")
 
