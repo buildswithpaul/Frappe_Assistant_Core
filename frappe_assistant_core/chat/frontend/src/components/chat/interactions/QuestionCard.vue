@@ -246,6 +246,20 @@ watch(showCustom, (open) => {
 	color: var(--ink-base);
 }
 
+/* A long option wraps inside the card: a Button keeps its label on one line and never shrinks, so on
+   a phone or in the widget the label ran past the card's edge, cut off. */
+.option-pills .pill {
+	max-width: 100%;
+	height: auto;
+	min-height: 28px;
+	padding-block: 4px;
+}
+
+.option-pills .pill :deep(.truncate) {
+	white-space: normal;
+	text-align: start;
+}
+
 .pill.selected::before {
 	content: "✓ ";
 }
