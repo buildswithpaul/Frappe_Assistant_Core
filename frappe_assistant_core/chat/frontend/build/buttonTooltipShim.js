@@ -1,7 +1,8 @@
 /**
  * Stands in, in the SPA and Desk widget builds, for the reka-ui tooltip parts frappe-ui's Button imports.
  * Button renders them only when given a `tooltip` prop, which no FAC Button passes; bundling the real
- * ones costs each build about 25 kB gzip, and in the SPA they load with the chat's first screen. Rendering a stand-in throws so a future `tooltip` fails loudly.
+ * ones costs each build about 25 kB gzip, and in the SPA they load with the chat's first screen.
+ * Rendering a stand-in throws so a future `tooltip` fails loudly.
  */
 import { defineComponent } from "vue";
 

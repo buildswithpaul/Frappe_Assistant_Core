@@ -248,7 +248,8 @@ watch(showCustom, (open) => {
 
 /* The picked answer (an option, or Yes/No) keeps a solid Button's fill while the card is locked: a
    disabled frappe-ui Button would otherwise fade to the same grey as the answers not chosen. */
-.selected:disabled {
+.pill.selected:disabled,
+.confirm-actions .selected:disabled {
 	background: var(--surface-gray-10);
 	color: var(--ink-base);
 }

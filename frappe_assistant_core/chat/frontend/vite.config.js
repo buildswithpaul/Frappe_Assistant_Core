@@ -30,7 +30,10 @@ export default defineConfig({
 			},
 		}),
 		// No FAC Button takes a tooltip (src/ui/noButtonTooltip.spec.js): keep reka-ui's tooltip, about
-		// 25 kB gzip, out of the chat view's first screen. vitest keeps the real one.
+		// 25 kB gzip, out of the chat view's first screen. vitest keeps the real one, so a Button given a
+		// tooltip (also through v-bind, h(Button, ...) or a frappe-ui TextEditor, whose own Buttons pass
+		// one) would throw at render in production while the specs stay green: the guard covers the
+		// first two, and adopting TextEditor needs the shim reconsidered first.
 		buttonTooltipShim(),
 		vue(),
 		// Installable app (PWA), following Raven's setup. The manifest and offline page

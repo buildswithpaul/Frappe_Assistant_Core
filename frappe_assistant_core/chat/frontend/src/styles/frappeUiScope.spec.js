@@ -134,13 +134,16 @@ function rulesOf(root) {
 	return rules;
 }
 
-describe("frappe-ui stylesheet scope", () => {
+// These compile Tailwind, which took over the 5 s default under load: an explicit allowance.
+const COMPILES = { timeout: 30_000 };
+
+describe("frappe-ui stylesheet scope", COMPILES, () => {
 	let base;
 	let fui;
 	beforeAll(async () => {
 		base = await compile(FUI_BASE_CSS);
 		fui = await compile(FUI_CSS);
-	});
+	}, COMPILES.timeout);
 
 	it("puts every selector under .fac-fui", () => {
 		const selectors = [...selectorsOf(base.root), ...selectorsOf(fui.root)];
@@ -277,7 +280,7 @@ describe("frappe-ui stylesheet scope", () => {
 	});
 });
 
-describe("FAC's own stylesheets", () => {
+describe("FAC's own stylesheets", COMPILES, () => {
 	it("compile on FAC's config, unscoped, even after frappe-ui.css", async () => {
 		// Tailwind 3.4 keeps the last @config it saw in the plugin instance; the order Vite
 		// compiles stylesheets in is not fixed, so frappe-ui's stylesheets run first on purpose.

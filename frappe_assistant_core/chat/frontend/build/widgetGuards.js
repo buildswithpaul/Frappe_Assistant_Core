@@ -27,6 +27,9 @@ export function widgetGuards() {
 		name: "fac-widget-guards",
 		enforce: "pre",
 		transform(code, id) {
+			// frappe-ui's own components are left alone for both checks: their overlays use the portal
+			// target FAC provides rather than <Teleport to="body">, and their utilities ship in the
+			// scoped frappe-ui stylesheet.
 			if (!id.endsWith(".vue") || id.includes("/node_modules/frappe-ui/")) return null;
 			if (findTeleportToBody(code)) {
 				this.error(`${id}: <Teleport to="body"> escapes the widget's shadow root — use useTeleportTarget()`);
