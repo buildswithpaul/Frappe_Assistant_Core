@@ -6,6 +6,7 @@
 
 import os
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
 import frappe
 
@@ -59,22 +60,23 @@ class TestSiteLogo(BaseAssistantTest):
         with patch.dict(frappe.conf, {"host_name": "http://erp.example.com"}):
             # An explicit http:// host_name is the admin's choice: get_url's answer, unchanged.
             self.assertEqual(site_logo_url(), frappe.utils.get_url("/files/x.png"))
-            self.assertTrue(site_logo_url().startswith("http://erp.example.com"))
+            logo = urlsplit(site_logo_url())
+            self.assertEqual((logo.scheme, logo.hostname), ("http", "erp.example.com"))
 
     def test_relative_file_upgrades_to_https_when_host_name_has_no_scheme(self):
         # An administrator reaches this state by attaching an image to Navbar Settings.
         frappe.db.set_single_value(NAVBAR, "app_logo", "/files/x.png")
         with patch.dict(frappe.conf, {"host_name": "erp.example.com"}):
             # get_url may add the dev server's port; the scheme and path are the rule.
-            logo = site_logo_url()
-            self.assertTrue(logo.startswith("https://erp.example.com"), logo)
-            self.assertTrue(logo.endswith("/files/x.png"), logo)
+            logo = urlsplit(site_logo_url())
+            self.assertEqual((logo.scheme, logo.hostname), ("https", "erp.example.com"), logo)
+            self.assertEqual(logo.path, "/files/x.png", logo)
 
     def test_localhost_host_name_without_scheme_stays_http(self):
         # An administrator reaches this state by attaching an image to Navbar Settings.
         frappe.db.set_single_value(NAVBAR, "app_logo", "/files/x.png")
         with patch.dict(frappe.conf, {"host_name": "localhost:8000"}):
-            self.assertTrue(site_logo_url().startswith("http://"))
+            self.assertEqual(urlsplit(site_logo_url()).scheme, "http")
 
     def test_boot_and_access_gate_carry_the_logo(self):
         # An administrator reaches this state by saving Website Settings.
