@@ -217,4 +217,13 @@ describe("QuestionCard on frappe-ui", () => {
 		await flushPromises();
 		expect(wrapper.emitted("respond")).toHaveLength(1);
 	});
+
+	it("keeps the approve hook on both Send buttons, for QA and film drivers", async () => {
+		const text = mount(QuestionCard, { props: { block: { question: "Name?" }, interactionType: "text_input" } });
+		expect(text.find(".text-input-row button.ql-btn-approve").exists()).toBe(true);
+		const single = mountSingleSelect();
+		await single.find(".pill-custom").trigger("click");
+		await flushPromises();
+		expect(single.find(".custom-input-row button.ql-btn-approve").exists()).toBe(true);
+	});
 });
