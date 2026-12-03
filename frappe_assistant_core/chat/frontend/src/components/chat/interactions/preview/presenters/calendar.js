@@ -48,7 +48,13 @@ function newValue(key, value) {
 /** The calendar a call names, when a person would recognise it: "primary", or an address. */
 export function calendarName(id) {
 	if (id === "primary") return __("Your main calendar");
-	return hasText(id) && /^[^@\s]+@[^@\s]+$/.test(id) && !id.endsWith("calendar.google.com") ? id : null;
+	if (!hasText(id) || !/^[^@\s]+@[^@\s]+$/.test(id)) return null;
+	return isGoogleCalendarId(id.split("@")[1]) ? null : id;
+}
+
+// Shared and holiday calendars have ids like "x@group.calendar.google.com": not a name a person knows.
+function isGoogleCalendarId(domain) {
+	return domain === "calendar.google.com" || domain.endsWith(".calendar.google.com");
 }
 
 // Who hears of the change. A delete that leaves the level unset notifies every guest, so it says so;
