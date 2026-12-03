@@ -12,7 +12,7 @@
 	>
 		<ConnectorLogo
 			class="connection-row__logo"
-			:icon="icon"
+			:icon="logo"
 			:fallback-icon="fallbackIcon"
 			:title="connection.server_name"
 			:size="compact ? 32 : 40"
@@ -64,6 +64,7 @@
 import { computed } from "vue";
 import { Badge } from "frappe-ui";
 import { __ } from "@/utils/i18n";
+import { getSiteLogo } from "@/utils/siteLogo";
 import ConnectorLogo from "./catalog/ConnectorLogo.vue";
 import ConnectionRowActions from "./ConnectionRowActions.vue";
 import { capabilityCounts, hasCountFields } from "./detail/capabilityCounts";
@@ -96,6 +97,9 @@ function openRow() {
 	if (window.getSelection?.()?.toString()) return;
 	emit("open", props.connection.server_name);
 }
+
+// The managed row is this site itself: its logo is the site's own, not a catalog connector's.
+const logo = computed(() => (props.connection.managed ? getSiteLogo() : props.icon));
 
 const isEnabled = computed(() => connectionEnabled(props.connection));
 

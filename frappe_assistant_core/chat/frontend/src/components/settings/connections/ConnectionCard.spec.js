@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { routerKey } from "vue-router";
+import { setSiteLogo } from "@/utils/siteLogo";
 import ConnectionCard from "./ConnectionCard.vue";
 
 // frappe-ui's menu asks for the router only to follow an item's `route`; these items have none.
@@ -128,6 +129,30 @@ describe("ConnectionCard rich row", () => {
 		const w = card(ACME);
 		expect(w.find('[data-test="logo-image"]').exists()).toBe(false);
 		expect(w.find('[data-test="logo-letter"]').text()).toBe("A");
+	});
+
+	describe("the managed row's logo is this site's", () => {
+		const MAIN = { server_name: "Main Frappe Site", status: "Active", managed: true };
+		afterEach(() => setSiteLogo(undefined));
+
+		it("shows the site logo", () => {
+			setSiteLogo("https://erp.example.com/files/logo.png");
+			const w = card(MAIN);
+			expect(w.find('[data-test="logo-image"]').attributes("src")).toBe("https://erp.example.com/files/logo.png");
+		});
+
+		it("falls back to the letter when the site has none", () => {
+			setSiteLogo(null);
+			const w = card(MAIN);
+			expect(w.find('[data-test="logo-image"]').exists()).toBe(false);
+			expect(w.find('[data-test="logo-letter"]').text()).toBe("M");
+		});
+
+		it("leaves a row that is not managed to its own icon", () => {
+			setSiteLogo("https://erp.example.com/files/logo.png");
+			const w = card(ACME);
+			expect(w.find('[data-test="logo-image"]').exists()).toBe(false);
+		});
 	});
 
 	it("gives the managed row the letter avatar and no Remove", async () => {

@@ -1,6 +1,7 @@
 import frappe
 
 from frappe_assistant_core.chat.gate import is_chat_enabled
+from frappe_assistant_core.chat.site_logo import site_logo_url
 from frappe_assistant_core.chat.utils.security_headers import apply_spa_headers
 
 no_cache = 1
@@ -82,6 +83,8 @@ def get_boot():
         "dev_server": bool(frappe.local.dev_server),
         # The site's own address, so the SPA can keep links to it on the address it is open on.
         "site_url": frappe.utils.get_url(),
+        # This site's own logo, for the chip of its approval cards and its Connections row.
+        "site_logo": site_logo_url(),
     }
 
     # Get user's full name for display
