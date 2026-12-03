@@ -18,9 +18,13 @@ describe("describeRequests", () => {
 		).toEqual([
 			// Cut in the sentence, and given whole beside it.
 			{ text: `Insert text “Line one line two ${"A".repeat(41)}…”`, full: [`Line one\nline two ${long}`] },
-			{ text: "Rename the spreadsheet to “Q4 budget”", full: [] },
-			{ text: "Change a sheet's settings", full: [] },
-			{ text: "Insert 2 columns", full: [] },
+			// A Sheets request's fields its sentence doesn't say are listed beside it.
+			{ text: "Rename the spreadsheet to “Q4 budget”", full: ['Properties: {"title":"Q4 budget"}', "Fields: title"] },
+			{
+				text: "Change a sheet's settings",
+				full: ['Properties: {"sheetId":0,"gridProperties":{"frozenRowCount":1}}', "Fields: gridProperties.frozenRowCount"],
+			},
+			{ text: "Insert 2 columns", full: ['Range: {"sheetId":0,"dimension":"COLUMNS","startIndex":2,"endIndex":4}'] },
 			{ text: "Insert a table of 3 × 2", full: [] },
 		]);
 	});

@@ -221,9 +221,10 @@ describe("6. Docs, Sheets and Slides: the requests in words, never a blank Reque
 		expect(title(sheet)).toBe("Edit a spreadsheet");
 		expect(sheet.find('[data-test="ix-risk"]').text()).toBe("Removes content");
 		expect(sheet.findAll('[data-test="batch-changes"] li').map((li) => li.text())).toEqual([
-			"Rename a sheet to “FAC live run”",
-			"Copy a sheet as “FAC live run copy”",
-			"Delete 3 rows",
+			// A Sheets request's fields its sentence doesn't say follow it on the card.
+			expect.stringMatching(/^Rename a sheet to “FAC live run”/),
+			expect.stringMatching(/^Copy a sheet as “FAC live run copy”/),
+			expect.stringMatching(/^Delete 3 rows/),
 		]);
 	});
 });

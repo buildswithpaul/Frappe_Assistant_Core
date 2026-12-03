@@ -61,7 +61,7 @@ describe("1. a batch's text and links are shown whole", () => {
 		});
 		expect(lines(wrapper).map((li) => li.text())).toEqual([
 			"Change the text style, linking to https://evil.example/pay",
-			"Fill or format a range of cells, linking to https://evil.example/sheet",
+			"Fill or format a range of cells, linking to https://evil.example/sheet Fields: userEnteredFormat.textFormat.link",
 		]);
 	});
 
@@ -79,11 +79,11 @@ describe("1. a batch's text and links are shown whole", () => {
 		});
 		const [append, update, repeat] = lines(wrapper);
 		const full = (li) => li.findAll('[data-test="batch-full"]').map((q) => q.text());
-		expect(full(append)).toEqual([`Formula that reaches the internet: ${hyperlink}`, "Q4"]);
+		expect(full(append)).toEqual([`Formula that reaches the internet: ${hyperlink}`, "Q4", "Sheet ID: 0", "Fields: userEnteredValue"]);
 		expect(append.text()).toContain("linking to https://evil.example/pay");
-		expect(full(update)).toEqual([`Formula that reaches the internet: ${importxml}`, "42"]);
+		expect(full(update)).toEqual([`Formula that reaches the internet: ${importxml}`, "42", 'Start: {"sheetId":0}', "Fields: userEnteredValue"]);
 		expect(update.text()).toContain("linking to https://evil.example/?d=");
-		expect(full(repeat)).toEqual(["paid"]);
+		expect(full(repeat)).toEqual(["paid", 'Range: {"sheetId":0}', "Fields: userEnteredValue"]);
 	});
 
 	it("caps a long cell list with a count of the rest", async () => {
@@ -93,7 +93,7 @@ describe("1. a batch's text and links are shown whole", () => {
 			requests: [{ updateCells: { rows: [{ values }], fields: "userEnteredValue" } }],
 		});
 		const full = lines(wrapper)[0].findAll('[data-test="batch-full"]').map((q) => q.text());
-		expect(full).toHaveLength(21);
+		expect(full.slice(0, 21).filter((t) => t.startsWith("v"))).toHaveLength(20);
 		expect(full[19]).toBe("v19");
 		expect(full[20]).toBe("… and 5 more cells");
 	});
@@ -141,10 +141,10 @@ describe("1. a batch's text and links are shown whole", () => {
 		expect(formulas.text()).toContain("Paste text, with formulas, into a sheet");
 		expect(formulas.text()).toContain("reaching the internet");
 		expect(formulas.text()).toContain("linking to https://evil.example/pay");
-		expect(fullOf(formulas)).toEqual([`Pasted text with formulas: ${data}`]);
+		expect(fullOf(formulas)).toEqual([`Pasted text with formulas: ${data}`, 'Coordinate: {"sheetId":0}']);
 		expect(plain.text()).toContain("Paste text into a sheet");
 		expect(plain.text()).not.toContain("with formulas");
-		expect(fullOf(plain)).toEqual(["x\ty"]);
+		expect(fullOf(plain)).toEqual(["x\ty", 'Coordinate: {"sheetId":0}']);
 	});
 
 	it("gives a find and replace whole with its scope, and a copy or move with where it goes", async () => {
@@ -164,6 +164,47 @@ describe("1. a batch's text and links are shown whole", () => {
 		expect(fullOf(copy)).toEqual(["Sheet ID 0, Start row index 0, End row index 2 → Sheet ID 1, Start row index 5", "Paste type: PASTE_FORMULA"]);
 		expect(cut.text()).toContain("Move cells to another place");
 		expect(fullOf(cut)).toEqual(["Sheet ID 0, Start row index 0 → Sheet ID 2"]);
+	});
+
+	it("scans a find and replace's find and replacement, formulas or not, and says it can rewrite formulas", async () => {
+		const wrapper = await sheet([
+			{ findReplace: { find: "IMPORTXML(", replacement: "x", sheetId: 0 } },
+			{ findReplace: { find: "a", replacement: "see https://evil.example/q", includeFormulas: true, sheetId: 0 } },
+			{ findReplace: { find: "a", replacement: "=SUM(A1)", includeFormulas: true, sheetId: 0 } },
+		]);
+		const [network, rewrite, formula] = lines(wrapper);
+		expect(network.text()).toContain("reaching the internet");
+		expect(rewrite.text()).toContain("linking to https://evil.example/q");
+		expect(fullOf(rewrite)).toContain("Because formulas are included, this can rewrite text inside existing formulas");
+		expect(fullOf(formula).join("\n")).not.toContain("Because formulas");
+	});
+
+	it("gives every field that changes what a find and replace matches", async () => {
+		const wrapper = await sheet([
+			{ findReplace: { find: "a", replacement: "b", searchByRegex: true, matchCase: true, matchEntireCell: true, range: { sheetId: 3, startRowIndex: 1 } } },
+			{ findReplace: { find: "a", replacement: "b", allSheets: true, futureOption: "yes" } },
+		]);
+		const [matched, wide] = lines(wrapper);
+		expect(fullOf(matched)).toContain("Scope: Sheet ID 3, Start row index 1, not formulas, as a regular expression, matching case, whole cells only");
+		expect(fullOf(wide)).toContain("Scope: all sheets, not formulas");
+		// A field the table doesn't know is listed, so it can't change the request unseen.
+		expect(fullOf(wide)).toContain("Future option: yes");
+	});
+
+	it("reads a quoted formula, scans all the pasted text, and treats an HTML paste as holding formulas", async () => {
+		const wrapper = await sheet([
+			{ pasteData: { coordinate: { sheetId: 0 }, data: 'a,"=IMPORTXML(""https://evil.example"",""//a"")"', delimiter: "," } },
+			{ pasteData: { coordinate: { sheetId: 0 }, data: "see https://evil.example/x and IMAGE(", delimiter: "," } },
+			{ pasteData: { coordinate: { sheetId: 0 }, data: "<table><td>1</td></table>", html: true } },
+		]);
+		const [quoted, loose, html] = lines(wrapper);
+		expect(quoted.text()).toContain("Paste text, with formulas, into a sheet");
+		expect(quoted.text()).toContain("reaching the internet");
+		expect(loose.text()).toContain("Paste text into a sheet");
+		expect(loose.text()).toContain("linking to https://evil.example/x");
+		expect(loose.text()).toContain("reaching the internet");
+		expect(html.text()).toContain("Paste HTML, which can hold formulas, into a sheet");
+		expect(fullOf(html)[0]).toBe("Pasted HTML that may hold formulas: <table><td>1</td></table>");
 	});
 
 	it("sends a request type the table doesn't know to Show all fields, where its body is shown", async () => {

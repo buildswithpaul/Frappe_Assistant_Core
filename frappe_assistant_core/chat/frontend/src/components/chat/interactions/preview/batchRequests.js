@@ -68,7 +68,7 @@ function cellEntry(cell) {
 }
 
 // Every cell value a request writes, whole: each formula always, plain values up to the cap and
-// then a count. `formulas` are what the request runs, for their addresses and network reach.
+// then a count. `scan` is the text the request runs or sends, for its addresses and network reach.
 function cellsOf(type, body) {
 	const cells = Object.hasOwn(CELLS, type) ? CELLS[type](body) : [];
 	const entries = cells.map(cellEntry).filter(Boolean);
@@ -79,15 +79,15 @@ function cellsOf(type, body) {
 		full.push(entry.text);
 	}
 	if (plain > MAX_CELLS) full.push(__("… and {0} more cells", [plain - MAX_CELLS]));
-	return { full, formulas: entries.map((e) => e.formula).filter((f) => f !== null) };
+	return { full, scan: entries.map((e) => e.formula).filter((f) => f !== null) };
 }
 
-// Pasted text's fields: a field that starts with "=" is a formula the sheet will run.
+// Pasted text's fields, CSV quotes off: one that starts with "=" is a formula the sheet will run.
 const pastedFormulas = (body) =>
 	String(body.data ?? "")
 		.split(/[\r\n]+/)
 		.flatMap((line) => line.split(body.delimiter || ","))
-		.map((field) => field.trim())
+		.map((field) => field.trim().replace(/^"(.*)"$/s, "$1").trim())
 		.filter(isFormula);
 
 // A range or coordinate as its own words: every key it sets, so a bound is never left out.
@@ -99,25 +99,73 @@ function moved(body) {
 	return hasText(body.pasteType) ? [where, __("Paste type: {0}", [body.pasteType])] : [where];
 }
 
-// What a request says beyond its sentence: text to give whole, and the formulas it runs.
+// Everything that changes what a find and replace matches, and where.
+function findScope(body) {
+	const target = body.allSheets === true ? __("all sheets") : isObject(body.range) ? rangeText(body.range) : body.sheetId !== undefined && body.sheetId !== null ? __("Sheet ID {0}", [body.sheetId]) : __("no sheet given");
+	return [
+		target,
+		body.includeFormulas === true ? __("including formulas") : __("not formulas"),
+		body.searchByRegex === true ? __("as a regular expression") : null,
+		body.matchCase === true ? __("matching case") : null,
+		body.matchEntireCell === true ? __("whole cells only") : null,
+	].filter(Boolean).join(", ");
+}
+
+// What a request says beyond its sentence: text to give whole, and the text it runs or sends.
 const DETAIL = {
 	pasteData: (body) => {
-		const formulas = pastedFormulas(body);
 		const data = String(body.data ?? "");
-		return { full: data ? [formulas.length ? __("Pasted text with formulas: {0}", [data]) : data] : [], formulas };
+		// An HTML paste can carry formulas in markup the sheet reads, so it is labelled as one that may.
+		const label = body.html === true ? __("Pasted HTML that may hold formulas: {0}", [data]) : pastedFormulas(body).length ? __("Pasted text with formulas: {0}", [data]) : data;
+		return { full: data ? [label] : [], scan: [data] };
 	},
 	findReplace: (body) => {
-		const scope = [
-			body.allSheets === true ? __("all sheets") : __("one sheet"),
-			body.includeFormulas === true ? __("including formulas") : __("not formulas"),
-		].join(", ");
-		const full = [__("Find: {0}", [String(body.find ?? "")]), __("Replace with: {0}", [String(body.replacement ?? "")]), __("Scope: {0}", [scope])];
-		return { full, formulas: isFormula(body.replacement) ? [body.replacement] : [] };
+		const full = [__("Find: {0}", [String(body.find ?? "")]), __("Replace with: {0}", [String(body.replacement ?? "")]), __("Scope: {0}", [findScope(body)])];
+		// Formulas included, and a replacement that isn't one: it can still rewrite text inside formulas.
+		if (body.includeFormulas === true && !isFormula(body.replacement)) {
+			full.push(__("Because formulas are included, this can rewrite text inside existing formulas"));
+		}
+		return { full, scan: [String(body.find ?? ""), String(body.replacement ?? "")] };
 	},
-	copyPaste: (body) => ({ full: moved(body), formulas: [] }),
-	cutPaste: (body) => ({ full: moved(body), formulas: [] }),
+	copyPaste: (body) => ({ full: moved(body), scan: [] }),
+	cutPaste: (body) => ({ full: moved(body), scan: [] }),
 };
 const detailOf = (type, body) => (Object.hasOwn(DETAIL, type) ? DETAIL[type](body) : cellsOf(type, body));
+
+// The keys of each Sheets request that its sentence and detail above already say. Any other key is
+// listed on the card, so a field the table doesn't know can't change what a request does unseen.
+const SHEETS_KNOWN = {
+	updateSpreadsheetProperties: [],
+	updateSheetProperties: [],
+	addSheet: [],
+	deleteSheet: [],
+	duplicateSheet: ["newSheetName"],
+	findReplace: ["find", "replacement", "allSheets", "includeFormulas", "searchByRegex", "matchCase", "matchEntireCell", "range", "sheetId"],
+	updateCells: ["rows"],
+	appendCells: ["rows"],
+	repeatCell: ["cell"],
+	insertDimension: [],
+	deleteDimension: [],
+	deleteRange: [],
+	mergeCells: [],
+	sortRange: [],
+	addChart: [],
+	setBasicFilter: [],
+	addConditionalFormatRule: [],
+	autoResizeDimensions: [],
+	updateBorders: [],
+	pasteData: ["data", "html", "delimiter"],
+	copyPaste: ["source", "destination", "pasteType"],
+	cutPaste: ["source", "destination", "pasteType"],
+};
+const hasValue = (value) => value !== undefined && value !== null && value !== "" && !(typeof value === "object" && Object.keys(value).length === 0);
+
+function unlistedFields(type, body) {
+	if (!Object.hasOwn(SHEETS_KNOWN, type)) return [];
+	return Object.entries(body)
+		.filter(([key, value]) => !SHEETS_KNOWN[type].includes(key) && hasValue(value))
+		.map(([key, value]) => __("{0}: {1}", [fieldLabel(key), typeof value === "string" ? value : JSON.stringify(value)]));
+}
 
 const named = (text, withName, without) => (hasText(text) ? withName(text) : without());
 const replace = (q, find, replacement) => __("Replace “{0}” with “{1}”", [q(find, 40), q(replacement, 40)]);
@@ -174,7 +222,12 @@ const DESCRIBE = {
 	duplicateSheet: (body, q) => named(body.newSheetName, (title) => __("Copy a sheet as “{0}”", [q(title)]), () => __("Copy a sheet")),
 	// Its find, replacement and scope are given whole beside the sentence (DETAIL).
 	findReplace: (body) => __("Replace “{0}” with “{1}”", [quote(body.find, 40), quote(body.replacement, 40)]),
-	pasteData: (body) => (pastedFormulas(body).length ? __("Paste text, with formulas, into a sheet") : __("Paste text into a sheet")),
+	pasteData: (body) =>
+		body.html === true
+			? __("Paste HTML, which can hold formulas, into a sheet")
+			: pastedFormulas(body).length
+				? __("Paste text, with formulas, into a sheet")
+				: __("Paste text into a sheet"),
 	copyPaste: () => __("Copy cells to another place"),
 	cutPaste: () => __("Move cells to another place"),
 	updateCells: (body) => __("Write {0} rows of cells", [rows(body.rows)]),
@@ -204,9 +257,9 @@ export function describeRequests(requests) {
 		if (boxText !== null) text = __("Add a text box “{0}”", [q(boxText)]);
 		else text = Object.hasOwn(DESCRIBE, type) ? DESCRIBE[type](body, q) : unknownRequest(type);
 		const detail = detailOf(type, body);
-		full.push(...detail.full);
-		const links = [...new Set([...linksIn(body), ...detail.formulas.flatMap(urlsIn), ...(type === "pasteData" ? urlsIn(body.data) : [])])];
-		if (detail.formulas.some(reachesNetwork)) text = __("{0}, reaching the internet", [text]);
+		full.push(...detail.full, ...unlistedFields(type, body));
+		const links = [...new Set([...linksIn(body), ...detail.scan.flatMap(urlsIn)])];
+		if (detail.scan.some(reachesNetwork)) text = __("{0}, reaching the internet", [text]);
 		if (links.length) text = __("{0}, linking to {1}", [text, links.join(", ")]);
 		return { text, full };
 	});
