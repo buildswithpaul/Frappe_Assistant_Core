@@ -5,7 +5,7 @@
 				<strong>{{ __("Auto-approve is ready.") }}</strong>
 				{{
 					__(
-						"Once you choose Got it, everyday changes run without asking and are listed in the reply. Submitting, deleting, emailing, publishing and admin changes still ask. An edit has no Undo, and your site's own alerts can still fire.",
+						"Once you choose Got it, everyday changes to this site's records run without asking and are listed in the reply. Submitting, deleting, emailing, publishing and admin changes still ask. Connected apps follow their access level in Connections. An edit has no Undo, and your site's own alerts can still fire.",
 					)
 				}}
 			</div>

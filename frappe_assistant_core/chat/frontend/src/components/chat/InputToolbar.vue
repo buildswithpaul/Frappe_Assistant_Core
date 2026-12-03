@@ -61,11 +61,7 @@
 				:aria-pressed="autoApprove"
 				aria-label="Toggle auto-approve"
 				data-auto-approve-toggle
-				:title="
-					autoApprove
-						? 'Auto-approve is on: everyday changes run without asking and are listed in the reply. Submitting, deleting, emailing, publishing and admin changes still ask.'
-						: 'Auto-approve is off: every change asks first.'
-				"
+				:title="autoApproveTitle"
 			>
 				<svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
 					<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -164,9 +160,11 @@
 </template>
 
 <script setup>
+import { computed } from "vue";
 import MicButton from "@/components/chat/MicButton.vue";
+import { __ } from "@/utils/i18n";
 
-defineProps({
+const props = defineProps({
 	isStreaming: { type: Boolean, default: false },
 	canSend: { type: Boolean, default: false },
 	hasMarkdown: { type: Boolean, default: false },
@@ -185,6 +183,15 @@ defineProps({
 	autoApprove: { type: Boolean, default: false },
 	autoApproveSaving: { type: Boolean, default: false },
 });
+
+// The mode covers this site's records only: a connected app's tools follow its access level.
+const autoApproveTitle = computed(() =>
+	props.autoApprove
+		? __(
+				"Auto-approve is on: everyday changes to this site's records run without asking and are listed in the reply. Submitting, deleting, emailing, publishing and admin changes still ask. Connected apps follow their access level in Connections.",
+			)
+		: __("Auto-approve is off: every change asks first."),
+);
 
 defineEmits([
 	"toggle-plus",
