@@ -25,7 +25,7 @@ describe("buttonTooltipShim", () => {
 	it("throws a clear error when a stand-in renders, and has no provider context", () => {
 		expect(injectTooltipProviderContext()).toBeNull();
 		for (const c of [TooltipProvider, TooltipRoot, TooltipTrigger]) {
-			expect(() => mount(c)).toThrow("tooltip prop is not supported on frappe-ui Button in the Desk widget");
+			expect(() => mount(c)).toThrow("tooltip prop is not supported on frappe-ui Button in FAC Chat or the Desk widget");
 		}
 	});
 });

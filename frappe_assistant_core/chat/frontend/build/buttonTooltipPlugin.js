@@ -5,7 +5,7 @@ const SHIM = resolve(import.meta.dirname, "buttonTooltipShim.js");
 const BUTTON = /[\\/]node_modules[\\/]frappe-ui[\\/]src[\\/]components[\\/]Button[\\/]Button\.vue(?:\?.*)?$/;
 const REDIRECTED = new Set(["reka-ui", "../Tooltip/TooltipBubble.vue"]);
 
-/** Widget build only: send frappe-ui Button's tooltip imports to the throwing shim; nothing else moves. */
+/** SPA and widget builds: send frappe-ui Button's tooltip imports to the throwing shim; nothing else moves. */
 export function buttonTooltipShim() {
 	return {
 		name: "fac-button-tooltip-shim",
