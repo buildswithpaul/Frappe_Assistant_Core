@@ -38,7 +38,7 @@ from frappe_assistant_core.utils.customisation import (
 from frappe_assistant_core.utils.edits import EditError, edit_target_problem, effective_data
 from frappe_assistant_core.utils.savepoint import open_savepoint, rollback_to_savepoint
 
-from .batch import MODE_SCHEMA, batch_refusal, run_batch, run_validation
+from .batch import MODE_SCHEMA, batch_refusal, one_or_many_error, provided_keys, run_batch, run_validation
 from .child_tables import ChildRowError, child_table_fields, normalize_child_rows
 
 # A validate_only dry run is rolled back to this savepoint.
@@ -294,6 +294,7 @@ class DocumentUpdate(BaseTool):
             "To change a small part of a long text or code field (a FAC Page's HTML, a script), pass "
             "'edits' ([{'field', 'find', 'replace'}]) with 'name' instead of resending the whole field: "
             "each 'find' must match the stored text exactly once. "
+            "For a single record send only 'name' and 'data'; omit 'names' and 'records' rather than sending them empty. "
             "To test a rule that runs when a record is edited, pass validate_only: true; nothing is saved."
         )
         self.requires_permission = None  # Permission checked dynamically per DocType
@@ -353,12 +354,12 @@ class DocumentUpdate(BaseTool):
                 "names": {
                     "type": "array",
                     "items": {"type": "string"},
-                    "description": "Instead of 'name': several records that all get the same 'data'.",
+                    "description": "Instead of 'name': several records that all get the same 'data'. Omit for a single record.",
                 },
                 "records": {
                     "type": "array",
                     "items": {"type": "object"},
-                    "description": "Instead of 'name' and 'data': several records, each {'name': ..., 'data': {...}}.",
+                    "description": "Instead of 'name' and 'data': several records, each {'name': ..., 'data': {...}}. Omit for a single record.",
                 },
                 "mode": MODE_SCHEMA,
                 "validate_only": {
@@ -388,13 +389,9 @@ class DocumentUpdate(BaseTool):
                 "error": _("Pass doctype, name and data for one record, or documents for several."),
             }
         validate_only = arguments.get("validate_only", False)
-        forms = [key for key in ("name", "names", "records") if key in arguments]
+        forms = provided_keys(arguments, ("name", "names", "records"))
         if len(forms) != 1:
-            return {
-                "success": False,
-                "error": _("Pass exactly one of 'name', 'names' or 'records'."),
-                "doctype": doctype,
-            }
+            return one_or_many_error(doctype, "'names' or 'records'")
 
         if arguments.get("edits") is not None and forms != ["name"]:
             return {
@@ -421,7 +418,7 @@ class DocumentUpdate(BaseTool):
             data = arguments["data"]
             items = [{"name": name, "data": data} for name in items]
         else:
-            if "data" in arguments:
+            if document_batch.given(arguments.get("data")):
                 return {
                     "success": False,
                     "error": _("With 'records', put each record's changes in its own 'data'."),
