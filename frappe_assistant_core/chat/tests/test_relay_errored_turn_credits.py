@@ -26,7 +26,7 @@ def _error(**data) -> dict:
     }
 
 
-def _run_relay(target, events, stored_credits, **kwargs):
+def _run_relay(target, events, stored_credits, this_turns_row=True, **kwargs):
     """Drive one relay loop; return emitted payloads, the persist mock and the quota mock."""
     client = MagicMock()
     client.stream_chat.return_value = iter(events)
@@ -54,7 +54,9 @@ def _run_relay(target, events, stored_credits, **kwargs):
         enter(patch.object(relay, "_ensure_assistant_msg"))
         enter(patch.object(relay, "_persist_session_blob"))
         enter(patch.object(relay, "_end_credit_status_freshness"))
-        persist = enter(patch.object(relay, "_persist_partial_assistant_turn", return_value="MSG-1"))
+        persist = enter(
+            patch.object(relay, "_write_partial_assistant_turn", return_value=("MSG-1", this_turns_row))
+        )
         enter(patch.object(relay, "_persist_resume_cycle", return_value="MSG-1"))
         quota = enter(patch.object(relay, "_update_subscription_cache"))
         enter(patch.object(relay, "_emit_socket_event", side_effect=lambda _sid, p: emitted.append(p)))
@@ -63,11 +65,12 @@ def _run_relay(target, events, stored_credits, **kwargs):
     return [p for p in emitted if p.get("event") == "stream_error"], persist, quota
 
 
-def _send(events, stored_credits=None):
+def _send(events, stored_credits=None, this_turns_row=True):
     return _run_relay(
         relay._relay_ar_stream,
         events,
         stored_credits,
+        this_turns_row,
         session_id="s1",
         full_prompt="hi",
         original_message="hi",
@@ -101,8 +104,29 @@ class TestSendFunnel(unittest.TestCase):
         quota.assert_not_called()
         self.assertIsNone(errors[-1]["credits_used"])
 
+    def test_a_row_that_may_be_an_earlier_turns_is_not_read_back(self):
+        # Production: AR named no turn, so the writer fell back to the latest row.
+        errors, _persist, quota = _send(
+            [_error(credits_used=12.5)], stored_credits=90.0, this_turns_row=False
+        )
+
+        quota.assert_called_once_with(12.5)
+        self.assertEqual(errors[-1]["credits_used"], 12.5)
+
 
 class TestPartialWriterAddsTheCharge(unittest.TestCase):
+    def test_the_latest_row_of_the_session_is_not_charged(self):
+        # Tier 2: no row carries this turn's id, so the latest one may be an earlier turn.
+        with patch.object(relay, "_find_assistant_msg_by_message_id", return_value=None), patch(
+            "frappe.db.get_value", return_value="MSG-OLD"
+        ), patch.object(relay, "_set_faco_message_with_retry") as setter:
+            row, this_turns_row = relay._write_partial_assistant_turn(
+                "S1", None, "", [{"type": "text"}], [], "", "errored", credits_used=385.4
+            )
+
+        self.assertEqual((row, this_turns_row), ("MSG-OLD", False))
+        self.assertNotIn("credits_used", setter.call_args[0][1])
+
     def test_the_cycle_is_added_to_what_the_row_holds(self):
         with patch.object(relay, "_find_assistant_msg_by_message_id", return_value="MSG-1"), patch(
             "frappe.db.get_value", return_value=40.0
@@ -131,3 +155,13 @@ class TestErroredResumeCycle(unittest.TestCase):
 
         self.assertEqual(row, "MSG-1")
         self.assertEqual(resume.call_args.kwargs["credits_used"], 7.5)
+
+    def test_a_resume_with_no_row_of_its_own_returns_none_for_the_read_back(self):
+        builder = MagicMock()
+        builder.snapshot.return_value = []
+        with patch.object(relay, "_persist_resume_cycle", return_value=None), patch.object(
+            relay, "_write_partial_assistant_turn", return_value=("MSG-OLD", False)
+        ):
+            row = relay._persist_errored_resume_cycle("S1", None, None, "", builder, [], credits_used=7.5)
+
+        self.assertIsNone(row)

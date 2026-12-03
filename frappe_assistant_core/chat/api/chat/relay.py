@@ -899,7 +899,7 @@ def _persist_errored_resume_cycle(
         return row
     blocks_snapshot = block_builder.snapshot()
     if full_response or blocks_snapshot or credits_used:
-        return _persist_partial_assistant_turn(
+        row, this_turns_row = _write_partial_assistant_turn(
             session_id,
             ar_message_id,
             full_response,
@@ -909,6 +909,7 @@ def _persist_errored_resume_cycle(
             "errored",
             credits_used=credits_used,
         )
+        return row if this_turns_row else None
     return None
 
 
@@ -2225,7 +2226,7 @@ def _relay_ar_stream(
                 # answer as it stood: the clients keep it continuable.
                 if full_response or blocks_snapshot != seed_blocks or error_credits:
                     _end_credit_status_freshness(user)
-                    errored_row = _persist_partial_assistant_turn(
+                    written_row, this_turns_row = _write_partial_assistant_turn(
                         session_id,
                         ar_message_id,
                         full_response,
@@ -2236,6 +2237,9 @@ def _relay_ar_stream(
                         continued_turn=continued_turn,
                         credits_used=error_credits,
                     )
+                    # A row that may be an earlier turn's holds none of this cost: it is
+                    # still counted and shown, but not read back from that row.
+                    errored_row = written_row if this_turns_row else None
                 elif error_code == BUSY_ERROR_CODE and not continued_turn:
                     # A turn AR never started has no row, and the latest one belongs to an
                     # earlier turn. An empty one is still recorded, so the turn can be retried.
@@ -2358,11 +2362,41 @@ def _persist_partial_assistant_turn(
       3. If no row exists at all (interruption before AR persisted anything),
          create one now so a reload still shows the partial + marker.
 
-    ``credits_used`` is what AR billed for this cycle; it is added to the row's.
+    ``credits_used`` is what AR billed for this cycle. It is added only to a row
+    known to be this turn's (tier 1, tier 3 or a Continue): tier 2 may be an
+    earlier turn, whose total it would inflate.
 
     Returns the FAC Chat Message name that was written, or None if nothing
     could be persisted.
     """
+    return _write_partial_assistant_turn(
+        session_id,
+        ar_message_id,
+        partial_response,
+        blocks_snapshot,
+        collected_tool_calls,
+        model_used,
+        flag_field,
+        fall_back_to_latest=fall_back_to_latest,
+        continued_turn=continued_turn,
+        credits_used=credits_used,
+    )[0]
+
+
+def _write_partial_assistant_turn(
+    session_id: str,
+    ar_message_id: str | None,
+    partial_response: str,
+    blocks_snapshot: list,
+    collected_tool_calls: list,
+    model_used: str,
+    flag_field: str,
+    *,
+    fall_back_to_latest: bool = True,
+    continued_turn=None,
+    credits_used: float = 0,
+) -> tuple[str | None, bool]:
+    """``_persist_partial_assistant_turn``, also saying whether the row is surely this turn's."""
     if continued_turn:
         _persist_continued_turn(
             continued_turn,
@@ -2373,9 +2407,10 @@ def _persist_partial_assistant_turn(
             model_used=model_used,
             credits_used=credits_used,
         )
-        return continued_turn.name
+        return continued_turn.name, True
 
     assistant_row = _find_assistant_msg_by_message_id(session_id, ar_message_id) if ar_message_id else None
+    this_turns_row = bool(assistant_row)
     if not assistant_row and fall_back_to_latest:
         # Tier 2: most recent assistant row in this session.
         assistant_row = frappe.db.get_value(
@@ -2398,6 +2433,7 @@ def _persist_partial_assistant_turn(
             )
             if msg:
                 assistant_row = msg.name
+                this_turns_row = True
                 if ar_message_id:
                     frappe.db.set_value("FAC Chat Message", assistant_row, "message_id", ar_message_id)
         except Exception as e:
@@ -2421,12 +2457,12 @@ def _persist_partial_assistant_turn(
             updates["model"] = model_used
         if collected_tool_calls:
             updates["tool_calls"] = json.dumps(collected_tool_calls)
-        if credits_used:
+        if credits_used and this_turns_row:
             prior = frappe.db.get_value("FAC Chat Message", assistant_row, "credits_used") or 0
             updates["credits_used"] = round(prior + credits_used, 2)
         _set_faco_message_with_retry(assistant_row, updates)
 
-    return assistant_row
+    return assistant_row, this_turns_row
 
 
 def _persist_continued_turn(
