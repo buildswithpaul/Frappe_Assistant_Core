@@ -158,4 +158,30 @@ describe("chatStore.handleStreamError", () => {
 		expect(interaction.result).toEqual({ message: "Already resolved" });
 		expect(lastMsg.errored).toBeUndefined();
 	});
+
+	it("shows what an errored turn was charged", () => {
+		const store = useChatStore();
+		// production: AR billed the model calls a failed turn made and sent credits_used on stream_error.
+		store.messages.push({
+			role: "assistant",
+			isStreaming: true,
+			content: "",
+			blocks: [{ type: "text", id: "b1", content: "partial" }],
+		});
+		store.handleStreamError("Something broke", "UPSTREAM_ERROR", { credits_used: 385.4 });
+
+		const last = store.messages[store.messages.length - 1];
+		expect(last.errored).toBe(true);
+		expect(last.credits_used).toBe(385.4);
+	});
+
+	it("keeps a charged turn that produced nothing, so its cost stays visible", () => {
+		const store = useChatStore();
+		store.messages.push({ role: "assistant", isStreaming: true, content: "", blocks: [] });
+		store.handleStreamError("Something broke", "UPSTREAM_ERROR", { credits_used: 12.5 });
+
+		const last = store.messages[store.messages.length - 1];
+		expect(last.role).toBe("assistant");
+		expect(last.credits_used).toBe(12.5);
+	});
 });
