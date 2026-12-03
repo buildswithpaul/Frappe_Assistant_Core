@@ -12,6 +12,22 @@ import {
 } from "./customisation";
 
 describe("writeConsequence", () => {
+	it("names the connected FAC site, never this one, for a customisation written there", () => {
+		for (const tool of ["create_document", "update_document", "delete_document"]) {
+			for (const doctype of ["Server Script", "Role", "Custom DocPerm"]) {
+				const line = writeConsequence(tool, { doctype, name: "X", data: {} }, "Prod ERP");
+				expect(line).toBe("Changes how Prod ERP behaves for everyone there");
+			}
+		}
+		// A plain record write keeps its ERP wording, and this site's own customisation its own.
+		expect(writeConsequence("update_document", { doctype: "ToDo", name: "T" }, "Prod ERP")).toBe(
+			"This will modify an existing record in your ERP",
+		);
+		expect(writeConsequence("update_document", { doctype: "Server Script", name: "X", data: {} })).toBe(
+			"Changes server code that runs on this site",
+		);
+	});
+
 	it("states the write effect for record tools", () => {
 		expect(writeConsequence("create_document", {})).toBe("This will write a new record to your ERP");
 		expect(writeConsequence("update_document", {})).toBe("This will modify an existing record in your ERP");

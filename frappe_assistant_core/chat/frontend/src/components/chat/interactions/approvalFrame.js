@@ -95,7 +95,7 @@ const MANY_CONSEQUENCES = {
 function writeLine(block) {
 	const many = MANY_CONSEQUENCES[baseToolName(block.tool_name)];
 	const count = documentCount(block.input);
-	return many && count > 1 ? many(count) : writeConsequence(block.tool_name, block.input);
+	return many && count > 1 ? many(count) : writeConsequence(block.tool_name, block.input, blockApp(block));
 }
 
 function reachRisk(action, count) {

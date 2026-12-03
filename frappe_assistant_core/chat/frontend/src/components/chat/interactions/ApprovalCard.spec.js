@@ -23,7 +23,7 @@ import ApprovalCard from "@/components/chat/interactions/ApprovalCard.vue";
 import "@/components/chat/interactions/preview/ApprovalPreview.vue";
 import CodePreview from "@/components/chat/interactions/CodePreview.vue";
 import { Button, Checkbox } from "@/ui/fui";
-import { GMAIL_SEND_FULL, INVOICE_RECORD, TODO_RECORD } from "@/components/chat/interactions/preview/previews.testdata";
+import { GMAIL_SEND_FULL, INVOICE_RECORD, TODO_RECORD, appBlock } from "@/components/chat/interactions/preview/previews.testdata";
 
 const interrupts = [{ id: "i1", reason: { type: "approval" } }];
 
@@ -554,6 +554,40 @@ describe("ApprovalCard switching code on", () => {
 		expect(currentCode).toHaveBeenCalledWith("Server Script", "REC-1", ["script"]);
 		expect(goesLive(wrapper).text()).toBe("This goes live");
 		expect(wrapper.find(".code-preview pre").text()).toContain("frappe.db.delete('ToDo')");
+	});
+
+	// A second FAC connection (Prod ERP) sends its own update_document; AR names it by app_tool.
+	it("a second FAC connection's switch-on never fetches or shows this site's code, nor says this site", async () => {
+		currentCode.mockReset();
+		currentCode.mockResolvedValue({ script: "frappe.db.delete('ToDo')" });
+		const block = appBlock("Prod ERP", "update_document", {
+			doctype: "Server Script",
+			name: "Auto Assign",
+			data: { disabled: 0 },
+		});
+		const wrapper = mount(ApprovalCard, { props: { block } });
+		await flushPromises();
+		expect(currentCode).not.toHaveBeenCalled();
+		expect(codeGoingLive).not.toHaveBeenCalled();
+		expect(wrapper.text()).not.toContain("frappe.db.delete");
+		expect(wrapper.text()).not.toContain("this site");
+		expect(wrapper.text()).toContain("Changes how Prod ERP behaves for everyone there");
+		expect(wrapper.find('[data-test="goes-live-remote"]').text()).toBe(
+			"The code this switches on is stored on Prod ERP; FACO can't show it here.",
+		);
+		const approve = fuiButton(wrapper, (b) => b.text() === "Save changes");
+		expect(approve.attributes("disabled")).toBeUndefined();
+	});
+
+	it("a second FAC connection's dormant DocType opening does not ask this site for code", async () => {
+		const block = appBlock("Prod ERP", "update_document", {
+			doctype: "DocType",
+			name: "Site Visit",
+			data: { permissions: [{ role: "All", read: 1 }] },
+		});
+		mount(ApprovalCard, { props: { block } });
+		await flushPromises();
+		expect(codeGoingLive).not.toHaveBeenCalled();
 	});
 
 	it("Notification switched on: shows its stored condition and message", async () => {

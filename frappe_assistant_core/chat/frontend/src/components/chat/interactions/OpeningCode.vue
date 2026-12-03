@@ -23,6 +23,7 @@ import { computed, ref, watch } from "vue";
 import { __ } from "@/utils/i18n";
 import { api } from "@/api/client";
 import CodePreview from "./CodePreview.vue";
+import { reasonField } from "@/utils/toolNames";
 import { openingCodeBlocks, openingTarget } from "./openingCode";
 
 const props = defineProps({
@@ -38,6 +39,8 @@ const blocks = computed(() => openingCodeBlocks(entries.value));
 watch(loading, (value) => emit("blocking", value), { immediate: true });
 
 async function load() {
+	// The server reads this site's records; a connected app's write opens its own, not these.
+	if (reasonField(props.block, "app_tool")) return;
 	const target = openingTarget(props.block.tool_name, props.block.input);
 	if (!target) return;
 	loading.value = true;

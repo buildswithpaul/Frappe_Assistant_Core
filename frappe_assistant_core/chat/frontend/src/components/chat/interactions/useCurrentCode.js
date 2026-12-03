@@ -1,5 +1,6 @@
 import { ref } from "vue";
 import { api } from "@/api/client";
+import { reasonField } from "@/utils/toolNames";
 import { goesLiveFields } from "./customisation";
 import { editedFields } from "./edits";
 import { flattenInput, isChildTable, isCodeField } from "./helpers";
@@ -8,7 +9,7 @@ import { rowCodeTables } from "./rowCode";
 /**
  * Current stored values of the code fields an update_document call is about to change, and the
  * stored rows of its child tables that hold code, so the card can diff old against new, plus the
- * code an update switches on, so the user sees what goes live. `current` stays null for any other tool and when the fetch fails, and the card then
+ * code an update switches on, so the user sees what goes live. `current` stays null for any other tool, for a connected app's call, and when the fetch fails, and the card then
  * shows the new code alone; `failed` tells a failed fetch apart from one still in flight, and
  * `loading` is true while code that goes live is still being fetched.
  */
@@ -20,6 +21,9 @@ export function useCurrentCode(getBlock) {
 	async function load() {
 		const block = getBlock();
 		if (!block.input) return;
+		// A connected app's write acts on that app's records; what this site stores under the same
+		// name is not what it changes.
+		if (reasonField(block, "app_tool")) return;
 		const live = goesLiveFields(block.tool_name, block.input);
 		if (block.tool_name !== "update_document" && !live.length) return;
 		const flat = flattenInput(block.input);

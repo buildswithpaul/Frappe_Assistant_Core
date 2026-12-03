@@ -115,14 +115,17 @@ const CUSTOMISATION_CONSEQUENCES = {
 
 /**
  * Plain-language line for a create/update/delete of a customisation record, or null
- * when the write is not one (callers then fall back to the generic write line).
+ * when the write is not one (callers then fall back to the generic write line). `app` names a
+ * connected FAC site the write goes to, when it is not this one.
  */
-export function customisationConsequence(toolName, input) {
+export function customisationConsequence(toolName, input, app = null) {
 	const tool = baseToolName(toolName);
 	if (!["create_document", "update_document", "delete_document"].includes(tool)) return null;
 	if (!input || typeof input !== "object") return null;
 	const fields = flattenInput(input);
 	if (!CUSTOMISATION_DOCTYPES.has(fields.doctype)) return null;
+	// A second FAC connection's write lands on that app, not on this site: its sentences name this site.
+	if (app) return __("Changes how {0} behaves for everyone there", [app]);
 	if (tool === "delete_document") return __("This removes a customisation from your site for everyone");
 	return CUSTOMISATION_CONSEQUENCES[fields.doctype](fields, tool === "update_document");
 }
@@ -185,9 +188,9 @@ function documentActionConsequence(input) {
 	return consequence ? consequence() : __("This will submit, cancel or amend a record in your ERP");
 }
 
-export function writeConsequence(toolName, input) {
+export function writeConsequence(toolName, input, app = null) {
 	if (isValidateOnly(toolName, input)) return DRY_RUN_CONSEQUENCES[baseToolName(toolName)](input);
-	const customisation = customisationConsequence(toolName, input);
+	const customisation = customisationConsequence(toolName, input, app);
 	if (customisation) return customisation;
 	const tool = baseToolName(toolName);
 	if (tool === "document_action") return documentActionConsequence(input);
