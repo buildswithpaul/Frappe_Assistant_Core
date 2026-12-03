@@ -1,7 +1,6 @@
 <template>
 	<section
-		class="ix-card"
-		:class="{ 'ix-waiting': !decided, 'ix-destructive': destructive, 'ix-preview': variant === 'preview' }"
+		:class="[FUI_SCOPE, 'ix-card', { 'ix-waiting': !decided, 'ix-destructive': destructive, 'ix-preview': variant === 'preview' }]"
 		:aria-label="title"
 	>
 		<header class="ix-head">
@@ -11,11 +10,11 @@
 					<span v-else class="ix-app-logo" aria-hidden="true">{{ initial }}</span>
 					<span class="ix-app-name">{{ app.name }}</span>
 				</span>
-				<span v-if="risk" class="ix-risk" :class="tone" data-test="ix-risk">{{ risk.label }}</span>
-				<span v-if="!decided" class="ix-status" data-test="ix-waiting">
-					<span class="ix-dot" :class="tone" aria-hidden="true"></span>
+				<Badge v-if="risk" class="ix-risk" :class="tone" :theme="riskTheme" data-test="ix-risk">{{ risk.label }}</Badge>
+				<Badge v-if="!decided" class="ix-status" variant="ghost" data-test="ix-waiting">
+					<template #prefix><span class="ix-dot" :class="tone" aria-hidden="true"></span></template>
 					<span class="ix-status-text">{{ __("Waiting for you") }}</span>
-				</span>
+				</Badge>
 			</div>
 			<!-- approval-title / approval-subtitle stay as hooks for the QA and film drivers -->
 			<h3 class="ix-title approval-title">{{ title }}</h3>
@@ -38,6 +37,8 @@
 
 <script setup>
 import { computed, ref, watch } from "vue";
+import { FUI_SCOPE } from "@/constants/frappeUiScope";
+import { Badge } from "@/ui/fui";
 import { __ } from "@/utils/i18n";
 
 const props = defineProps({
@@ -59,7 +60,9 @@ const props = defineProps({
 const logoFailed = ref(false);
 watch(() => props.app?.logo, () => (logoFailed.value = false));
 
-const tone = computed(() => (props.risk?.tone === "red" ? "ix-tone-red" : "ix-tone-amber"));
+const isRed = computed(() => props.risk?.tone === "red");
+const tone = computed(() => (isRed.value ? "ix-tone-red" : "ix-tone-amber"));
+const riskTheme = computed(() => (isRed.value ? "red" : "amber"));
 const initial = computed(() => String(props.app?.name || "").trim().charAt(0).toUpperCase());
 </script>
 
@@ -111,7 +114,7 @@ const initial = computed(() => String(props.app?.name || "").trim().charAt(0).to
 	gap: 6px;
 	min-width: 0;
 	max-width: 100%;
-	padding: 2px 9px 2px 3px;
+	padding: 2px 10px 2px 3px;
 	border: 1px solid var(--ql-border);
 	border-radius: 999px;
 	background: var(--ql-subtle);
@@ -124,12 +127,12 @@ const initial = computed(() => String(props.app?.name || "").trim().charAt(0).to
 	flex: none;
 	display: inline-grid;
 	place-items: center;
-	width: 16px;
-	height: 16px;
-	border-radius: 4px;
+	width: 20px;
+	height: 20px;
+	border-radius: 5px;
 	border: 1px solid var(--ql-border);
 	background: var(--ql-surface);
-	font-size: 11px;
+	font-size: 12px;
 	font-weight: 700;
 	line-height: 1;
 	color: var(--ql-text);
@@ -147,34 +150,12 @@ img.ix-app-logo {
 	white-space: nowrap;
 }
 
-.ix-risk {
-	padding: 2px 8px;
-	border-radius: 999px;
-	font-size: 11px;
-	font-weight: 600;
-	line-height: 1.45;
-	white-space: nowrap;
-}
-
-/* Each tone's text is mixed toward the body text so 11px stays legible (AA) on its tint. */
-.ix-risk.ix-tone-amber {
-	background: color-mix(in srgb, var(--ql-warning) 12%, transparent);
-	color: color-mix(in srgb, var(--ql-warning) 70%, var(--ql-text));
-}
-
-.ix-risk.ix-tone-red {
-	background: color-mix(in srgb, var(--ql-danger) 10%, transparent);
-	color: color-mix(in srgb, var(--ql-danger) 85%, var(--ql-text));
-}
-
 .ix-status {
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
 	margin-left: auto;
-	font-size: 12px;
 	color: var(--ql-text-secondary);
-	white-space: nowrap;
 }
 
 .ix-dot {
