@@ -83,4 +83,13 @@ describe("BuildPlanCard", () => {
 		await flushPromises();
 		expect(wrapper.emitted("approve")).toHaveLength(1);
 	});
+
+	it("only the button pressed shows a spinner while the answer is sent", async () => {
+		const wrapper = mount(BuildPlanCard, { props: { block: planBlock(), submitting: false } });
+		const spinning = () => wrapper.findAllComponents(Button).filter((b) => b.props("loading")).map((b) => b.text());
+		expect(spinning()).toEqual([]);
+		await wrapper.find(".ql-btn-approve").trigger("click");
+		await wrapper.setProps({ submitting: true });
+		expect(spinning()).toEqual(["Approve plan"]);
+	});
 });
