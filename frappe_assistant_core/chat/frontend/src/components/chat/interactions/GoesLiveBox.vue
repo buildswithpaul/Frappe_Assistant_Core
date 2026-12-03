@@ -8,6 +8,9 @@
 		<div v-if="audience?.everyone" class="goes-live-missing" data-test="goes-live-everyone">
 			{{ __("All and Guest include every user who can log in.") }}
 		</div>
+		<div v-if="remoteApp" class="goes-live-missing" data-test="goes-live-remote">
+			{{ __("The code this switches on is stored on {0}; FACO can't show it here.", [remoteApp]) }}
+		</div>
 		<div v-if="loading" class="goes-live-note" data-test="goes-live-loading">
 			{{ __("Loading the code that goes live…") }}
 		</div>
@@ -29,6 +32,8 @@ defineProps({
 	loading: { type: Boolean, default: false },
 	empty: { type: Boolean, default: false },
 	missing: { type: Boolean, default: false },
+	// The connected app that stores the code, when it is not this site's: the code can't be shown.
+	remoteApp: { type: String, default: "" },
 });
 </script>
 

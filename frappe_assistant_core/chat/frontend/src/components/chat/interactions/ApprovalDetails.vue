@@ -1,7 +1,8 @@
 <template>
 	<div v-if="hasContent" class="approval-details">
 		<GoesLiveBox
-			v-if="liveFields.length"
+			v-if="liveFields.length || switchesOnRemote"
+			:remote-app="switchesOnRemote ? remoteAppName : ''"
 			:audience="audience"
 			:loading="codeLoading"
 			:empty="liveEmpty"
@@ -177,7 +178,7 @@ const appliedEdits = computed(() =>
 );
 const flat = computed(() => ({ ...writtenFlat.value, ...appliedEdits.value.values }));
 const rawEdits = computed(() => unappliedEdits(edits.value, appliedEdits.value.values));
-const hasContent = computed(() => Object.keys(flat.value).length > 0 || liveFields.value.length > 0);
+const hasContent = computed(() => Object.keys(flat.value).length > 0 || liveFields.value.length > 0 || switchesOnRemote.value);
 const doctype = computed(() => flat.value.doctype);
 // Code and child tables always show in full; only the plain fields fold behind "Show all fields".
 const codeRows = computed(() =>
@@ -244,7 +245,11 @@ const visibleRows = computed(() =>
 );
 
 // Switching code on runs what is stored, so the card shows it, not just "Enabled 1".
-const liveFields = computed(() => goesLiveFields(props.block.tool_name, props.block.input));
+// A connected app's own code is stored there: this site can't fetch it, and the box only says so.
+const switchesOn = computed(() => goesLiveFields(props.block.tool_name, props.block.input));
+const switchesOnRemote = computed(() => isApp.value && switchesOn.value.length > 0);
+const remoteAppName = computed(() => reasonField(props.block, "app") || __("that app"));
+const liveFields = computed(() => (isApp.value ? [] : switchesOn.value));
 // A go-live field the update also writes shows its new value (diff or table row) instead.
 const unchangedLiveFields = computed(() => liveFields.value.filter((key) => !(key in flat.value)));
 const storedLiveRows = computed(() =>
