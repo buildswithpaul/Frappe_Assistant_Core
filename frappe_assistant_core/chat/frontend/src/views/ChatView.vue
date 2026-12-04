@@ -301,6 +301,7 @@ import { useStreaming, reconnectSocket } from "@/composables/useStreaming";
 import { useAutoScroll } from "@/composables/useAutoScroll";
 import { useTemplateExecution } from "@/composables/useTemplateExecution";
 import { usePromptFromRoute } from "@/composables/usePromptFromRoute";
+import { useSharedFromApps } from "@/composables/useSharedFromApps";
 import { useSupportFromRoute } from "@/composables/useSupportFromRoute";
 import { useConnectionHandoff } from "@/composables/useConnectionHandoff";
 import { useTemplateStore } from "@/stores/templateStore";
@@ -428,6 +429,8 @@ usePromptFromRoute({
 		if (!isNarrow()) usePagePanel().open(name);
 	},
 });
+
+useSharedFromApps({ route, router, pendingPrompt, isNewChat, handToComposer });
 
 useSupportFromRoute({ route, router, supportStore: useSupportStore() });
 

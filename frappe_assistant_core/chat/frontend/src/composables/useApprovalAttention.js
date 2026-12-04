@@ -2,7 +2,9 @@
 // only exists inside the conversation view. Someone who switched tabs while
 // the turn ran has no way to know they are the bottleneck — so flash the tab
 // title while a decision is outstanding and the tab is hidden.
+// The installed app also marks its icon (utils/appBadge.js).
 import { watch, onUnmounted } from "vue";
+import { showApprovalBadge } from "@/utils/appBadge";
 
 export const FLASH_INTERVAL_MS = 1200;
 
@@ -35,7 +37,11 @@ export function useApprovalAttention(chatStore) {
 
 	watch(
 		() => chatStore.hasPendingInteraction,
-		(pending) => (pending ? start() : stop()),
+		(pending) => {
+			showApprovalBadge(pending);
+			if (pending) start();
+			else stop();
+		},
 		{ immediate: true }
 	);
 

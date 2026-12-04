@@ -9,8 +9,94 @@
 	"background_color": "#FBFAF8",
 	"theme_color": "#FBFAF8",
 	"icons": [
-		{ "src": "/assets/frappe_assistant_core/chat/spa/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-		{ "src": "/assets/frappe_assistant_core/chat/spa/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-		{ "src": "/assets/frappe_assistant_core/chat/spa/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
-	]
+		{
+			"src": "/assets/frappe_assistant_core/chat/spa/icons/icon-192.png",
+			"sizes": "192x192",
+			"type": "image/png",
+			"purpose": "any"
+		},
+		{
+			"src": "/assets/frappe_assistant_core/chat/spa/icons/icon-512.png",
+			"sizes": "512x512",
+			"type": "image/png",
+			"purpose": "any"
+		},
+		{
+			"src": "/assets/frappe_assistant_core/chat/spa/icons/maskable-512.png",
+			"sizes": "512x512",
+			"type": "image/png",
+			"purpose": "maskable"
+		}
+	],
+	"shortcuts": [
+		{
+			"name": "New chat",
+			"short_name": "New chat",
+			"description": "Start a new conversation",
+			"url": "/copilot/chat",
+			"icons": [
+				{
+					"src": "/assets/frappe_assistant_core/chat/spa/icons/icon-192.png",
+					"sizes": "192x192",
+					"type": "image/png"
+				}
+			]
+		},
+		{
+			"name": "Pages",
+			"short_name": "Pages",
+			"description": "Open your saved pages",
+			"url": "/copilot/pages",
+			"icons": [
+				{
+					"src": "/assets/frappe_assistant_core/chat/spa/icons/icon-192.png",
+					"sizes": "192x192",
+					"type": "image/png"
+				}
+			]
+		}
+	],
+	"share_target": {
+		"action": "/copilot/share-target",
+		"method": "POST",
+		"enctype": "multipart/form-data",
+		"params": {
+			"title": "title",
+			"text": "text",
+			"url": "url",
+			"files": [
+				{
+					"name": "files",
+					"accept": [
+						"application/pdf",
+						"text/plain",
+						"text/markdown",
+						"text/csv",
+						"application/json",
+						"application/xml",
+						"text/xml",
+						"image/png",
+						"image/jpeg",
+						"image/gif",
+						"image/webp",
+						"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+						"application/vnd.ms-excel",
+						".pdf",
+						".txt",
+						".md",
+						".png",
+						".jpg",
+						".jpeg",
+						".gif",
+						".webp",
+						".csv",
+						".json",
+						".xml",
+						".xlsx",
+						".xls"
+					]
+				}
+			]
+		}
+	}
 }
