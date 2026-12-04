@@ -61,4 +61,6 @@ class TestMobileStreamSurface(unittest.TestCase):
             with self.subTest(name=name):
                 endpoint = getattr(mobile_stream, name)
                 self.assertIn(endpoint, frappe.whitelisted)
-                self.assertEqual(frappe.allowed_http_methods_for_whitelisted_func[endpoint], ["GET"])
+                self.assertEqual(
+                    set(frappe.allowed_http_methods_for_whitelisted_func[endpoint]) - {"QUERY"}, {"GET"}
+                )

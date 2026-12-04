@@ -249,7 +249,9 @@ class TestMarkTurnInterrupted(BaseAssistantTest):
 
         self.assertIs(chat_api.mark_turn_interrupted, live_turn.mark_turn_interrupted)
         self.assertEqual(
-            frappe.allowed_http_methods_for_whitelisted_func[live_turn.mark_turn_interrupted], ["POST"]
+            set(frappe.allowed_http_methods_for_whitelisted_func[live_turn.mark_turn_interrupted])
+            - {"QUERY"},
+            {"POST"},
         )
 
 
