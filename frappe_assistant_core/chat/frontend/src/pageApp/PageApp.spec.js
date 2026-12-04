@@ -43,7 +43,12 @@ async function mountApp() {
 	return wrapper;
 }
 
+// Frappe sets user_id at login and deletes it when the session ends (frappe/auth.py clear_cookies).
+const signedIn = (user = BOOT.user) => (document.cookie = `user_id=${encodeURIComponent(user)}; path=/`);
+const signedOut = () => (document.cookie = "user_id=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/");
+
 beforeEach(() => {
+	signedIn();
 	getPage.mockReset().mockResolvedValue(page());
 	promptInstall.mockReset();
 	installState.prompt.value = false;
@@ -120,6 +125,37 @@ describe("PageApp", () => {
 		const w = await mountApp();
 		expect(w.find("[data-test=page-app-install]").exists()).toBe(false);
 		expect(w.text()).toContain("Add to Home Screen");
+	});
+
+	it("a page that needs Desk says so, with a link to the page in Desk", async () => {
+		const w = await mountApp();
+		w.findComponent(PageView).vm.$emit("unsupported", "frappe.ui.form");
+		await flushPromises();
+		expect(w.text()).toContain("This page uses parts of Desk this app can't run.");
+		expect(w.find("a.page-app-open-desk").attributes("href")).toBe("/app/fac-pages/monday-review");
+	});
+
+	// After the first expired call Frappe has cleared the cookies; later calls are a Guest's 403.
+	it("a refusal after the login ended goes to log in, not to 'no longer available'", async () => {
+		const assign = vi.fn();
+		vi.stubGlobal("location", { pathname: "/fac-app/page/monday-review/", assign });
+		signedOut();
+		getPage.mockRejectedValue(Object.assign(new Error("Not permitted"), { status: 403 }));
+		const w = await mountApp();
+		expect(assign).toHaveBeenCalledWith("/login?redirect-to=%2Ffac-app%2Fpage%2Fmonday-review%2F");
+		expect(w.text()).not.toContain("no longer available");
+		vi.unstubAllGlobals();
+	});
+
+	it("a page call that fails after the login ended goes to log in", async () => {
+		const assign = vi.fn();
+		vi.stubGlobal("location", { pathname: "/fac-app/page/monday-review/", assign });
+		const w = await mountApp();
+		signedOut();
+		w.findComponent(PageView).vm.$emit("error", Object.assign(new Error("Not permitted"), { status: 403 }));
+		await flushPromises();
+		expect(assign).toHaveBeenCalledWith("/login?redirect-to=%2Ffac-app%2Fpage%2Fmonday-review%2F");
+		vi.unstubAllGlobals();
 	});
 
 	it("an expired session goes to log in and back", async () => {

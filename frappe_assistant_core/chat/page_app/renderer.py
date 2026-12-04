@@ -16,6 +16,7 @@ import urllib.parse
 
 import frappe
 from frappe import _
+from frappe.utils import escape_html
 from frappe.website.page_renderers.base_renderer import BaseRenderer
 from werkzeug.utils import redirect
 from werkzeug.wrappers import Response
@@ -118,4 +119,15 @@ def _viewer_theme(user: str) -> str:
 
 
 def _refusal() -> Response:
-    return Response(_("Not found"), status=404, mimetype="text/plain")
+    # The same page for every refusal, so it reveals nothing; an installed app has no address
+    # bar, so it offers the way back to the pages this viewer can open.
+    message = escape_html(_("This page is no longer available to you."))
+    link = escape_html(_("See your pages in Desk"))
+    body = (
+        '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1.0">'
+        f"<title>{message}</title></head>"
+        '<body style="font-family:system-ui,sans-serif;text-align:center;padding:48px 16px">'
+        f'<p>{message}</p><p><a href="/app/fac-pages">{link}</a></p></body></html>'
+    )
+    return Response(body, status=404, mimetype="text/html", headers={"Cache-Control": "no-store"})

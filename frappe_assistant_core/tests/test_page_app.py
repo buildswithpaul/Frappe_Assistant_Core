@@ -276,6 +276,15 @@ class TestPageAppRenderer(PageAppTestCase):
             self.assertNotIn("Secret", body)
             self.assertNotIn(page_key(shared), body)
 
+    def test_a_refusal_says_so_and_links_to_desk(self):
+        # An installed app has no address bar: the refusal it opens to must offer a way out.
+        response = self.fetch(app_path("no-such-page"), self.desk_user("owner"))
+        self.assertEqual(response.status_code, 404)
+        self.assertTrue(response.headers["Content-Type"].startswith("text/html"))
+        body = response.get_data(as_text=True)
+        self.assertIn("This page is no longer available to you.", body)
+        self.assertIn('href="/app/fac-pages"', body)
+
     def test_a_refusal_does_not_turn_the_page_off_for_others(self):
         member, name = self.member_and_page()
         self.assertEqual(self.fetch(app_path(name), self.desk_user("outsider")).status_code, 404)
