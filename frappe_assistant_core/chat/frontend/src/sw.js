@@ -11,6 +11,7 @@ import { NavigationRoute, registerRoute } from "workbox-routing";
 import { CacheFirst } from "workbox-strategies";
 import { ExpirationPlugin } from "workbox-expiration";
 import { NOTIFICATION_OPEN_MESSAGE } from "./utils/notificationOpen.js";
+import { SHARE_TARGET_PATH, SHARED_CHAT_URL, storeShare } from "./utils/sharedFromApps.js";
 
 const SPA_BASE = "/assets/frappe_assistant_core/chat/spa/";
 const OFFLINE_PAGE = `${SPA_BASE}offline.html`;
@@ -83,6 +84,22 @@ self.addEventListener("notificationclick", (event) => {
 		})
 	);
 });
+
+// Another app shared text or files into FAC Chat (manifest share_target). Keep the share
+// and open a new chat, which picks it up into its composer. A 303 turns the POST into the
+// GET of the chat page, so a reload does not post the share again.
+registerRoute(
+	({ url }) => url.origin === self.location.origin && url.pathname === SHARE_TARGET_PATH,
+	async ({ request }) => {
+		try {
+			await storeShare(self.caches, await request.formData());
+		} catch {
+			// An unreadable share still opens the chat, just without it.
+		}
+		return Response.redirect(SHARED_CHAT_URL, 303);
+	},
+	"POST"
+);
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));

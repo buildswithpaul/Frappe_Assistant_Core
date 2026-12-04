@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { defineComponent, reactive } from "vue";
+import { defineComponent, nextTick, reactive } from "vue";
 import { mount } from "@vue/test-utils";
 import { useApprovalAttention, FLASH_INTERVAL_MS } from "./useApprovalAttention";
 
@@ -90,5 +90,27 @@ describe("useApprovalAttention", () => {
 		expect(document.title).toBe("FAC Chat");
 		vi.advanceTimersByTime(FLASH_INTERVAL_MS * 3);
 		expect(document.title).toBe("FAC Chat");
+	});
+});
+
+describe("useApprovalAttention app badge", () => {
+	it("marks the installed app's icon while an approval waits, and clears it after", async () => {
+		const setAppBadge = vi.fn(() => Promise.resolve());
+		const clearAppBadge = vi.fn(() => Promise.resolve());
+		Object.assign(navigator, { setAppBadge, clearAppBadge });
+		const chatStore = reactive({ hasPendingInteraction: false });
+		const wrapper = mountWith(chatStore);
+
+		chatStore.hasPendingInteraction = true;
+		await nextTick();
+		expect(setAppBadge).toHaveBeenCalled();
+
+		chatStore.hasPendingInteraction = false;
+		await nextTick();
+		expect(clearAppBadge).toHaveBeenCalled();
+
+		wrapper.unmount();
+		delete navigator.setAppBadge;
+		delete navigator.clearAppBadge;
 	});
 });
