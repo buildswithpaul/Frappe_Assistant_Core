@@ -86,7 +86,8 @@ self.addEventListener("notificationclick", (event) => {
 });
 
 // Another app shared text or files into FAC Chat (manifest share_target). Keep the share
-// and open a new chat, which picks it up into its composer. A 303 turns the POST into the
+// and open a new chat, which offers it to the user before anything reaches the composer:
+// any site can POST here, and fetch metadata (Sec-Fetch-Site) is not visible to a worker. A 303 turns the POST into the
 // GET of the chat page, so a reload does not post the share again.
 registerRoute(
 	({ url }) => url.origin === self.location.origin && url.pathname === SHARE_TARGET_PATH,
