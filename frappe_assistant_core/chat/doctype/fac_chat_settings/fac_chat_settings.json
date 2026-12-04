@@ -218,19 +218,21 @@
    "fieldname": "push_vapid_public_key",
    "fieldtype": "Data",
    "label": "VAPID Public Key",
-   "read_only": 1
+   "read_only": 1,
+   "hidden": 1
   },
   {
    "description": "Signs push messages. Generated with the public key; changing it unsubscribes every device.",
    "fieldname": "push_vapid_private_key",
    "fieldtype": "Password",
    "label": "VAPID Private Key",
-   "read_only": 1
+   "read_only": 1,
+   "hidden": 1
   }
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-04 12:00:00.000000",
+ "modified": "2026-12-04 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Chat",
  "name": "FAC Chat Settings",
