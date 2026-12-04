@@ -31,6 +31,9 @@
 			/>
 		</template>
 
+		<!-- FACO waits on the user: the moment to offer notifications for next time -->
+		<PushInvite v-if="awaitingApproval" />
+
 		<PulseCard v-if="pulse.canRender" />
 
 		<!-- Document Preview: opens when user clicks a citation pill's "Open
@@ -47,9 +50,11 @@ import { ref, computed, watch, onBeforeUnmount } from "vue";
 import MessageBubble from "./MessageBubble.vue";
 import DocumentPreviewPanel from "@/components/knowledge/DocumentPreviewPanel.vue";
 import PulseCard from "./feedback/PulseCard.vue";
+import PushInvite from "./PushInvite.vue";
 import { api } from "@/api/client";
 import { usePulseStore } from "@/stores/pulseStore";
 import { retryTarget } from "@/stores/chat/retryTurn";
+import { waitsForApproval } from "@/utils/pushInvite";
 
 const props = defineProps({
 	messages: {
@@ -93,6 +98,8 @@ watch(
 );
 
 const retry = computed(() => retryTarget(props.messages));
+
+const awaitingApproval = computed(() => !props.isStreaming && waitsForApproval(props.messages));
 
 // The active turn's own index, not "last item in the array" — a queued
 // message (or a context-summary divider) can trail the live assistant
