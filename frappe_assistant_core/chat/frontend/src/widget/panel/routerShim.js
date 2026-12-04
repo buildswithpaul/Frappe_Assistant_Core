@@ -14,6 +14,7 @@ const NAMED_ROUTES = [
 	["page", "/pages/:name"],
 	["settings-profile", "/settings/profile"],
 	["settings-appearance", "/settings/appearance"],
+	["settings-notifications", "/settings/notifications"],
 	["settings-home", "/settings/home"],
 	["settings-tools", "/settings/tools"],
 	["settings-privacy", "/settings/privacy"],

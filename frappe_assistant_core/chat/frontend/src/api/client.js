@@ -28,6 +28,7 @@ import { models } from "./domains/models";
 import { notifications } from "./domains/notifications";
 import { packs } from "./domains/packs";
 import { privacy } from "./domains/privacy";
+import { push } from "./domains/push";
 import { profile } from "./domains/profile";
 import { projects } from "./domains/projects";
 import { registration } from "./domains/registration";
@@ -80,6 +81,7 @@ export const api = {
 	notifications,
 	packs,
 	privacy,
+	push,
 	tools,
 	routingPreferences,
 };

@@ -14,6 +14,7 @@ import json
 
 import frappe
 
+from frappe_assistant_core.chat import push_alerts
 from frappe_assistant_core.chat.api.chat import live_turn, turn_observers
 
 
@@ -63,6 +64,8 @@ def _emit_socket_event(session_id, data):
     if live is not None:
         live.record(data)
     turn_observers.notify(session_id, data)
+    # A user who is away hears about an approval or a failed turn by push.
+    push_alerts.on_relay_event(session_id, data)
 
 
 def _log_stream_error_detail(data: dict) -> None:

@@ -5,6 +5,7 @@ import App from "./App.vue";
 import { initPwaInstall } from "./composables/usePwaInstall";
 import { installFrappeUiPortal } from "./plugins/frappeUiPortal";
 import { registerServiceWorker } from "./utils/serviceWorker";
+import { listenForNotificationOpens } from "./utils/notificationOpen";
 
 // Quiet Ledger styles — single token system.
 // Order matters: fonts (@font-face) → tailwind (base/components/utilities) →
@@ -23,6 +24,7 @@ import "./styles/robot.css";
 // Before mount: the browser's install event can fire before any component exists.
 initPwaInstall();
 registerServiceWorker();
+listenForNotificationOpens(router);
 
 const app = createApp(App);
 

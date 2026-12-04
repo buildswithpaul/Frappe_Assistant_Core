@@ -29,7 +29,10 @@
   "section_break_cache",
   "cached_capabilities",
   "capabilities_cached_at",
-  "cached_notifications"
+  "cached_notifications",
+  "section_break_push",
+  "push_vapid_public_key",
+  "push_vapid_private_key"
  ],
  "fields": [
   {
@@ -202,11 +205,32 @@
    "fieldtype": "Long Text",
    "hidden": 1,
    "read_only": 1
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "section_break_push",
+   "fieldtype": "Section Break",
+   "hidden": 1,
+   "label": "Push Notifications"
+  },
+  {
+   "description": "This site's VAPID public key, generated on first use. Browsers subscribe with it.",
+   "fieldname": "push_vapid_public_key",
+   "fieldtype": "Data",
+   "label": "VAPID Public Key",
+   "read_only": 1
+  },
+  {
+   "description": "Signs push messages. Generated with the public key; changing it unsubscribes every device.",
+   "fieldname": "push_vapid_private_key",
+   "fieldtype": "Password",
+   "label": "VAPID Private Key",
+   "read_only": 1
   }
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-11-11 15:00:00.000000",
+ "modified": "2026-12-04 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Chat",
  "name": "FAC Chat Settings",

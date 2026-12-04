@@ -135,6 +135,14 @@ const AppearanceIcon = () =>
 			d: "M4 5a2 2 0 012-2h12a2 2 0 012 2v9a2 2 0 01-2 2H6a2 2 0 01-2-2V5zM8 21h8m-4-5v5",
 		}),
 	]);
+const BellIcon = () =>
+	h("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 2 }, [
+		h("path", {
+			"stroke-linecap": "round",
+			"stroke-linejoin": "round",
+			d: "M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0",
+		}),
+	]);
 const HomeIcon = () =>
 	h("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 2 }, [
 		h("path", {
@@ -188,6 +196,7 @@ const visibleGroups = computed(() => {
 	const personalItems = [
 		{ to: "/settings/profile", label: "Profile", icon: ProfileIcon },
 		{ to: "/settings/appearance", label: "Appearance", icon: AppearanceIcon },
+		{ to: "/settings/notifications", label: __("Notifications"), icon: BellIcon },
 		{ to: "/settings/home", label: __("Home page"), icon: HomeIcon },
 		{ to: "/settings/tools", label: __("Tools"), icon: ToolsIcon },
 		{ to: "/settings/privacy", label: "Privacy & Data", icon: PrivacyIcon },
