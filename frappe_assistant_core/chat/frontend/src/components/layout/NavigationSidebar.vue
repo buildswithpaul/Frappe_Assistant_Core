@@ -24,27 +24,28 @@
 
 		<ChatPanel
 			v-if="showPanel"
-			:sessions="sessions"
-			:archived-sessions="archivedSessions"
+			:sessions="ownChats ? drawerChats.sessions.value : sessions"
+			:archived-sessions="ownChats ? drawerChats.archivedSessions.value : archivedSessions"
 			:active-session-id="activeSessionId"
-			:loading="loading"
+			:loading="ownChats ? drawerChats.loading.value : loading"
 			:show-new-chat="userReady"
-			@session-selected="$emit('session-selected', $event)"
-			@new-chat="$emit('new-chat')"
-			@delete-session="$emit('delete-session', $event)"
-			@continue-archived="$emit('continue-archived', $event)"
-			@load-archived="$emit('load-archived')"
+			@session-selected="onChat('select', 'session-selected', $event)"
+			@new-chat="onChat('newChat', 'new-chat')"
+			@delete-session="onChat('remove', 'delete-session', $event)"
+			@continue-archived="onChat('continueArchived', 'continue-archived', $event)"
+			@load-archived="onChat('loadArchived', 'load-archived')"
 		/>
 	</aside>
 </template>
 
 <script setup>
 import { computed, ref, watch, onBeforeUnmount } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { useUserStore } from "@/stores/userStore";
 import { useLayoutStore } from "@/stores/layoutStore";
 import { useNavToggle } from "@/composables/useNavToggle";
 import { useDrawerSwipe } from "@/composables/useDrawerSwipe";
+import { useDrawerChats } from "@/composables/useDrawerChats";
 import { hapticTap } from "@/utils/haptics";
 import NavRail from "./NavRail.vue";
 import ChatPanel from "./ChatPanel.vue";
@@ -78,7 +79,7 @@ const props = defineProps({
 	},
 });
 
-defineEmits([
+const emit = defineEmits([
 	"session-selected",
 	"new-chat",
 	"open-settings",
@@ -140,9 +141,25 @@ const {
 
 const isChatRoute = computed(() => route.path.startsWith("/chat") || route.path === "/");
 // The open drawer always shows the panel, from the first frame of a swipe so its
-// width does not jump on release; collapse is a desktop-only choice.
+// width does not jump on release; collapse is a desktop-only choice. As a drawer (phone
+// and tablet) it shows the chat list on every screen, not only chat.
 const showPanel = computed(
-	() => isChatRoute.value && (!props.collapsed || layout.drawerOpen || swiping.value)
+	() => (isChatRoute.value || isDrawerWidth.value) && (!props.collapsed || layout.drawerOpen || swiping.value)
+);
+
+// Chat passes its list and handles its events; on other screens the drawer runs its own.
+const ownChats = computed(() => !isChatRoute.value);
+const drawerChats = useDrawerChats({ route, router: useRouter() });
+function onChat(action, event, payload) {
+	if (ownChats.value) drawerChats[action](payload);
+	else emit(event, payload);
+}
+watch(
+	[isDrawerWidth, ownChats],
+	([drawer, own]) => {
+		if (drawer && own) drawerChats.ensureLoaded();
+	},
+	{ immediate: true }
 );
 
 function returnToDesk() {
@@ -189,6 +206,9 @@ function returnToDesk() {
 		   the drawer could stay translated off-screen after hamburger. */
 		transform: translateX(-100%);
 		transition: transform 0.25s ease;
+		/* Its own compositor layer from the start, so the first frames of a slide do not wait
+		   for the drawer and its chat list to be painted into one. */
+		will-change: transform;
 	}
 	.navigation-sidebar.has-panel {
 		width: min(320px, 88vw);

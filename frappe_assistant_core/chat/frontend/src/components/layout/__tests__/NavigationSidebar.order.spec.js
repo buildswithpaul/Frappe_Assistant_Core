@@ -4,11 +4,11 @@ import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import NavigationSidebar from "@/components/layout/NavigationSidebar.vue";
 
-const route = vi.hoisted(() => ({ current: null }));
+const route = vi.hoisted(() => ({ current: null, router: { push: () => {} } }));
 vi.mock("vue-router", async () => {
 	const { reactive } = await import("vue");
 	route.current = reactive({ path: "/chat", fullPath: "/chat" });
-	return { useRoute: () => route.current };
+	return { useRoute: () => route.current, useRouter: () => route.router };
 });
 vi.mock("@/api/client", () => ({ api: { chat: {}, projects: {} } }));
 vi.mock("frappe-ui", () => ({ call: vi.fn().mockResolvedValue({}) }));

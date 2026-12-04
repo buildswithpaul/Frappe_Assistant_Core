@@ -7,6 +7,8 @@ import { installFrappeUiPortal } from "./plugins/frappeUiPortal";
 import { registerServiceWorker } from "./utils/serviceWorker";
 import { listenForNotificationOpens } from "./utils/notificationOpen";
 import { installViewTransitions } from "./utils/viewTransitions";
+import { installDrawerNavigation, navigatedFromDrawer } from "./utils/drawerNavigation";
+import { useLayoutStore } from "./stores/layoutStore";
 
 // Quiet Ledger styles — single token system.
 // Order matters: fonts (@font-face) → tailwind (base/components/utilities) →
@@ -30,7 +32,8 @@ listenForNotificationOpens(router);
 // iOS Safari applies :active (the pressed look in quiet-ledger.css) only once the
 // page listens for touches; the listener itself does nothing.
 document.addEventListener("touchstart", () => {}, { passive: true });
-installViewTransitions(router);
+installDrawerNavigation(router, () => useLayoutStore());
+installViewTransitions(router, { skip: navigatedFromDrawer });
 
 const app = createApp(App);
 
