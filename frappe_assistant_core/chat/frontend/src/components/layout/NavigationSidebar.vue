@@ -3,12 +3,18 @@
 	     it to <body> put it above `.app-root` (position:fixed), so taps never
 	     reached Chat / Settings / recent threads. -->
 	<div
-		v-if="layout.drawerOpen"
+		v-if="layout.drawerOpen || swiping"
 		class="nav-scrim"
+		:style="scrimStyle"
 		@click="layout.closeDrawer()"
 	></div>
 
-	<aside class="navigation-sidebar" :class="{ 'drawer-open': layout.drawerOpen, 'has-panel': showPanel }">
+	<aside
+		ref="drawerRef"
+		class="navigation-sidebar"
+		:class="{ 'drawer-open': layout.drawerOpen, 'has-panel': showPanel }"
+		:style="drawerStyle"
+	>
 		<NavRail
 			:panel-collapsed="collapsed"
 			@return-to-desk="returnToDesk"
@@ -33,10 +39,13 @@
 </template>
 
 <script setup>
-import { computed, watch, onBeforeUnmount } from "vue";
+import { computed, ref, watch, onBeforeUnmount } from "vue";
 import { useRoute } from "vue-router";
 import { useUserStore } from "@/stores/userStore";
 import { useLayoutStore } from "@/stores/layoutStore";
+import { useNavToggle } from "@/composables/useNavToggle";
+import { useDrawerSwipe } from "@/composables/useDrawerSwipe";
+import { hapticTap } from "@/utils/haptics";
 import NavRail from "./NavRail.vue";
 import ChatPanel from "./ChatPanel.vue";
 import { writeHandoff } from "@/utils/sessionHandoff";
@@ -107,9 +116,34 @@ onBeforeUnmount(() => {
 	layout.closeDrawer();
 });
 
+// Edge swipe opens the drawer and a swipe closes it, following the finger.
+const drawerRef = ref(null);
+const { isDrawerWidth } = useNavToggle();
+const {
+	dragging: swiping,
+	drawerStyle,
+	scrimStyle,
+} = useDrawerSwipe({
+	drawerRef,
+	isOpen: computed(() => layout.drawerOpen),
+	enabled: isDrawerWidth,
+	onSettle(open) {
+		if (open === layout.drawerOpen) return;
+		if (open) {
+			layout.openDrawer();
+			hapticTap();
+		} else {
+			layout.closeDrawer();
+		}
+	},
+});
+
 const isChatRoute = computed(() => route.path.startsWith("/chat") || route.path === "/");
-// The open drawer always shows the panel; collapse is a desktop-only choice.
-const showPanel = computed(() => isChatRoute.value && (!props.collapsed || layout.drawerOpen));
+// The open drawer always shows the panel, from the first frame of a swipe so its
+// width does not jump on release; collapse is a desktop-only choice.
+const showPanel = computed(
+	() => isChatRoute.value && (!props.collapsed || layout.drawerOpen || swiping.value)
+);
 
 function returnToDesk() {
 	// Store current session for the widget on the desk to pick up.

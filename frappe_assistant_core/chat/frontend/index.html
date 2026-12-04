@@ -15,6 +15,25 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="FAC Chat">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <!-- Launch paint: the app's own background from the very first frame, so an
+       installed app opens like a native one instead of flashing white. The theme
+       the app last showed wins (src/utils/bootPaint.js writes it); a first launch
+       follows the OS. Colours are --ql-bg's light and dark values; the stylesheet
+       takes over once the app removes data-boot-paint. -->
+  <style>
+    html[data-boot-paint="light"] { background: #FBFAF8; }
+    html[data-boot-paint="dark"] { background: #16150F; color-scheme: dark; }
+  </style>
+  <script>
+    (function () {
+      var paint = null;
+      try { paint = window.localStorage.getItem("fac_chat_paint"); } catch (e) { /* storage blocked */ }
+      if (paint !== "light" && paint !== "dark") {
+        paint = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      }
+      document.documentElement.setAttribute("data-boot-paint", paint);
+    })();
+  </script>
   <!-- Email-verification deep link: capture the token and strip it from the
        URL before ANY module script (including vue-router) loads. Classic
        inline scripts in <head> execute before module scripts in <body>, so

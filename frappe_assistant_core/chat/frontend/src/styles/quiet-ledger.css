@@ -214,6 +214,15 @@ html, body, #app {
   overflow: hidden;
 }
 
+/* The root paints the theme too, so the strip behind the iOS status bar and any overscroll
+   match the app instead of showing white. overscroll-behavior: no rubber-band bounce or
+   pull-to-refresh on the page itself: an installed app does not reload when you pull. */
+html {
+  background-color: var(--ql-bg);
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
 body {
   font-family: var(--ql-font-sans);
   background-color: var(--ql-bg);
@@ -282,4 +291,31 @@ body {
   select {
     font-size: 16px !important;
   }
+}
+
+/* Touch screens: controls behave like an app's, not a web page's. A press dims the control
+   under the finger (main.js adds the touchstart listener iOS needs before it applies :active),
+   and a long press on a control no longer selects its label or opens the link callout.
+   Message text keeps normal selection: only controls are listed here. */
+@media (pointer: coarse) {
+  button,
+  [role="button"],
+  [role="tab"],
+  [role="menuitem"],
+  nav {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  button:not(:disabled):active,
+  [role="button"]:not([aria-disabled="true"]):active {
+    opacity: 0.6;
+  }
+}
+
+/* Screen-to-screen cross-fade (utils/viewTransitions.js): quicker than the browser's
+   default, so a tap feels answered at once. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 180ms;
 }

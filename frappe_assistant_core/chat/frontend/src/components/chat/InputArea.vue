@@ -145,6 +145,7 @@ import { useUserStore } from "@/stores/userStore";
 import { useModelStore } from "@/stores/modelStore";
 import { renderMarkdown, ensureHljs } from "@/utils/markdown.js";
 import { useToast } from "@/composables/useToast";
+import { hapticTap } from "@/utils/haptics";
 
 // MarkdownPreviewPanel is opt-in (user clicks the preview toggle). Lazy-load
 // to keep it (and the hljs it triggers) out of the eager input bundle.
@@ -367,6 +368,7 @@ function handleBrowseAll() {
 
 function sendMessage() {
 	if (!canSend.value) return;
+	hapticTap();
 	emit("send", {
 		message: message.value.trim(),
 		files: attachedFiles.value,

@@ -6,7 +6,7 @@ import { computed, ref } from "vue";
 const deferredPrompt = ref(null);
 const installed = ref(false);
 
-function isStandalone() {
+export function isStandalone() {
 	return window.matchMedia?.("(display-mode: standalone)").matches || window.navigator.standalone === true;
 }
 
