@@ -8,6 +8,7 @@ import frappe
 from frappe import _
 
 from frappe_assistant_core.chat.api.auth import _ar_user_id
+from frappe_assistant_core.chat.api.prompts import clear_user_prompt_catalog_cache
 from frappe_assistant_core.chat.gate import is_chat_enabled
 
 RESERVED_MANAGED_NAME = "Main Frappe Site"
@@ -69,7 +70,9 @@ def _assert_removable(server_name: str, action: str = "removed") -> None:
 def remove_connection(server_name: str) -> dict:
     _assert_chat_access()
     _assert_removable(server_name)
-    _client().remove_user_mcp_server(user_id=_ar_user_id(frappe.session.user), server_name=server_name)
+    user_id = _ar_user_id(frappe.session.user)
+    _client().remove_user_mcp_server(user_id=user_id, server_name=server_name)
+    clear_user_prompt_catalog_cache(user_id)
     return {"success": True}
 
 
@@ -78,9 +81,9 @@ def set_connection_enabled(server_name: str, enabled: int) -> dict:
     _assert_chat_access()
     if not int(enabled):
         _assert_removable(server_name, "disabled")
-    _client().enable_mcp_server(
-        user_id=_ar_user_id(frappe.session.user), server_name=server_name, enabled=bool(int(enabled))
-    )
+    user_id = _ar_user_id(frappe.session.user)
+    _client().enable_mcp_server(user_id=user_id, server_name=server_name, enabled=bool(int(enabled)))
+    clear_user_prompt_catalog_cache(user_id)
     return {"success": True}
 
 
@@ -119,8 +122,9 @@ def add_connection(
                 RESERVED_MANAGED_NAME
             )
         )
-    return _client().add_user_mcp_server(
-        user_id=_ar_user_id(frappe.session.user),
+    user_id = _ar_user_id(frappe.session.user)
+    result = _client().add_user_mcp_server(
+        user_id=user_id,
         server_name=server_name,
         endpoint_url=endpoint_url,
         auth_type=auth_type,
@@ -128,6 +132,8 @@ def add_connection(
         api_key_header=api_key_header,
         transport_type="HTTP",
     )
+    clear_user_prompt_catalog_cache(user_id)
+    return result
 
 
 def _blank_to_none(value: str = None) -> str | None:
@@ -183,11 +189,11 @@ def commit_connect(handle: str, server_name: str) -> dict:
                 RESERVED_MANAGED_NAME
             )
         )
-    return _client().commit_mcp_connect(
-        handle=handle,
-        server_name=server_name,
-        user_id=_ar_user_id(frappe.session.user),
-    )
+    user_id = _ar_user_id(frappe.session.user)
+    result = _client().commit_mcp_connect(handle=handle, server_name=server_name, user_id=user_id)
+    # A new connection, or a reconnected one whose prompts AR could not list before.
+    clear_user_prompt_catalog_cache(user_id)
+    return result
 
 
 @frappe.whitelist(methods=["POST"])
@@ -198,13 +204,17 @@ def abandon_connect(handle: str) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-def begin_reauth(server_name: str) -> dict:
+def begin_reauth(server_name: str, client_id: str = None, client_secret: str = None) -> dict:
     """Re-authorize a connection that already exists.
 
     Distinct from ``begin_connect``: AR opens the session with ``reauth_target``
     pointing at this row, so ``commit_connect`` refreshes its credentials in
     place and returns it to ``Active`` instead of inserting a second row and
     failing the duplicate-name guard.
+
+    ``client_id``/``client_secret`` are the "use your own client" route, offered
+    when AR's payload says ``own_client_allowed``: they replace the connection's
+    client on commit.
     """
     _assert_chat_access()
     if server_name == RESERVED_MANAGED_NAME:
@@ -213,4 +223,9 @@ def begin_reauth(server_name: str) -> dict:
                 RESERVED_MANAGED_NAME
             )
         )
-    return _client().begin_mcp_reauth(server_name=server_name, user_id=_ar_user_id(frappe.session.user))
+    return _client().begin_mcp_reauth(
+        server_name=server_name,
+        user_id=_ar_user_id(frappe.session.user),
+        client_id=_blank_to_none(client_id),
+        client_secret=_blank_to_none(client_secret),
+    )

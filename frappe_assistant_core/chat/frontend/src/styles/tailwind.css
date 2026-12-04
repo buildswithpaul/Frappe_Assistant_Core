@@ -1,3 +1,7 @@
+/* Named, not left to the default: Tailwind 3.4 keeps the last @config it compiled in its plugin,
+   and frappe-ui.css names its own, so an unnamed stylesheet could build on frappe-ui's config. */
+@config "../../tailwind.config.js";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;

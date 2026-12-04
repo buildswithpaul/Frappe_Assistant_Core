@@ -16,3 +16,13 @@ export function __(text, args) {
 	}
 	return fill(text, args);
 }
+
+// Where an emphasised part goes in a sentence translated as a whole.
+export const MARK = "\u0001";
+
+/**
+ * Splits a translated sentence around MARK, giving [before, after] to render around the emphasised
+ * part. Call it on a literal `__("… {0} …", [MARK])` so the sentence stays one translation unit and
+ * Frappe's extractor, which only finds a literal `__(`, still sees it.
+ */
+export const splitAround = (translated) => translated.split(MARK);

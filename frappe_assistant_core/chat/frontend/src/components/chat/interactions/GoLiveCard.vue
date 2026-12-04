@@ -14,7 +14,8 @@
 		class="go-live-card"
 		:title="__('{0} changes go live', [blocks.length])"
 		:subtitle="__('Approving switches these on for the people they reach. Each one\'s code is one click away.')"
-		icon="golive"
+		:app="site"
+		:risk="risk"
 		:decided="allDecided"
 	>
 		<ul class="glc-list">
@@ -22,14 +23,15 @@
 				<div class="glc-row">
 					<span class="glc-text">{{ approvalHeadline(block) }}</span>
 					<span v-if="block.decision" class="glc-decision">{{ decisionLabel(block) }}</span>
-					<button
-						type="button"
+					<Button
 						class="glc-toggle"
+						variant="ghost"
+						size="sm"
 						:aria-expanded="isOpen(block.id)"
 						@click="toggle(block.id)"
 					>
 						{{ isOpen(block.id) ? __("Hide code") : __("Show code") }}
-					</button>
+					</Button>
 				</div>
 				<div v-if="isOpen(block.id)" class="glc-code">
 					<ApprovalDetails :block="block" @blocking="setBlocking(block.id, $event)" />
@@ -37,27 +39,28 @@
 			</li>
 		</ul>
 
-		<template #actions>
+		<template #actions-start>
 			<span v-if="allDecided" class="glc-status" role="status">
 				{{ submitting ? __("Submitting…") : __("Decided") }}
 			</span>
-			<template v-else>
-				<button type="button" class="glc-review" :disabled="submitting" @click="reviewing = true">
-					{{ __("Review each") }}
-				</button>
-				<span class="glc-spacer" aria-hidden="true"></span>
-				<button type="button" class="ql-btn ql-btn-reject" :disabled="submitting" @click="decideAll('reject')">
-					{{ __("Reject all") }}
-				</button>
-				<button
-					type="button"
-					class="ql-btn ql-btn-approve"
-					:disabled="submitting || blockingIds.size > 0"
-					@click="decideAll('approve')"
-				>
-					{{ __("Approve all") }}
-				</button>
-			</template>
+			<Button v-else class="glc-review" variant="ghost" size="sm" :disabled="submitting" @click="reviewing = true">
+				{{ __("Review each") }}
+			</Button>
+		</template>
+		<template v-if="!allDecided" #actions>
+			<Button class="ql-btn-reject" variant="subtle" :disabled="submitting" @click="decideAll('reject')">
+				{{ __("Reject all") }}
+			</Button>
+			<Button
+				class="ql-btn-approve"
+				variant="solid"
+				:class="{ 'is-destructive': destructive }"
+				:theme="destructive ? 'red' : 'gray'"
+				:disabled="submitting || blockingIds.size > 0"
+				@click="decideAll('approve')"
+			>
+				{{ __("Approve all") }}
+			</Button>
 		</template>
 	</InteractionShell>
 </template>
@@ -65,10 +68,13 @@
 <script setup>
 import { computed, ref } from "vue";
 import { __ } from "@/utils/i18n";
+import { Button } from "@/ui/fui";
 import InteractionCard from "../InteractionCard.vue";
 import ApprovalDetails from "./ApprovalDetails.vue";
 import InteractionShell from "./InteractionShell.vue";
+import { frameFor, setupRisk, siteApp } from "./approvalFrame";
 import { approvalHeadline } from "./approvalHeadline";
+import { useDecisionClaim } from "./useDecisionClaim";
 
 const props = defineProps({
 	// Waiting switch-on approvals on one message (see findGoLiveBatch), in the order AR asked.
@@ -84,6 +90,12 @@ const openIds = ref(new Set());
 const blockingIds = ref(new Set());
 
 const allDecided = computed(() => props.blocks.every((b) => b.decision));
+// One destructive change among them makes the primary the red one, as a single card's would be.
+const destructive = computed(() => props.blocks.some((block) => frameFor(block).destructive));
+
+// Switching customisation code on is a change to this site's setup.
+const site = siteApp();
+const risk = setupRisk();
 
 const RESPONSE = { approve: "approve", reject: "rejected" };
 
@@ -109,7 +121,9 @@ function toggle(id) {
 }
 
 // Each block goes through the ordinary per-card decision, so the store still sends one resume.
+const claimDecision = useDecisionClaim();
 function decideAll(choice) {
+	if (!claimDecision()) return;
 	for (const block of props.blocks) {
 		if (block.decision) continue;
 		const responses = (block.interrupts || []).map((i) => ({ interruptId: i.id, response: RESPONSE[choice] }));
@@ -162,40 +176,10 @@ function decisionLabel(block) {
 	margin-top: 6px;
 }
 
-.glc-toggle,
-.glc-review {
-	padding: 2px 4px;
-	font-family: inherit;
-	font-size: 12.5px;
-	color: var(--ql-accent);
-	background: none;
-	border: none;
-	text-decoration: underline;
-	text-underline-offset: 2px;
-	cursor: pointer;
-}
-
-.glc-toggle {
-	flex: none;
-}
-
-.glc-review:disabled {
-	opacity: 0.45;
-	cursor: not-allowed;
-}
-
-.glc-toggle:focus-visible,
-.glc-review:focus-visible {
-	outline: 2px solid var(--ql-accent);
-	outline-offset: 2px;
-}
-
-.glc-spacer {
-	flex: 1;
-}
-
 .glc-status {
 	font-size: 13px;
-	color: var(--ql-text-muted);
+	color: var(--ql-text-secondary);
 }
 </style>
+
+<style scoped src="./decisionButtons.css"></style>

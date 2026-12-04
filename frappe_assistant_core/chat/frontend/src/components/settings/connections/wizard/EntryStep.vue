@@ -1,14 +1,14 @@
 <template>
 	<form class="entry-step" @submit.prevent="submit">
 		<div class="entry-step__intro">
-			<h3 class="entry-step__title">Add a connection</h3>
+			<h3 class="entry-step__title" data-step-heading tabindex="-1">{{ __("Add a connection") }}</h3>
 			<p class="entry-step__lede">
-				Paste an MCP server's endpoint. We check it before anything is saved.
+				{{ __("Paste an MCP server's endpoint. We check it before anything is saved.") }}
 			</p>
 		</div>
 
 		<label class="entry-step__field">
-			<span class="entry-step__label">Endpoint URL</span>
+			<span class="entry-step__label">{{ __("Endpoint URL") }}</span>
 			<input
 				v-model="endpointUrl"
 				data-test="endpoint-url"
@@ -20,18 +20,19 @@
 		</label>
 
 		<p class="entry-step__hint">
-			Must be a Streamable HTTP MCP endpoint. SSE-only servers are not supported yet.
+			{{ __("Must be a Streamable HTTP MCP endpoint. SSE-only servers are not supported yet.") }}
 		</p>
 
 		<button type="submit" class="entry-step__submit" data-test="check" :disabled="busy">
 			<span v-if="busy" class="entry-step__spinner" aria-hidden="true"></span>
-			{{ busy ? "Checking…" : "Check this server" }}
+			{{ busy ? __("Checking…") : __("Check this server") }}
 		</button>
 	</form>
 </template>
 
 <script setup>
 import { ref } from "vue";
+import { __ } from "@/utils/i18n";
 
 const props = defineProps({
 	busy: { type: Boolean, default: false },

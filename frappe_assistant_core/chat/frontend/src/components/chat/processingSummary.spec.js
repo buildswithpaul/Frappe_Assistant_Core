@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { processingSummary } from "./processingSummary";
+import { processingSummary, processingStatus } from "./processingSummary";
 
 // The shape AR's delegate tool produces: one task in, one "— done" section out.
 const runningDelegate = {
@@ -132,5 +132,38 @@ describe("processingSummary with failed steps", () => {
 		const text = processingSummary([create({ status: "error", result: { error: "x".repeat(200) } })], false);
 		expect(text.length).toBeLessThan(120);
 		expect(text).toContain("…");
+	});
+});
+
+describe("processingSummary with declined steps", () => {
+	const tool = (id, extra) => ({ type: "tool_call", id, tool_name: "create_document", input: {}, status: "error", result: { success: false, error: "Rejected by user" }, ...extra });
+	// The person clicks Reject: recordInteractionDecision sets block.decision on the card whose id is the tool's id.
+	const rejected = (id) => ({ type: "interaction", id, interactionType: "approval", status: "rejected", decision: { resolution: "rejected" } });
+	const failedTool = tool("t2", { result: { success: false, error: "Name taken" } });
+
+	it("test_rejected_is_declined_not_failed", () => {
+		const blocks = [tool("t1"), rejected("t1")];
+		expect(processingSummary(blocks, false)).toBe("Used Create Document (1 declined)");
+		expect(processingStatus(blocks, false)).toBe("complete");
+	});
+
+	it("test_failed_and_declined_counted_apart", () => {
+		const blocks = [tool("t1"), rejected("t1"), failedTool];
+		expect(processingSummary(blocks, false)).toBe("Used Create Document (1 failed, 1 declined: Name taken)");
+		expect(processingStatus(blocks, false)).toBe("error");
+		expect(processingSummary([failedTool], false)).toBe("Used Create Document (1 failed: Name taken)");
+	});
+
+	it("counts an app's own refused confirmation as declined, not an allowed one", () => {
+		// AR relays the app's confirmation as a question card; a click sends back one of its two labels.
+		const card = (response) => ({
+			type: "interaction", id: "t1", interactionType: "single_select", ar_kind: "app_confirmation",
+			allow_label: "Allow once", deny_label: "Don't allow", status: "answered", decision: { resolution: "answered", response },
+		});
+		const denied = tool("t1", { result: [{ text: "The user chose not to allow this in Tally; nothing was done." }] });
+		expect(processingSummary([denied, card("Don't allow")], false)).toBe("Used Create Document (1 declined)");
+		expect(processingSummary([denied, card("Allow once")], false)).toBe(
+			"Used Create Document (1 failed: The user chose not to allow this in Tally; nothing was done.)",
+		);
 	});
 });

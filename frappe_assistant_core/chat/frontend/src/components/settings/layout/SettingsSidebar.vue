@@ -202,7 +202,7 @@ const visibleGroups = computed(() => {
 		to: "/settings/routing", label: "Model routing", icon: RoutingIcon,
 	});
 	personalItems.push({
-		to: "/settings/connections", label: "Connections", icon: ConnectionsIcon,
+		to: "/connections", label: "Connections", icon: ConnectionsIcon,
 	});
 	groups.push({ id: "personal", label: "Personal", items: personalItems });
 

@@ -14,6 +14,7 @@ vi.mock("@/api/client", () => ({
 
 import GoLiveCard from "./GoLiveCard.vue";
 import ApprovalDetails from "./ApprovalDetails.vue";
+import { Button } from "@/ui/fui";
 
 const serverScript = (id, name) => ({
 	type: "interaction",
@@ -139,5 +140,33 @@ describe("GoLiveCard", () => {
 		await wrapper.setProps({ blocks: [...blocks] });
 		expect(wrapper.findAll(".glc-decision").map((d) => d.text())).toEqual(["Approved", "Rejected"]);
 		expect(wrapper.find(".glc-status").text()).toBe("Decided");
+	});
+
+	it("its decision buttons are frappe-ui Buttons carrying the hook classes", () => {
+		const wrapper = mountCard();
+		const approve = wrapper.findAllComponents(Button).find((b) => b.classes().includes("ql-btn-approve"));
+		const reject = wrapper.findAllComponents(Button).find((b) => b.classes().includes("ql-btn-reject"));
+		expect(approve.element.tagName).toBe("BUTTON");
+		expect(approve.props("variant")).toBe("solid");
+		expect(approve.props("theme")).toBe("gray");
+		expect(reject.props("variant")).toBe("subtle");
+		expect(wrapper.findAllComponents(Button).filter((b) => b.classes().includes("glc-toggle"))).toHaveLength(2);
+	});
+
+	it("approve all is red when one change deletes", async () => {
+		const gone = { ...serverScript("c", "Gone"), tool_name: "delete_document", input: { doctype: "Server Script", name: "Gone" } };
+		const wrapper = mountCard([serverScript("a", "Alpha"), gone]);
+		const approve = wrapper.findAllComponents(Button).find((b) => b.classes().includes("ql-btn-approve"));
+		expect(approve.props("theme")).toBe("red");
+		expect(approve.classes()).toContain("is-destructive");
+	});
+
+	it("a double click on approve all emits once per block", async () => {
+		const wrapper = mountCard();
+		const approve = wrapper.find(".ql-btn-approve");
+		approve.element.click();
+		approve.element.click();
+		await wrapper.vm.$nextTick();
+		expect(wrapper.emitted("approve")).toHaveLength(2);
 	});
 });

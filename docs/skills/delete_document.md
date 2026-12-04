@@ -30,6 +30,8 @@ The `delete_document` tool permanently removes a Frappe document. This action is
 
 ## Deleting many records
 
+For one record send only `name`. Fields left empty (`names: []`, `""`, `null`) count as not sent, and `names: [name]` with the same `name` is one record. A `name` and a `names` that really differ are refused: "Pass 'name' for one record or 'names' for several; omit the other."
+
 ```json
 {"doctype": "ToDo", "names": ["abc123", "def456"]}
 ```

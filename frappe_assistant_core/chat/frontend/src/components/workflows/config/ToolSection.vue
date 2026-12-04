@@ -53,7 +53,7 @@
 			<li v-for="(f, i) in shownFailures" :key="`${f.server}-${i}`">
 				<template v-if="f.needsReconnect">
 					{{ __("Reconnect {0} — its sign-in expired.", [f.server]) }}
-					<RouterLink to="/settings/connections">{{ __("Open Settings → Connections") }}</RouterLink>
+					<RouterLink to="/connections">{{ __("Open Connections") }}</RouterLink>
 				</template>
 				<template v-else>{{ failureText(f) }}</template>
 			</li>
@@ -104,10 +104,10 @@
 			</button>
 			<RouterLink
 				v-else-if="emptyState.action === 'connect'"
-				to="/settings/connections"
+				to="/connections"
 				class="empty-action"
 			>
-				{{ __("Open Settings → Connections") }}
+				{{ __("Open Connections") }}
 			</RouterLink>
 			<p v-if="reconnectError" class="empty-error">{{ reconnectError }}</p>
 		</div>

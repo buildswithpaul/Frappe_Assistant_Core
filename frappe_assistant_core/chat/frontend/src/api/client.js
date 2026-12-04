@@ -37,6 +37,7 @@ import { suggestions } from "./domains/suggestions";
 import { home } from "./domains/home";
 import { imports } from "./domains/imports";
 import { feedback } from "./domains/feedback";
+import { records } from "./domains/records";
 import { support } from "./domains/support";
 import { templates } from "./domains/templates";
 import { tools } from "./domains/tools";
@@ -46,6 +47,7 @@ import { workflows } from "./domains/workflows";
 
 export const api = {
 	approvalMode,
+	records,
 	// Low-level escape hatches for callers that need to hit an arbitrary
 	// whitelisted endpoint without going through a domain helper.
 	call: baseCall,

@@ -2,6 +2,8 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { describe, it, expect } from "vitest";
 
 import QuestionCard from "@/components/chat/interactions/QuestionCard.vue";
+import { Button, Checkbox, TextInput } from "@/ui/fui";
+import { FUI_SCOPE } from "@/constants/frappeUiScope";
 
 const singleSelectBlock = {
 	question: 'Which dates did you mean by "25-26"?',
@@ -147,5 +149,106 @@ describe("QuestionCard confirm inside a group", () => {
 		expect(yes.classes()).not.toContain("ql-btn-approve");
 		await yes.trigger("click");
 		expect(yes.classes()).toContain("selected");
+	});
+});
+
+describe("QuestionCard on frappe-ui", () => {
+	it("renders option pills as Buttons: picked is solid and pressed, the rest subtle", async () => {
+		const wrapper = mountSingleSelect();
+		const pills = () =>
+			wrapper.findAllComponents(Button).filter((b) => b.classes().includes("pill") && !b.classes().includes("pill-custom"));
+		expect(pills()).toHaveLength(3);
+		for (const pill of pills()) {
+			expect(pill.props("variant")).toBe("subtle");
+		}
+		await pills()[0].trigger("click");
+		expect(pills()[0].props("variant")).toBe("solid");
+		expect(pills()[0].attributes("aria-pressed")).toBe("true");
+		expect(pills()[1].props("variant")).toBe("subtle");
+		expect(pills()[1].attributes("aria-pressed")).toBe("false");
+	});
+
+	it("uses frappe-ui Checkboxes for multi_select, toggled by the native input", async () => {
+		const block = { question: "Pick", options: ["Amount", "Date"] };
+		const wrapper = mount(QuestionCard, { props: { block, interactionType: "multi_select" } });
+		expect(wrapper.findAllComponents(Checkbox)).toHaveLength(2);
+		await wrapper.find('input[value="Amount"]').setValue(true);
+		await wrapper.find('input[value="Date"]').setValue(true);
+		await wrapper.find(".submit-btn").trigger("click");
+		expect(wrapper.emitted("respond")[0]).toEqual([["Amount", "Date"]]);
+	});
+
+	it("uses a frappe-ui TextInput for text_input, keeping initialAnswer and Enter to send", async () => {
+		const wrapper = mount(QuestionCard, {
+			props: { block: { question: "Name?" }, interactionType: "text_input", initialAnswer: "Acme" },
+		});
+		expect(wrapper.findComponent(TextInput).exists()).toBe(true);
+		const input = wrapper.find(".text-input-row input");
+		expect(input.element.value).toBe("Acme");
+		await input.setValue("Globex");
+		await input.trigger("keydown.enter");
+		expect(wrapper.emitted("respond")).toEqual([["Globex"]]);
+	});
+
+	it("focuses the free-text input when the escape hatch opens", async () => {
+		const wrapper = mount(QuestionCard, {
+			props: { block: singleSelectBlock, interactionType: "single_select" },
+			attachTo: document.body,
+		});
+		await wrapper.find(".pill-custom").trigger("click");
+		await flushPromises();
+		expect(document.activeElement).toBe(wrapper.find(".custom-input-row input").element);
+		wrapper.unmount();
+	});
+
+	it("emits once when a pill is clicked twice in the same tick", async () => {
+		const wrapper = mountSingleSelect();
+		const pill = wrapper.findAll(".pill")[0];
+		pill.element.click();
+		pill.element.click();
+		await flushPromises();
+		expect(wrapper.emitted("respond")).toHaveLength(1);
+	});
+
+	it("emits once when Send is clicked twice in the same tick", async () => {
+		const wrapper = mount(QuestionCard, { props: { block: { question: "Name?" }, interactionType: "text_input" } });
+		await wrapper.find(".text-input-row input").setValue("Acme");
+		const send = wrapper.find(".text-input-row button");
+		send.element.click();
+		send.element.click();
+		await flushPromises();
+		expect(wrapper.emitted("respond")).toHaveLength(1);
+	});
+
+	it("keeps the approve hook on both Send buttons, for QA and film drivers", async () => {
+		const text = mount(QuestionCard, { props: { block: { question: "Name?" }, interactionType: "text_input" } });
+		expect(text.find(".text-input-row button.ql-btn-approve").exists()).toBe(true);
+		const single = mountSingleSelect();
+		await single.find(".pill-custom").trigger("click");
+		await flushPromises();
+		expect(single.find(".custom-input-row button.ql-btn-approve").exists()).toBe(true);
+	});
+});
+
+// InteractionCard renders QuestionCard with no InteractionShell around it, so the card's own root has
+// to carry the scope frappe-ui's styles are confined to, or its Buttons and inputs show unstyled.
+describe("QuestionCard inside the frappe-ui scope", () => {
+	it.each(["single_select", "multi_select", "confirm", "text_input"])("scopes the %s card's root", (interactionType) => {
+		const block = { question: "Pick", options: ["Amount", "Date"] };
+		const wrapper = mount(QuestionCard, { props: { block, interactionType } });
+		expect(wrapper.find(".question-block").classes()).toContain(FUI_SCOPE);
+	});
+});
+
+describe("QuestionCard's write-your-own pill", () => {
+	// It must not pass for one of the canned answers: a dashed outline and a pencil set it apart.
+	it("is an outline Button with a pencil before its label", () => {
+		const wrapper = mountSingleSelect();
+		const custom = wrapper.findAllComponents(Button).find((b) => b.classes().includes("pill-custom"));
+		expect(custom.props("variant")).toBe("outline");
+		const icon = custom.find("svg.pill-custom-icon");
+		expect(icon.exists()).toBe(true);
+		expect(icon.attributes("aria-hidden")).toBe("true");
+		expect(custom.text()).toBe("Type a different answer");
 	});
 });

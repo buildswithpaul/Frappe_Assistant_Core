@@ -3,12 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Approval card harness (dev only)</title>
+  <title>Card harness (dev only)</title>
   <!--
-    Dev-only page: renders the real ApprovalCard with fixed blocks, so the card can be checked
+    Dev-only page: renders the real interaction cards with fixed blocks, so they can be checked
     without FAC Cloud. Not an input of `npm run build`; it never ships. Start it with
-      npx vite --config dev/vite.config.js --host 0.0.0.0 --port 5179
-    from chat/frontend, then open http://localhost:5179/dev/approval-card.html
+      npx vite --config dev/vite.config.js --host 127.0.0.1 --port 5179
+    from chat/frontend, then open http://127.0.0.1:5179/dev/approval-card.html
+    Options (see approval-card.js): ?set=cards|records &mode=spa|widget &theme=light|dark|contrast
+    Widget mode reads the built widget sheet: run `npm run build:widget` first.
   -->
 </head>
 <body>

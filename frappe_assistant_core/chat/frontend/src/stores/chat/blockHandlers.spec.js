@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { ref } from "vue";
 import { INTERNAL_TOOLS, createBlockHandlers } from "./blockHandlers";
 
@@ -42,6 +42,59 @@ describe("handleToolCallSteps", () => {
 	it("ignores steps that are not a list, or that are for a call it does not have", () => {
 		expect("steps" in scriptBlock({ steps: "none" })).toBe(false);
 		expect("steps" in scriptBlock({ tool_id: "tu-other", steps })).toBe(false);
+	});
+});
+
+describe("handleApprovalRequired", () => {
+	const approvalEvent = (reason) => ({
+		tool_id: "tu-9",
+		tool_name: "gmail_send_message",
+		input: { to: ["a@x.com"] },
+		interrupts: [{ id: "i-9", reason: { type: "approval", ...reason } }],
+	});
+
+	it("keeps AR's app, app tool, required fields and kind on the card", () => {
+		const msgs = [{ role: "assistant", isStreaming: true, blocks: [], _requestId: "req-1" }];
+		makeHandlers(msgs).handleApprovalRequired(
+			approvalEvent({ app: "Gmail", app_tool: "send_message", required: ["to"], ar_kind: "app_confirmation" }),
+		);
+		expect(msgs[0].blocks[0]).toMatchObject({
+			app: "Gmail",
+			app_tool: "send_message",
+			required: ["to"],
+			ar_kind: "app_confirmation",
+		});
+	});
+
+	it("keeps the allow and deny labels AR sent, and null when it sent none", () => {
+		const msgs = [{ role: "assistant", isStreaming: true, blocks: [], _requestId: "req-1" }];
+		const handlers = makeHandlers(msgs);
+		handlers.handleApprovalRequired(approvalEvent({ allow_label: "Autoriser une fois", deny_label: "Ne pas autoriser" }));
+		expect(msgs[0].blocks[0]).toMatchObject({ allow_label: "Autoriser une fois", deny_label: "Ne pas autoriser" });
+
+		const older = [{ role: "assistant", isStreaming: true, blocks: [], _requestId: "req-1" }];
+		makeHandlers(older).handleApprovalRequired(approvalEvent({}));
+		expect(older[0].blocks[0]).toMatchObject({ allow_label: null, deny_label: null });
+	});
+
+	it("keeps an https app icon on the card and drops any other scheme", () => {
+		// AR sends app_icon in a connected app's approval reason; the server's stored block carries it at
+		// the top level, so the live card is lifted to the same shape.
+		const lift = (appIcon) => {
+			const msgs = [{ role: "assistant", isStreaming: true, blocks: [], _requestId: "req-1" }];
+			makeHandlers(msgs).handleApprovalRequired(approvalEvent({ app: "Gmail", app_icon: appIcon }));
+			return msgs[0].blocks[0].app_icon;
+		};
+		expect(lift("https://cdn.example.com/gmail.svg")).toBe("https://cdn.example.com/gmail.svg");
+		expect(lift("http://cdn.example.com/gmail.svg")).toBeNull();
+		expect(lift("javascript:alert(1)")).toBeNull();
+		expect(lift(undefined)).toBeNull();
+	});
+
+	it("leaves them empty when an older AR sends none", () => {
+		const msgs = [{ role: "assistant", isStreaming: true, blocks: [], _requestId: "req-1" }];
+		makeHandlers(msgs).handleApprovalRequired(approvalEvent({}));
+		expect(msgs[0].blocks[0]).toMatchObject({ app: null, app_tool: null, required: [], ar_kind: null });
 	});
 });
 
@@ -190,5 +243,19 @@ describe("recordInteractionDecision with don't-ask-again", () => {
 			{ interruptId: "i-a", response: "trust" },
 			{ interruptId: "i-b", response: "rejected" },
 		]);
+	});
+});
+
+describe("handleToolCancelled", () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	it("words a cancel that carries no message through the page's translator", () => {
+		// Production: the page defines window.__ when a translation dictionary is loaded.
+		vi.stubGlobal("__", (text) => `«${text}»`);
+		const msgs = [{ role: "assistant", isStreaming: true, blocks: [], _requestId: "req-1" }];
+		const handlers = makeHandlers(msgs);
+		handlers.handleToolCallStart({ tool_id: "tu-1", tool_name: "run_script", input: {} });
+		handlers.handleToolCancelled({ tool_id: "tu-1" });
+		expect(msgs[0].blocks.find((b) => b.id === "tu-1").result.message).toBe("«Tool execution was cancelled»");
 	});
 });

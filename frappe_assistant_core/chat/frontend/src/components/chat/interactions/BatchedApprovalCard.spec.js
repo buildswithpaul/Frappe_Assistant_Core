@@ -17,6 +17,7 @@ vi.mock("@/api/client", () => ({
 }));
 
 import BatchedApprovalCard from "./BatchedApprovalCard.vue";
+import { Button } from "@/ui/fui";
 import { useChatStore } from "@/stores/chatStore";
 import { resolutionFor } from "@/stores/chat/interactionRegime";
 
@@ -113,5 +114,36 @@ describe("BatchedApprovalCard", () => {
 		store.messages[0].blocks[0].decision = { resolution: "rejected", responses: [{ interruptId: "i-a", response: "rejected" }] };
 		await button(wrapper, "Approve all").trigger("click");
 		expect(wrapper.emitted("approve")).toEqual([["b", [{ interruptId: "i-b", response: "approve" }]]]);
+	});
+
+	it("its decision buttons are frappe-ui Buttons carrying the hook classes", () => {
+		const wrapper = mountBatch();
+		const approve = wrapper.findAllComponents(Button).find((b) => b.classes().includes("ql-btn-approve"));
+		const reject = wrapper.findAllComponents(Button).find((b) => b.classes().includes("ql-btn-reject"));
+		expect(approve.element.tagName).toBe("BUTTON");
+		expect(approve.props("variant")).toBe("solid");
+		expect(approve.props("theme")).toBe("gray");
+		expect(reject.props("variant")).toBe("subtle");
+		expect(button(wrapper, "Review each").classes()).toContain("bac-review");
+	});
+
+	it("approve all is red when one write deletes", () => {
+		const wrapper = mountBatch();
+		const blocks = [...wrapper.props("blocks"), { ...r2Card("c", "Gone"), tool_name: "delete_document", input: { doctype: "Note", name: "N-1" } }];
+		return wrapper.setProps({ blocks }).then(() => {
+			const approve = wrapper.findAllComponents(Button).find((b) => b.classes().includes("ql-btn-approve"));
+			expect(approve.props("theme")).toBe("red");
+			expect(approve.classes()).toContain("is-destructive");
+		});
+	});
+
+	it("a double click on approve all decides once", async () => {
+		const wrapper = mountBatch();
+		const approve = wrapper.find(".ql-btn-approve");
+		approve.element.click();
+		approve.element.click();
+		await flushPromises();
+		expect(wrapper.emitted("approve")).toHaveLength(2);
+		expect(resumeCalls()).toHaveLength(1);
 	});
 });

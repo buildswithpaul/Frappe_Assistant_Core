@@ -20,6 +20,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        frappe-branch: [version-15, version-16]
+        # Three runners share the suite (see .github/scripts/run_test_shard.py); change both
+        # this list and the "3" passed in Run Tests together.
+        shard: [1, 2, 3]
         include:
           - frappe-branch: version-15
             python-version: '3.12'
@@ -27,10 +31,10 @@ jobs:
           - frappe-branch: version-16
             python-version: '3.14'
             node-version: 24
-    name: Server (${{ matrix.frappe-branch }})
-    # The data-migration tests import into ERPNext for real: they take most of the run, and
-    # version-15 passed 60 minutes on the 3.4.0 release PR.
-    timeout-minutes: 90
+    name: Server (${{ matrix.frappe-branch }}, ${{ matrix.shard }}/3)
+    # One shard is about a third of the suite: ~20 minutes of tests on version-15, which ran
+    # 57 minutes as a single job on the 3.4.1 work.
+    timeout-minutes: 45
 
     services:
       redis-cache:
@@ -132,13 +136,13 @@ jobs:
             \"language\": \"English\", \"country\": \"India\", \"timezone\": \"Asia/Kolkata\", \"currency\": \"INR\",
             \"company_name\": \"FAC Test India\", \"company_abbr\": \"FTI\", \"chart_of_accounts\": \"Standard\",
             \"fy_start_date\": \"$year-04-01\", \"fy_end_date\": \"$((year + 1))-03-31\", \"setup_demo\": 0,
-            \"full_name\": \"Test Admin\", \"email\": \"admin@example.com\", \"domains\": [\"Manufacturing\"]}}"
+            \"full_name\": \"Test Admin\", \"email\": \"ci-admin@example.com\", \"domains\": [\"Manufacturing\"]}}"
 
       - name: Run Tests
         working-directory: /home/runner/frappe-bench
         run: |
           bench --site test_site set-config allow_tests true
-          bench --site test_site run-tests --app frappe_assistant_core
+          cd sites && ../env/bin/python $GITHUB_WORKSPACE/.github/scripts/run_test_shard.py test_site frappe_assistant_core ${{ matrix.shard }} 3
         env:
           TYPE: server
 
@@ -147,8 +151,12 @@ jobs:
   # The other jobs don't change.
   india-compliance:
     runs-on: ubuntu-latest
-    name: Server with India Compliance (version-16)
-    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    name: Server with India Compliance (version-16, ${{ matrix.shard }}/3)
+    timeout-minutes: 45
 
     services:
       redis-cache:
@@ -224,7 +232,7 @@ jobs:
             \"language\": \"English\", \"country\": \"India\", \"timezone\": \"Asia/Kolkata\", \"currency\": \"INR\",
             \"company_name\": \"FAC Test India\", \"company_abbr\": \"FTI\", \"chart_of_accounts\": \"Standard\",
             \"fy_start_date\": \"$year-04-01\", \"fy_end_date\": \"$((year + 1))-03-31\", \"setup_demo\": 0,
-            \"full_name\": \"Test Admin\", \"email\": \"admin@example.com\", \"domains\": [\"Manufacturing\"]}}"
+            \"full_name\": \"Test Admin\", \"email\": \"ci-admin@example.com\", \"domains\": [\"Manufacturing\"]}}"
 
       - name: Check India Compliance is installed
         working-directory: /home/runner/frappe-bench
@@ -235,7 +243,7 @@ jobs:
         working-directory: /home/runner/frappe-bench
         run: |
           bench --site test_site set-config allow_tests true
-          bench --site test_site run-tests --app frappe_assistant_core
+          cd sites && ../env/bin/python $GITHUB_WORKSPACE/.github/scripts/run_test_shard.py test_site frappe_assistant_core ${{ matrix.shard }} 3
         env:
           TYPE: server
 

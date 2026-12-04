@@ -3,9 +3,9 @@ import { describeCondition, isConditionKey } from "./conditions";
 
 describe("describeCondition", () => {
 	it("reads a comparison with a number", () => {
-		expect(describeCondition("eval:doc.base_grand_total > 100000")).toBe("when Base Grand Total is over 100000");
+		expect(describeCondition("eval:doc.base_grand_total > 100000")).toBe("when Base grand total is over 100000");
 		expect(describeCondition("eval:doc.qty < 5")).toBe("when Qty is under 5");
-		expect(describeCondition("eval:doc.discount_amount >= 10.5")).toBe("when Discount Amount is at least 10.5");
+		expect(describeCondition("eval:doc.discount_amount >= 10.5")).toBe("when Discount amount is at least 10.5");
 		expect(describeCondition("eval:doc.qty <= 5")).toBe("when Qty is at most 5");
 	});
 
@@ -29,7 +29,7 @@ describe("describeCondition", () => {
 	});
 
 	it("reads a bare field as set", () => {
-		expect(describeCondition("eval:doc.customer_po")).toBe("when Customer Po is set");
+		expect(describeCondition("eval:doc.customer_po")).toBe("when Customer PO is set");
 	});
 
 	it("never guesses at anything else", () => {

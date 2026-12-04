@@ -1,270 +1,264 @@
 <template>
 	<div
 		class="connection-row"
-		:class="{ 'needs-attention': needsAttention, 'is-managed': connection.managed }"
+		:class="{
+			'needs-attention': needsAttention,
+			'has-fix': showFix,
+			'is-managed': connection.managed,
+			'is-compact': compact,
+		}"
 		data-test="connection-card"
+		@click="openRow"
 	>
-		<div class="connection-row__body">
+		<ConnectorLogo
+			class="connection-row__logo"
+			:icon="logo"
+			:fallback-icon="fallbackIcon"
+			:title="connection.server_name"
+			:size="compact ? 32 : 40"
+		/>
+
+		<div class="connection-row__text">
 			<div class="connection-row__identity">
-				<h3 class="connection-row__name">{{ connection.server_name }}</h3>
+				<h3 class="connection-row__name">
+					<!-- The row's click opens the detail page for the mouse; this button is
+					     the same action for the keyboard and for assistive tech. -->
+					<button type="button" class="connection-row__open" data-test="open">
+						{{ connection.server_name }}
+					</button>
+				</h3>
 				<span v-if="connection.managed" class="connection-row__pill" data-test="always-on">
-					Always on
+					{{ __("Always on") }}
 				</span>
+				<Badge :theme="statusTheme" size="sm" class="connection-row__status" :class="badgeClass" data-test="status">
+					<template #prefix><span class="connection-row__dot" aria-hidden="true" /></template>
+					{{ statusLabel }}
+				</Badge>
 			</div>
 
-			<p class="connection-row__meta">
-				<span class="connection-row__host" :title="connection.endpoint_url">{{ host }}</span>
-				<span class="connection-row__sep" aria-hidden="true"></span>
-				<span class="connection-row__status" :class="badgeClass" data-test="status">
-					<span class="connection-row__dot" aria-hidden="true"></span>{{ statusLabel }}
+			<!-- A connection that needs the person says why, in place of its details. -->
+			<p v-if="needsAttention" class="connection-row__attention" data-test="attention">{{ attentionText }}</p>
+			<p v-else class="connection-row__meta">
+				<span v-if="!compact" class="connection-row__host" :title="connection.endpoint_url">{{ host }}</span>
+				<span v-if="compact && toolCountLabel" data-test="tool-count">{{ toolCountLabel }}</span>
+				<span v-if="showCounts && !compact" class="connection-row__counts" data-test="counts">
+					<span v-if="!measuredCounts.length">{{ __("not measured yet") }}</span>
+					<span v-for="item in measuredCounts" v-else :key="item.key">{{ item.label }}</span>
 				</span>
-				<template v-if="hiddenCount">
-					<span class="connection-row__sep" aria-hidden="true"></span>
-					<span>{{ hiddenCount }} {{ hiddenCount === 1 ? "tool" : "tools" }} hidden</span>
-				</template>
+				<span v-if="hiddenLabel">{{ hiddenLabel }}</span>
 			</p>
-
-			<!-- Test and Tools come last in source so they land on the right edge
-			     of every row and form one aligned column down the ledger. The
-			     actions that change a connection rather than inspect it sit
-			     inboard and quieter — Remove is not a peer of Test. -->
-			<div class="connection-row__actions">
-				<template v-if="!connection.managed">
-					<button
-						type="button"
-						class="connection-row__link"
-						data-test="toggle"
-						:disabled="busy"
-						@click="$emit('toggle', connection.server_name)"
-					>
-						{{ isEnabled ? "Disable" : "Enable" }}
-					</button>
-					<!-- Only the hand-entered kinds have anything left to edit. A
-					     wizard-built connection discovered its own authentication
-					     and its tokens belong to the endpoint that issued them, so
-					     the old form could only offer to break it. Tools and
-					     Reconnect cover everything it can legitimately change. -->
-					<button
-						v-if="isHandEntered"
-						type="button"
-						class="connection-row__link"
-						data-test="edit"
-						:disabled="busy"
-						@click="$emit('edit', connection.server_name)"
-					>
-						Edit
-					</button>
-					<button
-						type="button"
-						class="connection-row__link connection-row__link--danger"
-						data-test="remove"
-						:disabled="busy"
-						@click="$emit('remove', connection.server_name)"
-					>
-						Remove
-					</button>
-					<span class="connection-row__divider" aria-hidden="true"></span>
-				</template>
-
-				<button
-					type="button"
-					class="connection-row__action"
-					data-test="test"
-					:disabled="busy"
-					@click="$emit('test', connection.server_name)"
-				>
-					Test
-				</button>
-				<button
-					type="button"
-					class="connection-row__action"
-					data-test="tools"
-					:disabled="busy"
-					@click="$emit('tools', connection.server_name)"
-				>
-					Tools
-				</button>
-			</div>
 		</div>
 
-		<!-- A connection that needs the user is the one thing on this page worth
-		     raising your voice about. Everything healthy stays quiet so this
-		     reads instantly. -->
-		<div v-if="needsAttention" class="connection-row__attention">
-			<p class="connection-row__attention-text">{{ attentionText }}</p>
-			<button
-				v-if="needsReauth"
-				type="button"
-				class="connection-row__reconnect"
-				data-test="reconnect"
-				:disabled="busy"
-				@click="$emit('reconnect', connection.server_name)"
-			>
-				Reconnect
-			</button>
-		</div>
+		<ConnectionRowActions
+			:connection="connection"
+			:enabled="isEnabled"
+			:hand-entered="isHandEntered"
+			:show-fix="showFix"
+			:busy="busy"
+			@action="(key) => emit(key, connection.server_name)"
+		/>
 	</div>
 </template>
 
 <script setup>
 import { computed } from "vue";
+import { Badge } from "frappe-ui";
+import { __ } from "@/utils/i18n";
+import { getSiteLogo } from "@/utils/siteLogo";
+import ConnectorLogo from "./catalog/ConnectorLogo.vue";
+import ConnectionRowActions from "./ConnectionRowActions.vue";
+import { capabilityCounts, hasCountFields } from "./detail/capabilityCounts";
+import {
+	endpointHost,
+	isEnabled as connectionEnabled,
+	needsAttention as connectionNeedsAttention,
+	needsReauth as connectionNeedsReauth,
+	statusClass,
+	statusLabel as connectionStatusLabel,
+} from "./detail/connectionStatus";
 
 const props = defineProps({
 	connection: { type: Object, required: true },
+	// The row's app logo and its connector's behind it (connectorGroups.rowLogo); with neither,
+	// the letter of the name.
+	icon: { type: String, default: null },
+	fallbackIcon: { type: String, default: null },
+	// Inside a connector group: a smaller logo, no hostname, a tool count, and the group's header
+	// holds the sign-in fix.
+	compact: { type: Boolean, default: false },
 	busy: { type: Boolean, default: false },
 });
 
-defineEmits(["test", "toggle", "remove", "edit", "tools", "reconnect"]);
+const emit = defineEmits(["open", "test", "toggle", "remove", "edit", "reconnect"]);
 
-const isEnabled = computed(() => props.connection.enabled !== false);
+// Selecting the host or a count to copy it ends in a click on the row; that is
+// not a request to leave the page.
+function openRow() {
+	if (window.getSelection?.()?.toString()) return;
+	emit("open", props.connection.server_name);
+}
 
-// The edit form predates the wizard: it asks for an endpoint and an
-// authentication type, which are exactly the two things a wizard-built
-// connection must not have re-typed by hand. Its auth_type is not even among
-// the form's options, so the field renders blank and one careless save would
-// strand the stored tokens. Offer it only for connections that were typed in.
-const isHandEntered = computed(() =>
-	["None", "APIKey"].includes(props.connection.auth_type)
+// The managed row is this site itself: its logo is the site's own, not a catalog connector's.
+const logo = computed(() => (props.connection.managed ? getSiteLogo() : props.icon));
+
+const isEnabled = computed(() => connectionEnabled(props.connection));
+
+// The edit form asks for an endpoint and an authentication type, which are exactly
+// what a wizard-built connection must not have re-typed by hand (its auth_type is
+// not among the form's options, so one save would strand the stored tokens).
+// AR also refuses endpoint and auth edits on a catalog connector's rows.
+const isHandEntered = computed(
+	() => !props.connection.connector && ["None", "APIKey"].includes(props.connection.auth_type)
 );
 
-// AR sets this status when a refresh fails: the stored tokens are gone and
-// only a fresh interactive authorization can restore the connection. Never the
-// managed row — it keeps its own Frappe OAuth path and refreshes itself, so
-// sending the user into a reconnect there offers a fix to a problem they
-// cannot have and AR would refuse the reserved name anyway.
-const needsReauth = computed(
-	() => props.connection.status === "Token Expired" && !props.connection.managed
-);
+const needsReauth = computed(() => connectionNeedsReauth(props.connection));
+// Inside a connector group the header holds the one fix for the shared sign-in.
+const showFix = computed(() => needsReauth.value && !props.compact);
 
-// Only raise the strip when the user can act. A managed row that reports an
-// expired token recovers on its own; the status dot already says so.
-const needsAttention = computed(
-	() => needsReauth.value || props.connection.status === "Error"
-);
+// Only raise the row when the person can act. A managed row that reports an
+// expired token recovers on its own; the status badge already says so.
+const needsAttention = computed(() => connectionNeedsAttention(props.connection));
 
 const attentionText = computed(() => {
 	if (needsReauth.value) {
-		return "This connection's access has expired. Reconnect to restore it.";
+		return __("This connection's sign-in has expired. Sign in again to restore it.");
 	}
-	return props.connection.error_message || "This connection is unreachable.";
+	return props.connection.error_message || __("This connection is unreachable.");
 });
 
-// The address matters, but as an identity cue rather than a string to read —
-// the full URL is on the title attribute for anyone who wants it.
-const host = computed(() => {
-	const url = props.connection.endpoint_url;
-	if (!url) return "No endpoint set";
-	try {
-		return new URL(url).host;
-	} catch {
-		return url;
-	}
+const host = computed(() => endpointHost(props.connection));
+
+// An older AR sends no count fields at all: say nothing rather than guess.
+const showCounts = computed(() => hasCountFields(props.connection));
+
+// A measured zero is noise on a row. "Not measured yet" stands alone when AR has
+// measured nothing, and is never rendered as a zero.
+const measuredCounts = computed(() =>
+	capabilityCounts(props.connection).filter(
+		(item) => item.count !== null && (item.count > 0 || item.key === "tools")
+	)
+);
+
+const toolCountLabel = computed(() => {
+	const count = props.connection.tool_count;
+	if (count == null) return "";
+	return count === 1 ? __("1 tool") : __("{0} tools", [count]);
 });
 
-const hiddenCount = computed(() => (props.connection.blocked_tools || []).length);
-
-const statusLabel = computed(() => {
-	if (!isEnabled.value) return "Off";
-	if (props.connection.status === "Active") return "Connected";
-	if (props.connection.status === "Token Expired") return "Access expired";
-	return props.connection.status || "Unknown";
+const hiddenLabel = computed(() => {
+	const count = (props.connection.blocked_tools || []).length;
+	if (!count) return "";
+	return count === 1 ? __("1 tool hidden") : __("{0} tools hidden", [count]);
 });
 
-const badgeClass = computed(() => {
-	if (!isEnabled.value) return "is-neutral";
-	if (props.connection.status === "Active") return "is-active";
-	if (props.connection.status === "Error") return "is-error";
-	if (props.connection.status === "Token Expired") return "is-token-expired";
-	return "is-neutral";
-});
+const STATUS_THEMES = { "is-active": "green", "is-error": "red", "is-token-expired": "amber" };
+const statusLabel = computed(() => connectionStatusLabel(props.connection));
+const badgeClass = computed(() => statusClass(props.connection));
+const statusTheme = computed(() => STATUS_THEMES[badgeClass.value] || "gray");
 </script>
 
 <style scoped>
+/* A card of its own on the list; inside a connector group, a row under the group's header. */
 .connection-row {
+	display: flex;
+	align-items: center;
+	gap: var(--ql-space-3);
+	padding: var(--ql-space-4);
+	border: 1px solid var(--ql-border);
+	border-radius: 14px;
 	background: var(--ql-surface);
+	cursor: pointer;
+	transition: background-color 0.15s ease;
 }
 
-/* The ERP itself, not a tool anyone chose to add — seated rather than raised so
-   it reads as part of the furniture. */
+.connection-row.is-compact {
+	padding: 12px var(--ql-space-4);
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+}
+
+.connection-row.is-compact:hover {
+	background: var(--ql-subtle);
+}
+
+/* The ERP itself, not a tool anyone chose to add: seated rather than raised. */
 .connection-row.is-managed {
 	background: var(--ql-subtle);
 }
 
-.connection-row__body {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto;
-	grid-template-areas:
-		"identity actions"
-		"meta     actions";
-	align-items: center;
-	gap: 3px var(--ql-space-6);
-	padding: var(--ql-space-4) var(--ql-space-6);
-	min-height: 68px;
+/* The one thing on the page worth raising a voice about: an amber edge. */
+.connection-row.needs-attention {
+	border-color: color-mix(in srgb, var(--ql-warning) 45%, var(--ql-border));
+}
+
+.connection-row.is-compact.needs-attention {
+	box-shadow: inset 3px 0 0 var(--ql-warning);
+}
+
+.connection-row__text {
+	flex: 1;
+	min-width: 0;
 }
 
 .connection-row__identity {
-	grid-area: identity;
 	display: flex;
 	align-items: center;
-	gap: var(--ql-space-2);
+	flex-wrap: wrap;
+	gap: 4px var(--ql-space-2);
 	min-width: 0;
 }
 
 .connection-row__name {
+	min-width: 0;
 	margin: 0;
-	font-size: 0.9375rem;
+	font-size: 15px;
 	font-weight: 600;
-	letter-spacing: -0.005em;
+	line-height: 1.35;
 	color: var(--ql-text);
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
-/* Outlined rather than filled: this pill sits on the seated managed row, whose
-   background is already --ql-subtle, so a filled one would disappear. */
+.connection-row.is-compact .connection-row__name {
+	font-size: 14px;
+	font-weight: 500;
+}
+
+.connection-row__open {
+	max-width: 100%;
+	padding: 0;
+	border: none;
+	background: none;
+	font: inherit;
+	color: inherit;
+	text-align: left;
+	cursor: pointer;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.connection-row__open:hover {
+	color: var(--ql-accent);
+}
+
+.connection-row__open:focus-visible {
+	outline: 2px solid var(--ql-accent);
+	outline-offset: 2px;
+	border-radius: var(--ql-radius-sm);
+}
+
+/* Outlined rather than filled: on the seated managed row a filled pill would disappear. */
 .connection-row__pill {
 	flex-shrink: 0;
 	padding: 0 7px;
 	border: 1px solid var(--ql-border-hover);
 	border-radius: 9999px;
-	font-size: 0.6875rem;
+	font-size: 11px;
 	font-weight: 500;
 	line-height: 1.5rem;
-	color: var(--ql-text-muted);
-}
-
-.connection-row__meta {
-	grid-area: meta;
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: var(--ql-space-2);
-	margin: 0;
-	font-size: 0.75rem;
-	color: var(--ql-text-muted);
-	min-width: 0;
-}
-
-.connection-row__host {
-	font-family: var(--ql-font-mono);
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.connection-row__sep {
-	width: 2px;
-	height: 2px;
-	border-radius: 50%;
-	background: currentColor;
-	opacity: 0.5;
-}
-
-.connection-row__status {
-	display: inline-flex;
-	align-items: center;
-	gap: 5px;
+	color: var(--ql-text-secondary);
 }
 
 .connection-row__dot {
@@ -274,136 +268,49 @@ const badgeClass = computed(() => {
 	background: currentColor;
 }
 
-/* Healthy is the common case and says the least; it gets a dot, not a badge. */
-.connection-row__status.is-active {
-	color: var(--ql-success);
-}
-
-.connection-row__status.is-error {
-	color: var(--ql-danger);
-}
-
-.connection-row__status.is-token-expired {
-	color: var(--ql-warning);
-}
-
-.connection-row__status.is-neutral {
-	color: var(--ql-text-muted);
-}
-
-.connection-row__actions {
-	grid-area: actions;
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: var(--ql-space-2);
-	justify-content: flex-end;
-}
-
-.connection-row__action {
-	padding: 5px 11px;
-	border: 1px solid var(--ql-border);
-	border-radius: var(--ql-radius-sm);
-	background: var(--ql-surface);
-	font: inherit;
-	font-size: 0.8125rem;
-	color: var(--ql-text-secondary);
-	cursor: pointer;
-	transition: border-color 0.12s ease, color 0.12s ease;
-}
-
-.connection-row__action:hover:not(:disabled) {
-	border-color: var(--ql-border-hover);
-	color: var(--ql-text);
-}
-
-.connection-row__divider {
-	width: 1px;
-	height: 18px;
-	margin: 0 var(--ql-space-1);
-	background: var(--ql-border);
-}
-
-.connection-row__link {
-	padding: 5px 2px;
-	border: none;
-	background: none;
-	font: inherit;
-	font-size: 0.75rem;
-	color: var(--ql-text-muted);
-	cursor: pointer;
-	transition: color 0.12s ease;
-}
-
-.connection-row__link:hover:not(:disabled) {
-	color: var(--ql-text);
-}
-
-.connection-row__link--danger:hover:not(:disabled) {
-	color: var(--ql-danger);
-}
-
-.connection-row__action:disabled,
-.connection-row__link:disabled {
-	opacity: 0.45;
-	cursor: default;
-}
-
+.connection-row__meta,
 .connection-row__attention {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
+	gap: 2px var(--ql-space-3);
+	margin: 2px 0 0;
+	font-size: 12.5px;
+	line-height: 1.45;
+	color: var(--ql-text-secondary);
+	min-width: 0;
+}
+
+.connection-row__host {
+	min-width: 0;
+	font-family: var(--ql-font-mono);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.connection-row__counts {
+	display: inline-flex;
 	flex-wrap: wrap;
 	gap: var(--ql-space-3);
-	padding: var(--ql-space-3) var(--ql-space-6);
-	background: color-mix(in srgb, var(--ql-warning) 8%, var(--ql-surface));
-	border-top: 1px solid color-mix(in srgb, var(--ql-warning) 22%, transparent);
 }
 
-.connection-row.needs-attention .connection-row__body {
-	padding-bottom: var(--ql-space-3);
-}
+/* On a phone a row's fix takes a line of its own under the text, so the text keeps its width. */
+@media (max-width: 640px) {
+	.connection-row.has-fix {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		row-gap: 10px;
+	}
 
-.connection-row__attention-text {
-	margin: 0;
-	font-size: 0.8125rem;
-	color: var(--ql-text-secondary);
-}
-
-.connection-row__reconnect {
-	margin-left: auto;
-	padding: 5px 12px;
-	border: 1px solid var(--ql-warning);
-	border-radius: var(--ql-radius-sm);
-	background: none;
-	font: inherit;
-	font-size: 0.8125rem;
-	color: var(--ql-warning);
-	cursor: pointer;
-}
-
-.connection-row__reconnect:hover:not(:disabled) {
-	background: color-mix(in srgb, var(--ql-warning) 12%, transparent);
+	.connection-row.has-fix .row-actions {
+		grid-column: 2;
+	}
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.connection-row__action,
-	.connection-row__link {
+	.connection-row {
 		transition: none;
-	}
-}
-
-@media (max-width: 640px) {
-	.connection-row__body {
-		grid-template-columns: minmax(0, 1fr);
-		grid-template-areas:
-			"identity"
-			"meta"
-			"actions";
-		gap: var(--ql-space-2);
-	}
-
-	.connection-row__actions {
-		justify-content: flex-start;
 	}
 }
 </style>

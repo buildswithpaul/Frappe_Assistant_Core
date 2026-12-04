@@ -1,6 +1,6 @@
+import autoprefixer from "autoprefixer";
+import { frappeUiPostcssPlugins } from "./build/frappeUiPostcss.js";
+
 export default {
-	plugins: {
-		tailwindcss: {},
-		autoprefixer: {},
-	},
+	plugins: [...frappeUiPostcssPlugins(), autoprefixer()],
 };

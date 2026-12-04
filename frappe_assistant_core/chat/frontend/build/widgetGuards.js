@@ -1,7 +1,8 @@
 /**
  * Fail the widget build on the two things that silently break it in a shadow
  * root: a teleport to the page <body> (content escapes and loses its styles)
- * and Tailwind utilities (the widget ships no Tailwind).
+ * and Tailwind utilities (the widget ships no Tailwind). frappe-ui's own components are
+ * exempt: their utilities ship in frappe-ui.css, scoped to .fac-fui.
  */
 export const TAILWIND_ALLOWED = new Set(["w-3", "w-4", "w-5", "h-3", "h-4", "h-5"]);
 const UTILITY =
@@ -26,7 +27,10 @@ export function widgetGuards() {
 		name: "fac-widget-guards",
 		enforce: "pre",
 		transform(code, id) {
-			if (!id.endsWith(".vue")) return null;
+			// frappe-ui's own components are left alone for both checks: their overlays use the portal
+			// target FAC provides rather than <Teleport to="body">, and their utilities ship in the
+			// scoped frappe-ui stylesheet.
+			if (!id.endsWith(".vue") || id.includes("/node_modules/frappe-ui/")) return null;
 			if (findTeleportToBody(code)) {
 				this.error(`${id}: <Teleport to="body"> escapes the widget's shadow root — use useTeleportTarget()`);
 			}

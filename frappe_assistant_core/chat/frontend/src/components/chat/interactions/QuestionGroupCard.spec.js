@@ -4,6 +4,8 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 
 import QuestionGroupCard from "./QuestionGroupCard.vue";
 import { useChatStore } from "@/stores/chatStore";
+import { Button } from "@/ui/fui";
+import { FUI_SCOPE } from "@/constants/frappeUiScope";
 
 vi.mock("frappe-ui", () => ({ call: vi.fn() }));
 
@@ -164,5 +166,41 @@ describe("QuestionGroupCard", () => {
 		await wrapper.setProps({ submitting: true });
 		expect(sendButton(wrapper).attributes("disabled")).toBeDefined();
 		expect(wrapper.find(".qg-change").exists()).toBe(false);
+	});
+});
+
+describe("QuestionGroupCard on frappe-ui", () => {
+	it("renders Yes/No as pill Buttons that mirror the option pills", async () => {
+		const wrapper = mountGroup();
+		await answerAll(wrapper);
+		await answeredRow(wrapper, "q3").find(".qg-change").trigger("click");
+		const [no, yes] = wrapper.findAllComponents(Button).filter((b) => ["No", "Yes"].includes(b.text()));
+		expect(no.props("variant")).toBe("solid");
+		expect(no.attributes("aria-pressed")).toBe("true");
+		expect(yes.props("variant")).toBe("subtle");
+		expect(yes.attributes("aria-pressed")).toBe("false");
+	});
+
+	it("renders Send as a solid Button and Change as a ghost Button", async () => {
+		const wrapper = mountGroup();
+		await pill(wrapper, "Northwind Demo Co").trigger("click");
+		expect(wrapper.findComponent(".qg-send").props("variant")).toBe("solid");
+		expect(wrapper.findComponent(".qg-change").props("variant")).toBe("ghost");
+	});
+
+	it("sends once when Send is clicked twice in the same tick", async () => {
+		const wrapper = mountGroup();
+		await answerAll(wrapper);
+		const send = sendButton(wrapper).element;
+		send.click();
+		send.click();
+		expect(wrapper.emitted("approve")).toHaveLength(3);
+	});
+});
+
+describe("QuestionGroupCard inside the frappe-ui scope", () => {
+	// MessageBlockRenderer renders the group with no InteractionShell around it.
+	it("scopes its root, so its own Buttons are styled", () => {
+		expect(mountGroup().classes()).toContain(FUI_SCOPE);
 	});
 });

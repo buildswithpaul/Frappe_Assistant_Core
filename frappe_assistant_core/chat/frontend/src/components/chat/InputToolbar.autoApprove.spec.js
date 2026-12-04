@@ -1,5 +1,5 @@
 import { mount } from "@vue/test-utils";
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect } from "vitest";
 
 import InputToolbar from "@/components/chat/InputToolbar.vue";
 import AutoApproveNotice from "@/components/chat/AutoApproveNotice.vue";
@@ -26,6 +26,27 @@ describe("the composer's auto-approve switch", () => {
 		expect(toggle(off).attributes("title")).toContain("every change asks first");
 	});
 
+	// Live run 2026-12-03: Google writes still showed cards with the mode on. The mode covers this
+	// site's records; a connected app follows its Connections access level.
+	it("says the mode covers this site's records and connected apps follow Connections", () => {
+		const title = toggle(toolbar({ autoApproveAvailable: true, autoApprove: true })).attributes("title");
+		expect(title).toContain("everyday changes to this site's records run without asking");
+		expect(title).toContain("Connected apps follow their access level in Connections.");
+	});
+
+	describe("when the page has a translation dictionary", () => {
+		afterEach(() => {
+			delete window.__;
+		});
+
+		it("translates the switch's name and label", () => {
+			window.__ = (text) => `T:${text}`;
+			const button = toggle(toolbar({ autoApproveAvailable: true, autoApprove: false }));
+			expect(button.attributes("aria-label")).toBe("T:Toggle auto-approve");
+			expect(button.find(".pill-label").text()).toBe("T:Auto-approve");
+		});
+	});
+
 	it("stays usable while the assistant is answering, and waits while a flip is saving", () => {
 		const streaming = toolbar({ autoApproveAvailable: true, autoApprove: true, isStreaming: true });
 		expect(toggle(streaming).attributes("disabled")).toBeUndefined();
@@ -42,6 +63,8 @@ describe("the one-time auto-approve notice", () => {
 		expect(wrapper.text()).toContain("Once you choose Got it");
 		expect(wrapper.text()).toContain("Submitting, deleting, emailing, publishing and admin changes still ask");
 		expect(wrapper.text()).toContain("An edit has no Undo");
+		expect(wrapper.text()).toContain("everyday changes to this site's records");
+		expect(wrapper.text()).toContain("Connected apps follow their access level in Connections.");
 		const [turnOff, keep] = wrapper.findAll("button");
 		await turnOff.trigger("click");
 		await keep.trigger("click");

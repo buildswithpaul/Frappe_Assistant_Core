@@ -7,7 +7,8 @@
 import { isInternalTool } from "@/utils/internalTools";
 import { describeDelegation } from "./delegationOutcome";
 import { titleWord } from "@/utils/toolLabel";
-import { failureReason, toolFailed } from "@/utils/toolResult";
+import { __ } from "@/utils/i18n";
+import { failureReason, toolDeclined, toolFailed } from "@/utils/toolResult";
 
 const SUMMARY_REASON_MAX = 80;
 
@@ -23,6 +24,19 @@ export function formatToolName(name) {
 
 function delegateBlocks(list) {
 	return list.filter((b) => b.type === "tool_call" && b.tool_name === "delegate");
+}
+
+// " (1 failed: why)", " (2 declined)" or " (1 failed, 1 declined)": a step the person turned down is
+// not a failure, so the two are counted apart and only a failure carries a reason.
+function outcomeSuffix(failed, declined) {
+	if (!failed.length && !declined.length) return "";
+	const reason = failed.map((b) => failureReason(b, SUMMARY_REASON_MAX)).find(Boolean);
+	const counts = !declined.length
+		? __("{0} failed", [failed.length])
+		: !failed.length
+			? __("{0} declined", [declined.length])
+			: __("{0} failed, {1} declined", [failed.length, declined.length]);
+	return ` (${counts}${reason ? `: ${reason}` : ""})`;
 }
 
 // `live` is false once the turn has ended: not streaming and not paused on a card.
@@ -46,9 +60,9 @@ export function processingSummary(blocks, isStreaming, live = isStreaming) {
 	const ext = toolBlocks.filter((b) => !isInternalTool(b));
 	const internal = toolBlocks.filter((b) => isInternalTool(b));
 
-	const failed = ext.filter(toolFailed);
-	const firstReason = failed.map((b) => failureReason(b, SUMMARY_REASON_MAX)).find(Boolean);
-	const errorSuffix = failed.length > 0 ? ` (${failed.length} failed${firstReason ? `: ${firstReason}` : ""})` : "";
+	const declined = ext.filter((b) => toolDeclined(b, list));
+	const failed = ext.filter((b) => !declined.includes(b) && toolFailed(b));
+	const errorSuffix = outcomeSuffix(failed, declined);
 
 	if (ext.length === 0) {
 		const delegated = delegateBlocks(internal);
@@ -85,13 +99,13 @@ export function processingSummary(blocks, isStreaming, live = isStreaming) {
 
 /**
  * The header icon's state once the card is not active: "error" when a tool
- * failed, "stopped" when the turn ended with a tool still running, else the
+ * really failed (not when the person declined it), "stopped" when the turn ended with a tool still running, else the
  * delegation's own state (describeDelegation), or "complete".
  */
 export function processingStatus(blocks, isStreaming, live = isStreaming) {
 	const list = blocks || [];
 	const toolBlocks = list.filter((b) => b.type === "tool_call");
-	if (toolBlocks.some(toolFailed)) return "error";
+	if (toolBlocks.some((b) => toolFailed(b) && !toolDeclined(b, list))) return "error";
 	if (!live && toolBlocks.some((b) => b.status === "running")) return "stopped";
 	const delegated = delegateBlocks(toolBlocks);
 	return delegated.length ? describeDelegation(delegated, live).status : "complete";

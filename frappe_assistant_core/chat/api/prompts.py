@@ -33,6 +33,12 @@ def clear_prompt_catalog_cache():
     frappe.cache.delete_keys(_CATALOG_CACHE_PREFIX)
 
 
+def clear_user_prompt_catalog_cache(ar_user_id: str) -> None:
+    """Drop one user's cached AR prompt catalog: their connections changed, so the
+    servers whose prompts it merges did too."""
+    frappe.cache.delete_value(f"{_CATALOG_CACHE_PREFIX}{ar_user_id}")
+
+
 def _get_template_suggestions(context):
     """
     Fetch MCP templates from AR and sort by context relevance.

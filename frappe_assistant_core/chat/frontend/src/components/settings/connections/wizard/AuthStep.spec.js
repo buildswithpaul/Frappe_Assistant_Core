@@ -37,6 +37,12 @@ describe("AuthStep with DCR", () => {
 		expect(w.find('[data-test="auth-server-name"]').text()).toContain("Acme Tasks");
 	});
 
+	it("sets the name in bold, followed by the rest of the headline", () => {
+		const heading = mountDcr().find('[data-test="auth-server-name"]');
+		expect(heading.find("strong").text()).toBe("Acme Tasks");
+		expect(heading.text()).toBe("Acme Tasks looks good — it needs you to sign in.");
+	});
+
 	it("names the authorization server and the scopes it wants", () => {
 		const w = mountDcr();
 		expect(w.find('[data-test="auth-server"]').text()).toContain("https://auth.acme.example");
@@ -147,5 +153,43 @@ describe("AuthStep once a sign-in link exists", () => {
 		const w = mountStep(DCR_AUTH);
 		expect(w.find('[data-test="manual-panel"]').exists()).toBe(true);
 		expect(w.find('[data-test="connect"]').exists()).toBe(false);
+	});
+});
+
+// AR sends own_client_allowed for a CIMD session (and a reconnect of a hand-registered
+// connection): that sign-in link can fail where the user's own client works.
+describe("AuthStep with the own-client route", () => {
+	const mountCimd = (extra = {}) =>
+		mountStep(MANUAL_AUTH, { authorizeUrl: AUTHORIZE_URL, ownClientAllowed: true, ...extra });
+
+	it("offers the link beside Connect", () => {
+		const w = mountCimd();
+		expect(w.find('[data-test="connect"]').exists()).toBe(true);
+		expect(w.find('[data-test="own-client-link"]').text()).toBe("Use your own client instead");
+		expect(w.find('[data-test="manual-panel"]').exists()).toBe(false);
+	});
+
+	it("opens the paste panel with the redirect URI, and goes back to Connect", async () => {
+		const w = mountCimd();
+		await w.find('[data-test="own-client-link"]').trigger("click");
+		expect(w.find('[data-test="connect"]').exists()).toBe(false);
+		expect(w.find('[data-test="redirect-uri"]').text()).toContain("mcp_oauth.callback");
+
+		await w.find('[data-test="back-to-connect"]').trigger("click");
+		expect(w.find('[data-test="connect"]').exists()).toBe(true);
+		expect(w.find('[data-test="manual-panel"]').exists()).toBe(false);
+	});
+
+	it("emits the pasted credentials from the opened panel", async () => {
+		const w = mountCimd();
+		await w.find('[data-test="own-client-link"]').trigger("click");
+		await w.find('[data-test="client-id"]').setValue("cid-9");
+		await w.find('[data-test="submit-credentials"]').trigger("click");
+		expect(w.emitted("credentials")[0][0]).toEqual({ client_id: "cid-9", client_secret: "" });
+	});
+
+	it("shows no link when AR does not allow it, as an older AR never does", () => {
+		const w = mountDcr();
+		expect(w.find('[data-test="own-client-link"]').exists()).toBe(false);
 	});
 });

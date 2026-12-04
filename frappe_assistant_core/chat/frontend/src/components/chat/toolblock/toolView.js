@@ -10,10 +10,13 @@
 import { formatDuration } from "@/components/workflows/runs/runFormat";
 import { toolDurationMs } from "@/composables/useActivityTimeline";
 import { __ } from "@/utils/i18n";
+import { fieldLabel } from "@/utils/toolLabel";
 import { baseToolName } from "@/utils/toolNames";
 import { failureReason, toolFailed, toolResult, unfenced } from "@/utils/toolResult";
 import { formatJson } from "./formatJson";
 import { pythonValues } from "./pythonData";
+
+export { fieldLabel };
 
 export const SCRIPT_TOOL = "run_script";
 
@@ -55,16 +58,6 @@ const clip = (text, max) => (text.length > max ? `${text.slice(0, max - 1)}…` 
 
 export function isScript(block) {
 	return block?.tool_name === SCRIPT_TOOL;
-}
-
-/** A fieldname as a form would label it: "default_currency" → "Default currency". */
-export function fieldLabel(name) {
-	const words = String(name ?? "")
-		.replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-		.replace(/[_\s]+/g, " ")
-		.trim()
-		.toLowerCase();
-	return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 function yesNo(field, value) {
@@ -245,7 +238,7 @@ function textParts(result) {
 	return parts.map((part) => (typeof part?.text === "string" ? part.text : "")).filter(Boolean);
 }
 
-function contentText(result) {
+export function contentText(result) {
 	return typeof result === "string" ? result : textParts(result).join("\n");
 }
 

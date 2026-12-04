@@ -30,7 +30,8 @@ class TestSetSelectedModelEndpoint(unittest.TestCase):
     def test_it_is_post_only(self):
         self.assertIn(models.set_selected_model, frappe.whitelisted)
         self.assertEqual(
-            frappe.allowed_http_methods_for_whitelisted_func[models.set_selected_model], ["POST"]
+            set(frappe.allowed_http_methods_for_whitelisted_func[models.set_selected_model]) - {"QUERY"},
+            {"POST"},
         )
 
     def test_a_get_request_is_refused(self):

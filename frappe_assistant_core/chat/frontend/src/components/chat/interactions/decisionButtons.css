@@ -1,0 +1,8 @@
+/* Narrow cards (phone, Desk widget): the stacked decision buttons fill the width. The frappe-ui Button
+   keeps its own colours, border and hover. */
+@container (max-width: 420px) {
+	.ql-btn-approve,
+	.ql-btn-reject {
+		width: 100%;
+	}
+}

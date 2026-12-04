@@ -5,8 +5,10 @@ const messagePreview = vi.fn();
 const currentCode = vi.fn();
 const fieldPlacement = vi.fn();
 const codeGoingLive = vi.fn();
+const recordPreview = vi.fn();
 vi.mock("@/api/client", () => ({
 	api: {
+		records: { preview: (...a) => recordPreview(...a) },
 		tools: {
 			messagePreview: (...a) => messagePreview(...a),
 			currentCode: (...a) => currentCode(...a),
@@ -17,7 +19,11 @@ vi.mock("@/api/client", () => ({
 }));
 
 import ApprovalCard from "@/components/chat/interactions/ApprovalCard.vue";
+// ApprovalCard loads its preview body lazily; loaded here once, a card's body shows after one flush.
+import "@/components/chat/interactions/preview/ApprovalPreview.vue";
 import CodePreview from "@/components/chat/interactions/CodePreview.vue";
+import { Button, Checkbox } from "@/ui/fui";
+import { GMAIL_SEND_FULL, INVOICE_RECORD, TODO_RECORD, appBlock } from "@/components/chat/interactions/preview/previews.testdata";
 
 const interrupts = [{ id: "i1", reason: { type: "approval" } }];
 
@@ -30,9 +36,21 @@ function emailBlock(input = {}) {
 	};
 }
 
+// The decision buttons; "Change it in chat" and "Show all fields" are not decisions.
 function buttons(wrapper) {
-	return wrapper.findAll("button").map((b) => b.text());
+	return wrapper.findAll(".ix-actions-end button").map((b) => b.text());
 }
+
+// The frappe-ui Button whose rendered <button> matches.
+const fuiButton = (wrapper, matches) => wrapper.findAllComponents(Button).find(matches);
+
+// A change row as a person reads it: "Status Open → Closed", or "Status → Closed" with no value now.
+const rowText = (row) =>
+	[".change-label", ".change-before", ".change-arrow", ".change-after"]
+		.map((selector) => row.find(selector))
+		.filter((part) => part.exists())
+		.map((part) => part.text())
+		.join(" ");
 
 beforeEach(() => {
 	messagePreview.mockReset();
@@ -42,18 +60,21 @@ beforeEach(() => {
 	fieldPlacement.mockRejectedValue(new Error("not fetched"));
 	codeGoingLive.mockReset();
 	codeGoingLive.mockResolvedValue([]);
+	recordPreview.mockReset();
+	recordPreview.mockRejectedValue(new Error("not fetched"));
 });
 
 describe("ApprovalCard for a message tool", () => {
-	it("shows the email preview with Send email, Reject and the don't-ask-again choice", async () => {
+	it("shows the email preview with Don't send, Send email and the don't-ask-again choice", async () => {
 		messagePreview.mockResolvedValue({ can_send: true, title: "Send email", sender: "s@x.com", will_email: true });
 		const wrapper = mount(ApprovalCard, { props: { block: emailBlock() } });
 		await flushPromises();
 		expect(messagePreview).toHaveBeenCalledWith("send_email", {});
-		expect(wrapper.findComponent({ name: "EmailPreview" }).exists()).toBe(true);
+		expect(wrapper.findComponent({ name: "MessagePreview" }).exists()).toBe(true);
 		expect(wrapper.find(".approval-table").exists()).toBe(false);
-		expect(buttons(wrapper)).toEqual(["Send email", "Reject"]);
+		expect(buttons(wrapper)).toEqual(["Don't send", "Send email"]);
 		expect(wrapper.find(".trust-choice").text()).toBe("Don't ask again for Send Email");
+		expect(wrapper.find('[data-test="change-in-chat"]').exists()).toBe(true);
 		await wrapper.find(".ql-btn-approve").trigger("click");
 		expect(wrapper.emitted("approve")[0]).toEqual(["t1", [{ interruptId: "i1", response: "approve" }]]);
 	});
@@ -83,7 +104,7 @@ describe("ApprovalCard for a message tool", () => {
 		expect(messagePreview).toHaveBeenCalledWith("reply_to_helpdesk_ticket", { ticket: "12" });
 		expect(wrapper.text()).toContain("Send reply on 12");
 		expect(wrapper.text()).toContain("c@x.com");
-		expect(buttons(wrapper)[0]).toBe("Send reply");
+		expect(wrapper.find(".ql-btn-approve").text()).toBe("Send reply");
 	});
 
 	it("keeps Send disabled while the preview loads", () => {
@@ -93,12 +114,12 @@ describe("ApprovalCard for a message tool", () => {
 		expect(wrapper.find(".trust-choice input").attributes("disabled")).toBeDefined();
 	});
 
-	it("offers only Reject when the preview cannot load", async () => {
+	it("offers only Don't send when the preview cannot load", async () => {
 		messagePreview.mockRejectedValue(new Error("boom"));
 		const wrapper = mount(ApprovalCard, { props: { block: emailBlock() } });
 		await flushPromises();
 		expect(wrapper.text()).toContain("Couldn't load the preview");
-		expect(buttons(wrapper)).toEqual(["Reject"]);
+		expect(buttons(wrapper)).toEqual(["Don't send"]);
 		expect(wrapper.find(".trust-choice").exists()).toBe(false);
 	});
 
@@ -115,6 +136,7 @@ describe("ApprovalCard for a message tool", () => {
 		expect(wrapper.text()).toContain("Only Helpdesk agents can send replies.");
 		expect(buttons(wrapper)).toEqual(["Dismiss"]);
 		expect(wrapper.find(".trust-choice").exists()).toBe(false);
+		expect(wrapper.find('[data-test="change-in-chat"]').exists()).toBe(false);
 		await wrapper.find("button").trigger("click");
 		expect(wrapper.emitted("reject")[0]).toEqual(["t3", [{ interruptId: "i1", response: "rejected" }]]);
 	});
@@ -159,8 +181,152 @@ describe("ApprovalCard for other tools", () => {
 		const wrapper = mount(ApprovalCard, { props: { block } });
 		expect(messagePreview).not.toHaveBeenCalled();
 		expect(wrapper.find(".approval-table").exists()).toBe(true);
-		expect(buttons(wrapper)).toEqual(["Approve", "Reject"]);
+		expect(buttons(wrapper)).toEqual(["Not now", "Approve"]);
 		expect(wrapper.find(".trust-choice").exists()).toBe(true);
+	});
+});
+
+describe("ApprovalCard frame for a connected app", () => {
+	const gmailInput = { to: ["priya.nair@northwind.example"], subject: "Overdue invoices", body: "Hi Priya" };
+	// AR's reason keys, kept on the block by blockHandlers (AR approval_hook, connected_app_reason_keys).
+	const gmailSend = {
+		id: "g1",
+		tool_name: "gmail_send_message",
+		app: "Gmail",
+		app_tool: "send_message",
+		required: ["to"],
+		input: gmailInput,
+		interrupts: [{ id: "i1", reason: { type: "approval", app: "Gmail", app_tool: "send_message", required: ["to"] } }],
+	};
+
+	it("test_trust_label_for_app_tool: names the app's action and the app", () => {
+		const wrapper = mount(ApprovalCard, { props: { block: gmailSend } });
+		expect(wrapper.find(".trust-choice").text()).toBe("Don't ask again for Send message in Gmail");
+	});
+
+	it("leads with the app chip, the sentence title and the action's own buttons", () => {
+		const wrapper = mount(ApprovalCard, { props: { block: gmailSend } });
+		expect(wrapper.find('[data-test="ix-app"]').text()).toContain("Gmail");
+		expect(wrapper.find(".approval-title").text()).toBe("Send an email to priya.nair@northwind.example");
+		expect(wrapper.find('[data-test="ix-risk"]').text()).toBe("Sends to 1 person");
+		expect(buttons(wrapper)).toEqual(["Don't send", "Send email"]);
+		expect(messagePreview).not.toHaveBeenCalled();
+	});
+
+	// An AR before the reason keys: the interrupt names the prefixed tool and nothing about the app.
+	it("test_frame_old_ar_has_no_chip: today's title and no chip", () => {
+		const oldAr = { id: "g2", tool_name: "gmail_send_message", input: gmailInput, interrupts };
+		const wrapper = mount(ApprovalCard, { props: { block: oldAr } });
+		expect(wrapper.find('[data-test="ix-app"]').exists()).toBe(false);
+		expect(wrapper.find(".approval-title").text()).toBe("Gmail Send Message");
+		expect(wrapper.find(".trust-choice").text()).toBe("Don't ask again for Gmail Send Message");
+	});
+
+	it("a delete gets the danger button and Keep it", () => {
+		const block = { id: "d1", tool_name: "delete_document", input: { doctype: "Sales Invoice", name: "ACC-SINV-1" }, interrupts };
+		const wrapper = mount(ApprovalCard, { props: { block } });
+		expect(buttons(wrapper)).toEqual(["Keep it", "Delete invoice"]);
+		expect(fuiButton(wrapper, (b) => b.classes().includes("ql-btn-approve")).props("theme")).toBe("red");
+		expect(wrapper.find(".ix-card").classes()).toContain("ix-destructive");
+		expect(wrapper.find('[data-test="ix-app"]').text()).toContain(window.location.hostname);
+	});
+});
+
+describe("ApprovalCard preview-first bodies", () => {
+	const gmailFull = {
+		id: "g3",
+		tool_name: "gmail_send_message",
+		app: "Gmail",
+		app_tool: "send_message",
+		required: ["to"],
+		input: GMAIL_SEND_FULL,
+		interrupts: [{ id: "i1", reason: { type: "approval", app: "Gmail", app_tool: "send_message", required: ["to"] } }],
+	};
+	const invoiceDelete = { id: "d2", tool_name: "delete_document", input: { doctype: "Sales Invoice", name: "ACC-SINV-2026-00412" }, interrupts };
+
+	it("shows the email itself, and the frame counts the same people the envelope names", async () => {
+		const wrapper = mount(ApprovalCard, { props: { block: gmailFull } });
+		await flushPromises();
+		expect(wrapper.findComponent({ name: "MessagePreview" }).exists()).toBe(true);
+		expect(wrapper.findAll(".envelope-value").map((v) => v.text())).toHaveLength(3);
+		expect(wrapper.find('[data-test="ix-risk"]').text()).toBe("Sends to 3 people");
+		expect(wrapper.find(".ix-card").classes()).toContain("ix-preview");
+	});
+
+	// Task 8's empty 12px band: ApprovalDetails' wrapper with every row in the title.
+	it("shows the record a delete removes instead of an empty field list", async () => {
+		recordPreview.mockResolvedValue(INVOICE_RECORD);
+		const wrapper = mount(ApprovalCard, { props: { block: invoiceDelete } });
+		await flushPromises();
+		expect(wrapper.find('[data-test="delete-identifier"]').text()).toBe("ACC-SINV-2026-00412");
+		expect(wrapper.find(".approval-details").exists()).toBe(false);
+		expect(wrapper.find(".approval-description").exists()).toBe(false);
+	});
+
+	it("shows before and after for an update, titled Change", async () => {
+		recordPreview.mockResolvedValue(TODO_RECORD);
+		const block = { id: "u1", tool_name: "update_document", input: { doctype: "ToDo", name: "TD-1", data: { status: "Closed" } }, interrupts };
+		const wrapper = mount(ApprovalCard, { props: { block } });
+		await flushPromises();
+		expect(wrapper.find(".approval-title").text()).toBe("Change ToDo TD-1");
+		expect(rowText(wrapper.find('[data-test="change-row"]'))).toBe("Status Open → Closed");
+		expect(wrapper.find(".approval-table").exists()).toBe(false);
+	});
+
+	// A card decided while its siblings still wait stays an ApprovalCard (pending, with a decision),
+	// and a snapshot of the turn carries that decision onto a fresh block (carryCardDecisions). By
+	// then the record may already hold what was approved, or be gone.
+	it("a decided update shows what was approved, without asking for the record again", async () => {
+		recordPreview.mockResolvedValue({ ...TODO_RECORD, values: { status: "Closed" } });
+		const block = {
+			id: "u3",
+			tool_name: "update_document",
+			input: { doctype: "ToDo", name: "TD-1", data: { status: "Closed" } },
+			interrupts,
+			decision: { resolution: "approved" },
+		};
+		const wrapper = mount(ApprovalCard, { props: { block } });
+		await flushPromises();
+		expect(recordPreview).not.toHaveBeenCalled();
+		expect(rowText(wrapper.find('[data-test="change-row"]'))).toBe("Status → Closed");
+		expect(wrapper.find(".change-same").exists()).toBe(false);
+	});
+
+	it("a decided delete names its record, without asking for it again", async () => {
+		recordPreview.mockResolvedValue(INVOICE_RECORD);
+		const wrapper = mount(ApprovalCard, { props: { block: { ...invoiceDelete, decision: { resolution: "approved" } } } });
+		await flushPromises();
+		expect(recordPreview).not.toHaveBeenCalled();
+		expect(wrapper.find('[data-test="delete-identifier"]').text()).toBe("ACC-SINV-2026-00412");
+		expect(wrapper.find(".record-details").text()).toBe("Sales Invoice");
+	});
+
+	it("keeps the full field list for an update the preview can't show whole", () => {
+		const block = { id: "u2", tool_name: "update_document", input: { doctype: "Server Script", name: "SS-1", data: { script: "pass" } }, interrupts };
+		const wrapper = mount(ApprovalCard, { props: { block } });
+		expect(wrapper.find('[data-test="update-preview"]').exists()).toBe(false);
+		expect(wrapper.find(".code-preview").exists()).toBe(true);
+		expect(wrapper.find(".ix-card").classes()).not.toContain("ix-preview");
+		expect(wrapper.find('[data-test="change-in-chat"]').exists()).toBe(false);
+	});
+
+	it("offers Change it in chat beside the trust toggle, and asks for the composer", async () => {
+		const wrapper = mount(ApprovalCard, { props: { block: gmailFull } });
+		const start = wrapper.find(".ix-actions-start");
+		const link = start.find('[data-test="change-in-chat"]');
+		expect(link.text()).toBe("Change it in chat");
+		expect(start.find(".trust-choice").exists()).toBe(true);
+		await link.trigger("click");
+		expect(wrapper.emitted("ask-for-changes")).toHaveLength(1);
+		expect(wrapper.emitted("approve")).toBeUndefined();
+		expect(wrapper.emitted("reject")).toBeUndefined();
+	});
+
+	it("drops the link once the card is decided, and never shows it on a ledger card", () => {
+		const decided = mount(ApprovalCard, { props: { block: { ...gmailFull, decision: { resolution: "approved" } } } });
+		expect(decided.find('[data-test="change-in-chat"]').exists()).toBe(false);
+		const todo = { id: "t9", tool_name: "create_document", input: { doctype: "ToDo", data: { description: "x" } }, interrupts };
+		expect(mount(ApprovalCard, { props: { block: todo } }).find('[data-test="change-in-chat"]').exists()).toBe(false);
 	});
 });
 
@@ -260,7 +426,7 @@ describe("ApprovalCard for customisations", () => {
 		const code = wrapper.findAllComponents(CodePreview).map((c) => [c.props("label"), c.props("language")]);
 		expect(code).toEqual([
 			["Recipients, row 1: Condition", "python"],
-			["Recipients, row 1: Cc", "django"],
+			["Recipients, row 1: CC", "django"],
 		]);
 		expect(wrapper.find("table.child-table").text()).toContain("Accounts Manager");
 	});
@@ -271,8 +437,8 @@ describe("ApprovalCard for customisations", () => {
 		const wrapper = mount(ApprovalCard, { props: { block } });
 		const code = wrapper.findAllComponents(CodePreview).map((c) => [c.props("label"), c.props("language")]);
 		expect(code).toEqual([
-			["Raw Commands", "django"],
-			["Format Data", "json"],
+			["Raw commands", "django"],
+			["Format data", "json"],
 		]);
 	});
 
@@ -388,6 +554,40 @@ describe("ApprovalCard switching code on", () => {
 		expect(currentCode).toHaveBeenCalledWith("Server Script", "REC-1", ["script"]);
 		expect(goesLive(wrapper).text()).toBe("This goes live");
 		expect(wrapper.find(".code-preview pre").text()).toContain("frappe.db.delete('ToDo')");
+	});
+
+	// A second FAC connection (Prod ERP) sends its own update_document; AR names it by app_tool.
+	it("a second FAC connection's switch-on never fetches or shows this site's code, nor says this site", async () => {
+		currentCode.mockReset();
+		currentCode.mockResolvedValue({ script: "frappe.db.delete('ToDo')" });
+		const block = appBlock("Prod ERP", "update_document", {
+			doctype: "Server Script",
+			name: "Auto Assign",
+			data: { disabled: 0 },
+		});
+		const wrapper = mount(ApprovalCard, { props: { block } });
+		await flushPromises();
+		expect(currentCode).not.toHaveBeenCalled();
+		expect(codeGoingLive).not.toHaveBeenCalled();
+		expect(wrapper.text()).not.toContain("frappe.db.delete");
+		expect(wrapper.text()).not.toContain("this site");
+		expect(wrapper.text()).toContain("Changes how Prod ERP behaves for everyone there");
+		expect(wrapper.find('[data-test="goes-live-remote"]').text()).toBe(
+			"The code this switches on is stored on Prod ERP; FACO can't show it here.",
+		);
+		const approve = fuiButton(wrapper, (b) => b.text() === "Save changes");
+		expect(approve.attributes("disabled")).toBeUndefined();
+	});
+
+	it("a second FAC connection's dormant DocType opening does not ask this site for code", async () => {
+		const block = appBlock("Prod ERP", "update_document", {
+			doctype: "DocType",
+			name: "Site Visit",
+			data: { permissions: [{ role: "All", read: 1 }] },
+		});
+		mount(ApprovalCard, { props: { block } });
+		await flushPromises();
+		expect(codeGoingLive).not.toHaveBeenCalled();
 	});
 
 	it("Notification switched on: shows its stored condition and message", async () => {
@@ -635,8 +835,8 @@ describe("ApprovalCard plain-language copy and trust", () => {
 	it("rename update card flags the rename and does not list it as a change", () => {
 		const input = { doctype: "Server Script", name: "Old Script", data: { name: "New Script", script: "pass" } };
 		const wrapper = mount(ApprovalCard, { props: { block: { id: "c6", tool_name: "update_document", input, interrupts } } });
-		// The title names the record ("Update Server Script Old Script"), so no rows repeat it.
-		expect(wrapper.find(".approval-title").text()).toBe("Update Server Script Old Script");
+		// The title names the record ("Change Server Script Old Script"), so no rows repeat it.
+		expect(wrapper.find(".approval-title").text()).toBe("Change Server Script Old Script");
 		expect(wrapper.findAll(".field-key").map((k) => k.text())).toEqual([]);
 		expect(wrapper.text()).not.toContain("New Script");
 		expect(wrapper.find("[data-test='rename-notice']").text()).toBe(
@@ -651,7 +851,7 @@ describe("ApprovalCard plain-language copy and trust", () => {
 	])("flags a rename sent as %s on a prefixed update tool", (_label, input) => {
 		const wrapper = mount(ApprovalCard, { props: { block: { id: "c7", tool_name: "erp_update_document", input, interrupts } } });
 		expect(wrapper.find("[data-test='rename-notice']").exists()).toBe(true);
-		expect(wrapper.findAll(".field-key").map((k) => k.text())).toEqual(["Desk Access"]);
+		expect(wrapper.findAll(".field-key").map((k) => k.text())).toEqual(["Desk access"]);
 	});
 
 	it("shows no rename notice when the update restates the same name or does not rename", () => {
@@ -679,6 +879,7 @@ describe("ApprovalCard plain-language copy and trust", () => {
 		const interrupts = [{ id: "i1", reason: { type: "approval", level: "R3" } }];
 		const block = { id: "c4", tool_name: "delete_document", input: { doctype: "ToDo", name: "TD-1" }, interrupts };
 		const wrapper = mount(ApprovalCard, { props: { block } });
+		await flushPromises();
 		expect(wrapper.find(".trust-choice").exists()).toBe(false);
 		expect(wrapper.text()).not.toContain("Don't ask again");
 		await wrapper.find(".ql-btn-approve").trigger("click");
@@ -760,7 +961,7 @@ describe("ApprovalCard field conditions", () => {
 		const wrapper = card(conditionInput);
 		await flushPromises();
 		const code = wrapper.findComponent(CodePreview);
-		expect(code.props("label")).toBe("Depends On: when Base Grand Total is over 100000");
+		expect(code.props("label")).toBe("Depends on: when Base grand total is over 100000");
 		expect(code.props("code")).toBe("eval:doc.base_grand_total > 100000");
 		expect(code.props("language")).toBe("javascript");
 		expect(wrapper.text()).toContain(NOTICE);
@@ -780,7 +981,7 @@ describe("ApprovalCard field conditions", () => {
 		const wrapper = card({ doctype: "Custom Field", data: { dt: "Sales Order", depends_on: "eval:doc.a > 1 && doc.b" } });
 		await flushPromises();
 		const code = wrapper.findComponent(CodePreview);
-		expect(code.props("label")).toBe("Depends On: Has a condition");
+		expect(code.props("label")).toBe("Depends on: Has a condition");
 		expect(code.props("code")).toBe("eval:doc.a > 1 && doc.b");
 	});
 
@@ -866,7 +1067,7 @@ describe("ApprovalCard with several records", () => {
 		expect(recordTables(wrapper)).toEqual([
 			{
 				doctype: "Customer Group (3)",
-				columns: ["Customer Group Name", "Parent Customer Group"],
+				columns: ["Customer group name", "Parent customer group"],
 				rows: [
 					["Group 1", "All Customer Groups"],
 					["Group 2", "All Customer Groups"],
@@ -901,7 +1102,7 @@ describe("ApprovalCard with several records", () => {
 		});
 
 		const [table] = recordTables(wrapper);
-		expect(table.columns).toEqual(["__newname", "Customer Group Name", "Parent Customer Group", "_assign"]);
+		expect(table.columns).toEqual(["__newname", "Customer group name", "Parent customer group", "_assign"]);
 		expect(table.rows[0]).toEqual(["Retail-01", "Retail", "All Customer Groups", '["a@x.com"]']);
 	});
 
@@ -987,9 +1188,9 @@ describe("ApprovalCard with several records", () => {
 		const tables = recordTables(wrapper);
 		expect(tables.map((t) => t.doctype)).toEqual(["Customer Group (6)", "Territory (3)", "UOM (12)"]);
 		expect(tables.map((t) => t.columns)).toEqual([
-			["Customer Group Name", "Parent Customer Group"],
-			["Territory Name", "Parent Territory"],
-			["Uom Name", "Must Be Whole Number"],
+			["Customer group name", "Parent customer group"],
+			["Territory name", "Parent territory"],
+			["UOM name", "Must be whole number"],
 		]);
 		expect(tables.map((t) => t.rows.length)).toEqual([6, 3, 12]);
 		expect(tables[0].rows.map((r) => r[0])).toEqual(["Group 1", "Group 2", "Group 3", "Group 4", "Group 5", "Group 6"]);
@@ -1052,7 +1253,7 @@ describe("ApprovalCard with several records", () => {
 		);
 
 		const [table] = recordTables(wrapper);
-		expect(table.columns).toEqual(["Name", "Territory", "Credit Limit"]);
+		expect(table.columns).toEqual(["Name", "Territory", "Credit limit"]);
 		expect(table.rows).toEqual([
 			["C-1", "Karnataka", "0"],
 			["C-2", "Kerala", ""],
@@ -1068,9 +1269,9 @@ describe("ApprovalCard with several records", () => {
 		});
 
 		const [groups, segments] = recordTables(wrapper);
-		expect(groups.columns[0]).toBe("Customer Group Name");
+		expect(groups.columns[0]).toBe("Customer group name");
 		expect(groups.rows[0][0]).toBe("Hospitals");
-		expect(segments.columns[0]).toBe("Market Segment");
+		expect(segments.columns[0]).toBe("Market segment");
 		expect(segments.rows[0][0]).toBe("Healthcare");
 	});
 
@@ -1220,7 +1421,7 @@ describe("ApprovalCard on an update that empties or replaces a child table", () 
 				},
 			},
 		});
-		expect(wrapper.find(".table-replaced").text()).toBe("Customer Groups: Replaces all its rows with 2");
+		expect(wrapper.find(".table-replaced").text()).toBe("Customer groups: Replaces all its rows with 2");
 		expect(wrapper.findAll(".value-lines li").map((li) => li.text())).toEqual(["Retail", "Export"]);
 	});
 
@@ -1243,14 +1444,14 @@ describe("ApprovalCard on an update that empties or replaces a child table", () 
 	it("shows a batch record's bare values beside the warning", () => {
 		const documents = [{ doctype: "Pricing Rule", name: "PR-1", data: { customer_groups: ["Retail", "Export"] } }];
 		const [table] = recordTables(recordsCard({ documents }, "update_document", interrupts));
-		const cell = table.rows[0][table.columns.indexOf("Customer Groups")];
+		const cell = table.rows[0][table.columns.indexOf("Customer groups")];
 		expect(cell).toContain("Replaces all its rows with 2");
 		expect(cell).toContain("Retail");
 	});
 });
 
 describe("ApprovalCard blank values", () => {
-	it("leaves out a blank field on an action, but keeps one an update clears", () => {
+	it("leaves out a blank field on an action, but keeps one an update clears", async () => {
 		const action = mount(ApprovalCard, {
 			props: { block: { id: "b1", tool_name: "document_action", input: { doctype: "Sales Order", name: "SO-1", action: "submit", reason: "" }, interrupts } },
 		});
@@ -1258,7 +1459,8 @@ describe("ApprovalCard blank values", () => {
 		const update = mount(ApprovalCard, {
 			props: { block: { id: "b2", tool_name: "update_document", input: { doctype: "ToDo", name: "TD-1", data: { description: "" } }, interrupts } },
 		});
-		expect(update.findAll(".field-key").map((k) => k.text())).toEqual(["Description"]);
+		await flushPromises();
+		expect(rowText(update.find('[data-test="change-row"]'))).toBe("Description → —");
 	});
 });
 
@@ -1286,7 +1488,7 @@ describe("ApprovalCard for run_python_code", () => {
 		const wrapper = mount(ApprovalCard, {
 			props: { block: pythonBlock({ code: script, return_variables: ["counts"] }) },
 		});
-		expect(wrapper.text()).toContain("Return Variables");
+		expect(wrapper.text()).toContain("Return variables");
 		expect(wrapper.text()).toContain("counts");
 	});
 
@@ -1361,7 +1563,7 @@ describe("ApprovalCard code in child rows and HTML fields", () => {
 		await flushPromises();
 		expect(currentCode).toHaveBeenCalledWith("DocType", "Visit", ["fields"]);
 		const code = wrapper.findAllComponents(CodePreview);
-		expect(code.map((c) => c.props("label"))).toEqual(["Fields, row 1: Depends On"]);
+		expect(code.map((c) => c.props("label"))).toEqual(["Fields, row 1: Depends on"]);
 		expect(wrapper.find(".diff-del").text()).toContain("'Open'");
 		expect(wrapper.find(".diff-add").text()).toContain("'Closed'");
 		const table = wrapper.find("table.child-table").text();
@@ -1407,7 +1609,7 @@ describe("ApprovalCard opening a dormant DocType", () => {
 		expect(section.exists()).toBe(true);
 		const code = section.findAllComponents(CodePreview).map((c) => [c.props("label"), c.props("code")]);
 		expect(code).toEqual([
-			["Custom Field region: Depends On", "eval:doc.status == 'Open'"],
+			["Custom Field region: Depends on", "eval:doc.status == 'Open'"],
 			["Custom Field banner: Options", "<div>{{ doc.status }}</div>"],
 		]);
 	});
@@ -1419,7 +1621,7 @@ describe("ApprovalCard opening a dormant DocType", () => {
 		await flushPromises();
 		expect(codeGoingLive).toHaveBeenCalledWith({ target: "Site Visit" });
 		expect(wrapper.find('[data-test="opening-code-loading"]').exists()).toBe(true);
-		const approve = wrapper.findAll("button").find((b) => b.text().includes("Approve"));
+		const approve = wrapper.find(".ql-btn-approve");
 		expect(approve.attributes("disabled")).toBeDefined();
 		resolve(entries);
 		await flushPromises();
@@ -1438,5 +1640,115 @@ describe("ApprovalCard opening a dormant DocType", () => {
 		const empty = card("create_document", { doctype: "Custom DocPerm", data: { parent: "Plain", role: "Employee" } });
 		await flushPromises();
 		expect(empty.find('[data-test="opening-code"]').exists()).toBe(false);
+	});
+});
+
+// The decision controls are frappe-ui components. The mount has no router plugin, as in the Desk widget.
+describe("ApprovalCard on frappe-ui controls", () => {
+	const deleteBlock = { id: "d1", tool_name: "delete_document", input: { doctype: "ToDo", name: "TD-1" }, interrupts };
+	const gmailFull = {
+		id: "g3",
+		tool_name: "gmail_send_message",
+		app: "Gmail",
+		app_tool: "send_message",
+		required: ["to"],
+		input: GMAIL_SEND_FULL,
+		interrupts: [{ id: "i1", reason: { type: "approval", app: "Gmail", app_tool: "send_message", required: ["to"] } }],
+	};
+	const plainBlock = { id: "u1", tool_name: "update_document", input: { doctype: "ToDo", name: "TD-1", data: { status: "Closed" } }, interrupts };
+	// A create shows the ledger (A) card; plainBlock, an update, shows a preview (B) card.
+	const ledgerBlock = { id: "c1", tool_name: "create_document", input: { doctype: "ToDo", data: { description: "x" } }, interrupts };
+
+	it("approve is a solid Button and reject a subtle one, each hook on the <button> itself", () => {
+		const wrapper = mount(ApprovalCard, { props: { block: ledgerBlock } });
+		expect(wrapper.find("button.ql-btn-approve").exists()).toBe(true);
+		expect(wrapper.find("button.ql-btn-reject").exists()).toBe(true);
+		const approve = fuiButton(wrapper, (b) => b.classes().includes("ql-btn-approve"));
+		const reject = fuiButton(wrapper, (b) => b.classes().includes("ql-btn-reject"));
+		expect(approve.props("variant")).toBe("solid");
+		expect(approve.props("theme")).toBe("gray");
+		expect(reject.props("variant")).toBe("subtle");
+	});
+
+	it("a delete's primary has the red theme", () => {
+		const wrapper = mount(ApprovalCard, { props: { block: deleteBlock } });
+		expect(fuiButton(wrapper, (b) => b.classes().includes("ql-btn-approve")).props("theme")).toBe("red");
+	});
+
+	it("the trust toggle is a frappe-ui Checkbox", () => {
+		const wrapper = mount(ApprovalCard, { props: { block: plainBlock } });
+		expect(wrapper.findComponent(Checkbox).exists()).toBe(true);
+		expect(wrapper.find(".trust-choice input[type=checkbox]").exists()).toBe(true);
+	});
+
+	it("Change it in chat is a ghost Button that keeps its data-test", () => {
+		const wrapper = mount(ApprovalCard, { props: { block: gmailFull } });
+		const change = fuiButton(wrapper, (b) => b.attributes("data-test") === "change-in-chat");
+		expect(change.element.tagName).toBe("BUTTON");
+		expect(change.props("variant")).toBe("ghost");
+	});
+
+	it("while submitting both buttons are disabled and a second click emits nothing", async () => {
+		const wrapper = mount(ApprovalCard, { props: { block: plainBlock } });
+		await flushPromises();
+		await wrapper.find(".ql-btn-approve").trigger("click");
+		await wrapper.setProps({ submitting: true });
+		expect(wrapper.find(".ql-btn-approve").attributes("disabled")).toBeDefined();
+		expect(wrapper.find(".ql-btn-reject").attributes("disabled")).toBeDefined();
+		await wrapper.find(".ql-btn-approve").trigger("click");
+		await wrapper.find(".ql-btn-reject").trigger("click");
+		expect(wrapper.emitted("approve")).toHaveLength(1);
+		expect(wrapper.emitted("reject")).toBeUndefined();
+	});
+
+	it("two synchronous clicks, before submitting re-renders, emit one decision", async () => {
+		const wrapper = mount(ApprovalCard, { props: { block: plainBlock } });
+		await flushPromises();
+		const approve = wrapper.find(".ql-btn-approve");
+		const reject = wrapper.find(".ql-btn-reject");
+		approve.element.click();
+		approve.element.click();
+		reject.element.click();
+		await flushPromises();
+		expect(wrapper.emitted("approve")).toHaveLength(1);
+		expect(wrapper.emitted("reject")).toBeUndefined();
+	});
+
+	it("marks a destructive primary with its own hook class", () => {
+		const destructive = mount(ApprovalCard, { props: { block: deleteBlock } });
+		expect(destructive.find(".ql-btn-approve").classes()).toContain("is-destructive");
+		const plain = mount(ApprovalCard, { props: { block: plainBlock } });
+		expect(plain.find(".ql-btn-approve").classes()).not.toContain("is-destructive");
+	});
+
+	it("a detail toggle is a ghost Button keeping its class, data-test and aria-expanded", () => {
+		const wrapper = mount(ApprovalCard, { props: { block: { id: "m1", tool_name: "create_document", input: { doctype: "ToDo", data: Object.fromEntries("abcdefghij".split("").map((k) => [`field_${k}`, k])) }, interrupts } } });
+		const toggle = fuiButton(wrapper, (b) => b.attributes("data-test") === "field-toggle");
+		expect(toggle.props("variant")).toBe("ghost");
+		expect(toggle.classes()).toContain("field-toggle");
+		expect(toggle.attributes("aria-expanded")).toBe("false");
+	});
+
+	it("a decision whose send failed can be made again", async () => {
+		const wrapper = mount(ApprovalCard, { props: { block: plainBlock } });
+		await flushPromises();
+		await wrapper.find(".ql-btn-approve").trigger("click");
+		// The parent sets submitting while it sends, and clears it when the send fails.
+		await wrapper.setProps({ submitting: true });
+		await wrapper.setProps({ submitting: false });
+		await wrapper.find(".ql-btn-approve").trigger("click");
+		expect(wrapper.emitted("approve")).toHaveLength(2);
+	});
+
+	// A preview (B) card's action bar is --ql-subtle, a subtle Button's own fill: its secondary would
+	// read as plain text there, so it takes an outline. Ledger cards keep the subtle secondary.
+	it("outlines the secondary button on a preview card and keeps it subtle on a ledger card", () => {
+		const isReject = (b) => b.classes().includes("ql-btn-reject");
+		const preview = mount(ApprovalCard, { props: { block: gmailFull } });
+		expect(preview.find("section.ix-preview").exists()).toBe(true);
+		expect(fuiButton(preview, isReject).props("variant")).toBe("outline");
+		const ledger = mount(ApprovalCard, { props: { block: ledgerBlock } });
+		expect(ledger.find("section.ix-preview").exists()).toBe(false);
+		expect(fuiButton(ledger, isReject).props("variant")).toBe("subtle");
 	});
 });

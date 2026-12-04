@@ -35,7 +35,7 @@
 			/>
 		</svg>
 		<svg
-			v-else-if="status === 'stopped'"
+			v-else-if="status === 'stopped' || status === 'declined'"
 			viewBox="0 0 24 24"
 			fill="none"
 			stroke="currentColor"
@@ -56,7 +56,7 @@
 
 <script setup>
 defineProps({
-	// "running" | "success" | "error" | "stopped" | "cancelled"
+	// "running" | "success" | "error" | "declined" | "stopped" | "cancelled"
 	status: { type: String, required: true },
 });
 </script>
@@ -84,7 +84,8 @@ defineProps({
 	color: var(--ql-warning);
 }
 
-.chip-stopped {
+.chip-stopped,
+.chip-declined {
 	background: color-mix(in srgb, var(--ql-text-muted) 16%, transparent);
 	color: var(--ql-text-muted);
 }

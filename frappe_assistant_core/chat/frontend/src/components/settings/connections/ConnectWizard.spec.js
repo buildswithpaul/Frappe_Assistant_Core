@@ -70,7 +70,7 @@ describe("ConnectWizard entry and checking", () => {
 		// payload's reauth_server_name, so nothing about it survives in this tab.
 		navigateTo.mockReset();
 		vi.stubGlobal("location", {
-			href: "https://fac.example/copilot/settings/connections",
+			href: "https://fac.example/copilot/connections",
 			assign: navigateTo,
 		});
 	});
@@ -162,7 +162,7 @@ describe("ConnectWizard away and return", () => {
 		// payload's reauth_server_name, so nothing about it survives in this tab.
 		navigateTo.mockReset();
 		vi.stubGlobal("location", {
-			href: "https://fac.example/copilot/settings/connections",
+			href: "https://fac.example/copilot/connections",
 			assign: navigateTo,
 		});
 	});
@@ -243,6 +243,27 @@ describe("ConnectWizard away and return", () => {
 		expect(w.find('[data-test="error"]').text()).toContain("refused the exchange");
 	});
 
+	it("offers the own-client route on a CIMD session and re-begins with it", async () => {
+		beginConnect.mockResolvedValue({
+			handle: "h-1",
+			preflight: PREFLIGHT_OAUTH,
+			authorize_url: "https://auth.acme.example/authorize?client_id=https%3A%2F%2Far",
+			redirect_uri: "https://ar.example.com/cb",
+			own_client_allowed: true,
+		});
+		const w = mountWizard();
+		await check(w);
+		expect(w.find('[data-test="connect"]').exists()).toBe(true);
+
+		await w.find('[data-test="own-client-link"]').trigger("click");
+		await w.find('[data-test="client-id"]').setValue("cid-1");
+		await w.find('[data-test="submit-credentials"]').trigger("click");
+		await flushPromises();
+
+		expect(abandonConnect).toHaveBeenCalledWith("h-1");
+		expect(beginConnect).toHaveBeenLastCalledWith("https://acme.example/mcp", "cid-1", "");
+	});
+
 	it("re-begins with manual credentials, abandoning the DCR-less session first", async () => {
 		beginConnect.mockResolvedValue({
 			handle: "h-1",
@@ -278,7 +299,7 @@ describe("ConnectWizard commit", () => {
 		// payload's reauth_server_name, so nothing about it survives in this tab.
 		navigateTo.mockReset();
 		vi.stubGlobal("location", {
-			href: "https://fac.example/copilot/settings/connections",
+			href: "https://fac.example/copilot/connections",
 			assign: navigateTo,
 		});
 	});
@@ -352,7 +373,7 @@ describe("ConnectWizard reauthorization", () => {
 		// payload's reauth_server_name, so nothing about it survives in this tab.
 		navigateTo.mockReset();
 		vi.stubGlobal("location", {
-			href: "https://fac.example/copilot/settings/connections",
+			href: "https://fac.example/copilot/connections",
 			assign: navigateTo,
 		});
 	});
@@ -381,6 +402,29 @@ describe("ConnectWizard reauthorization", () => {
 		// so a reconnect cannot silently retarget a different server.
 		expect(w.find('[data-test="endpoint-url"]').exists()).toBe(false);
 		expect(w.find('[data-test="auth-step"]').exists()).toBe(true);
+	});
+
+	it("re-begins a reconnect with the user's own client through beginReauth", async () => {
+		// beginConnect would take the add path and refuse the name being reconnected.
+		beginReauth.mockResolvedValue({
+			handle: "h-9",
+			preflight: PREFLIGHT_OAUTH,
+			authorize_url: "https://auth.acme.example/authorize?x=9",
+			redirect_uri: "https://ar.example.com/cb",
+			reauth_server_name: "Acme Tasks",
+			own_client_allowed: true,
+		});
+		const w = mountWizard({ reauthServerName: "Acme Tasks" });
+		await flushPromises();
+
+		await w.find('[data-test="own-client-link"]').trigger("click");
+		await w.find('[data-test="client-id"]').setValue("cid-9");
+		await w.find('[data-test="submit-credentials"]').trigger("click");
+		await flushPromises();
+
+		expect(abandonConnect).toHaveBeenCalledWith("h-9");
+		expect(beginReauth).toHaveBeenLastCalledWith("Acme Tasks", "cid-9", "");
+		expect(beginConnect).not.toHaveBeenCalled();
 	});
 
 	it("carries the reauth target across the round trip on the payload alone", async () => {
@@ -467,5 +511,85 @@ describe("ConnectWizard reauthorization", () => {
 		await flushPromises();
 		expect(add.find('[data-test="capability-review"]').exists()).toBe(true);
 		expect(commitConnect).not.toHaveBeenCalled();
+	});
+});
+
+describe("ConnectWizard as the side panel", () => {
+	const opened = [];
+	// Attached: focus, and the panel's document-level keys, only exist in a real document.
+	const open = (props = {}) => {
+		const w = mount(ConnectWizard, { props: { stepDelayMs: 0, ...props }, attachTo: document.body });
+		opened.push(w);
+		return w;
+	};
+	const stepOf = (w) => w.find('[aria-current="step"]').attributes("data-step");
+
+	beforeEach(() => {
+		beginConnect.mockReset();
+		getConnectSession.mockReset();
+		commitConnect.mockReset().mockResolvedValue({ success: true });
+		abandonConnect.mockReset().mockResolvedValue({ success: true });
+		vi.stubGlobal("location", { href: "https://fac.example/copilot/connections", assign: navigateTo });
+	});
+
+	afterEach(() => {
+		opened.splice(0).forEach((w) => w.unmount());
+		vi.unstubAllGlobals();
+	});
+
+	it("opens as the side panel with the stepper", () => {
+		const w = open();
+		expect(w.find('[role="dialog"]').exists()).toBe(true);
+		expect(w.find('[data-test="connect-wizard"]').attributes("data-layout")).toBe("side");
+		expect(w.findAll('[data-test="stepper"] li').map((li) => li.attributes("data-step"))).toEqual([
+			"address",
+			"signin",
+			"review",
+		]);
+		expect(stepOf(w)).toBe("address");
+	});
+
+	it("the stepper follows the wizard state", async () => {
+		beginConnect.mockResolvedValue({
+			handle: "h-1",
+			preflight: PREFLIGHT_OAUTH,
+			authorize_url: "https://auth.acme.example/authorize?x=1",
+			redirect_uri: "https://ar.example.com/cb",
+		});
+		const w = open();
+		await check(w);
+		expect(w.find('[data-test="auth-step"]').exists()).toBe(true);
+		expect(stepOf(w)).toBe("signin");
+		await w.find('[data-test="connect"]').trigger("click");
+		expect(stepOf(w)).toBe("signin");
+
+		getConnectSession.mockResolvedValue({ status: "Authorized", preflight: PREFLIGHT_OAUTH, capabilities: CAPS });
+		const resumed = open({ initialHandle: "h-2" });
+		await flushPromises();
+		expect(stepOf(resumed)).toBe("review");
+		await resumed.find('[data-test="add"]').trigger("click");
+		await flushPromises();
+		// Added is past the last step: all three read as done.
+		expect(resumed.find('[aria-current="step"]').exists()).toBe(false);
+		expect(resumed.findAll('[data-state="done"]')).toHaveLength(3);
+	});
+
+	it("a step change lands focus on the new step's heading", async () => {
+		beginConnect.mockResolvedValue({
+			handle: "h-1",
+			preflight: PREFLIGHT_OAUTH,
+			authorize_url: "https://auth.acme.example/authorize?x=1",
+			redirect_uri: "https://ar.example.com/cb",
+		});
+		const w = open();
+		await w.find('[data-test="endpoint-url"]').setValue("https://acme.example/mcp");
+		// As a user does: the Check button holds focus when the form is submitted, and the step
+		// change unmounts it.
+		w.find("button[type='submit']").element.focus();
+		await w.find("form").trigger("submit");
+		await flushPromises();
+		expect(w.find('[data-test="auth-step"]').exists()).toBe(true);
+		expect(document.activeElement).toBe(w.find('[data-step-heading]').element);
+		expect(document.activeElement.tagName).toBe("H3");
 	});
 });

@@ -26,7 +26,7 @@ from frappe import _, _lt
 
 from frappe_assistant_core.core.base_tool import BaseTool, exception_message, one_line
 
-from .batch import MODE_SCHEMA, batch_refusal, run_batch
+from .batch import MODE_SCHEMA, batch_refusal, one_or_many_error, record_forms, run_batch
 
 
 class DocumentDelete(BaseTool):
@@ -42,7 +42,7 @@ class DocumentDelete(BaseTool):
     def __init__(self):
         super().__init__()
         self.name = "delete_document"
-        self.description = "Delete an existing Frappe document. Use when users want to remove a record from the system. Always check for dependencies before deletion. To delete many records of one DocType, pass 'names' (at most 100) instead of 'name'."
+        self.description = "Delete an existing Frappe document. Use when users want to remove a record from the system. Always check for dependencies before deletion. To delete many records of one DocType, pass 'names' (at most 100) instead of 'name'; for a single record pass only 'name' and omit 'names'."
         self.requires_permission = None  # Permission checked dynamically per DocType
         # Lazy: tool instances outlive a request, so it is translated when read, in that request's language.
         self.confirmation_verb = _lt("Delete")
@@ -61,7 +61,7 @@ class DocumentDelete(BaseTool):
                 "names": {
                     "type": "array",
                     "items": {"type": "string"},
-                    "description": "Instead of 'name': several records to delete.",
+                    "description": "Instead of 'name': several records to delete. Omit for a single record.",
                 },
                 "mode": MODE_SCHEMA,
                 "force": {
@@ -80,9 +80,10 @@ class DocumentDelete(BaseTool):
         doctype, name, names = arguments.get("doctype"), arguments.get("name"), arguments.get("names")
         if not (isinstance(doctype, str) and doctype.strip()):
             return None
-        if ("name" in arguments) == ("names" in arguments):
+        forms = record_forms(arguments, ("name", "names"))
+        if len(forms) != 1:
             return None
-        if "names" in arguments:
+        if forms == ["names"]:
             if not (isinstance(names, list) and names):
                 return None
             shown = ", ".join(one_line(n, 40) for n in names[:3])
@@ -98,14 +99,11 @@ class DocumentDelete(BaseTool):
         """Delete one document, or several from ``names``"""
         doctype = arguments.get("doctype")
         force = arguments.get("force", False)
-        if ("name" in arguments) == ("names" in arguments):
-            return {
-                "success": False,
-                "error": _("Pass exactly one of 'name' or 'names'."),
-                "doctype": doctype,
-            }
+        forms = record_forms(arguments, ("name", "names"))
+        if len(forms) != 1:
+            return one_or_many_error(doctype, "'names'")
 
-        if "name" in arguments:
+        if forms == ["name"]:
             return self._delete_one(doctype, arguments["name"], force, commit=True)
 
         names = arguments["names"]

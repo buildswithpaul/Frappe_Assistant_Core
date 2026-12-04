@@ -6,9 +6,11 @@
  */
 
 import { ref, watch } from "vue";
+import { __ } from "@/utils/i18n";
 import { generateBlockId, findActiveMessage } from "./utils";
 import { INTERNAL_TOOLS } from "@/utils/internalTools";
 import { canTrust } from "@/utils/toolNames";
+import { httpsIconUrl } from "@/utils/iconUrl";
 import { mergeChanges, usableChanges } from "./changes";
 import { SUGGESTED_REPLIES_BLOCK, suggestedReplies } from "./suggestedReplies";
 
@@ -333,7 +335,7 @@ export function createBlockHandlers({
 
 		if (block) {
 			block.status = "cancelled";
-			block.result = { message: data.message || "Tool execution was cancelled" };
+			block.result = { message: data.message || __("Tool execution was cancelled") };
 			block.endTime = new Date().toISOString();
 		}
 
@@ -389,6 +391,16 @@ export function createBlockHandlers({
 			options: reason.options || [],
 			placeholder: reason.placeholder,
 			description: reason.description,
+			// A connected app's tool (AR reason keys); an older AR sends none, and the card falls back.
+			app: reason.app || null,
+			app_icon: httpsIconUrl(reason.app_icon),
+			app_tool: reason.app_tool || null,
+			required: Array.isArray(reason.required) ? reason.required : [],
+			// "app_confirmation": the app's own prompt, relayed by AR.
+			ar_kind: reason.ar_kind || null,
+			// The exact answers AR grants or refuses on, already translated by AR.
+			allow_label: reason.allow_label || null,
+			deny_label: reason.deny_label || null,
 			// Common
 			interrupts: interrupts,
 			action: reason.action || reason.question || "",

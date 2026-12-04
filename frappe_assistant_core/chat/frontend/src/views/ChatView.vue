@@ -98,6 +98,7 @@
 						@user-connected="handleUserConnected"
 						@feature-tour-complete="handleFeatureTourComplete"
 						@suggestion="handleSuggestion"
+						@use-template="useTemplate"
 						@navigate="handleNavigate"
 						@open-session="handleSessionSelect"
 						@toggle-block="handleToggleBlock"
@@ -260,6 +261,8 @@
 </template>
 
 <script setup>
+// The interaction cards render frappe-ui components.
+import "@/styles/fui.js";
 import { ref, computed, watch, nextTick, defineAsyncComponent, reactive } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useChatStore } from "@/stores/chatStore";
@@ -280,7 +283,7 @@ import { useConversationsStore } from "@/stores/conversationsStore";
 import { useProjectsStore } from "@/stores/projectsStore";
 import InputArea from "@/components/chat/InputArea.vue";
 import FileDropOverlay from "@/components/chat/FileDropOverlay.vue";
-import { useFileDrop } from "@/composables/useComposerFileDrop";
+import { handToComposer, useFileDrop } from "@/composables/useComposerFileDrop";
 import ConnectionBanners from "@/components/chat/ConnectionBanners.vue";
 import PersonalLimitBanner from "@/components/chat/PersonalLimitBanner.vue";
 import ChatStagePicker from "@/components/chat/ChatStagePicker.vue";
@@ -299,6 +302,8 @@ import { useAutoScroll } from "@/composables/useAutoScroll";
 import { useTemplateExecution } from "@/composables/useTemplateExecution";
 import { usePromptFromRoute } from "@/composables/usePromptFromRoute";
 import { useSupportFromRoute } from "@/composables/useSupportFromRoute";
+import { useConnectionHandoff } from "@/composables/useConnectionHandoff";
+import { useTemplateStore } from "@/stores/templateStore";
 import { useSupportStore } from "@/stores/supportStore";
 import { useChatViewInit } from "@/composables/useChatViewInit";
 import { useMessageFileUpload } from "@/composables/useMessageFileUpload";
@@ -410,11 +415,14 @@ watch(
 	() => openTemplateBrowser()
 );
 
+// Links that pre-fill or attach act only on a fresh chat, never an open conversation.
+const isNewChat = () => !route.params.sessionId && messages.value.length === 0;
+
 usePromptFromRoute({
 	route,
 	router,
 	pendingPrompt,
-	isNewChat: () => !route.params.sessionId && messages.value.length === 0,
+	isNewChat,
 	// On a phone the page would cover the composer the prompt waits in, as PagesView's share says.
 	openPage: (name) => {
 		if (!isNarrow()) usePagePanel().open(name);
@@ -422,6 +430,16 @@ usePromptFromRoute({
 });
 
 useSupportFromRoute({ route, router, supportStore: useSupportStore() });
+
+useConnectionHandoff({
+	route,
+	router,
+	templateStore: useTemplateStore(),
+	useTemplate,
+	isNewChat,
+	handToComposer,
+	notify: showError,
+});
 
 // File pre-upload flow (matches widget — upload on select, attach on send)
 const { handleFileUpload, consumeUploadedFiles } = useMessageFileUpload();

@@ -156,6 +156,16 @@ class TestBulkCreate(BaseAssistantTest):
         self.assertTrue(result["success"], result)
         self.assertEqual(todos(description), [result["name"]])
 
+    def test_data_with_empty_records_is_a_single_create(self):
+        # Manufactured input: production reaches it when models like gpt-6-luna send every schema key.
+        description = tag()
+        result = DocumentCreate().execute(
+            {"doctype": "ToDo", "data": todo(description), "records": [], "mode": "all_or_nothing"}
+        )
+
+        self.assertTrue(result["success"], result)
+        self.assertEqual(len(todos(description)), 1)
+
 
 class TestBulkUpdate(BaseAssistantTest):
     def status(self, name):
@@ -237,14 +247,71 @@ class TestBulkUpdate(BaseAssistantTest):
         self.assertEqual((self.status(first), self.status(second)), ("Open", "Open"))
         self.assertEqual(frappe.db.get_value("ToDo", second, "allocated_to"), "Administrator")
 
-    def test_refuses_name_and_names_together(self):
+    def test_refuses_name_and_different_names_together(self):
+        first, second = make_todos(2)
+        result = DocumentUpdate().execute(
+            {"doctype": "ToDo", "name": first, "names": [second], "data": {"status": "Closed"}}
+        )
+
+        self.assertFalse(result["success"])
+        self.assertEqual((self.status(first), self.status(second)), ("Open", "Open"))
+
+    def test_names_that_repeat_name_update_one_record(self):
+        # Manufactured input: production reaches it when models like gpt-6-luna send every schema key.
         (name,) = make_todos(1)
         result = DocumentUpdate().execute(
             {"doctype": "ToDo", "name": name, "names": [name], "data": {"status": "Closed"}}
         )
 
-        self.assertFalse(result["success"])
-        self.assertEqual(self.status(name), "Open")
+        self.assertTrue(result["success"], result)
+        self.assertEqual(result.get("updated_count", 1), 1)
+        self.assertNotIn("results", result)
+        self.assertEqual(self.status(name), "Closed")
+
+    def test_name_with_empty_names_and_records_is_a_single_update(self):
+        # Manufactured input: production reaches it when models like gpt-6-luna send every schema key.
+        (name,) = make_todos(1)
+        result = DocumentUpdate().execute(
+            {"doctype": "ToDo", "name": name, "names": [], "records": [], "data": {"status": "Closed"}}
+        )
+
+        self.assertTrue(result["success"], result)
+        self.assertEqual(self.status(name), "Closed")
+
+    def test_names_with_empty_name_and_records_is_a_batch_update(self):
+        # Manufactured input: production reaches it when models like gpt-6-luna send every schema key.
+        first, second = make_todos(2)
+        result = DocumentUpdate().execute(
+            {
+                "doctype": "ToDo",
+                "name": "",
+                "names": [first, second],
+                "records": [],
+                "data": {"status": "Closed"},
+            }
+        )
+
+        self.assertTrue(result["success"], result)
+        self.assertEqual((self.status(first), self.status(second)), ("Closed", "Closed"))
+
+    def test_records_with_empty_name_names_and_data_is_a_batch_update(self):
+        # Manufactured input: production reaches it when models like gpt-6-luna send every schema key.
+        first, second = make_todos(2)
+        result = DocumentUpdate().execute(
+            {
+                "doctype": "ToDo",
+                "name": None,
+                "names": [],
+                "data": {},
+                "records": [
+                    {"name": first, "data": {"status": "Closed"}},
+                    {"name": second, "data": {"status": "Closed"}},
+                ],
+            }
+        )
+
+        self.assertTrue(result["success"], result)
+        self.assertEqual((self.status(first), self.status(second)), ("Closed", "Closed"))
 
 
 class TestBulkDelete(BaseAssistantTest):
@@ -272,3 +339,37 @@ class TestBulkDelete(BaseAssistantTest):
         self.assertEqual((result["succeeded"], result["failed"]), (2, 1))
         self.assertFalse(frappe.db.exists("ToDo", first))
         self.assertFalse(frappe.db.exists("ToDo", second))
+
+    def test_name_with_empty_names_deletes_one_record(self):
+        # Manufactured input: production reaches it when models like gpt-6-luna send every schema key.
+        (name,) = make_todos(1)
+        result = DocumentDelete().execute(
+            {"doctype": "ToDo", "name": name, "names": [], "mode": "all_or_nothing", "force": False}
+        )
+
+        self.assertTrue(result["success"], result)
+        self.assertFalse(frappe.db.exists("ToDo", name))
+
+    def test_names_that_repeat_name_delete_one_record(self):
+        # Manufactured input: production reaches it when models like gpt-6-luna send every schema key.
+        (name,) = make_todos(1)
+        result = DocumentDelete().execute(
+            {"doctype": "ToDo", "name": name, "names": [name], "mode": "all_or_nothing", "force": False}
+        )
+
+        self.assertTrue(result["success"], result)
+        self.assertFalse(frappe.db.exists("ToDo", name))
+
+    def test_refuses_name_and_different_names_together(self):
+        first, second = make_todos(2)
+        result = DocumentDelete().execute({"doctype": "ToDo", "name": first, "names": [second]})
+
+        self.assertFalse(result["success"])
+        self.assertIn("omit the other", result["error"])
+        self.assertTrue(frappe.db.exists("ToDo", first))
+        self.assertTrue(frappe.db.exists("ToDo", second))
+
+    def test_refuses_neither_name_nor_names(self):
+        result = DocumentDelete().execute({"doctype": "ToDo", "name": "", "names": []})
+
+        self.assertFalse(result["success"])

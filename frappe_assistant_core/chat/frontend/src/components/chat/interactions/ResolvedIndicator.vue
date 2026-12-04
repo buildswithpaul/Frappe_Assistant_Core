@@ -29,7 +29,8 @@
 import { computed } from "vue";
 import { isBuildPlanInteraction } from "@/stores/chat/interactionRegime";
 import { __ } from "@/utils/i18n";
-import { approvalHeadline } from "./approvalHeadline";
+import { isAppConfirmation, wasAllowed } from "./appConfirmation";
+import { frameFor } from "./approvalFrame";
 import { formatToolName } from "./helpers";
 
 const props = defineProps({
@@ -39,15 +40,19 @@ const props = defineProps({
 
 // Neither "expired" nor "resolved_elsewhere" are positive — they're
 // neutral/soft-fail terminal states. Existing array already excludes them.
-const isPositive = computed(() =>
-	["approved", "trusted", "answered", "resolved"].includes(props.block.status),
-);
+const isPositive = computed(() => {
+	const { status, userResponse } = props.block;
+	// A refused app confirmation is "answered" too, but not a go-ahead.
+	if (isAppConfirmation(props.block) && userResponse) return wasAllowed(props.block, userResponse);
+	return ["approved", "trusted", "answered", "resolved"].includes(status);
+});
 
 // What was decided: the verb in the outcome's colour, the action in plain text after it.
 const label = computed(() => {
 	const status = props.block.status;
 	const isApproval = props.interactionType === "approval";
-	const action = () => (props.block.input ? approvalHeadline(props.block) : props.block.action || formatToolName(props.block.tool_name));
+	// The decided line repeats the card's own title, so the two read the same.
+	const action = () => (props.block.input ? frameFor(props.block).title : props.block.action || formatToolName(props.block.tool_name));
 
 	if (status === "expired") {
 		return isApproval ? { verb: __("Approval expired"), subject: __("send again to continue") } : { verb: __("Expired") };
@@ -65,6 +70,9 @@ const label = computed(() => {
 		return { verb: __("Rejected:"), subject: action() };
 	}
 	const answer = props.block.userResponse;
+	if (answer && isAppConfirmation(props.block)) {
+		return wasAllowed(props.block, answer) ? { verb: __("Allowed once") } : { verb: __("Not allowed") };
+	}
 	if (answer) {
 		const display = Array.isArray(answer) ? answer.join(", ") : String(answer);
 		return { verb: __("Answered:"), subject: display };

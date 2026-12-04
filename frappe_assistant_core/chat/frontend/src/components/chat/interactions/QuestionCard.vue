@@ -1,134 +1,149 @@
 <template>
 	<!-- single_select (pill buttons) -->
-	<div v-if="interactionType === 'single_select'" class="question-block">
+	<div v-if="interactionType === 'single_select'" :class="[FUI_SCOPE, 'question-block']">
 		<div class="question-text" v-html="questionHtml"></div>
 		<div v-if="block.description" class="question-description" v-html="descriptionHtml"></div>
 		<div class="option-pills">
-			<button
+			<Button
 				v-for="option in block.options"
 				:key="option"
 				class="pill"
 				:class="{ selected: picked === option }"
+				:variant="picked === option ? 'solid' : 'subtle'"
 				:aria-pressed="picked === option"
 				:disabled="locked"
 				@click="respond(option)"
 			>
 				{{ option }}
-			</button>
+			</Button>
 			<!-- Free-text escape hatch: none of the canned options may fit, so let
 			     the user type their own answer instead of being forced to send a
 			     label like "Something else — I'll type the exact dates" verbatim. -->
-			<button
+			<Button
 				class="pill pill-custom"
+				variant="outline"
 				:disabled="locked"
 				@click="showCustom = true"
 			>
+				<!-- The pencil PageWritePrompt uses: this pill writes an answer rather than picking one. -->
+				<template #prefix>
+					<svg class="pill-custom-icon" viewBox="0 0 24 24" aria-hidden="true">
+						<path d="M12 20h9" />
+						<path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+					</svg>
+				</template>
 				{{ __("Type a different answer") }}
-			</button>
+			</Button>
 		</div>
 		<div v-if="showCustom" class="text-input-row custom-input-row">
-			<input
+			<TextInput
 				ref="customInputEl"
 				v-model="textValue"
-				type="text"
 				class="text-field"
 				:disabled="locked"
 				:placeholder="block.placeholder || __('Type your answer…')"
-				@keydown.enter="!locked && textValue.trim() && respond(textValue.trim())"
+				@keydown.enter="sendText"
 			/>
-			<button
-				class="ql-btn ql-btn-approve"
+			<Button
+				class="ql-btn-approve send-btn"
+				variant="solid"
+				theme="gray"
 				:disabled="!textValue.trim() || locked"
-				@click="respond(textValue.trim())"
+				@click="sendText"
 			>
 				{{ sendLabel }}
-			</button>
+			</Button>
 		</div>
 	</div>
 
 	<!-- multi_select (checkboxes) -->
-	<div v-else-if="interactionType === 'multi_select'" class="question-block">
+	<div v-else-if="interactionType === 'multi_select'" :class="[FUI_SCOPE, 'question-block']">
 		<div class="question-text" v-html="questionHtml"></div>
 		<div v-if="block.description" class="question-description" v-html="descriptionHtml"></div>
 		<div class="multi-options">
-			<label
+			<Checkbox
 				v-for="option in block.options"
 				:key="option"
 				class="multi-item"
 				:class="{ selected: selectedOptions.includes(option) }"
-			>
-				<input
-					type="checkbox"
-					:value="option"
-					v-model="selectedOptions"
-					:disabled="locked"
-					class="multi-check"
-				/>
-				<span>{{ option }}</span>
-			</label>
+				:label="option"
+				:value="option"
+				:model-value="selectedOptions.includes(option)"
+				:disabled="locked"
+				@update:model-value="toggleOption(option, $event)"
+			/>
 		</div>
-		<button
-			class="ql-btn ql-btn-approve submit-btn"
+		<Button
+			class="ql-btn-approve submit-btn"
+			variant="solid"
+			theme="gray"
 			:disabled="selectedOptions.length === 0 || locked"
 			@click="respond([...selectedOptions])"
 		>
 			{{ multiLabel }}
-		</button>
+		</Button>
 	</div>
 
 	<!-- confirm (yes/no) -->
-	<div v-else-if="interactionType === 'confirm'" class="question-block">
+	<div v-else-if="interactionType === 'confirm'" :class="[FUI_SCOPE, 'question-block']">
 		<div class="question-text" v-html="questionHtml"></div>
 		<div v-if="block.description" class="question-description" v-html="descriptionHtml"></div>
 		<div class="confirm-actions">
-			<button
-				:class="[mode === 'group' ? 'pill' : 'ql-btn ql-btn-reject', { selected: picked === 'no' }]"
+			<Button
+				:class="[mode === 'group' ? 'pill' : 'ql-btn-reject', { selected: picked === 'no' }]"
+				:variant="mode === 'group' && picked === 'no' ? 'solid' : 'subtle'"
 				:aria-pressed="picked === 'no'"
 				:disabled="locked"
 				@click="respond('no')"
 			>
 				{{ __("No") }}
-			</button>
+			</Button>
 			<!-- In a group, Yes and No look alike: a filled Yes would read as already chosen. -->
-			<button
-				:class="[mode === 'group' ? 'pill' : 'ql-btn ql-btn-approve', { selected: picked === 'yes' }]"
+			<Button
+				:class="[mode === 'group' ? 'pill' : 'ql-btn-approve', { selected: picked === 'yes' }]"
+				:variant="mode !== 'group' || picked === 'yes' ? 'solid' : 'subtle'"
+				theme="gray"
 				:aria-pressed="picked === 'yes'"
 				:disabled="locked"
 				@click="respond('yes')"
 			>
 				{{ __("Yes") }}
-			</button>
+			</Button>
 		</div>
 	</div>
 
 	<!-- text_input -->
-	<div v-else-if="interactionType === 'text_input'" class="question-block">
+	<div v-else-if="interactionType === 'text_input'" :class="[FUI_SCOPE, 'question-block']">
 		<div class="question-text" v-html="questionHtml"></div>
 		<div v-if="block.description" class="question-description" v-html="descriptionHtml"></div>
 		<div class="text-input-row">
-			<input
+			<TextInput
 				v-model="textValue"
-				type="text"
 				class="text-field"
 				:disabled="locked"
 				:placeholder="block.placeholder || __('Type your answer…')"
-				@keydown.enter="!locked && textValue.trim() && respond(textValue.trim())"
+				@keydown.enter="sendText"
 			/>
-			<button
-				class="ql-btn ql-btn-approve"
+			<Button
+				class="ql-btn-approve send-btn"
+				variant="solid"
+				theme="gray"
 				:disabled="!textValue.trim() || locked"
-				@click="respond(textValue.trim())"
+				@click="sendText"
 			>
 				{{ sendLabel }}
-			</button>
+			</Button>
 		</div>
 	</div>
 </template>
 
 <script setup>
 import { computed, nextTick, ref, watch } from "vue";
+import { FUI_SCOPE } from "@/constants/frappeUiScope";
 import { renderMarkdown } from "@/utils/markdown";
 import { __ } from "@/utils/i18n";
+import { Button, Checkbox, TextInput } from "@/ui/fui";
+import { useDecisionClaim } from "./useDecisionClaim";
 
 const props = defineProps({
 	block: { type: Object, required: true },
@@ -164,9 +179,23 @@ const multiLabel = computed(() => {
 	return count ? __("Submit ({0})", [count]) : __("Submit");
 });
 
+const claimDecision = useDecisionClaim();
+// Two clicks in one tick land before the parent re-renders `submitting`; only the first answers.
 function respond(answer) {
+	if (!claimDecision()) return;
 	picked.value = typeof answer === "string" ? answer : null;
 	emit("respond", answer);
+}
+
+function sendText() {
+	const answer = textValue.value.trim();
+	if (!locked.value && answer) respond(answer);
+}
+
+function toggleOption(option, checked) {
+	selectedOptions.value = checked
+		? [...selectedOptions.value, option]
+		: selectedOptions.value.filter((o) => o !== option);
 }
 
 // single_select free-text escape hatch, open when the answer being changed was typed.
@@ -210,7 +239,6 @@ watch(showCustom, (open) => {
 	line-height: 1.5;
 }
 
-/* single_select pills — teal outline */
 .option-pills {
 	display: flex;
 	flex-wrap: wrap;
@@ -218,62 +246,52 @@ watch(showCustom, (open) => {
 	margin-top: 8px;
 }
 
-.pill {
-	padding: 7px 16px;
-	border-radius: 20px;
-	font-size: 13px;
-	font-weight: 500;
-	background: transparent;
-	color: var(--ql-accent);
-	border: 1px solid var(--ql-accent-soft);
-	cursor: pointer;
-	transition: all 0.15s ease;
-	line-height: 1.3;
+/* The picked answer (an option, or Yes/No) keeps a solid Button's fill while the card is locked: a
+   disabled frappe-ui Button would otherwise fade to the same grey as the answers not chosen. */
+.pill.selected:disabled,
+.confirm-actions .selected:disabled {
+	background: var(--surface-gray-10);
+	color: var(--ink-base);
 }
 
-.pill:hover {
-	background: var(--ql-accent-soft);
-	border-color: var(--ql-accent);
+/* A long option wraps inside the card: a Button keeps its label on one line and never shrinks, so on
+   a phone or in the widget the label ran past the card's edge, cut off. */
+.option-pills .pill {
+	max-width: 100%;
+	height: auto;
+	min-height: 28px;
+	padding-block: 4px;
 }
 
-.pill:active {
-	transform: scale(0.97);
+.option-pills .pill :deep(.truncate) {
+	white-space: normal;
+	text-align: start;
 }
 
-/* The picked answer stays filled, including while the card is locked. */
-.pill.selected,
-.pill.selected:disabled {
-	background: var(--ql-accent);
-	border-color: var(--ql-accent);
-	color: #fff;
-	opacity: 1;
+/* Write your own: dashed, with a pencil, so it never passes for one of the canned answers. */
+.option-pills .pill-custom {
+	border-style: dashed;
+	border-color: var(--outline-gray-4);
+}
+
+.pill-custom-icon {
+	width: 14px;
+	height: 14px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.8;
+	stroke-linecap: round;
+	stroke-linejoin: round;
 }
 
 .pill.selected::before {
 	content: "✓ ";
 }
 
-.pill:disabled:not(.selected) {
-	opacity: 0.45;
-	cursor: default;
-}
-
-/* Secondary affordance — dashed outline marks it as "write your own" rather
-   than a canned option. */
-.pill-custom {
-	border-style: dashed;
-	color: var(--ql-text-secondary);
-}
-
-.pill-custom:hover {
-	color: var(--ql-accent);
-}
-
 .custom-input-row {
 	margin-top: 8px;
 }
 
-/* multi_select */
 .multi-options {
 	display: flex;
 	flex-direction: column;
@@ -283,13 +301,8 @@ watch(showCustom, (open) => {
 
 .multi-item {
 	display: flex;
-	align-items: center;
-	gap: 8px;
 	padding: 6px 8px;
 	border-radius: 6px;
-	cursor: pointer;
-	font-size: 13px;
-	color: var(--ql-text);
 	transition: background 0.1s ease;
 }
 
@@ -299,13 +312,6 @@ watch(showCustom, (open) => {
 
 .multi-item.selected {
 	background: var(--ql-accent-soft);
-}
-
-.multi-check {
-	width: 16px;
-	height: 16px;
-	accent-color: var(--ql-accent);
-	cursor: pointer;
 }
 
 .submit-btn {
@@ -327,65 +333,13 @@ watch(showCustom, (open) => {
 
 .text-field {
 	flex: 1;
-	padding: 7px 12px;
-	border-radius: 8px;
-	border: 1px solid var(--ql-border);
-	font-size: 13px;
-	color: var(--ql-text);
-	background: var(--ql-surface);
-	outline: none;
-	transition: border-color 0.15s ease;
 }
 
-.text-field:focus {
-	border-color: var(--ql-accent);
-}
-
-.text-field::placeholder {
-	color: var(--ql-text-muted);
-}
-
-/* Shared ql buttons (scoped — duplicated from ApprovalCard) */
-.ql-btn {
-	font-size: 12px;
-	font-weight: 500;
-	border-radius: 8px;
-	cursor: pointer;
-	transition: all 0.15s ease;
-	white-space: nowrap;
-}
-
-.ql-btn:disabled {
-	opacity: 0.4;
-	cursor: not-allowed;
-}
-
-.ql-btn.selected:disabled {
-	opacity: 1;
-	box-shadow: 0 0 0 2px var(--ql-accent-soft);
-}
-
-.ql-btn-approve {
-	font-weight: 600;
-	padding: 7px 16px;
-	background: var(--ql-accent);
-	color: #fff;
-	border: none;
-}
-
-.ql-btn-approve:hover:not(:disabled) {
-	background: var(--ql-accent-hover);
-}
-
-.ql-btn-reject {
-	padding: 7px 14px;
-	background: var(--ql-surface);
-	color: var(--ql-text-secondary);
-	border: 1px solid var(--ql-border);
-}
-
-.ql-btn-reject:hover:not(:disabled) {
-	color: var(--ql-danger);
-	border-color: var(--ql-danger);
+/* Send sits beside the input, so the narrow-card full-width rule for .ql-btn-approve must not
+   apply. The extra class outranks that rule in decisionButtons.css. */
+.ql-btn-approve.send-btn {
+	width: auto;
 }
 </style>
+
+<style scoped src="./decisionButtons.css"></style>

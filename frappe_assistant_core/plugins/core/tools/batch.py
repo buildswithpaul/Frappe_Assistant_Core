@@ -64,6 +64,34 @@ MODE_SCHEMA = {
 }
 
 
+def provided_keys(arguments: Dict[str, Any], keys: tuple) -> List[str]:
+    """Which of ``keys`` the caller really filled in.
+
+    Some models send every key in a tool's schema, with ``None``, ``""`` or ``[]`` for the
+    ones they do not mean; those read as not provided, as the key being absent would.
+    """
+    return [key for key in keys if arguments.get(key) not in (None, "", [])]
+
+
+def record_forms(arguments: Dict[str, Any], keys: tuple) -> List[str]:
+    """Which of ``keys`` (starting with 'name') the call uses. ``names == [name]`` is one
+    record: a model that sends every schema key repeats the name there."""
+    forms = provided_keys(arguments, keys)
+    if forms[:2] == ["name", "names"] and arguments["names"] == [arguments["name"]]:
+        forms.remove("names")
+    return forms
+
+
+def one_or_many_error(doctype: Any, several: str) -> Dict[str, Any]:
+    """The refusal for a call that gives no record form, or more than one; ``several`` is the
+    quoted key or keys that take many records, e.g. ``"'names'"``."""
+    return {
+        "success": False,
+        "error": _("Pass 'name' for one record or {0} for several; omit the other.").format(several),
+        "doctype": doctype,
+    }
+
+
 def batch_refusal(doctype: str, items: Any, field: str, mode: Any) -> Optional[Dict[str, Any]]:
     """The error for a batch this tool will not run, or None."""
     error = None

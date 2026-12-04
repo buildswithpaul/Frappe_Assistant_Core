@@ -10,6 +10,8 @@
  */
 
 import { htmlText } from "@/utils/htmlText";
+import { contentText } from "@/components/chat/toolblock/toolView";
+import { isAppConfirmation, wasAllowed } from "@/components/chat/interactions/appConfirmation";
 
 const REASON_MAX = 140;
 
@@ -74,6 +76,7 @@ export function isDryRun(block) {
 /** One short sentence saying why a step failed, or "" when there is nothing safe to show. */
 // An error a tool fenced as file content (untrusted_output.py): its text is the reason, not the
 // fence's tag and preamble (#34550). A fence of just its tags, without the preamble, too.
+const TOOL_FAILED_PREFIX = /^Tool execution failed:\s*/i;
 const FENCED = /^\s*<([a-z_]+)>\n[^\n]*\n([\s\S]*?)\n<\/\1>\s*$/;
 const TAGS_ONLY = /^\s*<([a-z_]+)>([\s\S]*)<\/\1>\s*$/;
 
@@ -86,8 +89,23 @@ export function failureReason(block, maxLength = REASON_MAX) {
 	if (!toolFailed(block)) return "";
 	const result = toolResult(block);
 	const found = [result.error, result.message].find((v) => typeof v === "string" && v.trim());
-	const raw = found && unfenced(found);
+	// No structured error: the app's own text says what went wrong. Raw JSON is no sentence.
+	const text = contentText(block?.result).trim();
+	const raw = unfenced(found || (/^[{[]/.test(text) ? "" : text.replace(TOOL_FAILED_PREFIX, "")));
 	if (!raw || /Traceback \(most recent call last\)/i.test(raw)) return "";
 	const sentence = htmlText(raw).trim().split(/\n|(?<=[.!?])\s/)[0].trim();
 	return sentence.length > maxLength ? `${sentence.slice(0, maxLength - 1)}…` : sentence;
+}
+
+/**
+ * Whether the person turned this tool call down: its card (the interaction block with the tool's
+ * id, in the same message) was rejected, or was an app's own confirmation answered "don't allow".
+ * The runtime reports both as a failed tool, but nothing went wrong.
+ */
+export function toolDeclined(block, blocks = []) {
+	const card = blocks.find((b) => b.type === "interaction" && b.id === block?.id);
+	if (!card) return false;
+	if ((card.decision?.resolution ?? card.status) === "rejected") return true;
+	const answer = card.decision?.response ?? card.userResponse;
+	return isAppConfirmation(card) && answer != null && !wasAllowed(card, answer);
 }

@@ -49,4 +49,31 @@ describe("ComposerPlusMenu", () => {
 		await wrapper.setProps({ thinkingOpen: true });
 		expect(item.attributes("aria-expanded")).toBe("true");
 	});
+
+	it("offers one From item per server with resources and emits its name", async () => {
+		const wrapper = mount(ComposerPlusMenu, {
+			props: { open: true, resourceServers: ["Notion", "GitHub"] },
+		});
+		const items = wrapper.findAll(".menu-attach-from");
+		expect(items.map((i) => i.text())).toEqual(["From Notion…", "From GitHub…"]);
+		await items[0].trigger("click");
+		expect(wrapper.emitted("attach-from")).toEqual([["Notion"]]);
+		expect(wrapper.find(".menu-connect-hint").exists()).toBe(false);
+	});
+
+	it("invites a connection when there is nothing to attach from", async () => {
+		const wrapper = mount(ComposerPlusMenu, {
+			props: { open: true, resourceServers: [], showConnectHint: true },
+		});
+		const hint = wrapper.find(".menu-connect-hint");
+		expect(hint.text()).toBe("Connect GitHub, Notion… to attach from them");
+		await hint.trigger("click");
+		expect(wrapper.emitted("open-connections")).toHaveLength(1);
+	});
+
+	it("shows neither servers nor the hint by default", () => {
+		const wrapper = mount(ComposerPlusMenu, { props: { open: true } });
+		expect(wrapper.find(".menu-attach-from").exists()).toBe(false);
+		expect(wrapper.find(".menu-connect-hint").exists()).toBe(false);
+	});
 });

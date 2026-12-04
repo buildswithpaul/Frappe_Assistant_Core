@@ -74,6 +74,23 @@ const routes = [
 		props: true,
 	},
 	{
+		path: "/connections",
+		component: () => import("@/views/ConnectionsView.vue"),
+		children: [
+			{
+				path: "",
+				name: "connections",
+				component: () => import("@/components/settings/ConnectionsSettings.vue"),
+			},
+			{
+				path: ":server",
+				name: "connection",
+				props: true,
+				component: () => import("@/components/settings/connections/detail/ConnectionDetail.vue"),
+			},
+		],
+	},
+	{
 		path: "/settings",
 		component: () => import("@/views/SettingsView.vue"),
 		// No hard redirect: on phones /settings is a full-screen menu (SettingsView
@@ -116,10 +133,12 @@ const routes = [
 				name: "settings-routing",
 				component: () => import("@/components/settings/RoutingSettings.vue"),
 			},
+			// Connections moved to its own page. AR's OAuth callback still returns here
+			// (CONNECT_DEEP_LINK_PATH), so the redirect keeps the query and its connect handle.
+			{ path: "connections", redirect: (to) => ({ name: "connections", query: to.query }) },
 			{
-				path: "connections",
-				name: "SettingsConnections",
-				component: () => import("@/components/settings/ConnectionsSettings.vue"),
+				path: "connections/:server",
+				redirect: (to) => ({ name: "connection", params: { server: to.params.server }, query: to.query }),
 			},
 			{
 				path: "memory",

@@ -104,7 +104,7 @@ const activationMessage = computed(() =>
 
 const activationWarning = computed(() => {
 	const users = [...new Set(props.activationWarnings.map((w) => w.user).filter(Boolean))];
-	return __("Sign in as {0} and set them to Always allow in Settings → Connections to let them run.", [
+	return __("Sign in as {0} and set them to Always allow in Connections to let them run.", [
 		users.join(", ") || __("the runtime user"),
 	]);
 });

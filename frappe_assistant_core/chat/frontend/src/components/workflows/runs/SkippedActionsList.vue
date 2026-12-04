@@ -11,7 +11,7 @@
 		<p class="skipped-hint">
 			{{
 				__(
-					"Set these tools to Always allow for the runtime user in Settings → Connections, then run again."
+					"Set these tools to Always allow for the runtime user in Connections, then run again."
 				)
 			}}
 		</p>

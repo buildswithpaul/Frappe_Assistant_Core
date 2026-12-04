@@ -3,6 +3,7 @@ import { createPinia } from "pinia";
 import router from "./router";
 import App from "./App.vue";
 import { initPwaInstall } from "./composables/usePwaInstall";
+import { installFrappeUiPortal } from "./plugins/frappeUiPortal";
 import { registerServiceWorker } from "./utils/serviceWorker";
 
 // Quiet Ledger styles — single token system.
@@ -27,5 +28,6 @@ const app = createApp(App);
 
 app.use(createPinia());
 app.use(router);
+installFrappeUiPortal(app);
 
 app.mount("#app");

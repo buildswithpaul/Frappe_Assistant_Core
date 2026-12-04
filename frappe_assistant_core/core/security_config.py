@@ -692,5 +692,25 @@ def get_user_primary_role(user: str) -> str:
         return "Default"
 
 
+# Roles that may only find their own User record through FAC, even where a site's
+# Role Permission Manager lets them read User.
+SELF_ONLY_USER_ROLES = frozenset({"Assistant User", "Default"})
+
+
+def scope_user_filters(doctype: str, user_role: str, filters: Any) -> Any:
+    """`filters` narrowed to the caller's own User record when `user_role` may only see that one.
+
+    Returns a new value; the caller's filters are left as they were. Dict filters stay a
+    dict, as Frappe's own User link query (user_query) reads only a dict.
+    """
+    if doctype != "User" or user_role not in SELF_ONLY_USER_ROLES:
+        return filters
+
+    if isinstance(filters, (list, tuple)):
+        return [*filters, ["User", "name", "=", frappe.session.user]]
+
+    return {**(filters or {}), "name": frappe.session.user}
+
+
 # DEPRECATED: audit_log_tool_access function removed
 # Audit logging is now handled automatically by BaseTool._safe_execute

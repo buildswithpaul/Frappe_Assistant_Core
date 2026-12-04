@@ -109,6 +109,8 @@ A Table MultiSelect takes an array of its link values, as Desk sends it. Each va
 
 ## Creating many records
 
+For one record send only `data`; an empty `records` (`[]`) counts as not sent. `data` and a filled `records` together are refused.
+
 For many records of **one DocType**, pass `records` instead of `data`. Each record is checked exactly as a single create would be, including child tables, restricted fields and `submit`.
 
 ```json

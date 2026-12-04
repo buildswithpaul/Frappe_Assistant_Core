@@ -2,7 +2,7 @@
 	<div class="checking-step">
 		<div class="checking-step__intro">
 			<div class="checking-step__head">
-				<h3 class="checking-step__title">{{ title }}</h3>
+				<h3 class="checking-step__title" data-step-heading tabindex="-1">{{ title }}</h3>
 				<span v-if="steps.length && !failed" class="checking-step__count">
 					{{ done }}/{{ steps.length }}
 				</span>
@@ -14,7 +14,7 @@
 			v-if="running"
 			class="checking-step__track"
 			role="progressbar"
-			aria-label="Running checks"
+			:aria-label="__('Running checks')"
 		>
 			<span class="checking-step__beam"></span>
 		</div>
@@ -30,6 +30,7 @@
 
 <script setup>
 import { computed } from "vue";
+import { __ } from "@/utils/i18n";
 import PreflightSteps from "./PreflightSteps.vue";
 
 const props = defineProps({
@@ -47,7 +48,7 @@ const failed = computed(
 	() => !props.running && props.steps.slice(0, done.value).some((step) => step.status === "fail")
 );
 
-const title = computed(() => (failed.value ? "This server didn't pass" : "Checking the server"));
+const title = computed(() => (failed.value ? __("This server didn't pass") : __("Checking the server")));
 </script>
 
 <style scoped>

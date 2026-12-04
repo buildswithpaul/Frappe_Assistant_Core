@@ -1,9 +1,12 @@
+import { setSiteLogo } from "@/utils/siteLogo";
 import { getHost } from "../host/index.js";
 
 export async function checkAccess() {
 	try {
 		const r = await getHost().call("frappe_assistant_core.chat.api.settings.access.can_use_faco", {}, "GET");
-		return r.message || { can_use: false, show_widget: false };
+		const access = r.message || { can_use: false, show_widget: false };
+		setSiteLogo(access.site_logo);
+		return access;
 	} catch {
 		return { can_use: false, show_widget: false, reason: "Error checking access" };
 	}

@@ -6,6 +6,7 @@ import frappeui from "frappe-ui/vite";
 import { VitePWA } from "vite-plugin-pwa";
 import { fsAllow } from "./build/fsAllow.js";
 import { keepFirstScreen } from "./build/pwaPrecache.js";
+import { buttonTooltipShim } from "./build/buttonTooltipPlugin.js";
 
 const OUT_DIR = resolve(import.meta.dirname, "../../public/chat/spa");
 const SPA_BASE = "/assets/frappe_assistant_core/chat/spa/";
@@ -28,6 +29,12 @@ export default defineConfig({
 				baseUrl: SPA_BASE,
 			},
 		}),
+		// No FAC Button takes a tooltip (src/ui/noButtonTooltip.spec.js): keep reka-ui's tooltip, about
+		// 25 kB gzip, out of the chat view's first screen. vitest keeps the real one, so a Button given a
+		// tooltip (also through v-bind, h(Button, ...) or a frappe-ui TextEditor, whose own Buttons pass
+		// one) would throw at render in production while the specs stay green: the guard covers the
+		// first two, and adopting TextEditor needs the shim reconsidered first.
+		buttonTooltipShim(),
 		vue(),
 		// Installable app (PWA), following Raven's setup. The manifest and offline page
 		// are static files in public/; the worker is src/sw.js, served at /copilot/sw.js
@@ -60,17 +67,16 @@ export default defineConfig({
 	// browser's copy, since the same `npm run build` rebuilds it.
 	define: { __FAC_BUILD_ID__: JSON.stringify(Date.now().toString(36)) },
 	resolve: {
-		alias: {
-			"@": resolve(import.meta.dirname, "src"),
-		},
+		// The `@fui/` entry reaches frappe-ui components by file: the package `exports` only
+		// exposes the barrel. Exact regexes, since the object form prefix-matches.
+		alias: [
+			{ find: /^@fui\//, replacement: resolve(import.meta.dirname, "node_modules/frappe-ui/src/components") + "/" },
+			{ find: /^@\//, replacement: resolve(import.meta.dirname, "src") + "/" },
+		],
 	},
 	server: { fs: { allow: fsAllow } },
 	build: {
 		rolldownOptions: {
-			// frappe-ui internally imports ~icons/lucide/* (unplugin-icons) in some
-			// components (Toast, etc.). When lucideIcons is disabled these can't be
-			// resolved — mark them as external so the build doesn't fail.
-			external: (id) => id.startsWith("~icons/"),
 			output: {
 				// Use proper naming for long-term caching
 				chunkFileNames: "assets/[name].[hash].js",

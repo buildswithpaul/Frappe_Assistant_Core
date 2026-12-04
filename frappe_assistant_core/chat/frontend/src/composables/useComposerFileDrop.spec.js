@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { mount } from "@vue/test-utils";
 import { nextTick } from "vue";
 import { setActivePinia, createPinia } from "pinia";
-import { onComposerFiles, useFileDrop } from "./useComposerFileDrop";
+import { handToComposer, onComposerFiles, useFileDrop } from "./useComposerFileDrop";
 import InputArea from "@/components/chat/InputArea.vue";
 
 const makeFile = (name = "customers.csv", type = "text/csv") => new File(["a,b"], name, { type });
@@ -102,6 +102,43 @@ describe("useFileDrop", () => {
 		useFileDrop().onDrop(dragEvent());
 		expect(second).toHaveBeenCalled();
 		expect(first).not.toHaveBeenCalled();
+	});
+});
+
+describe("handToComposer", () => {
+	it("gives the files to the composer on screen", () => {
+		const add = composer();
+		const file = makeFile();
+		handToComposer([file]);
+		expect(add).toHaveBeenCalledWith([file]);
+	});
+
+	it("holds files until a composer mounts, then gives them once", () => {
+		// A hand-off link opens the chat before onboarding checks let the composer render.
+		const file = makeFile();
+		handToComposer([file]);
+		const add = composer();
+		expect(add).toHaveBeenCalledTimes(1);
+		expect(add).toHaveBeenCalledWith([file]);
+		composer();
+		expect(add).toHaveBeenCalledTimes(1);
+	});
+
+	it("gives nothing once the hand-over was withdrawn", () => {
+		// The chat that asked unmounted before any composer rendered.
+		const cancel = handToComposer([makeFile()]);
+		cancel();
+		const add = composer();
+		expect(add).not.toHaveBeenCalled();
+	});
+
+	it("withdraws only its own files", () => {
+		const kept = makeFile("kept.csv");
+		const cancel = handToComposer([makeFile("withdrawn.csv")]);
+		handToComposer([kept]);
+		cancel();
+		const add = composer();
+		expect(add).toHaveBeenCalledWith([kept]);
 	});
 });
 

@@ -1,6 +1,7 @@
 import { mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { Button } from "@/ui/fui";
 import PageWritePrompt from "./PageWritePrompt.vue";
 
 const request = (extra = {}) => ({
@@ -74,5 +75,30 @@ describe("PageWritePrompt", () => {
 		expect(wrapper.find("[data-test=page-write-hidden]").exists()).toBe(true);
 		expect(wrapper.text()).toContain("lets this version of the page run sales_feed again");
 		expect(wrapper.find("[data-test=page-write-trust]").exists()).toBe(true);
+	});
+
+	it("renders its buttons as frappe-ui Buttons with the decision hooks, inside the frappe-ui scope", () => {
+		wrapper = mount(PageWritePrompt, { props: { request: request({ trustable: true }) } });
+		expect(wrapper.classes()).toContain("fac-fui");
+		const buttons = wrapper.findAllComponents(Button);
+		expect(buttons.map((b) => b.attributes("data-test"))).toEqual([
+			"page-write-deny",
+			"page-write-trust",
+			"page-write-allow",
+		]);
+		expect(wrapper.findAll(".pwp-buttons button").length).toBe(3);
+		expect(buttons[0].classes()).toContain("ql-btn-reject");
+		expect(buttons[1].classes()).toContain("ql-btn-reject");
+		expect(buttons[2].classes()).toContain("ql-btn-approve");
+		expect(buttons[2].props("variant")).toBe("solid");
+	});
+
+	it("decides 'page' and false from the Buttons once armed", async () => {
+		wrapper = mount(PageWritePrompt, { props: { request: request({ trustable: true }) } });
+		vi.advanceTimersByTime(700);
+		await wrapper.vm.$nextTick();
+		await wrapper.find("[data-test=page-write-trust]").trigger("click");
+		await wrapper.find("[data-test=page-write-deny]").trigger("click");
+		expect(wrapper.emitted("decide")).toEqual([["page"], [false]]);
 	});
 });

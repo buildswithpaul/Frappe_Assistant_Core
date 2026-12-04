@@ -1,24 +1,23 @@
 <template>
 	<form class="connection-form" @submit.prevent="submit">
 		<label class="connection-form__field">
-			<span class="connection-form__label">Name</span>
+			<span class="connection-form__label">{{ __("Name") }}</span>
 			<input
 				v-model="name"
 				data-test="name"
 				type="text"
 				class="connection-form__input"
-				placeholder="Acme CRM"
+				:placeholder="__('Acme CRM')"
 				autocomplete="off"
 				:disabled="isEditing"
 			/>
 			<span v-if="isEditing" class="connection-form__hint">
-				The name can't be changed after a connection is added. Remove and
-				re-add it under a new name instead.
+				{{ __("The name can't be changed after a connection is added. Remove and re-add it under a new name instead.") }}
 			</span>
 		</label>
 
 		<label class="connection-form__field">
-			<span class="connection-form__label">Endpoint URL</span>
+			<span class="connection-form__label">{{ __("Endpoint URL") }}</span>
 			<input
 				v-model="endpointUrl"
 				data-test="url"
@@ -28,21 +27,21 @@
 				autocomplete="off"
 			/>
 			<span class="connection-form__hint">
-				Must be a Streamable HTTP MCP endpoint. SSE-only servers are not supported yet.
+				{{ __("Must be a Streamable HTTP MCP endpoint. SSE-only servers are not supported yet.") }}
 			</span>
 		</label>
 
 		<label class="connection-form__field">
-			<span class="connection-form__label">Authentication</span>
+			<span class="connection-form__label">{{ __("Authentication") }}</span>
 			<select v-model="authType" data-test="auth-type" class="connection-form__input">
-				<option value="None">None</option>
-				<option value="APIKey">API Key</option>
+				<option value="None">{{ __("None") }}</option>
+				<option value="APIKey">{{ __("API Key") }}</option>
 			</select>
 		</label>
 
 		<template v-if="authType === 'APIKey'">
 			<label class="connection-form__field">
-				<span class="connection-form__label">API Key</span>
+				<span class="connection-form__label">{{ __("API Key") }}</span>
 				<input
 					v-model="apiKey"
 					data-test="api-key"
@@ -51,12 +50,12 @@
 					autocomplete="off"
 				/>
 				<span v-if="isEditing" class="connection-form__hint">
-					Leave blank to keep the key already on file.
+					{{ __("Leave blank to keep the key already on file.") }}
 				</span>
 			</label>
 
 			<label class="connection-form__field">
-				<span class="connection-form__label">Header name</span>
+				<span class="connection-form__label">{{ __("Header name") }}</span>
 				<input
 					v-model="apiKeyHeader"
 					data-test="api-key-header"
@@ -72,7 +71,7 @@
 
 		<div class="connection-form__actions">
 			<button type="submit" class="connection-form__save" :disabled="saving">
-				{{ saving ? "Saving…" : isEditing ? "Save changes" : "Add connection" }}
+				{{ saving ? __("Saving…") : isEditing ? __("Save changes") : __("Add connection") }}
 			</button>
 			<button
 				type="button"
@@ -80,7 +79,7 @@
 				:disabled="saving"
 				@click="$emit('cancel')"
 			>
-				Cancel
+				{{ __("Cancel") }}
 			</button>
 		</div>
 	</form>
@@ -88,6 +87,7 @@
 
 <script setup>
 import { computed, ref } from "vue";
+import { __ } from "@/utils/i18n";
 
 const RESERVED_NAME = "Main Frappe Site";
 
@@ -110,26 +110,26 @@ const error = ref("");
 
 function validate(serverName, url) {
 	if (!serverName) {
-		return "Give this connection a name.";
+		return __("Give this connection a name.");
 	}
 	// Exact, case-sensitive match — AR grants managed status only when
 	// server_name is precisely this string, so a near-miss here is not a
 	// security concern and must not be flagged as one.
 	if (serverName === RESERVED_NAME) {
-		return `"${RESERVED_NAME}" is reserved for your managed Frappe site connection. Choose a different name.`;
+		return __('"{0}" is reserved for your managed Frappe site connection. Choose a different name.', [RESERVED_NAME]);
 	}
 	if (props.existingNames.includes(serverName)) {
-		return `You already have a connection named "${serverName}".`;
+		return __('You already have a connection named "{0}".', [serverName]);
 	}
 
 	let parsed;
 	try {
 		parsed = new URL(url);
 	} catch {
-		return "Enter a valid endpoint URL.";
+		return __("Enter a valid endpoint URL.");
 	}
 	if (parsed.protocol !== "https:") {
-		return "The endpoint URL must start with https://.";
+		return __("The endpoint URL must start with https://.");
 	}
 
 	return "";
@@ -184,7 +184,7 @@ function submit() {
 .connection-form__label {
 	font-size: 0.75rem;
 	font-weight: 500;
-	color: var(--ql-text-muted);
+	color: var(--ql-text-secondary);
 }
 
 .connection-form__input {
@@ -197,9 +197,20 @@ function submit() {
 	font-size: 0.8125rem;
 }
 
+/* The page's frappe-ui scope gives a focused field a blue ring and a select no arrow: the accent
+   border instead (FAC's focus outline comes from frappe-ui-bridge.css), and the browser's select. */
+.connection-form__input:focus {
+	border-color: var(--ql-accent);
+	box-shadow: none;
+}
+
+select.connection-form__input {
+	appearance: auto;
+}
+
 .connection-form__hint {
 	font-size: 0.75rem;
-	color: var(--ql-text-muted);
+	color: var(--ql-text-secondary);
 }
 
 .connection-form__error {

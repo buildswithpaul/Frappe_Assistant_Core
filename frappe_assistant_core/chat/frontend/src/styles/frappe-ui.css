@@ -1,0 +1,6 @@
+/* frappe-ui's components and utilities on its own Tailwind config; postcss.config.js scopes every
+   rule to .fac-fui. Its base layer is frappe-ui-base.css. */
+@config "../../tailwind.frappe-ui.config.js";
+
+@tailwind components;
+@tailwind utilities;

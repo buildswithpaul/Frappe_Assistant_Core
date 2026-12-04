@@ -1,5 +1,5 @@
 <template>
-	<section ref="rootEl" class="qgroup" :aria-label="__('Questions from FACO')">
+	<section ref="rootEl" :class="[FUI_SCOPE, 'qgroup']" :aria-label="__('Questions from FACO')">
 		<header class="qg-head">
 			<span class="qg-title">{{ __("{0} questions", [blocks.length]) }}</span>
 			<span class="qg-dots" aria-hidden="true">
@@ -34,10 +34,10 @@
 						<span v-if="isAnswered(block)" class="qg-a">{{ answerText(answerOf(block)) }}</span>
 						<span v-else-if="settled" class="qg-none">{{ __("Not answered") }}</span>
 					</span>
-					<button
+					<Button
 						v-if="!settled && !locked && !block.decision"
-						type="button"
 						class="qg-change"
+						variant="ghost"
 						:aria-label="
 							isAnswered(block)
 								? __('Change the answer to: {0}', [plainQuestion(block)])
@@ -46,7 +46,7 @@
 						@click="open(block.id)"
 					>
 						{{ isAnswered(block) ? __("Change") : __("Answer") }}
-					</button>
+					</Button>
 				</div>
 			</li>
 		</ol>
@@ -55,15 +55,17 @@
 			<span class="qg-count" aria-live="polite">
 				{{ __("{0} of {1} answered", [answeredCount, blocks.length]) }}
 			</span>
-			<button
+			<Button
 				ref="sendEl"
-				type="button"
 				class="qg-send"
+				variant="solid"
+				theme="gray"
 				:disabled="!allAnswered || locked"
+				:loading="locked"
 				@click="send"
 			>
 				{{ locked ? __("Sending…") : __("Send answers") }}
-			</button>
+			</Button>
 		</footer>
 	</section>
 </template>
@@ -74,6 +76,9 @@ import QuestionCard from "./QuestionCard.vue";
 import { answerText, plainQuestion, responsesFor } from "./questionGroup";
 import { useChatStore } from "@/stores/chatStore";
 import { __ } from "@/utils/i18n";
+import { FUI_SCOPE } from "@/constants/frappeUiScope";
+import { Button } from "@/ui/fui";
+import { useDecisionClaim } from "./useDecisionClaim";
 
 const props = defineProps({
 	// Question cards FACO asked in one pause, in order (see findQuestionGroups).
@@ -113,7 +118,7 @@ function focusOpenQuestion() {
 			? rootEl.value?.querySelector(
 					`[data-question-id="${openId.value}"] :is(button, input):not(:disabled)`,
 				)
-			: sendEl.value;
+			: sendEl.value?.$el;
 		target?.focus();
 	});
 }
@@ -145,8 +150,9 @@ watch(
 	},
 );
 
+const claimDecision = useDecisionClaim();
 function send() {
-	if (!allAnswered.value || locked.value) return;
+	if (!allAnswered.value || locked.value || !claimDecision()) return;
 	for (const block of props.blocks) {
 		if (block.decision) continue;
 		emit("approve", block.id, responsesFor(block, block.draft));
@@ -272,18 +278,6 @@ function send() {
 	color: var(--ql-text-muted);
 }
 
-.qg-change {
-	flex-shrink: 0;
-	padding: 2px 4px;
-	font-size: 12px;
-	color: var(--ql-accent);
-	background: none;
-	border: none;
-	text-decoration: underline;
-	text-underline-offset: 2px;
-	cursor: pointer;
-}
-
 .qg-foot {
 	display: flex;
 	align-items: center;
@@ -296,26 +290,5 @@ function send() {
 .qg-count {
 	font-size: 12px;
 	color: var(--ql-text-secondary);
-}
-
-.qg-send {
-	padding: 7px 16px;
-	font-size: 12px;
-	font-weight: 600;
-	color: #fff;
-	background: var(--ql-accent);
-	border: none;
-	border-radius: var(--ql-radius-md);
-	cursor: pointer;
-	white-space: nowrap;
-}
-
-.qg-send:hover:not(:disabled) {
-	background: var(--ql-accent-hover);
-}
-
-.qg-send:disabled {
-	opacity: 0.4;
-	cursor: not-allowed;
 }
 </style>

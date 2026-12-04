@@ -2,9 +2,12 @@
 	<InteractionShell
 		class="approval-card"
 		:class="{ 'card-decided': hasDecision }"
-		:title="title"
-		:subtitle="subtitle"
-		:icon="icon"
+		:title="frame.title"
+		:subtitle="frame.consequence"
+		:app="frame.app"
+		:risk="frame.risk"
+		:destructive="frame.destructive"
+		:variant="frame.kind ? 'preview' : 'ledger'"
 		:decided="hasDecision"
 	>
 		<template v-if="message.entry.value">
@@ -12,84 +15,121 @@
 			<div v-else-if="message.blockedReason.value !== null" class="approval-description">
 				{{ message.blockedReason.value }}
 			</div>
-			<EmailPreview v-else :preview="message.preview.value" v-bind="message.fields.value" />
+			<MessagePreview v-else :preview="message.preview.value" v-bind="message.fields.value" />
 		</template>
 
-		<div v-else-if="toolDescription" class="approval-description">{{ toolDescription }}</div>
+		<!-- B: the email, event, record or change itself, with every field one click away -->
+		<ApprovalPreview v-else-if="frame.kind" :block="block" :kind="frame.kind" @blocking="previewShown" />
 
-		<!-- An import: its file, new or updated records, rows left out, submitting, the mapping (#34415) -->
-		<ImportApprovalSummary v-if="isImport && block.input" :input="block.input" />
-		<!-- An opening entry: its totals and its balancing line (#34433) -->
-		<OpeningBalancesApprovalSummary v-else-if="isOpeningBalances && block.input" :input="block.input" />
+		<template v-else>
+			<div v-if="toolDescription" class="approval-description">{{ toolDescription }}</div>
 
-		<!-- Several records in one call: each one, so the user sees what they approve -->
-		<RecordTables v-if="recordCount" :input="block.input" :tool-name="block.tool_name" />
+			<!-- An import: its file, new or updated records, rows left out, submitting, the mapping (#34415) -->
+			<ImportApprovalSummary v-if="isImport && block.input" :input="block.input" />
+			<!-- An opening entry: its totals and its balancing line (#34433) -->
+			<OpeningBalancesApprovalSummary v-else-if="isOpeningBalances && block.input" :input="block.input" />
 
-		<ApprovalDetails v-if="!message.entry.value" :block="block" @blocking="codeLoading = $event" />
+			<!-- Several records in one call: each one, so the user sees what they approve -->
+			<RecordTables v-if="recordCount" :input="block.input" :tool-name="block.tool_name" />
 
-		<template #actions>
+			<ApprovalDetails :block="block" @blocking="codeLoading = $event" />
+		</template>
+
+		<template #actions-start>
 			<div v-if="hasDecision" class="decided-banner" role="status">
 				<span class="decided-label">{{ decidedLabel }}</span>
 				<span v-if="batchInfo" class="decided-batch">{{ batchInfo }}</span>
 			</div>
+			<template v-else>
+				<!-- A B card's quiet way out: the composer, to say what to change instead -->
+				<Button
+					v-if="frame.kind && canGoAhead"
+					class="change-in-chat"
+					variant="ghost"
+					size="sm"
+					data-test="change-in-chat"
+					@click="emit('ask-for-changes')"
+				>
+					{{ __("Change it in chat") }}
+				</Button>
+				<Checkbox
+					v-if="offerTrust"
+					v-model="dontAskAgain"
+					class="trust-choice"
+					:label="trustText"
+					:disabled="submitting || message.loading.value"
+				/>
+			</template>
+		</template>
 
-			<button
-				v-else-if="message.blockedReason.value !== null"
-				class="ql-btn ql-btn-reject"
+		<template v-if="!hasDecision" #actions>
+			<Button
+				v-if="message.blockedReason.value !== null"
+				class="ql-btn-reject"
+				:variant="secondaryVariant"
 				:disabled="submitting"
 				@click="handleReject"
 			>
 				{{ __("Dismiss") }}
-			</button>
+			</Button>
 
 			<template v-else>
-				<label v-if="!message.failed.value && trustAllowed" class="trust-choice">
-					<input v-model="dontAskAgain" type="checkbox" :disabled="submitting || message.loading.value" />
-					{{ trustText }}
-				</label>
-				<button
+				<Button
+					class="ql-btn-reject"
+					:variant="secondaryVariant"
+					:disabled="submitting"
+					:loading="clicked === 'reject' && submitting"
+					@click="handleReject"
+				>
+					{{ frame.secondaryVerb }}
+				</Button>
+				<Button
 					v-if="!message.failed.value"
-					class="ql-btn ql-btn-approve"
-					:disabled="submitting || message.loading.value || codeLoading"
-					:aria-busy="clicked === 'approve' && submitting ? 'true' : null"
+					class="ql-btn-approve"
+					variant="solid"
+					:class="{ 'is-destructive': frame.destructive }"
+					:theme="frame.destructive ? 'red' : 'gray'"
+					:disabled="submitting || message.loading.value || codeLoading || awaitingPreview"
+					:loading="clicked === 'approve' && submitting"
 					@click="handleApprove(dontAskAgain && trustAllowed ? 'trust' : 'approve')"
 				>
 					{{ approveLabel }}
-				</button>
-				<button
-					class="ql-btn ql-btn-reject"
-					:disabled="submitting"
-					:aria-busy="clicked === 'reject' && submitting ? 'true' : null"
-					@click="handleReject"
-				>
-					{{ __("Reject") }}
-				</button>
+				</Button>
 			</template>
 		</template>
 	</InteractionShell>
 </template>
 
 <script setup>
-import { computed, ref } from "vue";
+import { computed, defineAsyncComponent, ref } from "vue";
 import { __ } from "@/utils/i18n";
+import { Button, Checkbox } from "@/ui/fui";
 import { baseToolName, canTrust } from "@/utils/toolNames";
 import ApprovalDetails from "./ApprovalDetails.vue";
-import EmailPreview from "./EmailPreview.vue";
 import ImportApprovalSummary from "./ImportApprovalSummary.vue";
 import OpeningBalancesApprovalSummary from "./OpeningBalancesApprovalSummary.vue";
 import InteractionShell from "./InteractionShell.vue";
 import RecordTables from "./RecordTables.vue";
-import { approvalHeadline, trustLabel } from "./approvalHeadline";
-import { goesLiveFields, writeConsequence } from "./customisation";
+import MessagePreview from "./preview/MessagePreview.vue";
+import { frameFor, trustLabelFor } from "./approvalFrame";
 import { documentCount } from "./helpers";
+import { useDecisionClaim } from "./useDecisionClaim";
 import { useMessagePreview } from "./useMessagePreview";
+
+// The preview body loads with the first card that shows one, out of the chat's first screen. Should
+// the chunk fail to load, the card falls back to its field list, so it is never approved unseen.
+const ApprovalPreview = defineAsyncComponent({
+	loader: () => import("./preview/ApprovalPreview.vue"),
+	errorComponent: ApprovalDetails,
+});
 
 const props = defineProps({
 	block: { type: Object, required: true },
 	submitting: { type: Boolean, default: false },
 	batchInfo: { type: String, default: null },
 });
-const emit = defineEmits(["approve", "reject"]);
+// ask-for-changes: "Change it in chat" wants the composer (InteractionCard focuses it).
+const emit = defineEmits(["approve", "reject", "ask-for-changes"]);
 
 const hasDecision = computed(() => Boolean(props.block.decision));
 // AR always asks about customisation and R3 writes, so they get no "don't ask again".
@@ -98,36 +138,33 @@ const trustAllowed = computed(() => canTrust(props.block));
 const dontAskAgain = ref(false);
 // True while the stored code a switch-on would run is loading; approving it unseen is the hole.
 const codeLoading = ref(false);
+// A preview card's body loads lazily: Approve waits until it has shown what is approved.
+const previewLoaded = ref(false);
+const awaitingPreview = computed(() => Boolean(frame.value.kind) && !message.entry.value && !previewLoaded.value);
+function previewShown(blocking) {
+	previewLoaded.value = true;
+	codeLoading.value = blocking;
+}
 // Which button sent the decision, so only that one shows it is working.
 const clicked = ref(null);
 
 // Message tools (send_email, reply_to_helpdesk_ticket) show their draft as a message.
 const message = useMessagePreview(() => props.block);
-const title = computed(() =>
-	message.entry.value
-		? message.preview.value?.title || __(message.entry.value.sendLabel)
-		: approvalHeadline(props.block),
-);
-const subtitle = computed(() =>
-	message.entry.value
-		? message.preview.value?.context || ""
-		: consequence.value,
-);
+// The header and the buttons' words; a message tool's server preview fills in what its call leaves out.
+const frame = computed(() => frameFor(props.block, message.preview.value));
 
-const ICON_BY_TOOL = { create_document: "create", update_document: "update", delete_document: "delete" };
-const icon = computed(() => {
-	if (message.entry.value) return "message";
-	if (goesLiveFields(props.block.tool_name, props.block.input).length) return "golive";
-	return ICON_BY_TOOL[baseToolName(props.block.tool_name)] || "action";
-});
-
-const trustText = computed(() => trustLabel(props.block.tool_name));
+// A message that can't load or can't be sent offers only its way out: no trust, no change.
+const canGoAhead = computed(() => !message.failed.value && message.blockedReason.value === null);
+const offerTrust = computed(() => trustAllowed.value && canGoAhead.value);
+const trustText = computed(() => trustLabelFor(props.block));
+// A preview card's action bar is the subtle fill itself: its secondary takes an outline to read as a button.
+const secondaryVariant = computed(() => (frame.value.kind ? "outline" : "subtle"));
 const isImport = computed(() => baseToolName(props.block.tool_name) === "start_import");
 const isOpeningBalances = computed(() => baseToolName(props.block.tool_name) === "import_opening_balances");
 
 const approveLabel = computed(() => {
 	if (clicked.value === "approve" && props.submitting) return __("Approving…");
-	return message.entry.value ? __(message.entry.value.sendLabel) : __("Approve");
+	return frame.value.primaryVerb;
 });
 
 const decidedLabel = computed(() => {
@@ -140,18 +177,6 @@ const decidedLabel = computed(() => {
 
 // Several records in one call (create_document / update_document `documents`).
 const recordCount = computed(() => documentCount(props.block.input));
-
-// Several records: how many, and that they are written all or none.
-const MANY_CONSEQUENCES = {
-	create_document: (count) => __("This will write {0} new records to your ERP, all or none", [count]),
-	update_document: (count) => __("This will modify {0} existing records in your ERP, all or none", [count]),
-};
-
-const consequence = computed(() => {
-	const many = MANY_CONSEQUENCES[baseToolName(props.block.tool_name)];
-	if (many && recordCount.value > 1) return many(recordCount.value);
-	return writeConsequence(props.block.tool_name, props.block.input);
-});
 
 // First sentence of the full MCP tool description so the user sees *what
 // this tool does* before approving. Falls back to null if unavailable.
@@ -168,12 +193,16 @@ function respond(response) {
 	return (props.block.interrupts || []).map((i) => ({ interruptId: i.id, response }));
 }
 
+const claimDecision = useDecisionClaim();
+
 function handleApprove(trustLevel) {
+	if (!claimDecision()) return;
 	clicked.value = "approve";
 	emit("approve", props.block.id, respond(trustLevel));
 }
 
 function handleReject() {
+	if (!claimDecision()) return;
 	clicked.value = "reject";
 	emit("reject", props.block.id, respond("rejected"));
 }
@@ -202,29 +231,14 @@ function handleReject() {
 }
 
 .decided-batch {
-	color: var(--ql-text-muted);
-}
-
-.trust-choice {
-	flex-basis: 100%;
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	padding: 2px 0 6px;
-	font-size: 12.5px;
 	color: var(--ql-text-secondary);
-	cursor: pointer;
 }
 
-.trust-choice input {
-	margin: 0;
-	width: 14px;
-	height: 14px;
-	accent-color: var(--ql-accent);
-}
-
-.trust-choice:has(input:disabled) {
-	cursor: default;
-	opacity: 0.6;
+/* The outlined secondary on a preview card's subtle bar: frappe-ui's outline border is too faint there
+   (about 1.1:1), the control edge reads as a button. */
+.ix-preview .ql-btn-reject {
+	border-color: var(--outline-gray-4);
 }
 </style>
+
+<style scoped src="./decisionButtons.css"></style>

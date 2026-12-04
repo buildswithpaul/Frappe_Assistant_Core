@@ -10,14 +10,23 @@ export function baseToolName(toolName) {
 	return WRITE_TOOL_NAMES.find((name) => toolName === name || toolName.endsWith(`_${name}`)) || toolName;
 }
 
+/**
+ * A key AR sent with the approval: the block's own copy first, else the interrupt reason it came in.
+ * A live block lifts the keys to its top level; a block rebuilt from the server (a completed turn,
+ * a reload, a live join) or stored before that lift keeps them only under `interrupts[0].reason`.
+ */
+export function reasonField(block, key) {
+	return block?.[key] ?? block?.interrupts?.[0]?.reason?.[key] ?? null;
+}
+
 // AR flags writes to customisation doctypes on the interrupt reason.
 export function isCustomisationRisk(block) {
-	return block?.interrupts?.[0]?.reason?.risk === "customisation";
+	return reasonField(block, "risk") === "customisation";
 }
 
 // AR's approval level for a leveled write ("R2" or "R3"); absent for every other approval.
 export function approvalLevel(block) {
-	return block?.interrupts?.[0]?.reason?.level ?? null;
+	return reasonField(block, "level");
 }
 
 // "Don't ask again" is never offered where AR would still ask: customisations and R3 writes.

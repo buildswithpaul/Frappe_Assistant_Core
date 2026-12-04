@@ -1,50 +1,46 @@
 <template>
 	<div v-if="hasContent" class="approval-details">
-		<section v-if="liveFields.length" class="goes-live-box">
-			<h4 class="goes-live" data-test="goes-live">{{ __("This goes live") }}</h4>
-			<div v-if="audience" class="goes-live-audience" data-test="goes-live-audience">
-				<span class="goes-live-label">{{ __("Goes live to") }}</span>
-				<span v-for="role in audience.roles" :key="role" class="role-chip">{{ role }}</span>
-			</div>
-			<div v-if="audience?.everyone" class="goes-live-missing" data-test="goes-live-everyone">
-				{{ __("All and Guest include every user who can log in.") }}
-			</div>
-			<div v-if="codeLoading" class="goes-live-note" data-test="goes-live-loading">
-				{{ __("Loading the code that goes live…") }}
-			</div>
-			<div v-else-if="liveEmpty" class="goes-live-note" data-test="goes-live-empty">{{ __("(empty)") }}</div>
-			<div v-if="liveMissing" class="goes-live-missing" data-test="goes-live-missing">
-				{{ __("Couldn't load the code that goes live. Check it in Desk before approving.") }}
-			</div>
-		</section>
-		<div v-if="visibleRows.length" class="approval-table">
-			<template v-for="[key, value] in visibleRows" :key="key">
-				<span class="field-key">{{ formatKey(key) }}</span>
-				<span
-					class="field-value"
-					:class="{
-						'value-num': !isCondition(key) && isMonoValue(key, value),
-						'value-money': !isCondition(key) && isMoneyKey(key),
-					}"
-				>
-					<ConditionValue v-if="isCondition(key)" :expression="value" />
-					<LongValue v-else-if="isLongValue(value)" :value="value" />
-					<template v-else>{{ displayValue(key, value) }}</template>
+		<GoesLiveBox
+			v-if="liveFields.length || switchesOnRemote"
+			:remote-app="switchesOnRemote ? remoteAppName : ''"
+			:audience="audience"
+			:loading="codeLoading"
+			:empty="liveEmpty"
+			:missing="liveMissing"
+		/>
+		<div v-if="visibleRows.length || (fieldSplit.overflowCount > 0 && !expanded)" class="approval-table">
+			<DetailField
+				v-for="[key, value] in visibleRows"
+				:key="key"
+				:field-key="key"
+				:value="value"
+				:condition="isCondition(key)"
+				:app="isApp"
+			/>
+			<template v-if="fieldSplit.overflowCount > 0 && !expanded">
+				<span v-if="!showAllFields" class="field-more" data-test="field-more">
+					{{ __("+ {0} more", [fieldSplit.overflowCount]) }}
 				</span>
-			</template>
-			<template v-if="fieldSplit.overflowCount > 0">
-				<span class="field-more">{{ __("+ {0} more", [fieldSplit.overflowCount]) }}</span>
-				<button
-					type="button"
+				<Button
+					data-test="field-toggle"
 					class="field-toggle"
+					variant="ghost"
+					size="xs"
 					:aria-expanded="String(showAllFields)"
 					@click="showAllFields = !showAllFields"
 				>
-					{{ showAllFields ? __("Show fewer fields") : __("Show all fields") }}
-				</button>
+					{{ showAllFields ? __("Hide fields") : __("Show all fields") }}
+				</Button>
 			</template>
 		</div>
-		<div v-if="codeRows.length || storedLiveRows.length" class="code-stack">
+		<div v-if="codeRows.length || storedLiveRows.length || jsonRows.length" class="code-stack">
+			<CodePreview
+				v-for="[key, value] in jsonRows"
+				:key="`json-${key}`"
+				:label="fieldLabel(key)"
+				:code="JSON.stringify(value, null, 2)"
+				language="json"
+			/>
 			<CodePreview
 				v-for="[key, value] in codeRows"
 				:key="key"
@@ -56,38 +52,38 @@
 			<CodePreview
 				v-for="[key, value] in storedLiveRows"
 				:key="`live-${key}`"
-				:label="formatKey(key)"
+				:label="fieldLabel(key)"
 				:code="value"
 				:language="codeLanguage(key, doctype, flat)"
 			/>
 		</div>
 		<div v-for="[key, lines] in listRows" :key="key" class="value-list">
 			<div v-if="tableReplacement(block.tool_name, lines)" class="table-replaced">
-				{{ formatKey(key) }}: {{ tableReplacement(block.tool_name, lines) }}
+				{{ fieldLabel(key) }}: {{ tableReplacement(block.tool_name, lines) }}
 			</div>
-			<span class="field-key">{{ formatKey(key) }}</span>
+			<span class="field-key">{{ fieldLabel(key) }}</span>
 			<ul class="value-lines">
 				<li v-for="(line, i) in lines" :key="i">{{ line }}</li>
 			</ul>
 		</div>
 		<div v-for="[key] in clearedTables" :key="`cleared-${key}`" class="table-replaced">
-			{{ formatKey(key) }}: {{ tableReplacement(block.tool_name, []) }}
+			{{ fieldLabel(key) }}: {{ tableReplacement(block.tool_name, []) }}
 		</div>
 		<div v-if="rawEdits.length" class="raw-edits" data-test="raw-edits">
 			<p v-if="appliedEdits.error" class="goes-live-missing" data-test="edits-notice">
 				{{ __("These edits could not be applied to the stored text, so they are shown as sent.") }}
 			</p>
 			<template v-for="(edit, i) in rawEdits" :key="i">
-				<CodePreview :label="`${formatKey(edit.field)}: ${__('find')}`" :code="edit.find" :language="codeLanguage(edit.field, doctype, flat)" />
-				<CodePreview :label="`${formatKey(edit.field)}: ${__('replace')}`" :code="edit.replace" :language="codeLanguage(edit.field, doctype, flat)" />
+				<CodePreview :label="`${fieldLabel(edit.field)}: ${__('find')}`" :code="edit.find" :language="codeLanguage(edit.field, doctype, flat)" />
+				<CodePreview :label="`${fieldLabel(edit.field)}: ${__('replace')}`" :code="edit.replace" :language="codeLanguage(edit.field, doctype, flat)" />
 			</template>
 		</div>
 		<template v-for="[key, rows] in tableRows" :key="key">
 			<div v-if="tableReplacement(block.tool_name, rows)" class="table-replaced">
-				{{ formatKey(key) }}: {{ tableReplacement(block.tool_name, rows) }}
+				{{ fieldLabel(key) }}: {{ tableReplacement(block.tool_name, rows) }}
 			</div>
 			<div v-else-if="tablePatchNote(block.tool_name, rows)" class="table-kept">
-				{{ formatKey(key) }}: {{ tablePatchNote(block.tool_name, rows) }}
+				{{ fieldLabel(key) }}: {{ tablePatchNote(block.tool_name, rows) }}
 			</div>
 			<ChildTable :label="key" :rows="rows" />
 		</template>
@@ -107,32 +103,30 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { __ } from "@/utils/i18n";
+import { Button } from "@/ui/fui";
+import { fieldLabel } from "@/utils/toolLabel";
 import ApprovalNotes from "./ApprovalNotes.vue";
 import ChildTable from "./ChildTable.vue";
 import OpeningCode from "./OpeningCode.vue";
-import ConditionValue from "./ConditionValue.vue";
 import CodePreview from "./CodePreview.vue";
-import LongValue from "./LongValue.vue";
-import { baseToolName } from "@/utils/toolNames";
+import GoesLiveBox from "./GoesLiveBox.vue";
+import DetailField from "./DetailField.vue";
+import { baseToolName, reasonField } from "@/utils/toolNames";
 import { headlineKeys } from "./approvalHeadline";
 import { describeCondition } from "./conditions";
 import { goesLiveAudience, goesLiveFields, renameKeys, writesCondition } from "./customisation";
 import { applyEdits, unappliedEdits } from "./edits";
+import { isNestedValue, orderAppFields } from "./detailFields";
 import { useCurrentCode } from "./useCurrentCode";
 import {
-	displayValue,
 	flattenInput,
-	formatKey,
-	isMonoValue,
-	isMoneyKey,
 	isCodeField,
 	isChildTable,
 	isTextList,
 	tableReplacement,
 	tablePatchNote,
-	isLongValue,
 	isEvalExpression,
 	codeLanguage,
 	toolCodeLanguage,
@@ -142,11 +136,13 @@ import { rowCodeCells, rowsWithoutCode } from "./rowCode";
 
 const props = defineProps({
 	block: { type: Object, required: true },
+	// Opened from a preview's "Show all fields": every field at once, with no second toggle.
+	expanded: { type: Boolean, default: false },
 });
 // True while the code that goes live is loading: the card must not be approved unseen.
 const emit = defineEmits(["blocking"]);
 
-const showAllFields = ref(false);
+const showAllFields = ref(props.expanded);
 const {
 	current: currentCode,
 	failed: currentCodeFailed,
@@ -155,10 +151,19 @@ const {
 // Code a write puts live by opening a dormant DocType (OpeningCode) blocks the same way.
 const openingLoading = ref(false);
 watch(() => codeLoading.value || openingLoading.value, (loading) => emit("blocking", loading), { immediate: true });
+// A parent that unmounts this card (a preview's "Hide fields") must not leave Approve disabled.
+onBeforeUnmount(() => emit("blocking", false));
 
-// A rename the tool will not make is a notice (ApprovalNotes), never a changed field.
+// A connected app's tool (AR sends app_tool): its fields read as a form, required ones first. FAC's
+// own doctype tools keep their headline and field logic.
+const isApp = computed(() => Boolean(reasonField(props.block, "app_tool")));
+
+// A rename the tool will not make is a notice (ApprovalNotes), never a changed field. A connected
+// app's call shows as sent: flattenInput's FAC rules (merging `data`, dropping an object or
+// `edits`) would hide part of what the app receives.
 const writtenFlat = computed(() => {
 	if (!props.block.input) return {};
+	if (isApp.value) return { ...props.block.input };
 	const hidden = renameKeys(props.block.tool_name, props.block.input);
 	return Object.fromEntries(
 		Object.entries(flattenInput(props.block.input)).filter(([key]) => !hidden.includes(key)),
@@ -166,16 +171,15 @@ const writtenFlat = computed(() => {
 });
 // Edits to code fields apply to the stored text once it has loaded; the card then shows and diffs
 // the result as if it had been written whole. Edits to other fields, or that do not apply, show raw.
-const edits = computed(() => (Array.isArray(props.block.input?.edits) ? props.block.input.edits : []));
+const edits = computed(() => (!isApp.value && Array.isArray(props.block.input?.edits) ? props.block.input.edits : []));
 const codeEdits = computed(() => edits.value.filter((e) => isCodeField(e?.field, writtenFlat.value.doctype, writtenFlat.value)));
 const appliedEdits = computed(() =>
 	currentCode.value === null ? { values: {}, error: null, failedFields: [] } : applyEdits(currentCode.value, codeEdits.value),
 );
 const flat = computed(() => ({ ...writtenFlat.value, ...appliedEdits.value.values }));
 const rawEdits = computed(() => unappliedEdits(edits.value, appliedEdits.value.values));
-const hasContent = computed(() => Object.keys(flat.value).length > 0 || liveFields.value.length > 0);
+const hasContent = computed(() => Object.keys(flat.value).length > 0 || liveFields.value.length > 0 || switchesOnRemote.value);
 const doctype = computed(() => flat.value.doctype);
-
 // Code and child tables always show in full; only the plain fields fold behind "Show all fields".
 const codeRows = computed(() =>
 	Object.entries(flat.value).filter(
@@ -185,10 +189,14 @@ const codeRows = computed(() =>
 			v !== "",
 	),
 );
+// An app's nested value (a Docs batch's requests, a settings object) as formatted JSON: a form row
+// would say "3 fields" and a table drops its nested columns, so either would hide what is sent.
+const jsonRows = computed(() => (isApp.value ? Object.entries(flat.value).filter(([, v]) => isNestedValue(v)) : []));
 const rowLanguage = (key) =>
 	toolCodeLanguage(props.block.tool_name, key) || codeLanguage(key, doctype.value, flat.value);
 // Every line of a list in sight, not "2 items" behind "+ more": the user approves them (#34547)
-const listRows = computed(() => Object.entries(flat.value).filter(([, v]) => isTextList(v)));
+// A connected app's lists read inline in the field list instead (see isApp).
+const listRows = computed(() => (isApp.value ? [] : Object.entries(flat.value).filter(([, v]) => isTextList(v))));
 // An update given [] deletes every row of that table: said in red, always in sight, not "—" (#34540)
 const clearedTables = computed(() =>
 	Object.entries(flat.value).filter(([, v]) => Array.isArray(v) && v.length === 0 && tableReplacement(props.block.tool_name, v)),
@@ -198,13 +206,13 @@ const clearedTables = computed(() =>
 const rowCode = computed(() => rowCodeCells(doctype.value, flat.value, currentCode.value));
 const tableRows = computed(() =>
 	Object.entries(flat.value)
-		.filter(([, v]) => isChildTable(v))
+		.filter(([, v]) => isChildTable(v) && !(isApp.value && isNestedValue(v)))
 		.map(([key, rows]) => [key, rowsWithoutCode(doctype.value, key, rows, rowCode.value)]),
 );
 
 // An eval: condition keeps its plain reading beside the field name, above the code itself.
 function codeLabel(key, value) {
-	return isEvalExpression(value) ? `${formatKey(key)}: ${describeCondition(value)}` : formatKey(key);
+	return isEvalExpression(value) ? `${fieldLabel(key)}: ${describeCondition(value)}` : fieldLabel(key);
 }
 // The title already names the record and its doctype, so the field list starts at what changes.
 const shownInTitle = computed(() => headlineKeys(props.block));
@@ -217,21 +225,31 @@ const plainFields = computed(() =>
 			([k, v]) =>
 				!codeRows.value.some(([ck]) => ck === k) &&
 				!isChildTable(v) &&
-				!isTextList(v) &&
+				!(isApp.value && isNestedValue(v)) &&
+				(isApp.value || !isTextList(v)) &&
 				!clearedTables.value.some(([ck]) => ck === k) &&
 				!shownInTitle.value.includes(k) &&
-				(keepsBlanks.value || !isBlank(v)),
+				(isApp.value || keepsBlanks.value || !isBlank(v)),
 		),
 	),
 );
 
-const fieldSplit = computed(() => splitDetailFields(plainFields.value, 4));
+// An app's empty and default values wait behind "Show all fields"; elsewhere blanks are dropped above.
+const fieldSplit = computed(() =>
+	isApp.value
+		? orderAppFields(plainFields.value, reasonField(props.block, "required") ?? [])
+		: splitDetailFields(plainFields.value, 4),
+);
 const visibleRows = computed(() =>
 	showAllFields.value ? [...fieldSplit.value.primary, ...fieldSplit.value.overflow] : fieldSplit.value.primary,
 );
 
 // Switching code on runs what is stored, so the card shows it, not just "Enabled 1".
-const liveFields = computed(() => goesLiveFields(props.block.tool_name, props.block.input));
+// A connected app's own code is stored there: this site can't fetch it, and the box only says so.
+const switchesOn = computed(() => goesLiveFields(props.block.tool_name, props.block.input));
+const switchesOnRemote = computed(() => isApp.value && switchesOn.value.length > 0);
+const remoteAppName = computed(() => reasonField(props.block, "app") || __("that app"));
+const liveFields = computed(() => (isApp.value ? [] : switchesOn.value));
 // A go-live field the update also writes shows its new value (diff or table row) instead.
 const unchangedLiveFields = computed(() => liveFields.value.filter((key) => !(key in flat.value)));
 const storedLiveRows = computed(() =>
@@ -268,6 +286,11 @@ function previousCode(key) {
 </script>
 
 <style scoped>
+/* Nothing in it (every field is in the title, nothing to expand): no empty band above the footer. */
+.approval-details:not(:has(> *)) {
+	display: none;
+}
+
 .approval-details {
 	display: flex;
 	flex-direction: column;
@@ -276,59 +299,10 @@ function previousCode(key) {
 	font-size: 13px;
 }
 
-.goes-live-box {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-	padding: 10px 12px;
-	border-radius: var(--ql-radius-md, 8px);
-	background: var(--ql-gold-soft);
-}
-
-.goes-live {
-	margin: 0;
-	font-size: 13px;
-	font-weight: 600;
-	color: var(--ql-text);
-}
-
-.goes-live-audience {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 6px;
-	margin: 0;
-}
-
-.goes-live-label {
-	color: var(--ql-text-secondary);
-	margin-right: 2px;
-}
-
-.role-chip {
-	padding: 2px 8px;
-	border-radius: 999px;
-	background: var(--ql-surface);
-	border: 1px solid var(--ql-border-hover);
-	font-size: 12px;
-	font-weight: 500;
-	color: var(--ql-text);
-}
-
-.goes-live-note {
-	margin: 0;
-	color: var(--ql-text-secondary);
-}
-
-.goes-live-missing {
-	margin: 0;
-	color: var(--ql-danger);
-}
-
 .table-kept {
 	margin: 4px 0;
 	font-size: 12px;
-	color: var(--ql-text-muted);
+	color: var(--ql-text-secondary);
 }
 .table-replaced {
 	margin: 6px 0 0;
@@ -354,49 +328,13 @@ function previousCode(key) {
 	gap: 6px 16px;
 }
 
-.field-key {
-	color: var(--ql-text-muted);
-}
-
-.field-value {
-	color: var(--ql-text);
-	font-weight: 500;
-	overflow-wrap: anywhere;
-}
-
-/* Figures align on the digit without switching typeface. */
-.value-num {
-	font-variant-numeric: tabular-nums;
-}
-
-/* Gold reserved for money (spec §2.1) */
-.value-money {
-	color: var(--ql-gold);
-}
-
 .field-more {
-	color: var(--ql-text-muted);
+	color: var(--ql-text-secondary);
 	align-self: start;
 }
 
 .field-toggle {
 	justify-self: start;
-	background: transparent;
-	border: none;
-	padding: 0;
-	font: inherit;
-	color: var(--ql-accent);
-	cursor: pointer;
-}
-
-.field-toggle:hover {
-	color: var(--ql-accent-hover);
-}
-
-.field-toggle:focus-visible {
-	outline: 2px solid var(--ql-accent);
-	outline-offset: 2px;
-	border-radius: 4px;
 }
 
 .raw-edits {
@@ -417,8 +355,5 @@ function previousCode(key) {
 		gap: 2px;
 	}
 
-	.field-value {
-		margin-bottom: 6px;
-	}
 }
 </style>
