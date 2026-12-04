@@ -7,7 +7,8 @@
 			:shareable="shareable"
 			:desk-url="deskUrl"
 			:pdf-disabled="!page"
-			:presentable="Boolean(page) && page.draft === false"
+			:presentable="published"
+			:app-url="published ? appUrl : ''"
 			:back-label="backLabel"
 			@close="emit('close')"
 			@share="share"
@@ -94,6 +95,9 @@ const shareable = computed(
 	() => Boolean(page.value) && page.value.visibility !== "Shared" && page.value.owner_is_me !== false,
 );
 const deskUrl = computed(() => `/app/fac-pages/${encodeURIComponent(props.name)}`);
+const published = computed(() => Boolean(page.value) && page.value.draft === false);
+// The trailing slash is the installed app's scope (chat/page_app/manifest.py app_path).
+const appUrl = computed(() => `/fac-app/page/${encodeURIComponent(props.name)}/`);
 
 // A newer version replaces the page drawn, so a change the old one asked about is refused.
 function refuseWrites() {
