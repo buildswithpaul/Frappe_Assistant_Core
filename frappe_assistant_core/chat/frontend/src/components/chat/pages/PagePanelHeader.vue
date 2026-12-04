@@ -22,6 +22,19 @@
 					<path d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
 				</svg>
 			</a>
+			<a
+				v-if="appUrl"
+				class="page-panel-icon page-panel-install"
+				:href="appUrl"
+				target="_blank"
+				rel="noopener"
+				:aria-label="__('Install as app')"
+				:title="__('Install as app')"
+			>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M7 3h10a2 2 0 012 2v14a2 2 0 01-2 2H7a2 2 0 01-2-2V5a2 2 0 012-2zM12 7v7m0 0l-3-3m3 3l3-3M10 18h4" />
+				</svg>
+			</a>
 			<button
 				v-if="shareable"
 				type="button"
@@ -65,6 +78,8 @@ defineProps({
 	pdfDisabled: { type: Boolean, default: false },
 	// A published page can be presented, one section per screen; a draft runs nothing.
 	presentable: { type: Boolean, default: false },
+	// The page's own installable app (/fac-app/page/<name>/); empty for a draft, which runs nothing.
+	appUrl: { type: String, default: "" },
 	backLabel: { type: String, default: () => __("Back to chat") },
 });
 

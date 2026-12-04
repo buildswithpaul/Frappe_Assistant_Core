@@ -72,6 +72,20 @@ describe("PagePanel", () => {
 		expect(w.find("a.page-panel-fullscreen").attributes("href")).toBe("/app/fac-pages/sales-a1b2c3");
 	});
 
+	it("links a published page to its installable app in a new tab", async () => {
+		const w = await mountPanel();
+		const link = w.find("a.page-panel-install");
+		expect(link.attributes("href")).toBe("/fac-app/page/sales-a1b2c3/");
+		expect(link.attributes("target")).toBe("_blank");
+		expect(link.attributes("rel")).toBe("noopener");
+	});
+
+	it("offers no app for a draft, which runs nothing", async () => {
+		getPage.mockResolvedValue(page({ draft: true }));
+		const w = await mountPanel();
+		expect(w.find("a.page-panel-install").exists()).toBe(false);
+	});
+
 	it("offers Open in Desk when the script needs Desk features the chat can't run", async () => {
 		// A Shared page's script runs in the chat itself, where the panel sees what it reached for.
 		const script = "frappe.ui.form.on('Sales Invoice', {});";

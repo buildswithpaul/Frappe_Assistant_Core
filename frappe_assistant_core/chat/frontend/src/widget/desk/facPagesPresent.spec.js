@@ -27,6 +27,8 @@ function loadDeskPage(data) {
 		clear_primary_action: vi.fn(),
 		clear_secondary_action: vi.fn(),
 		set_secondary_action: vi.fn(),
+		clear_menu: vi.fn(),
+		add_menu_item: vi.fn(),
 	};
 	frappe = {
 		pages: { "fac-pages": {} },
@@ -106,5 +108,30 @@ describe("fac-pages Desk page and Present", () => {
 	it("offers no Present for a draft", () => {
 		loadDeskPage({ title: "Review", html: SECTIONS, style: "", script: "", draft: true, visibility: "Shared" });
 		expect(deskPage.set_secondary_action).not.toHaveBeenCalled();
+	});
+
+	it("offers Install as app for a published page, opening its app in a new tab", async () => {
+		const open = vi.fn();
+		vi.stubGlobal("open", open);
+		loadDeskPage(shared);
+		await vi.waitFor(() => expect(deskPage.add_menu_item).toHaveBeenCalled());
+		const [label, install] = deskPage.add_menu_item.mock.calls.at(-1);
+		expect(label).toBe("Install as app");
+		install();
+		expect(open).toHaveBeenCalledWith("/fac-app/page/review/", "_blank", "noopener");
+	});
+
+	it("offers no Install as app for a draft", () => {
+		loadDeskPage({ ...shared, draft: true });
+		expect(deskPage.add_menu_item).not.toHaveBeenCalled();
+	});
+
+	// The page re-renders on every newer version: the menu must not grow a second entry.
+	it("clears the menu before each render", () => {
+		loadDeskPage(shared);
+		expect(deskPage.clear_menu).toHaveBeenCalled();
+		expect(deskPage.clear_menu.mock.invocationCallOrder[0]).toBeLessThan(
+			deskPage.add_menu_item.mock.invocationCallOrder.at(-1),
+		);
 	});
 });

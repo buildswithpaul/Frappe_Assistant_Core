@@ -7,9 +7,9 @@ import { describe, expect, it, vi } from "vitest";
 const DIR = resolve(import.meta.dirname, "../../../../../assistant_core/page/fac_pages");
 const SOURCE = ["fac_page_draft.js", "fac_page_card.js"].map((file) => readFileSync(resolve(DIR, file), "utf-8")).join("\n");
 const translate = (text, args = []) => args.reduce((out, arg, i) => out.replace(`{${i}}`, arg), text);
-const { fac_page_card, fac_page_delete_message } = new Function(
+const { fac_page_card, fac_page_delete_message, fac_page_app_url } = new Function(
 	"__",
-	`${SOURCE}\nreturn { fac_page_card, fac_page_delete_message };`,
+	`${SOURCE}\nreturn { fac_page_card, fac_page_delete_message, fac_page_app_url };`,
 )(translate);
 
 const base = {
@@ -140,5 +140,16 @@ describe("fac_page_delete_message", () => {
 		const message = fac_page_delete_message('<img src=x onerror="alert(1)">');
 		expect(message).not.toContain("<img");
 		expect(message).toContain("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;");
+	});
+});
+
+describe("fac_page_app_url", () => {
+	// The trailing slash is the installed app's scope (chat/page_app/manifest.py app_path).
+	it("is the page's app address, with its trailing slash", () => {
+		expect(fac_page_app_url("payment-tracker-3fa9c1")).toBe("/fac-app/page/payment-tracker-3fa9c1/");
+	});
+
+	it("encodes a name that is not url-safe", () => {
+		expect(fac_page_app_url("a b/c")).toBe("/fac-app/page/a%20b%2Fc/");
 	});
 });

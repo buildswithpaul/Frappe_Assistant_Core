@@ -106,6 +106,7 @@
 	function clear_header_actions(page) {
 		page.clear_primary_action();
 		page.clear_secondary_action();
+		page.clear_menu();
 	}
 
 	// FACO asks in a chat, so Edit and Share open one with the request waiting in its composer and
@@ -147,7 +148,10 @@
 			return;
 		}
 		page.main.empty();
-		if (data.draft === false) page.set_secondary_action(__("Present"), () => present(page, data, is_latest));
+		if (data.draft === false) {
+			page.set_secondary_action(__("Present"), () => present(page, data, is_latest));
+			page.add_menu_item(__("Install as app"), () => window.open(fac_page_app_url(name), "_blank", "noopener"));
+		}
 		// Only a page that says it is Shared runs in Desk itself; any other runs in the frame.
 		if (data.visibility === "Shared") render_shared(page, data, is_latest);
 		else render_personal(page, name, data, is_latest);
