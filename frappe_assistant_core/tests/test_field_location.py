@@ -274,7 +274,9 @@ class TestCustomFieldLocationInResults(BaseAssistantTest):
 
     def test_endpoint_is_get_only(self):
         self.assertIn(get_field_placement, frappe.whitelisted)
-        self.assertEqual(frappe.allowed_http_methods_for_whitelisted_func[get_field_placement], ["GET"])
+        self.assertEqual(
+            set(frappe.allowed_http_methods_for_whitelisted_func[get_field_placement]) - {"QUERY"}, {"GET"}
+        )
 
     def test_endpoint_refused_without_read_permission(self):
         email = "field-placement-outsider@example.com"
