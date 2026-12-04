@@ -134,31 +134,38 @@ def _set_allowed_cors():
     NOTE: Most production deployments (Claude Desktop, Claude Web) do NOT need CORS.
     This is only for browser-based OAuth clients like MCP Inspector during development.
     """
-    allowed = configured_public_client_origins()
+    # Priority 1: Check site_config.json (frappe.conf)
+    conf_origins = frappe.conf.get("oauth_cors_allowed_origins")
+
+    if conf_origins:
+        # Use site_config setting
+        if conf_origins == "*":
+            frappe.local.allow_cors = "*"
+            frappe.conf.allow_cors = "*"
+        elif isinstance(conf_origins, (list, tuple)):
+            frappe.local.allow_cors = list(conf_origins)
+            frappe.conf.allow_cors = list(conf_origins)
+        return
+
+    # Priority 2: Check Assistant Core Settings (EXPERIMENTAL)
+    settings = get_oauth_settings()
+    allowed = settings.get("allowed_public_client_origins")
+
     if not allowed:
         # No CORS configured - this is the expected state for production
         return
 
-    cors = "*" if "*" in allowed else allowed
-    # Set both for V15 and V16 compatibility
-    frappe.local.allow_cors = cors
-    frappe.conf.allow_cors = cors
+    allowed = allowed.strip().splitlines()
+    allowed = [origin.strip() for origin in allowed if origin.strip()]
 
-
-def configured_public_client_origins() -> list[str]:
-    """The browser origins an administrator allowed to call FAC's OAuth and MCP endpoints.
-
-    ``oauth_cors_allowed_origins`` in site_config.json wins over the experimental
-    ``allowed_public_client_origins`` setting. ``["*"]`` means any origin; ``[]`` means none.
-    """
-    conf_origins = frappe.conf.get("oauth_cors_allowed_origins")
-    if conf_origins:
-        if conf_origins == "*":
-            return ["*"]
-        return list(conf_origins) if isinstance(conf_origins, (list, tuple)) else []
-
-    allowed = get_oauth_settings().get("allowed_public_client_origins") or ""
-    return [origin.strip() for origin in allowed.splitlines() if origin.strip()]
+    if "*" in allowed:
+        # Set both for V15 and V16 compatibility
+        frappe.conf.allow_cors = "*"
+        frappe.local.allow_cors = "*"
+    elif allowed:
+        # Set both for V15 and V16 compatibility
+        frappe.conf.allow_cors = allowed
+        frappe.local.allow_cors = allowed
 
 
 def _handle_wellknown_endpoint(request_path: str, request_method: str):

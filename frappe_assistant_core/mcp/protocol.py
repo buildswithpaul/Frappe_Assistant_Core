@@ -21,10 +21,9 @@ and result decoration. No I/O, so it is unit-testable without a request.
 
 import base64
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
-from urllib.parse import urlsplit
 
 from frappe import _
 
@@ -104,35 +103,6 @@ def era_of(method: str, header_version: str | None) -> Literal["handshake", "mod
 def negotiate_handshake_version(requested: object) -> str:
     """The version initialize answers with: the client's own when FAC serves it, else the latest."""
     return requested if requested in HANDSHAKE_VERSIONS else LATEST_HANDSHAKE_VERSION
-
-
-def _origin_key(origin: str) -> str | None:
-    """``scheme://host[:port]`` in lower case, with the scheme's default port dropped."""
-    try:
-        parts = urlsplit(origin.strip().lower())
-        port = parts.port
-    except ValueError:
-        return None
-    if parts.scheme not in ("http", "https") or not parts.hostname:
-        return None
-    if port is None or (parts.scheme, port) in (("http", 80), ("https", 443)):
-        return f"{parts.scheme}://{parts.hostname}"
-    return f"{parts.scheme}://{parts.hostname}:{port}"
-
-
-def origin_allowed(origin: str | None, site_origins: Iterable[str], allowed_origins: Iterable[str]) -> bool:
-    """Whether a request's Origin header may reach the MCP endpoint.
-
-    No Origin (a desktop or server-side client) is allowed; a browser's must be the site's own or
-    one the administrator allowed. ``"*"`` in ``allowed_origins`` allows any.
-    """
-    if origin is None:
-        return True
-    allowed_origins = list(allowed_origins)
-    if "*" in allowed_origins:
-        return True
-    key = _origin_key(origin)
-    return key is not None and key in {_origin_key(o) for o in (*site_origins, *allowed_origins)}
 
 
 def _header(headers: Mapping[str, str], name: str) -> str | None:
