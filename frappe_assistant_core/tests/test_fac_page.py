@@ -253,7 +253,12 @@ class TestFACPage(BaseAssistantTest):
 
         for wiring in ('__("Present")', "mountPresentControls", "makePresenter", "onPresentKey"):
             self.assertIn(wiring, page.script)
-        self.assertIn('if (data.draft === false) page.set_secondary_action(__("Present")', page.script)
+        # Install as app sits in the same published-only block (/fac-app/page/<name>/).
+        self.assertRegex(
+            page.script,
+            r'if \(data\.draft === false\) \{\s*page\.set_secondary_action\(__\("Present"\)[^}]*'
+            r'page\.add_menu_item\(__\("Install as app"\)',
+        )
 
     def test_the_host_page_gives_page_scripts_fac_chart_and_report(self):
         # The page script runs with fac in Desk as in the chat panel; the built helper is served
