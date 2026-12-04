@@ -19,7 +19,10 @@
 			</div>
 		</header>
 
-		<p v-if="scriptFailed" class="page-app-note" role="status">{{ __("Part of this page didn't load.") }}</p>
+		<p v-if="unsupported || scriptFailed" class="page-app-note" role="status">
+			{{ unsupported ? __("This page uses parts of Desk this app can't run.") : __("Part of this page didn't load.") }}
+			<a v-if="unsupported" class="page-app-open-desk" :href="boot.desk_url">{{ __("Open in Desk") }}</a>
+		</p>
 
 		<div class="page-app-body">
 			<PageWritePrompt v-if="writeAsk" :request="writeAsk.request" :total="writeQueue.length" @decide="decideWrite" />
@@ -36,6 +39,7 @@
 				:user="boot.user"
 				:page-name="boot.name"
 				:ask-user="askUser"
+				@unsupported="unsupported = $event"
 				@error="onScriptError"
 			/>
 		</div>
@@ -65,6 +69,7 @@ const REFUSED = new Set([403, 404]);
 const page = ref(null);
 const state = ref("loading");
 const scriptFailed = ref(false);
+const unsupported = ref(null);
 const renderKey = ref(0);
 // Calls a personal page asked to make, one shown at a time: {request, resolve}.
 const writeQueue = ref([]);
@@ -77,6 +82,13 @@ function refuseWrites() {
 	writeQueue.value.splice(0).forEach((ask) => ask.resolve(false));
 }
 
+// Frappe deletes user_id when a session ends (frappe/auth.py clear_cookies), and only the first
+// call after that answers 401: later ones are a Guest's 403, which is not a lost page.
+function loggedOut() {
+	const match = document.cookie.match(/(?:^|;\s*)user_id=([^;]*)/);
+	return !match || decodeURIComponent(match[1]) !== props.boot.user;
+}
+
 // Back here after signing in: the installed app opens on this address.
 function signIn() {
 	window.location.assign(`/login?redirect-to=${encodeURIComponent(window.location.pathname)}`);
@@ -85,6 +97,7 @@ function signIn() {
 async function load() {
 	const current = ++request;
 	scriptFailed.value = false;
+	unsupported.value = null;
 	try {
 		const data = await facPage.getPage(props.boot.name);
 		if (current !== request) return;
@@ -96,7 +109,7 @@ async function load() {
 	} catch (error) {
 		if (current !== request) return;
 		refuseWrites();
-		if (isSessionError(error?.status, error?.raw)) return signIn();
+		if (isSessionError(error?.status, error?.raw) || loggedOut()) return signIn();
 		logger.error("FAC Page app could not load its page", error);
 		page.value = null;
 		state.value = REFUSED.has(error?.status) ? "gone" : "failed";
@@ -104,6 +117,7 @@ async function load() {
 }
 
 function onScriptError(error) {
+	if (isSessionError(error?.status, error?.raw) || loggedOut()) return signIn();
 	logger.error("FAC Page script failed", error);
 	scriptFailed.value = true;
 }
@@ -182,6 +196,11 @@ load();
 	background: var(--ql-subtle);
 	font-size: 13px;
 	color: var(--ql-text-secondary);
+}
+.page-app-open-desk {
+	margin-left: 6px;
+	color: var(--ql-accent);
+	font-weight: 600;
 }
 .page-app-body {
 	position: relative;

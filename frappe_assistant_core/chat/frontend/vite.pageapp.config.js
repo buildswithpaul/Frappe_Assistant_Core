@@ -8,6 +8,8 @@ import { frappeUiPostcssPlugins } from "./build/frappeUiPostcss.js";
 // reads this build's manifest. A normal document, so no shadow-host retargeting.
 export default defineConfig({
 	base: "/assets/frappe_assistant_core/chat/page-app/",
+	// PageFrame loads fac_page_frame.js?v=<this id>, busting the browser's copy after an upgrade.
+	define: { __FAC_BUILD_ID__: JSON.stringify(Date.now().toString(36)) },
 	plugins: [buttonTooltipShim(), vue()],
 	resolve: {
 		alias: [
