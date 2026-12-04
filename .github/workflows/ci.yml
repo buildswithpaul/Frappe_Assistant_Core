@@ -136,7 +136,7 @@ jobs:
             \"language\": \"English\", \"country\": \"India\", \"timezone\": \"Asia/Kolkata\", \"currency\": \"INR\",
             \"company_name\": \"FAC Test India\", \"company_abbr\": \"FTI\", \"chart_of_accounts\": \"Standard\",
             \"fy_start_date\": \"$year-04-01\", \"fy_end_date\": \"$((year + 1))-03-31\", \"setup_demo\": 0,
-            \"full_name\": \"Test Admin\", \"email\": \"admin@example.com\", \"domains\": [\"Manufacturing\"]}}"
+            \"full_name\": \"Test Admin\", \"email\": \"ci-admin@example.com\", \"domains\": [\"Manufacturing\"]}}"
 
       - name: Run Tests
         working-directory: /home/runner/frappe-bench
@@ -232,7 +232,7 @@ jobs:
             \"language\": \"English\", \"country\": \"India\", \"timezone\": \"Asia/Kolkata\", \"currency\": \"INR\",
             \"company_name\": \"FAC Test India\", \"company_abbr\": \"FTI\", \"chart_of_accounts\": \"Standard\",
             \"fy_start_date\": \"$year-04-01\", \"fy_end_date\": \"$((year + 1))-03-31\", \"setup_demo\": 0,
-            \"full_name\": \"Test Admin\", \"email\": \"admin@example.com\", \"domains\": [\"Manufacturing\"]}}"
+            \"full_name\": \"Test Admin\", \"email\": \"ci-admin@example.com\", \"domains\": [\"Manufacturing\"]}}"
 
       - name: Check India Compliance is installed
         working-directory: /home/runner/frappe-bench
