@@ -32,7 +32,8 @@ export const connections = {
 
 	abandonConnect: (handle) => baseCall(`${BASE}.abandon_connect`, { handle }),
 
-	beginReauth: (server_name) => baseCall(`${BASE}.begin_reauth`, { server_name }),
+	beginReauth: (server_name, client_id = null, client_secret = null) =>
+		baseCall(`${BASE}.begin_reauth`, { server_name, client_id, client_secret }),
 
 	listSkills: (server_name) => getCall(`${CAPABILITIES}.list_connection_skills`, { server_name }),
 

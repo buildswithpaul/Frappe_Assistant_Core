@@ -36,34 +36,60 @@
 		     and only the presence of a link answers it. `auth.supports_dcr` is a
 		     fixed fact about the server, so keying off it stranded every non-DCR
 		     server on the form even after AR had built a real authorize URL. -->
-		<button
-			v-if="authorizeUrl"
-			type="button"
-			class="auth-step__connect"
-			data-test="connect"
-			:disabled="busy"
-			@click="$emit('connect')"
-		>
-			<span v-if="busy" class="auth-step__spinner" aria-hidden="true"></span>
-			{{ connectLabel }}
-			<svg v-if="!busy" viewBox="0 0 14 14" class="auth-step__connect-glyph" aria-hidden="true">
-				<path d="M5.2 8.8 9.6 4.4M5.8 4.2h4v4" />
-			</svg>
-		</button>
+		<template v-if="authorizeUrl && !usingOwnClient">
+			<button
+				type="button"
+				class="auth-step__connect"
+				data-test="connect"
+				:disabled="busy"
+				@click="$emit('connect')"
+			>
+				<span v-if="busy" class="auth-step__spinner" aria-hidden="true"></span>
+				{{ connectLabel }}
+				<svg v-if="!busy" viewBox="0 0 14 14" class="auth-step__connect-glyph" aria-hidden="true">
+					<path d="M5.2 8.8 9.6 4.4M5.8 4.2h4v4" />
+				</svg>
+			</button>
+			<!-- AR allows this when the link above can fail where the user's own
+			     client works: a CIMD sign-in, or a reconnect of a hand-registered
+			     connection whose stored client may have been revoked. -->
+			<button
+				v-if="ownClientAllowed"
+				type="button"
+				class="auth-step__alt"
+				data-test="own-client-link"
+				:disabled="busy"
+				@click="usingOwnClient = true"
+			>
+				{{ ownClientLabel }}
+			</button>
+		</template>
 
-		<ManualClientFields
-			v-else
-			:server-label="serverLabel"
-			:submit-label="connectLabel"
-			:redirect-uri="redirectUri"
-			:busy="busy"
-			@credentials="$emit('credentials', $event)"
-		/>
+		<template v-else>
+			<ManualClientFields
+				:server-label="serverLabel"
+				:submit-label="connectLabel"
+				:redirect-uri="redirectUri"
+				:busy="busy"
+				:own-client="usingOwnClient"
+				@credentials="$emit('credentials', $event)"
+			/>
+			<button
+				v-if="authorizeUrl"
+				type="button"
+				class="auth-step__alt"
+				data-test="back-to-connect"
+				:disabled="busy"
+				@click="usingOwnClient = false"
+			>
+				{{ backLabel }}
+			</button>
+		</template>
 	</div>
 </template>
 
 <script setup>
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { __, MARK, splitAround } from "@/utils/i18n";
 import ManualClientFields from "./ManualClientFields.vue";
 
@@ -72,8 +98,14 @@ const props = defineProps({
 	auth: { type: Object, default: () => ({}) },
 	redirectUri: { type: String, default: "" },
 	authorizeUrl: { type: String, default: "" },
+	ownClientAllowed: { type: Boolean, default: false },
 	busy: { type: Boolean, default: false },
 });
+
+// The user chose their own client over the sign-in link AR built.
+const usingOwnClient = ref(false);
+const ownClientLabel = __("Use your own client instead");
+const backLabel = __("Back to Connect");
 
 defineEmits(["connect", "credentials"]);
 
@@ -259,6 +291,28 @@ const connectLabel = computed(() => (props.busy ? __("Opening…") : __("Connect
 	border-top-color: currentColor;
 	border-radius: 50%;
 	animation: auth-step-spin 0.8s linear infinite;
+}
+
+.auth-step__alt {
+	align-self: flex-start;
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	font-size: 0.8125rem;
+	color: var(--ql-text-secondary);
+	text-decoration: underline;
+	text-underline-offset: 0.15em;
+	cursor: pointer;
+}
+
+.auth-step__alt:hover:not(:disabled) {
+	color: var(--ql-text);
+}
+
+.auth-step__alt:disabled {
+	cursor: default;
+	opacity: 0.6;
 }
 
 @keyframes auth-step-spin {

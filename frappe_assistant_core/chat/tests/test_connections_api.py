@@ -188,6 +188,20 @@ class TestConnectWizardEndpoints(unittest.TestCase):
         self.assertEqual(result["handle"], "h-9")
         client.begin_mcp_connect.assert_not_called()
 
+    def test_begin_reauth_forwards_the_users_own_client_and_drops_blanks(self):
+        # The wizard's "use your own client" route on a reconnect. autospec, not
+        # MagicMock: a kwarg the pinned SDK does not declare must raise here.
+        from assistant_runtime_sdk.client import AssistantRuntimeClient
+
+        client = create_autospec(AssistantRuntimeClient, instance=True)
+        client.begin_mcp_reauth.return_value = {"handle": "h-9"}
+        with patch.object(connections, "_client", return_value=client):
+            connections.begin_reauth(server_name="Acme", client_id="  cid-9  ", client_secret="")
+
+        kwargs = client.begin_mcp_reauth.call_args.kwargs
+        self.assertEqual(kwargs["client_id"], "cid-9")
+        self.assertIsNone(kwargs["client_secret"])
+
     def test_begin_reauth_refuses_the_reserved_managed_name(self):
         # The managed connection's Frappe-specific OAuth path is untouched by
         # this feature; it must not be dragged through the MCP connect flow.

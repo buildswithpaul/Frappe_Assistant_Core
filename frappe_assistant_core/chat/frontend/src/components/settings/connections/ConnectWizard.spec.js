@@ -243,6 +243,27 @@ describe("ConnectWizard away and return", () => {
 		expect(w.find('[data-test="error"]').text()).toContain("refused the exchange");
 	});
 
+	it("offers the own-client route on a CIMD session and re-begins with it", async () => {
+		beginConnect.mockResolvedValue({
+			handle: "h-1",
+			preflight: PREFLIGHT_OAUTH,
+			authorize_url: "https://auth.acme.example/authorize?client_id=https%3A%2F%2Far",
+			redirect_uri: "https://ar.example.com/cb",
+			own_client_allowed: true,
+		});
+		const w = mountWizard();
+		await check(w);
+		expect(w.find('[data-test="connect"]').exists()).toBe(true);
+
+		await w.find('[data-test="own-client-link"]').trigger("click");
+		await w.find('[data-test="client-id"]').setValue("cid-1");
+		await w.find('[data-test="submit-credentials"]').trigger("click");
+		await flushPromises();
+
+		expect(abandonConnect).toHaveBeenCalledWith("h-1");
+		expect(beginConnect).toHaveBeenLastCalledWith("https://acme.example/mcp", "cid-1", "");
+	});
+
 	it("re-begins with manual credentials, abandoning the DCR-less session first", async () => {
 		beginConnect.mockResolvedValue({
 			handle: "h-1",
@@ -381,6 +402,29 @@ describe("ConnectWizard reauthorization", () => {
 		// so a reconnect cannot silently retarget a different server.
 		expect(w.find('[data-test="endpoint-url"]').exists()).toBe(false);
 		expect(w.find('[data-test="auth-step"]').exists()).toBe(true);
+	});
+
+	it("re-begins a reconnect with the user's own client through beginReauth", async () => {
+		// beginConnect would take the add path and refuse the name being reconnected.
+		beginReauth.mockResolvedValue({
+			handle: "h-9",
+			preflight: PREFLIGHT_OAUTH,
+			authorize_url: "https://auth.acme.example/authorize?x=9",
+			redirect_uri: "https://ar.example.com/cb",
+			reauth_server_name: "Acme Tasks",
+			own_client_allowed: true,
+		});
+		const w = mountWizard({ reauthServerName: "Acme Tasks" });
+		await flushPromises();
+
+		await w.find('[data-test="own-client-link"]').trigger("click");
+		await w.find('[data-test="client-id"]').setValue("cid-9");
+		await w.find('[data-test="submit-credentials"]').trigger("click");
+		await flushPromises();
+
+		expect(abandonConnect).toHaveBeenCalledWith("h-9");
+		expect(beginReauth).toHaveBeenLastCalledWith("Acme Tasks", "cid-9", "");
+		expect(beginConnect).not.toHaveBeenCalled();
 	});
 
 	it("carries the reauth target across the round trip on the payload alone", async () => {
