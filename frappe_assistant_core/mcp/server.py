@@ -296,21 +296,12 @@ class MCPServer:
         """
         Handle initialize request.
 
-        Declares server capabilities according to MCP 2025-06-18 spec.
-        We only support tools (not prompts, resources, or sampling).
+        Answers with the version the client asked for when FAC serves it, else the latest
+        handshake version; the client then decides whether it can carry on.
         """
-        import frappe
-
-        # Get protocol version from settings
-        protocol_version = "2025-06-18"  # Default
-        try:
-            settings = frappe.get_single("Assistant Core Settings")
-            protocol_version = settings.mcp_protocol_version or protocol_version
-        except Exception:
-            pass
-
+        requested = params.get("protocolVersion") if isinstance(params, dict) else None
         return {
-            "protocolVersion": protocol_version,
+            "protocolVersion": protocol.negotiate_handshake_version(requested),
             "capabilities": {
                 "tools": {},  # We support tools
                 "prompts": {},  # We support prompts (database-driven templates)
@@ -375,6 +366,8 @@ class MCPServer:
 
             tools_list.append(tool_spec)
 
+        # A stable order lets a client cache the listing and keeps prompt caches warm across calls.
+        tools_list.sort(key=lambda spec: spec["name"])
         result = {"tools": tools_list}
 
         # Only AR reads the catalogue; other MCP clients get the listing unchanged.

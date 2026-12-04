@@ -103,3 +103,6 @@ frappe_assistant_core.patches.v3_3.seed_relay_in_background_job
 # Version 3.4.0 - plugin settings are read from their FAC Plugin Configuration rows again (#34662):
 # make the rows say what the legacy enabled_plugins_list says, which is what sites ran on
 frappe_assistant_core.patches.v3_4.reconcile_plugin_configuration
+
+# Version 3.4.2 - initialize negotiates the client's version, up to 2025-11-25 (#34776)
+frappe_assistant_core.patches.v3_4.show_latest_mcp_handshake_version

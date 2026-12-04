@@ -63,7 +63,7 @@ class TestToolPackListing(BaseAssistantTest):
     def test_catalogue_only_for_ar_caller(self):
         result = self._list("start_import", "list_documents")
         self.assertNotIn("_meta", result)
-        self.assertEqual([t["name"] for t in result["tools"]], ["start_import", "list_documents"])
+        self.assertEqual([t["name"] for t in result["tools"]], ["list_documents", "start_import"])
 
         with_ar = self._list("start_import", "list_documents", ar_session="s1")
         packs = {p["id"]: p for p in with_ar["_meta"]["fac/packs"]}
@@ -124,7 +124,7 @@ class TestToolPackListing(BaseAssistantTest):
         ):
             result = self._list("start_import", "list_documents", ar_session="s1")
 
-        self.assertEqual([t["name"] for t in result["tools"]], ["start_import", "list_documents"])
+        self.assertEqual([t["name"] for t in result["tools"]], ["list_documents", "start_import"])
         # Without the packs, AR treats every tool as base.
         self.assertNotIn("_meta", result)
         self.assertFalse(any("_meta" in t for t in result["tools"]))
@@ -135,9 +135,9 @@ class TestToolPackListing(BaseAssistantTest):
         ):
             result = self._list("start_import", "list_documents", ar_session="s1")
 
-        self.assertEqual([t["name"] for t in result["tools"]], ["start_import", "list_documents"])
+        self.assertEqual([t["name"] for t in result["tools"]], ["list_documents", "start_import"])
         self.assertNotIn("_meta", result)
-        self.assertEqual(result["tools"][0]["_meta"], {"fac/pack": "migration"})
+        self.assertEqual(result["tools"][1]["_meta"], {"fac/pack": "migration"})
 
     def test_tool_loading_defaults_to_dynamic(self):
         # Nothing is stored for the user: the production state until they use the toggle.

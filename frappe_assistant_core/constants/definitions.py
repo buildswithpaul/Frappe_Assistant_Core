@@ -19,11 +19,6 @@ Constants and string definitions for Frappe Assistant Core
 Centralizes all string literals, messages, and configuration constants
 """
 
-# MCP Protocol Constants
-MCP_PROTOCOL_VERSION = "2024-11-05"
-SERVER_NAME = "Frappe Assistant Core MCP Server"
-SERVER_VERSION = "2.0.1"
-
 
 # API Error Codes
 class ErrorCodes:

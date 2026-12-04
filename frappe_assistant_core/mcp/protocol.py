@@ -27,7 +27,11 @@ from typing import Literal
 
 from frappe import _
 
-HANDSHAKE_VERSIONS: tuple[str, ...] = ("2024-11-05", "2025-03-26", "2025-06-18")
+from frappe_assistant_core import __version__
+
+HANDSHAKE_VERSIONS: tuple[str, ...] = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
+# What initialize offers a client that asked for a version FAC does not serve.
+LATEST_HANDSHAKE_VERSION = HANDSHAKE_VERSIONS[-1]
 MODERN_VERSIONS: tuple[str, ...] = ("2026-07-28",)
 ALL_VERSIONS: tuple[str, ...] = HANDSHAKE_VERSIONS + MODERN_VERSIONS
 
@@ -39,7 +43,7 @@ META_CAPABILITIES = "io.modelcontextprotocol/clientCapabilities"
 META_SERVER_INFO = "io.modelcontextprotocol/serverInfo"
 META_CLIENT_INFO = "io.modelcontextprotocol/clientInfo"
 
-SERVER_VERSION = "2.0.0"
+SERVER_VERSION = __version__
 
 LIST_TTL_MS = 300_000
 READ_TTL_MS = 60_000
@@ -94,6 +98,11 @@ def era_of(method: str, header_version: str | None) -> Literal["handshake", "mod
         _("Unsupported protocol version"),
         {"supported": list(ALL_VERSIONS), "requested": header_version},
     )
+
+
+def negotiate_handshake_version(requested: object) -> str:
+    """The version initialize answers with: the client's own when FAC serves it, else the latest."""
+    return requested if requested in HANDSHAKE_VERSIONS else LATEST_HANDSHAKE_VERSION
 
 
 def _header(headers: Mapping[str, str], name: str) -> str | None:

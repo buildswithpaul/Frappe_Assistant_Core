@@ -379,7 +379,7 @@ def handle_mcp():
     MCP server implementation which properly handles JSON serialization.
 
     Endpoint: /api/method/frappe_assistant_core.api.fac_endpoint.handle_mcp
-    Protocol: MCP StreamableHTTP, both eras: the initialize handshake (up to 2025-06-18)
+    Protocol: MCP StreamableHTTP, both eras: the initialize handshake (up to 2025-11-25)
     and the stateless 2026-07-28 revision (see ``mcp/protocol.py``).
 
     Supports two authentication methods:
