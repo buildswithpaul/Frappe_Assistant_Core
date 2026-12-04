@@ -35,6 +35,8 @@ from frappe import _
 from frappe.translate import get_user_lang
 from frappe.utils import get_url, now_datetime
 
+from frappe_assistant_core.chat.api.settings.access import has_seat
+
 SUBSCRIPTION_DOCTYPE = "FAC Push Subscription"
 SETTINGS_DOCTYPE = "FAC Chat Settings"
 
@@ -302,10 +304,20 @@ def _topic(session_id: str) -> str:
     return base64.urlsafe_b64encode(digest).decode().rstrip("=")[:32]
 
 
+def may_receive(user: str) -> bool:
+    """Whether the user may still be told about their chats. Devices are forgotten only on
+    sign-out in the app, so a user disabled or unseated since must not keep receiving."""
+    if not frappe.db.get_value("User", user, "enabled"):
+        return False
+    return has_seat(user) is not False
+
+
 def deliver(user: str, kind: str, session_id: str, chat_title: str = "") -> None:
     """Background job: send one notification to every device the user subscribed."""
     from pywebpush import WebPushException, webpush
 
+    if not may_receive(user):
+        return
     frappe.local.lang = get_user_lang(user)
     payload = json.dumps(notification_payload(kind, session_id, chat_title))
     devices = frappe.get_all(

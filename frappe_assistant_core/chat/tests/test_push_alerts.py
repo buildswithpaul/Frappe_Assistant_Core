@@ -44,6 +44,10 @@ class TestPushAlerts(BaseAssistantTest):
         super().setUp()
         self.user = "Administrator"
         self.other = self._make_user("push-other@example.com")
+        # Seats live in AR, which tests cannot reach; a seated member is the normal case.
+        seat = patch.object(push_alerts, "has_seat", autospec=True, return_value=True)
+        self.seat = seat.start()
+        self.addCleanup(seat.stop)
         # The rollback is per class, so every test gets its own conversation and no devices.
         self.session_id = f"push-test-{frappe.generate_hash(length=10)}"
         for user in (self.user, self.other):
@@ -243,6 +247,23 @@ class TestPushAlerts(BaseAssistantTest):
         self.assertEqual(kwargs["ttl"], push_alerts.TTL_SECONDS[push_alerts.FAILED])
         self.assertEqual(json.loads(kwargs["data"])["body"], "Overdue invoices")
         self.assertLessEqual(len(kwargs["headers"]["Topic"]), 32)
+
+    def test_a_disabled_user_is_sent_nothing(self):
+        push_alerts.save_subscription(self.other, subscription())
+        # An admin disables the user; their devices stay saved until they sign out in the app.
+        frappe.db.set_value("User", self.other, "enabled", 0)
+        self.addCleanup(frappe.db.set_value, "User", self.other, "enabled", 1)
+        with patch.object(pywebpush, "webpush", autospec=True) as webpush:
+            push_alerts.deliver(self.other, push_alerts.APPROVAL, self.session_id, "Overdue invoices")
+        webpush.assert_not_called()
+
+    def test_a_user_who_lost_their_seat_is_sent_nothing(self):
+        push_alerts.save_subscription(self.user, subscription())
+        # Settings > Users removes the member; AR then reports no Active seat.
+        self.seat.return_value = False
+        with patch.object(pywebpush, "webpush", autospec=True) as webpush:
+            push_alerts.deliver(self.user, push_alerts.APPROVAL, self.session_id, "Overdue invoices")
+        webpush.assert_not_called()
 
     def test_a_device_the_push_service_has_dropped_is_forgotten(self):
         push_alerts.save_subscription(self.user, subscription())
