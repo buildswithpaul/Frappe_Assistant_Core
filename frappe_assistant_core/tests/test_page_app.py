@@ -11,6 +11,7 @@ from PIL import Image
 
 from frappe_assistant_core.chat.page_app.access import installable, key_matches, page_key
 from frappe_assistant_core.chat.page_app.icons import PALETTE, icon_colour, icon_png, initials
+from frappe_assistant_core.chat.page_app.manifest import app_path, keyed_path, page_manifest
 from frappe_assistant_core.tests.base_test import BaseAssistantTest
 
 
@@ -140,3 +141,45 @@ class TestPageAppIcons(BaseAssistantTest):
         red, green, blue, alpha = image.getpixel((0, 0))
         self.assertEqual(alpha, 255)
         self.assertEqual(f"#{red:02x}{green:02x}{blue:02x}", icon_colour("sales-board"))
+
+
+class TestPageAppManifest(BaseAssistantTest):
+    def test_scope_is_the_app_address_with_its_slash(self):
+        # Browsers match scope as a plain prefix: without the slash, page "sales" would also claim
+        # "sales-report" and every personal page named "sales-<owner tag>".
+        name = _shared_page()
+        manifest = page_manifest(name, "light")
+        self.assertEqual(app_path(name), f"/fac-app/page/{name}/")
+        for key in ("id", "start_url", "scope"):
+            self.assertEqual(manifest[key], app_path(name))
+
+    def test_names_the_app_after_the_page(self):
+        name = _shared_page(title="Fortnightly business review", description="Each unit's risks")
+        manifest = page_manifest(name, "light")
+        self.assertEqual(manifest["name"], "Fortnightly business review")
+        self.assertEqual(manifest["short_name"], "Fortnightly")
+        self.assertEqual(manifest["description"], "Each unit's risks")
+        self.assertEqual(manifest["display"], "standalone")
+        self.assertEqual(page_manifest(_shared_page(), "light")["description"], "")
+
+    def test_lists_keyed_icons(self):
+        name = _shared_page()
+        icons = page_manifest(name, "light")["icons"]
+        expected = [
+            ("icon-192.png", "192x192", "any"),
+            ("icon-512.png", "512x512", "any"),
+            ("icon-maskable-512.png", "512x512", "maskable"),
+        ]
+        self.assertEqual(
+            [(icon["src"], icon["sizes"], icon["purpose"], icon["type"]) for icon in icons],
+            [
+                (keyed_path(name, page_key(name), file), sizes, purpose, "image/png")
+                for file, sizes, purpose in expected
+            ],
+        )
+
+    def test_colours_follow_the_theme(self):
+        name = _shared_page()
+        light, dark = page_manifest(name, "light"), page_manifest(name, "dark")
+        self.assertEqual((light["background_color"], light["theme_color"]), ("#ffffff", "#ffffff"))
+        self.assertEqual((dark["background_color"], dark["theme_color"]), ("#171717", "#171717"))
