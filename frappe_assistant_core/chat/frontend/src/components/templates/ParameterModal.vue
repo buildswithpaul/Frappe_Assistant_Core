@@ -10,10 +10,10 @@
 						}}</span>
 						<div>
 							<h2 class="modal-title">{{ template?.title }}</h2>
-							<p class="modal-subtitle">Fill in the details</p>
+							<p class="modal-subtitle">{{ __("Fill in the details") }}</p>
 						</div>
 					</div>
-					<button @click="$emit('close')" class="close-btn" aria-label="Close">
+					<button @click="$emit('close')" class="close-btn" :aria-label="__('Close')">
 						<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 							<path
 								stroke-linecap="round"
@@ -31,7 +31,7 @@
 				</div>
 
 				<!-- Form -->
-				<form @submit.prevent="handleSubmit" class="modal-body">
+				<form @submit.prevent="handleSubmit" class="modal-body" novalidate>
 					<div class="form-fields">
 						<div v-for="arg in templateArguments" :key="arg.name" class="form-field">
 							<label :for="arg.name" class="field-label">
@@ -39,7 +39,7 @@
 								<span v-if="arg.required" class="required-indicator">*</span>
 							</label>
 
-							<p v-if="arg.description" class="field-description">
+							<p v-if="arg.description" :id="`${arg.name}-hint`" class="field-description">
 								{{ arg.description }}
 							</p>
 
@@ -51,7 +51,7 @@
 								class="field-input field-select"
 								:required="arg.required"
 							>
-								<option value="" disabled>Select an option...</option>
+								<option value="" disabled>{{ __("Select an option…") }}</option>
 								<option v-for="option in arg.enum" :key="option" :value="option">
 									{{ option }}
 								</option>
@@ -64,8 +64,7 @@
 								v-model="formValues[arg.name]"
 								class="field-input field-textarea"
 								:placeholder="
-									arg.default ||
-									`Enter ${formatLabel(arg.name).toLowerCase()}...`
+									arg.default || __('Enter {0}…', [formatLabel(arg.name).toLowerCase()])
 								"
 								:required="arg.required"
 								rows="3"
@@ -78,23 +77,29 @@
 								v-model="formValues[arg.name]"
 								:type="getInputType(arg)"
 								class="field-input"
+								:class="{ 'field-invalid': shownError(arg) }"
 								:placeholder="
-									arg.default ||
-									`Enter ${formatLabel(arg.name).toLowerCase()}...`
+									arg.default || __('Enter {0}…', [formatLabel(arg.name).toLowerCase()])
 								"
 								:required="arg.required"
+								:aria-invalid="shownError(arg) ? 'true' : undefined"
+								:aria-describedby="shownError(arg) ? `${arg.name}-error` : arg.description ? `${arg.name}-hint` : undefined"
+								@blur="touched.add(arg.name)"
 							/>
+							<p v-if="shownError(arg)" :id="`${arg.name}-error`" class="field-error" role="alert">
+								{{ shownError(arg) }}
+							</p>
 						</div>
 					</div>
 
 					<!-- Footer -->
 					<div class="modal-footer">
 						<button type="button" @click="$emit('close')" class="cancel-btn">
-							Cancel
+							{{ __("Cancel") }}
 						</button>
 						<button type="submit" class="submit-btn" :disabled="isSubmitting">
 							<span v-if="isSubmitting" class="spinner-small"></span>
-							{{ isSubmitting ? "Preparing..." : "Use" }}
+							{{ isSubmitting ? __("Preparing…") : __("Use") }}
 						</button>
 					</div>
 				</form>
@@ -104,7 +109,9 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from "vue";
+import { ref, computed, reactive, watch } from "vue";
+import { formatError } from "@/utils/argumentFormat";
+import { __ } from "@/utils/i18n";
 import { logger } from "@/utils/logger";
 import { useTeleportTarget } from "@/composables/useTeleportTarget";
 
@@ -125,6 +132,11 @@ const emit = defineEmits(["close", "submit"]);
 
 const formValues = ref({});
 const isSubmitting = ref(false);
+// Fields the person has left or tried to submit: a format error waits until then.
+const touched = reactive(new Set());
+
+const errorOf = (arg) => formatError(arg, formValues.value[arg.name]);
+const shownError = (arg) => (touched.has(arg.name) ? errorOf(arg) : null);
 
 // Get template arguments
 const templateArguments = computed(() => {
@@ -143,6 +155,7 @@ watch(
 				values[arg.name] = arg.default || "";
 			});
 			formValues.value = values;
+			touched.clear();
 		}
 	},
 	{ immediate: true }
@@ -201,6 +214,8 @@ function isLongText(arg) {
 }
 
 async function handleSubmit() {
+	templateArguments.value.forEach((arg) => touched.add(arg.name));
+	if (templateArguments.value.some(errorOf)) return;
 	isSubmitting.value = true;
 
 	try {
@@ -363,6 +378,17 @@ async function handleSubmit() {
 .field-input:focus {
 	outline: none;
 	border-color: var(--ql-accent);
+}
+
+.field-invalid,
+.field-invalid:focus {
+	border-color: var(--ql-danger);
+}
+
+.field-error {
+	font-size: 0.75rem;
+	color: var(--ql-danger);
+	margin: 0;
 }
 
 .field-input::placeholder {
