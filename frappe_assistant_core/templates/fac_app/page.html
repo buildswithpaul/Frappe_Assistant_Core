@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="csrf-token" content="{{ csrf_token | e }}">
+  <title>{{ title | e }}</title>
+  <link rel="manifest" href="{{ manifest_url }}" crossorigin="use-credentials">
+  <link rel="apple-touch-icon" href="{{ touch_icon_url }}">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="{{ title | e }}">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#171717">
+  {% if assets %}{% for href in assets.css %}<link rel="stylesheet" href="{{ href }}">
+  {% endfor %}{% endif %}
+  <script>window.fac_page_app = {{ boot_json }};</script>
+</head>
+<body>
+  <div id="fac-page-app"></div>
+  {% if assets %}<script type="module" src="{{ assets.entry }}"></script>{% else %}
+  <p>{{ not_built | e }} <a href="/app/fac-pages">{{ open_in_desk | e }}</a></p>{% endif %}
+</body>
+</html>

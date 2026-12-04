@@ -9,10 +9,11 @@ known from the build manifest. Desk boot carries it to `widget_loader.js`.
 A site whose frontend was never built gets no widget — never an error.
 """
 
-import json
 import os
 
 import frappe
+
+from frappe_assistant_core.chat.vite_entry import read_entry
 
 ASSET_BASE = "/assets/frappe_assistant_core/chat/widget-app/"
 ENTRY_KEY = "src/widget/main.js"
@@ -24,50 +25,8 @@ MANIFEST_PATH = os.path.join(
 _cache: dict = {}
 
 
-def _stylesheets(manifest: dict) -> list[str]:
-    """Collect every stylesheet in first-seen order.
-
-    With `cssCodeSplit: false` Vite emits the stylesheet as its own record
-    (`"style.css": {"file": "assets/style.<hash>.css"}`); a split build lists
-    them under each record's `css` array. Accept both, and skip anything that
-    is not a string: a malformed manifest must never reach Desk boot.
-    """
-    css: list[str] = []
-    for record in manifest.values():
-        if not isinstance(record, dict):
-            continue
-        listed = record.get("css")
-        found = [h for h in listed if isinstance(h, str)] if isinstance(listed, list) else []
-        file = record.get("file")
-        if isinstance(file, str) and file.endswith(".css"):
-            found.append(file)
-        for href in found:
-            if href not in css:
-                css.append(href)
-    return css
-
-
 def widget_entry(manifest_path: str | None = None) -> dict | None:
-    path = manifest_path or MANIFEST_PATH
-    try:
-        mtime = os.path.getmtime(path)
-    except OSError:
-        return None
-    cached = _cache.get(path)
-    if cached and cached[0] == mtime:
-        return cached[1]
-    try:
-        # `path` is a module constant or a test fixture — never request data.
-        with open(path) as fh:  # nosemgrep: frappe-security-file-traversal
-            manifest = json.load(fh)
-        entry = manifest[ENTRY_KEY]["file"]
-        if not isinstance(entry, str) or not entry:
-            return None
-        value = {"entry": ASSET_BASE + entry, "css": [ASSET_BASE + c for c in _stylesheets(manifest)]}
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        return None
-    _cache[path] = (mtime, value)
-    return value
+    return read_entry(manifest_path or MANIFEST_PATH, ENTRY_KEY, ASSET_BASE, _cache)
 
 
 def extend_bootinfo(bootinfo, manifest_path: str | None = None) -> None:

@@ -5,13 +5,18 @@
 """Tests for installing a FAC Page as an app of its own, at /fac-app/page/<name>/."""
 
 import io
+import json
 
 import frappe
+from frappe.utils import set_request
+from frappe.website.serve import get_response
 from PIL import Image
 
 from frappe_assistant_core.chat.page_app.access import installable, key_matches, page_key
-from frappe_assistant_core.chat.page_app.icons import PALETTE, icon_colour, icon_png, initials
+from frappe_assistant_core.chat.page_app.icons import ICON_SIZES, PALETTE, icon_colour, icon_png, initials
 from frappe_assistant_core.chat.page_app.manifest import app_path, keyed_path, page_manifest
+from frappe_assistant_core.chat.page_app.renderer import FacPageAppRenderer
+from frappe_assistant_core.chat.utils.security_headers import _CSP_POLICY
 from frappe_assistant_core.tests.base_test import BaseAssistantTest
 
 
@@ -183,3 +188,129 @@ class TestPageAppManifest(BaseAssistantTest):
         light, dark = page_manifest(name, "light"), page_manifest(name, "dark")
         self.assertEqual((light["background_color"], light["theme_color"]), ("#ffffff", "#ffffff"))
         self.assertEqual((dark["background_color"], dark["theme_color"]), ("#171717", "#171717"))
+
+
+class TestPageAppRenderer(PageAppTestCase):
+    def setUp(self):
+        super().setUp()
+        # Production serves with developer mode off, where Frappe caches website 404s per URL for
+        # every user; this flag turns that cache on here as it is in production.
+        frappe.flags.force_website_cache = True
+        self.addCleanup(setattr, frappe.flags, "force_website_cache", False)
+        self.addCleanup(frappe.set_user, "Administrator")
+
+    def fetch(self, path: str, user: str):
+        # nosemgrep: frappe-setuser — the request is served as this user, as a logged-in browser's is
+        frappe.set_user(user)
+        set_request(method="GET", path=path)
+        return get_response()
+
+    def member_and_page(self, **overrides):
+        member = self.desk_user("member", roles=("Projects User",))
+        return member, _shared_page(roles=("Projects User",), **overrides)
+
+    def refusal(self, response) -> tuple:
+        return response.status_code, response.get_data(), response.headers.get("Content-Type")
+
+    def test_guest_is_sent_to_log_in_and_back_to_the_app(self):
+        _member, name = self.member_and_page()
+        response = self.fetch(app_path(name), "Guest")
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["Location"], f"/login?redirect-to=%2Ffac-app%2Fpage%2F{name}%2F")
+
+    def test_the_address_without_its_slash_redirects(self):
+        member, name = self.member_and_page()
+        response = self.fetch(f"/fac-app/page/{name}", member)
+        self.assertEqual(response.status_code, 301)
+        self.assertEqual(response.headers["Location"], app_path(name))
+
+    def test_shell_for_someone_who_may_install(self):
+        member, name = self.member_and_page(title="Monday review")
+        response = self.fetch(app_path(name), member)
+        body = response.get_data(as_text=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.headers["Content-Type"].startswith("text/html"))
+        key = page_key(name)
+        self.assertIn(
+            f'<link rel="manifest" href="{keyed_path(name, key, "manifest.webmanifest")}" crossorigin="use-credentials">',
+            body,
+        )
+        self.assertIn(f'rel="apple-touch-icon" href="{keyed_path(name, key, "apple-touch-icon.png")}"', body)
+        self.assertIn("<title>Monday review</title>", body)
+        self.assertIn('id="fac-page-app"', body)
+        self.assertEqual(response.headers["Content-Security-Policy"], _CSP_POLICY)
+        self.assertEqual(response.headers["X-Frame-Options"], "SAMEORIGIN")
+        self.assertEqual(response.headers["Cache-Control"], "no-store")
+
+    def test_shell_boots_the_page_app(self):
+        member, name = self.member_and_page()
+        body = self.fetch(app_path(name), member).get_data(as_text=True)
+        boot = json.loads(body.split("window.fac_page_app = ", 1)[1].split(";</script>", 1)[0])
+        self.assertEqual(boot["name"], name)
+        self.assertEqual(boot["user"], member)
+        self.assertEqual(boot["desk_url"], f"/app/fac-pages/{name}")
+        self.assertIn(boot["theme"], ("light", "dark", "automatic"))
+
+    def test_refusals_are_identical(self):
+        owner = self.desk_user("owner")
+        personal = self.personal_page(owner)
+        _member, shared = self.member_and_page(title="Secret board")
+        draft = _shared_page(published=0, title="Secret draft")
+        website_user = self.make_throwaway_user("website")
+        manager = self.desk_user("manager", roles=("System Manager",))
+        refusals = [
+            self.fetch(app_path("no-such-page"), owner),
+            self.fetch(app_path(personal), manager),
+            self.fetch(app_path(shared), self.desk_user("outsider")),
+            self.fetch(app_path(draft), manager),
+            self.fetch(app_path(shared), website_user),
+        ]
+        self.assertEqual(refusals[0].status_code, 404)
+        self.assertEqual({self.refusal(r) for r in refusals}, {self.refusal(refusals[0])})
+        for response in refusals:
+            body = response.get_data(as_text=True)
+            self.assertNotIn("Secret", body)
+            self.assertNotIn(page_key(shared), body)
+
+    def test_a_refusal_does_not_turn_the_page_off_for_others(self):
+        member, name = self.member_and_page()
+        self.assertEqual(self.fetch(app_path(name), self.desk_user("outsider")).status_code, 404)
+        self.assertEqual(self.fetch(app_path(name), member).status_code, 200)
+        self.assertFalse(frappe.cache.hget("website_404", frappe.local.request.url))
+
+    def test_works_with_chat_switched_off(self):
+        # A fresh install has FAC Chat off (enable_fac_chat defaults to 0); page apps must not care.
+        # is_chat_enabled() reads this request cache first, wherever it is imported from.
+        member, name = self.member_and_page()
+        frappe.local._fac_chat_enabled = False
+        self.addCleanup(setattr, frappe.local, "_fac_chat_enabled", None)
+        self.assertEqual(self.fetch(app_path(name), member).status_code, 200)
+
+    def test_manifest_by_key_needs_no_login(self):
+        _member, name = self.member_and_page()
+        response = self.fetch(keyed_path(name, page_key(name), "manifest.webmanifest"), "Guest")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["Content-Type"], "application/manifest+json")
+        self.assertEqual(json.loads(response.get_data()), page_manifest(name, "light"))
+
+    def test_icons_by_key_need_no_login(self):
+        _member, name = self.member_and_page()
+        for file in ICON_SIZES:
+            response = self.fetch(keyed_path(name, page_key(name), file), "Guest")
+            self.assertEqual(response.status_code, 200, file)
+            self.assertEqual(response.headers["Content-Type"], "image/png")
+            self.assertEqual(response.headers["Cache-Control"], "public, max-age=86400")
+
+    def test_wrong_key_reads_as_missing(self):
+        member, name = self.member_and_page()
+        missing = self.refusal(self.fetch(app_path("no-such-page"), member))
+        for file in ("manifest.webmanifest", "icon-192.png"):
+            self.assertEqual(self.refusal(self.fetch(keyed_path(name, "0" * 24, file), "Guest")), missing)
+        self.assertEqual(
+            self.refusal(self.fetch(keyed_path(name, page_key(name), "secrets.txt"), "Guest")), missing
+        )
+
+    def test_leaves_other_paths_alone(self):
+        for path in ("/copilot/pages/x", "/app/fac-pages/x", "/fac-application", "/fac-app/set/x/"):
+            set_request(method="GET", path=path)
+            self.assertFalse(FacPageAppRenderer(path).can_render(), path)
