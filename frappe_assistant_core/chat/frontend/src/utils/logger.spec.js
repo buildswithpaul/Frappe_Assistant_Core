@@ -19,6 +19,7 @@ const SKIP_DIRS = new Set([
 	"node_modules",
 	"spa", // public/chat/spa — Vite build output, gitignored
 	"widget-app", // public/chat/widget-app — second Vite build output, gitignored
+	"page-app", // public/chat/page-app — the installed FAC Page build, gitignored
 	"__pycache__",
 ]);
 
