@@ -1,0 +1,133 @@
+import { flushPromises, mount } from "@vue/test-utils";
+import { computed, ref } from "vue";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// get_page's response for a page the viewer may open (api/fac_page.py get_page).
+const getPage = vi.fn();
+vi.mock("@/api/domains/facPage", () => ({ facPage: { getPage: (...a) => getPage(...a) } }));
+// The real session check, so a 401 is told apart the way _core tells it apart.
+vi.mock("@/api/_core", async (actual) => ({ ...(await actual()), baseCall: vi.fn(), getCall: vi.fn() }));
+
+const installState = { prompt: ref(false), ios: ref(false), standalone: ref(false) };
+const promptInstall = vi.fn();
+vi.mock("@/composables/usePwaInstall", () => ({
+	isStandalone: () => installState.standalone.value,
+	usePwaInstall: () => ({
+		canInstall: computed(() => !installState.standalone.value && (installState.prompt.value || installState.ios.value)),
+		needsInstructions: computed(() => installState.ios.value && !installState.prompt.value),
+		promptInstall,
+	}),
+}));
+
+import PageView from "@/components/chat/pages/PageView.vue";
+import { usePagePanel } from "@/composables/usePagePanel";
+import PageApp from "./PageApp.vue";
+
+const BOOT = { name: "monday-review", user: "avery@example.com", theme: "light", desk_url: "/app/fac-pages/monday-review" };
+
+const page = (extra = {}) => ({
+	title: "Monday review",
+	html: '<div class="mk-card">Review</div>',
+	script: "",
+	style: "",
+	draft: false,
+	visibility: "Shared",
+	owner_is_me: false,
+	...extra,
+});
+
+let wrapper;
+async function mountApp() {
+	wrapper = mount(PageApp, { props: { boot: BOOT }, attachTo: document.body });
+	await flushPromises();
+	return wrapper;
+}
+
+beforeEach(() => {
+	getPage.mockReset().mockResolvedValue(page());
+	promptInstall.mockReset();
+	installState.prompt.value = false;
+	installState.ios.value = false;
+	installState.standalone.value = false;
+});
+afterEach(() => {
+	wrapper?.unmount();
+	usePagePanel().close();
+});
+
+describe("PageApp", () => {
+	it("shows the page with the viewer as user", async () => {
+		const w = await mountApp();
+		expect(getPage).toHaveBeenCalledWith("monday-review");
+		const view = w.findComponent(PageView);
+		expect(view.props("user")).toBe("avery@example.com");
+		expect(view.props("pageName")).toBe("monday-review");
+		expect(view.props("page").title).toBe("Monday review");
+		expect(w.find(".page-app-title").text()).toBe("Monday review");
+	});
+
+	it("a refused page shows that it is no longer available, with a link to Desk", async () => {
+		getPage.mockRejectedValue(Object.assign(new Error("You are not allowed to view this page."), { status: 403 }));
+		const w = await mountApp();
+		expect(w.findComponent(PageView).exists()).toBe(false);
+		expect(w.text()).toContain("no longer available");
+		expect(w.find("a.page-app-desk").attributes("href")).toBe("/app/fac-pages");
+	});
+
+	// The allow buttons stay off for 700 ms after a prompt appears (PageWritePrompt).
+	const armed = () => new Promise((resolve) => setTimeout(resolve, 720));
+
+	it("a personal page's ask shows the write prompt and resolves with the answer", async () => {
+		getPage.mockResolvedValue(page({ visibility: "Only me", owner_is_me: true }));
+		const w = await mountApp();
+		const answer = w.findComponent(PageView).props("askUser")({
+			message: "This page wants to update ToDo TD-1.",
+			note: "",
+			fields: [{ name: "status", value: "Closed" }],
+			trustable: false,
+			hiddenChars: false,
+		});
+		await flushPromises();
+		expect(w.find(".page-write-prompt-message").text()).toBe("This page wants to update ToDo TD-1.");
+		await armed();
+		await w.find("[data-test=page-write-allow]").trigger("click");
+		expect(await answer).toBe("once");
+	});
+
+	it("refresh reloads the page", async () => {
+		const w = await mountApp();
+		const first = w.findComponent(PageView).vm;
+		getPage.mockResolvedValue(page({ title: "Monday review v2" }));
+		await w.find("[data-test=page-app-refresh]").trigger("click");
+		await flushPromises();
+		expect(getPage).toHaveBeenCalledTimes(2);
+		expect(w.findComponent(PageView).vm).not.toBe(first);
+		expect(w.find(".page-app-title").text()).toBe("Monday review v2");
+	});
+
+	it("install shows while not installed and hides when standalone", async () => {
+		installState.prompt.value = true;
+		const w = await mountApp();
+		await w.find("[data-test=page-app-install]").trigger("click");
+		expect(promptInstall).toHaveBeenCalled();
+		installState.standalone.value = true;
+		await flushPromises();
+		expect(w.find("[data-test=page-app-install]").exists()).toBe(false);
+	});
+
+	it("iPhone shows the Share steps instead of a button", async () => {
+		installState.ios.value = true;
+		const w = await mountApp();
+		expect(w.find("[data-test=page-app-install]").exists()).toBe(false);
+		expect(w.text()).toContain("Add to Home Screen");
+	});
+
+	it("an expired session goes to log in and back", async () => {
+		const assign = vi.fn();
+		vi.stubGlobal("location", { pathname: "/fac-app/page/monday-review/", assign });
+		getPage.mockRejectedValue(Object.assign(new Error("Your session has expired."), { status: 401 }));
+		await mountApp();
+		expect(assign).toHaveBeenCalledWith("/login?redirect-to=%2Ffac-app%2Fpage%2Fmonday-review%2F");
+		vi.unstubAllGlobals();
+	});
+});

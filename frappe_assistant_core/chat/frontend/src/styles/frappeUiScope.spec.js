@@ -338,10 +338,13 @@ describe("where frappe-ui's stylesheet loads", () => {
 	});
 
 	it("reaches the page write prompt only through the chat view and the lazy /pages view", () => {
-		// PageWritePrompt <- PagePanel <- PageDock (ChatView) and PagesView.
+		// PageWritePrompt <- PagePanel <- PageDock (ChatView) and PagesView. The installed page app
+		// (pageApp/, its own Vite entry and document) is the one other way in.
 		const importersOf = (name) =>
 			sources().filter((f) => new RegExp(`^import\\s+\\w+\\s+from\\s+["'][^"']*/${name}\\.vue["']`, "m").test(read(f)));
-		expect(importersOf("PageWritePrompt")).toEqual([join("components", "chat", "pages", "PagePanel.vue")]);
+		expect(importersOf("PageWritePrompt").sort()).toEqual(
+			[join("components", "chat", "pages", "PagePanel.vue"), join("pageApp", "PageApp.vue")].sort()
+		);
 		expect(importersOf("PagePanel").sort()).toEqual(
 			[join("components", "chat", "pages", "PageDock.vue"), join("views", "PagesView.vue")].sort()
 		);

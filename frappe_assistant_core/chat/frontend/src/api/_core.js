@@ -124,7 +124,7 @@ const hasTechnicalException = (bodyText) => {
 export const isTechnicalMessage = (message) =>
 	!!message && TECHNICAL_MESSAGE_RE.test(String(message));
 
-const isSessionError = (status, bodyText) => {
+export const isSessionError = (status, bodyText) => {
 	if (status === 401) return true;
 	if (status !== 403) return false;
 	return /CSRFTokenError|SessionStopped/i.test(bodyText || "");
