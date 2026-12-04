@@ -51,6 +51,36 @@ describe("ConnectNudge", () => {
 		expect(w.text()).toContain("try /triage");
 	});
 
+	it("offers a read-only question instead of a prompt that opens a form", async () => {
+		// GitHub's MCP server lists AssignCodingAgent first, and it requires a repo.
+		const assign = { name: "GitHub:AssignCodingAgent", server: "GitHub", arguments: [{ name: "repo", required: true }] };
+		const w = await mountNudge({ connections: [{ ...github, connector_app: "github" }], templates: [assign] });
+		expect(w.text()).not.toContain("AssignCodingAgent");
+		expect(w.text()).toContain("GitHub is connected — try “What pull requests are waiting for my review?”");
+		await w.get('[data-test="connect-nudge-action"]').trigger("click");
+		expect(w.emitted("suggestion")).toEqual([["What pull requests are waiting for my review?"]]);
+		expect(w.emitted("use-template")).toBeUndefined();
+	});
+
+	it("keeps a prompt whose fields are all optional", async () => {
+		const optional = { ...prompt, arguments: [{ name: "since", required: false }] };
+		const w = await mountNudge({ connections: [github], templates: [optional] });
+		expect(w.text()).toContain("try /review-pr");
+	});
+
+	it("asks a general question for an app it has no starter for", async () => {
+		const jira = { server_name: "Jira", enabled: true, status: "Active", managed: false, connector_app: null };
+		const w = await mountNudge({ connections: [jira] });
+		expect(w.text()).toContain("Jira is connected — try “What can you help me with in Jira?”");
+	});
+
+	it("names the most recently connected app", async () => {
+		const gmail = { server_name: "Gmail", enabled: true, status: "Active", managed: false, connector_app: "gmail", connected_at: "2026-12-03 15:27:36" };
+		const gh = { ...github, connector_app: "github", connected_at: "2026-12-03 16:44:53" };
+		const w = await mountNudge({ connections: [gmail, gh] });
+		expect(w.text()).toContain("GitHub is connected");
+	});
+
 	it("invites to connect when none is connected and the catalog has an available connector", async () => {
 		const w = await mountNudge({ catalog: { supported: true, connectors: [connector] } });
 		expect(w.text()).toContain("Connect the tools you use");

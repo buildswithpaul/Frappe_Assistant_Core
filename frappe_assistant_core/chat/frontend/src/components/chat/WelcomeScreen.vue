@@ -48,7 +48,11 @@
 				@dismiss="dismissBanner"
 			/>
 
-			<ConnectNudge v-else @use-template="(t) => $emit('use-template', t)" @navigate="(href) => $emit('navigate', href)" />
+			<ConnectNudge
+				v-else
+				@use-template="(t) => $emit('use-template', t)"
+				@suggestion="(q) => $emit('suggestion', q)"
+				@navigate="(href) => $emit('navigate', href)" />
 		</div>
 
 		<HomeCoachTour :active="coachActive" @done="onCoachDone" />
