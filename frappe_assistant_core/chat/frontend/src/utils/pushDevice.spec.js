@@ -2,6 +2,9 @@ import { describe, it, expect, vi } from "vitest";
 import { applicationServerKey, deviceLabel, pushSupport, subscribeDevice } from "./pushDevice";
 
 const IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1";
+// What an iPhone's Home Screen app sent the demo site: Safari had asked for the desktop site.
+const IPHONE_DESKTOP_UA =
+	"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15";
 const ANDROID_UA = "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36";
 
 function browser({ push = true, userAgent = ANDROID_UA, standalone = false } = {}) {
@@ -34,8 +37,16 @@ describe("applicationServerKey", () => {
 
 describe("deviceLabel", () => {
 	it("names platform and browser", () => {
-		expect(deviceLabel(ANDROID_UA)).toBe("Android · Chrome");
-		expect(deviceLabel(IPHONE_UA)).toBe("iOS · Safari");
+		expect(deviceLabel({ userAgent: ANDROID_UA })).toBe("Android · Chrome");
+		expect(deviceLabel({ userAgent: IPHONE_UA, maxTouchPoints: 5 })).toBe("iOS · Safari");
+	});
+
+	it("names an iPhone that sends a Mac user agent as iOS, by its touch screen", () => {
+		expect(deviceLabel({ userAgent: IPHONE_DESKTOP_UA, maxTouchPoints: 5 })).toBe("iOS · Safari");
+	});
+
+	it("still names a Mac as macOS: it has no touch screen", () => {
+		expect(deviceLabel({ userAgent: IPHONE_DESKTOP_UA, maxTouchPoints: 0 })).toBe("macOS · Safari");
 	});
 });
 

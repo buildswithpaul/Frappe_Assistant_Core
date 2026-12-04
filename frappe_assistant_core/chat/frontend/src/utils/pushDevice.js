@@ -15,8 +15,17 @@ export function pushSupport({ win = globalThis.window, nav = globalThis.navigato
 	return isIosBrowser({ win, nav }) ? "needs-install" : "unsupported";
 }
 
+/**
+ * iPhones and iPads that ask for the desktop site, the Home Screen app included, send a
+ * Mac user agent. No Mac has a touch screen, so touch points give them away.
+ */
+function isAppleTouchDevice(nav) {
+	const userAgent = nav?.userAgent || "";
+	return /iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && nav?.maxTouchPoints > 1);
+}
+
 function isIosBrowser({ win, nav }) {
-	const ios = /iPhone|iPad|iPod/.test(nav?.userAgent || "") || (nav?.platform === "MacIntel" && nav?.maxTouchPoints > 1);
+	const ios = isAppleTouchDevice(nav);
 	const installed = win?.matchMedia?.("(display-mode: standalone)").matches || nav?.standalone === true;
 	return ios && !installed;
 }
@@ -28,15 +37,16 @@ export function applicationServerKey(base64url) {
 }
 
 /** "Android · Chrome", so the user can tell their devices apart. */
-export function deviceLabel(userAgent = globalThis.navigator?.userAgent || "") {
-	const platform =
-		[
-			[/iPhone|iPad|iPod/, "iOS"],
-			[/Android/, "Android"],
-			[/Windows/, "Windows"],
-			[/Mac OS X|Macintosh/, "macOS"],
-			[/Linux/, "Linux"],
-		].find(([re]) => re.test(userAgent))?.[1] || "";
+export function deviceLabel(nav = globalThis.navigator) {
+	const userAgent = nav?.userAgent || "";
+	const platform = isAppleTouchDevice(nav)
+		? "iOS"
+		: [
+				[/Android/, "Android"],
+				[/Windows/, "Windows"],
+				[/Mac OS X|Macintosh/, "macOS"],
+				[/Linux/, "Linux"],
+			].find(([re]) => re.test(userAgent))?.[1] || "";
 	const browser =
 		[
 			[/Edg\//, "Edge"],
