@@ -96,6 +96,18 @@ function formatTime(createdAt) {
 	box-shadow: 0 8px 24px color-mix(in srgb, var(--ql-text) 18%, transparent);
 	overflow: hidden;
 }
+/* On a phone the bell sits near the right edge, so a panel hung from it runs off the left
+   of the screen. It spans the screen under the header instead. */
+@media (max-width: 640px) {
+	.notif-center {
+		position: fixed;
+		top: calc(var(--notif-anchor-bottom, 56px) + 0.5rem);
+		left: 0.5rem;
+		right: 0.5rem;
+		width: auto;
+		max-height: 70vh;
+	}
+}
 .center-header {
 	display: flex;
 	align-items: center;

@@ -1,5 +1,5 @@
 <template>
-	<div class="notif-bell-wrap" ref="wrapRef">
+	<div class="notif-bell-wrap" ref="wrapRef" :style="anchorStyle">
 		<button data-testid="bell-button" class="bell-button"
 			:aria-label="`Notifications${store.unreadCount ? `, ${store.unreadCount} unread` : ''}`"
 			@click="toggle">
@@ -22,9 +22,15 @@ const store = useNotificationStore();
 const open = ref(false);
 const wrapRef = ref(null);
 
+// Where the bell ends on screen: on a phone the panel spans the screen just below it.
+const anchorStyle = ref({});
+
 function toggle() {
 	open.value = !open.value;
-	if (open.value) store.markAllSeen();
+	if (!open.value) return;
+	const bottom = wrapRef.value?.getBoundingClientRect().bottom;
+	anchorStyle.value = bottom ? { "--notif-anchor-bottom": `${Math.round(bottom)}px` } : {};
+	store.markAllSeen();
 }
 
 // The panel (NotificationCenter) renders as a DOM child of this wrapper, not

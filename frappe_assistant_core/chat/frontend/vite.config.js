@@ -48,7 +48,9 @@ export default defineConfig({
 			injectManifest: {
 				globPatterns: ["**/*.{js,css,html,woff2,png,svg,webmanifest}"],
 				// The built index.html is an unrendered Jinja shell; the page comes from /copilot.
-				globIgnores: ["index.html"],
+				// The iPhone launch screens are read by iOS from the page's links, never by the app:
+				// precaching all 22 would download them on every device.
+				globIgnores: ["index.html", "splash/**"],
 				// Precache entries are relative to the build directory; the page requests
 				// them under the asset base.
 				modifyURLPrefix: { "": SPA_BASE },

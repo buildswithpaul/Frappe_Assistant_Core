@@ -7,7 +7,21 @@
 			     (settings has no other top bar with a hamburger). Shown whenever the
 			     app sidebar is off-canvas (< 1024px). -->
 			<header v-if="isMobile || isTablet" class="settings-topbar">
+				<!-- A section on a phone goes back to the settings list, as a phone app does;
+				     the list itself keeps the menu button. -->
 				<button
+					v-if="isMobile && isLeaf"
+					class="sidebar-toggle-btn settings-back"
+					data-test="settings-back"
+					:aria-label="__('Back to Settings')"
+					@click="$router.push('/settings')"
+				>
+					<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+						<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+					</svg>
+				</button>
+				<button
+					v-else
 					class="sidebar-toggle-btn"
 					@click="onHamburger()"
 					aria-label="Open navigation"
@@ -27,13 +41,6 @@
 			<div class="settings-shell" :class="{ 'mobile-drill': isMobile }">
 				<SettingsSidebar v-if="showMenu" class="settings-menu-pane" />
 				<section v-if="showContent" class="settings-content">
-					<button
-						v-if="isMobile && isLeaf"
-						class="settings-back"
-						@click="$router.push('/settings')"
-					>
-						<span aria-hidden="true">‹</span> Settings
-					</button>
 					<div class="settings-inner">
 						<router-view v-slot="{ Component }">
 							<component :is="Component" />
@@ -69,6 +76,12 @@ const showContent = computed(() => !isMobile.value || isLeaf.value);
 const leafTitles = {
 	profile: "Profile",
 	appearance: "Appearance",
+	get notifications() {
+		return __("Notifications");
+	},
+	get tools() {
+		return __("Tools");
+	},
 	// A getter, so the label is translated when read, after the catalogue has loaded.
 	get home() {
 		return __("Home page");
@@ -221,21 +234,13 @@ watch(isMobile, forwardIfWide);
 		padding: 1rem;
 	}
 	.settings-back {
-		display: inline-flex;
+		display: flex;
 		align-items: center;
-		gap: 0.25rem;
-		min-height: 44px;
-		padding: 0 0.5rem;
-		background: none;
-		border: none;
-		color: var(--ql-accent);
-		font-size: 0.9375rem;
-		cursor: pointer;
-	}
-}
-@media (min-width: 768px) {
-	.settings-back {
-		display: none;
+		justify-content: center;
+		width: 44px;
+		height: 44px;
+		margin-left: -0.5rem;
+		padding: 0;
 	}
 }
 </style>

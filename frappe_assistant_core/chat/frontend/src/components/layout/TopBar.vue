@@ -64,9 +64,10 @@
 				<CreditMeter />
 
 				<!-- Help & Feedback -->
+				<!-- On a phone, Help & Feedback lives in the account menu, leaving room for the title. -->
 				<button
 					@click="openHelp"
-					class="action-btn"
+					class="action-btn help-btn"
 					aria-label="Help and feedback"
 					title="Help & feedback"
 				>
@@ -267,5 +268,10 @@ const { editing, draft, inputRef, start, commit, cancel } = useInlineTitleEdit(
 
 .action-btn:hover {
 	background-color: var(--ql-border-hover);
+}
+@media (max-width: 640px) {
+	.help-btn {
+		display: none;
+	}
 }
 </style>

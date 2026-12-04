@@ -203,4 +203,48 @@ function returnToDesk() {
 		box-shadow: 0 0 40px rgba(0, 0, 0, 0.25);
 	}
 }
+
+/* --- Phone: the rail becomes a row along the bottom of the drawer, so chat titles get the
+   drawer's full width and every icon is in thumb reach. The account menu opens upwards. --- */
+@media (max-width: 640px) {
+	.navigation-sidebar.has-panel {
+		flex-direction: column-reverse;
+		width: min(360px, 92vw);
+	}
+	.navigation-sidebar.has-panel :deep(.nav-rail) {
+		flex-direction: row;
+		width: 100%;
+		height: auto;
+		gap: 0;
+		padding: 0.25rem 0.5rem max(0.25rem, env(safe-area-inset-bottom, 0px));
+		border-right: none;
+		border-top: 1px solid var(--ql-border);
+	}
+	.navigation-sidebar.has-panel :deep(.rail-group) {
+		flex-direction: row;
+		flex: 1 1 auto;
+		justify-content: space-between;
+		gap: 0;
+		min-width: 0;
+	}
+	.navigation-sidebar.has-panel :deep(.rail-bottom) {
+		flex: 0 1 auto;
+		margin-top: 0;
+		margin-left: 0.25rem;
+	}
+	.navigation-sidebar.has-panel :deep(.rail-item) {
+		flex: 0 1 44px;
+		min-width: 34px;
+		height: 44px;
+	}
+	.navigation-sidebar.has-panel :deep(.user-avatar) {
+		width: 40px;
+		height: 40px;
+	}
+	.navigation-sidebar.has-panel :deep(.user-dropdown-menu) {
+		left: auto;
+		right: 0;
+		bottom: calc(100% + 0.5rem);
+	}
+}
 </style>
