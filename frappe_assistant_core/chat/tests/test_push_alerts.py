@@ -48,6 +48,10 @@ class TestPushAlerts(BaseAssistantTest):
         seat = patch.object(push_alerts, "has_seat", autospec=True, return_value=True)
         self.seat = seat.start()
         self.addCleanup(seat.stop)
+        # An admin switches chat on with toggle_chat; a fresh install (CI) has it off.
+        chat_on = patch.object(push_api, "is_chat_enabled", autospec=True, return_value=True)
+        self.chat_on = chat_on.start()
+        self.addCleanup(chat_on.stop)
         # The rollback is per class, so every test gets its own conversation and no devices.
         self.session_id = f"push-test-{frappe.generate_hash(length=10)}"
         for user in (self.user, self.other):
@@ -282,3 +286,16 @@ class TestPushAlerts(BaseAssistantTest):
         with patch.object(push_api, "has_seat", autospec=True, return_value=False):
             with self.assertRaises(frappe.PermissionError):
                 push_api.subscribe(subscription())
+        self.assertEqual(self._devices(self.user), [])
+
+        with patch.object(push_api, "has_seat", autospec=True, return_value=True):
+            push_api.subscribe(subscription())
+        self.assertEqual(len(self._devices(self.user)), 1)
+
+    def test_the_endpoints_refuse_while_chat_is_off(self):
+        self.chat_on.return_value = False
+        # Seated, so only chat being off can refuse.
+        with patch.object(push_api, "has_seat", autospec=True, return_value=True):
+            with self.assertRaises(frappe.PermissionError):
+                push_api.subscribe(subscription())
+        self.assertEqual(self._devices(self.user), [])
