@@ -236,6 +236,10 @@ class TestPageAppRenderer(PageAppTestCase):
             body,
         )
         self.assertIn(f'rel="apple-touch-icon" href="{keyed_path(name, key, "apple-touch-icon.png")}"', body)
+        # The browser tab shows the page's own icon, not a 404 for /favicon.ico.
+        self.assertIn(
+            f'<link rel="icon" type="image/png" href="{keyed_path(name, key, "icon-192.png")}">', body
+        )
         self.assertIn("<title>Monday review</title>", body)
         self.assertIn('id="fac-page-app"', body)
         self.assertEqual(response.headers["Content-Security-Policy"], _CSP_POLICY)

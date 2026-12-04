@@ -99,6 +99,7 @@ def _shell(name: str, user: str) -> Response:
             "title": frappe.db.get_value("FAC Page", name, "title"),
             "manifest_url": keyed_path(name, key, MANIFEST_FILE),
             "touch_icon_url": keyed_path(name, key, "apple-touch-icon.png"),
+            "favicon_url": keyed_path(name, key, "icon-192.png"),
             "csrf_token": frappe.sessions.get_csrf_token(),
             # Inside a <script>: a "</" in a value must not end it.
             "boot_json": frappe.as_json(boot, indent=None).replace("</", "<\\/"),
