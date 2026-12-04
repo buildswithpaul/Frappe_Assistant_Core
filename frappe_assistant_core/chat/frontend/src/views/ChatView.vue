@@ -112,6 +112,12 @@
 						@unqueue="handleUnqueue"
 					>
 						<template #composer>
+							<SharedFromAppCard
+								v-if="composerInHero && incomingShare"
+								:share="incomingShare"
+								@add="addShare"
+								@discard="discardShare"
+							/>
 							<PersonalLimitBanner v-if="composerInHero && limitBlock" v-bind="limitBannerProps" />
 							<InputArea v-if="composerInHero" v-bind="composerBindings" />
 						</template>
@@ -137,6 +143,12 @@
 				</button>
 
 				<!-- Input Area - bottom dock once a conversation exists -->
+				<SharedFromAppCard
+					v-if="!composerInHero && incomingShare"
+					:share="incomingShare"
+					@add="addShare"
+					@discard="discardShare"
+				/>
 				<PersonalLimitBanner v-if="!composerInHero && limitBlock" v-bind="limitBannerProps" />
 				<InputArea
 					v-if="
@@ -286,6 +298,7 @@ import FileDropOverlay from "@/components/chat/FileDropOverlay.vue";
 import { handToComposer, useFileDrop } from "@/composables/useComposerFileDrop";
 import ConnectionBanners from "@/components/chat/ConnectionBanners.vue";
 import PersonalLimitBanner from "@/components/chat/PersonalLimitBanner.vue";
+import SharedFromAppCard from "@/components/chat/SharedFromAppCard.vue";
 import ChatStagePicker from "@/components/chat/ChatStagePicker.vue";
 import SupportModal from "@/components/support/SupportModal.vue";
 
@@ -430,7 +443,13 @@ usePromptFromRoute({
 	},
 });
 
-useSharedFromApps({ route, router, pendingPrompt, isNewChat, handToComposer });
+const { incomingShare, addShare, discardShare } = useSharedFromApps({
+	route,
+	router,
+	pendingPrompt,
+	isNewChat,
+	handToComposer,
+});
 
 useSupportFromRoute({ route, router, supportStore: useSupportStore() });
 
