@@ -1,20 +1,27 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { defineComponent, h, ref, nextTick } from "vue";
 import { mount } from "@vue/test-utils";
-import { canStartDrag, revealedWidth, settleOpen, useDrawerSwipe, EDGE_PX } from "./useDrawerSwipe";
+import { canStartDrag, revealedWidth, settleOpen, useDrawerSwipe, SYSTEM_EDGE_PX } from "./useDrawerSwipe";
 
 const WIDTH = 300;
 
 describe("drawer swipe rules", () => {
-	it("opens only from the left edge, and only in the installed app", () => {
-		expect(canStartDrag({ x: EDGE_PX, open: false, standalone: true })).toBe(true);
-		expect(canStartDrag({ x: EDGE_PX + 1, open: false, standalone: true })).toBe(false);
-		// In a browser tab the edge swipe is the browser's back gesture.
-		expect(canStartDrag({ x: 5, open: false, standalone: false })).toBe(false);
+	// Redmine #35468: iOS gives Home Screen apps the edge swipe back, so opening from the edge
+	// went back a screen instead.
+	it("opens from anywhere but the strip the phone keeps for its back gesture", () => {
+		expect(canStartDrag({ x: SYSTEM_EDGE_PX, open: false, target: document.body })).toBe(false);
+		expect(canStartDrag({ x: SYSTEM_EDGE_PX + 1, open: false, target: document.body })).toBe(true);
+		expect(canStartDrag({ x: 200, open: false, target: document.body })).toBe(true);
 	});
 
-	it("closes from anywhere once open, in the app or a tab", () => {
-		expect(canStartDrag({ x: 200, open: true, standalone: false })).toBe(true);
+	it("leaves typing and sideways scrolling to the thing touched", () => {
+		const input = document.createElement("textarea");
+		expect(canStartDrag({ x: 200, open: false, target: input })).toBe(false);
+		expect(canStartDrag({ x: 200, open: false, target: sidewaysScroller().firstChild })).toBe(false);
+	});
+
+	it("closes from anywhere once open", () => {
+		expect(canStartDrag({ x: 200, open: true, target: document.createElement("textarea") })).toBe(true);
 	});
 
 	it("follows the finger and stays within the drawer", () => {
@@ -37,6 +44,16 @@ describe("drawer swipe rules", () => {
 	});
 });
 
+/** A box wider than it shows, as a wide table or code block in a reply is. */
+function sidewaysScroller() {
+	const box = document.createElement("div");
+	box.style.overflowX = "auto";
+	Object.defineProperty(box, "scrollWidth", { value: 900 });
+	Object.defineProperty(box, "clientWidth", { value: 350 });
+	box.appendChild(document.createElement("span"));
+	return box;
+}
+
 function touchEvent(type, x, y, timeStamp) {
 	const event = new Event(type, { bubbles: true, cancelable: true });
 	Object.defineProperty(event, "touches", { value: type === "touchend" ? [] : [{ clientX: x, clientY: y }] });
@@ -44,7 +61,7 @@ function touchEvent(type, x, y, timeStamp) {
 	return event;
 }
 
-function mountSwipe({ open = false, standalone = true, enabled = true } = {}) {
+function mountSwipe({ open = false, enabled = true } = {}) {
 	const onSettle = vi.fn();
 	const isOpen = ref(open);
 	let api;
@@ -57,7 +74,6 @@ function mountSwipe({ open = false, standalone = true, enabled = true } = {}) {
 				isOpen,
 				enabled: ref(enabled),
 				onSettle,
-				standalone: () => standalone,
 			});
 			return () => h("div");
 		},
@@ -66,26 +82,25 @@ function mountSwipe({ open = false, standalone = true, enabled = true } = {}) {
 	return { wrapper, onSettle, api: () => api };
 }
 
-function drag(points) {
+function drag(points, { target = document, firstMoveAt = 50 } = {}) {
 	const [first, ...rest] = points;
-	document.dispatchEvent(touchEvent("touchstart", first[0], first[1], 0));
-	const moves = rest.map(([x, y], i) => {
-		const e = touchEvent("touchmove", x, y, (i + 1) * 50);
-		document.dispatchEvent(e);
+	target.dispatchEvent(touchEvent("touchstart", first[0], first[1], 0));
+	return rest.map(([x, y], i) => {
+		const e = touchEvent("touchmove", x, y, firstMoveAt + i * 50);
+		target.dispatchEvent(e);
 		return e;
 	});
-	return moves;
 }
 
 describe("useDrawerSwipe", () => {
 	let mounted;
 	afterEach(() => mounted?.wrapper.unmount());
 
-	it("opens the drawer when dragged from the edge past the threshold", async () => {
+	it("opens the drawer on a swipe to the right past the threshold", async () => {
 		mounted = mountSwipe();
-		drag([[5, 300], [60, 302], [160, 305]]);
+		drag([[60, 300], [120, 302], [220, 305]]);
 		await nextTick();
-		expect(mounted.api().drawerStyle.value.transform).toBe(`translateX(${155 - WIDTH}px)`);
+		expect(mounted.api().drawerStyle.value.transform).toBe(`translateX(${160 - WIDTH}px)`);
 
 		document.dispatchEvent(touchEvent("touchend", 0, 0, 200));
 		expect(mounted.onSettle).toHaveBeenCalledWith(true);
@@ -94,22 +109,50 @@ describe("useDrawerSwipe", () => {
 
 	it("keeps the page from scrolling while the drawer follows the finger", () => {
 		mounted = mountSwipe();
-		const moves = drag([[5, 300], [60, 302]]);
+		const moves = drag([[60, 300], [120, 302]]);
 		expect(moves[0].defaultPrevented).toBe(true);
 	});
 
 	it("hands a vertical scroll back to the page", () => {
 		mounted = mountSwipe();
-		const moves = drag([[5, 300], [8, 360], [40, 420]]);
+		const moves = drag([[60, 300], [63, 360], [90, 420]]);
 		document.dispatchEvent(touchEvent("touchend", 0, 0, 200));
 		expect(moves.some((e) => e.defaultPrevented)).toBe(false);
 		expect(mounted.onSettle).not.toHaveBeenCalled();
 	});
 
-	it("ignores a touch away from the edge while closed", () => {
+	it("leaves a swipe from the edge strip to the phone's back gesture", () => {
 		mounted = mountSwipe();
-		drag([[150, 300], [260, 300]]);
+		const moves = drag([[5, 300], [60, 300], [200, 300]]);
 		document.dispatchEvent(touchEvent("touchend", 0, 0, 200));
+		expect(moves.some((e) => e.defaultPrevented)).toBe(false);
+		expect(mounted.onSettle).not.toHaveBeenCalled();
+	});
+
+	it("ignores a swipe to the left while closed", () => {
+		mounted = mountSwipe();
+		const moves = drag([[250, 300], [200, 300], [60, 300]]);
+		document.dispatchEvent(touchEvent("touchend", 0, 0, 200));
+		expect(moves.some((e) => e.defaultPrevented)).toBe(false);
+		expect(mounted.onSettle).not.toHaveBeenCalled();
+	});
+
+	it("leaves a drag after a long press to selecting text", () => {
+		mounted = mountSwipe();
+		const moves = drag([[100, 300], [160, 300], [260, 300]], { firstMoveAt: 500 });
+		document.dispatchEvent(touchEvent("touchend", 0, 0, 700));
+		expect(moves.some((e) => e.defaultPrevented)).toBe(false);
+		expect(mounted.onSettle).not.toHaveBeenCalled();
+	});
+
+	it("leaves a swipe across a wide table to the table", () => {
+		mounted = mountSwipe();
+		const table = sidewaysScroller();
+		document.body.appendChild(table);
+		const moves = drag([[100, 300], [160, 300], [260, 300]], { target: table.firstChild });
+		table.firstChild.dispatchEvent(touchEvent("touchend", 0, 0, 200));
+		table.remove();
+		expect(moves.some((e) => e.defaultPrevented)).toBe(false);
 		expect(mounted.onSettle).not.toHaveBeenCalled();
 	});
 
@@ -122,7 +165,7 @@ describe("useDrawerSwipe", () => {
 
 	it("does nothing where the drawer is not off-canvas", () => {
 		mounted = mountSwipe({ enabled: false });
-		drag([[5, 300], [200, 300]]);
+		drag([[60, 300], [200, 300]]);
 		document.dispatchEvent(touchEvent("touchend", 0, 0, 200));
 		expect(mounted.onSettle).not.toHaveBeenCalled();
 	});
