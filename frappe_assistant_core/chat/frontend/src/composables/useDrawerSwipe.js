@@ -1,8 +1,13 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
-import { isStandalone } from "@/composables/usePwaInstall";
 
-/** A swipe that opens the drawer must start this close to the left edge. */
-export const EDGE_PX = 24;
+/**
+ * The strip along the left edge where the phone's own back gesture lives: Safari, iOS
+ * Home Screen apps and Android gesture navigation all go back a screen from there, and a
+ * page cannot stop them. A swipe that opens the drawer starts anywhere but here.
+ */
+export const SYSTEM_EDGE_PX = 24;
+/** A finger held this long before it moves is selecting text, not swiping. */
+export const HOLD_MS = 300;
 /** Movement before the gesture commits to horizontal (drawer) or vertical (scroll). */
 export const AXIS_LOCK_PX = 10;
 /** How far across the drawer must be dragged to change state on release. */
@@ -11,13 +16,27 @@ export const SNAP_RATIO = 0.35;
 export const FLICK_SPEED = 0.4;
 
 /**
- * Whether a touch at `x` may start a drawer drag. A closed drawer only opens
- * from the edge, and only in the installed app: in a browser tab the edge
- * swipe is the browser's own back gesture.
+ * Whether a touch at `x` on `target` may start a drawer drag. An open drawer closes from
+ * anywhere. A closed one opens from anywhere but the system's back-gesture strip, unless the
+ * swipe is the target's own.
  */
-export function canStartDrag({ x, open, standalone }) {
+export function canStartDrag({ x, open, target }) {
 	if (open) return true;
-	return standalone && x <= EDGE_PX;
+	return x > SYSTEM_EDGE_PX && !swipeBelongsToTarget(target);
+}
+
+const EDITABLE = "input, textarea, select, [contenteditable=''], [contenteditable='true']";
+
+/** Whether a touch on `target` is its own: typing in a field, or scrolling something sideways (a table, a code block). */
+export function swipeBelongsToTarget(target, win = globalThis.window) {
+	for (let el = target; el && el.nodeType === 1; el = el.parentElement) {
+		if (el.matches(EDITABLE)) return true;
+		if (el.scrollWidth > el.clientWidth) {
+			const overflow = win.getComputedStyle(el).overflowX;
+			if (overflow === "auto" || overflow === "scroll") return true;
+		}
+	}
+	return false;
 }
 
 /** How much of the drawer shows, in px, after the finger moved `dx` from where it started. */
@@ -35,9 +54,9 @@ export function settleOpen({ revealed, width, velocity, wasOpen }) {
 }
 
 /**
- * Drag the off-canvas drawer open from the left edge and closed with a swipe,
- * following the finger the way a native side menu does. The hamburger still
- * works everywhere; this only adds the gesture.
+ * Drag the off-canvas drawer open with a swipe to the right and closed with a swipe to the
+ * left, following the finger the way a native side menu does. The hamburger still works
+ * everywhere; this only adds the gesture.
  *
  * @param {object} opts
  * @param {import('vue').Ref<HTMLElement|null>} opts.drawerRef the drawer element (for its width)
@@ -45,9 +64,8 @@ export function settleOpen({ revealed, width, velocity, wasOpen }) {
  * @param {import('vue').Ref<boolean>} opts.enabled false at widths where the drawer is not off-canvas
  * @param {(open: boolean) => void} opts.onSettle called on release with the final state
  * @param {Document} [opts.doc] injectable for tests
- * @param {() => boolean} [opts.standalone] injectable for tests
  */
-export function useDrawerSwipe({ drawerRef, isOpen, enabled, onSettle, doc = document, standalone = isStandalone }) {
+export function useDrawerSwipe({ drawerRef, isOpen, enabled, onSettle, doc = document }) {
 	const dragging = ref(false);
 	const revealed = ref(0);
 	let gesture = null;
@@ -59,8 +77,17 @@ export function useDrawerSwipe({ drawerRef, isOpen, enabled, onSettle, doc = doc
 	function onTouchStart(e) {
 		if (!enabled.value || e.touches.length !== 1) return;
 		const { clientX, clientY } = e.touches[0];
-		if (!canStartDrag({ x: clientX, open: isOpen.value, standalone: standalone() })) return;
-		gesture = { x0: clientX, y0: clientY, wasOpen: isOpen.value, axis: null, lastX: clientX, lastT: e.timeStamp, velocity: 0 };
+		if (!canStartDrag({ x: clientX, open: isOpen.value, target: e.target })) return;
+		gesture = {
+			x0: clientX,
+			y0: clientY,
+			t0: e.timeStamp,
+			wasOpen: isOpen.value,
+			axis: null,
+			lastX: clientX,
+			lastT: e.timeStamp,
+			velocity: 0,
+		};
 	}
 
 	function onTouchMove(e) {
@@ -72,8 +99,10 @@ export function useDrawerSwipe({ drawerRef, isOpen, enabled, onSettle, doc = doc
 		if (!gesture.axis) {
 			if (Math.hypot(dx, dy) < AXIS_LOCK_PX) return;
 			gesture.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
-			if (gesture.axis === "y") {
-				// A vertical move is the list or page scrolling: hand it back.
+			// A vertical move is the list or page scrolling. On a closed drawer, a move to the
+			// left, or one after a long press (selecting text), is not an opening swipe either.
+			const notOpening = !gesture.wasOpen && (dx < 0 || e.timeStamp - gesture.t0 > HOLD_MS);
+			if (gesture.axis === "y" || notOpening) {
 				gesture = null;
 				return;
 			}
