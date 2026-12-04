@@ -161,6 +161,17 @@ defineExpose({ startCreate });
 	background-color: var(--ql-subtle);
 }
 
+@media (hover: none) {
+	.add-btn {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 44px;
+		height: 44px;
+		margin: -0.75rem -0.5rem;
+	}
+}
+
 .project-input {
 	display: block;
 	width: calc(100% - 1rem);

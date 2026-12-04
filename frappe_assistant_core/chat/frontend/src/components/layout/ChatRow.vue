@@ -301,9 +301,16 @@ function onArchive() {
 	opacity: 1;
 }
 
+/* A finger needs about 44px: the button grows into the row's own padding, so rows keep their height. */
 @media (hover: none) {
 	.row-menu {
 		opacity: 1;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 44px;
+		height: 44px;
+		margin: -0.75rem -0.5rem -0.75rem 0;
 	}
 }
 
