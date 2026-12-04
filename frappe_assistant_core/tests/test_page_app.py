@@ -4,9 +4,13 @@
 
 """Tests for installing a FAC Page as an app of its own, at /fac-app/page/<name>/."""
 
+import io
+
 import frappe
+from PIL import Image
 
 from frappe_assistant_core.chat.page_app.access import installable, key_matches, page_key
+from frappe_assistant_core.chat.page_app.icons import PALETTE, icon_colour, icon_png, initials
 from frappe_assistant_core.tests.base_test import BaseAssistantTest
 
 
@@ -99,3 +103,40 @@ class TestPageAppAccess(PageAppTestCase):
         self.assertFalse(key_matches(name, "0" * 24))
         self.assertFalse(key_matches(name, ""))
         self.assertFalse(key_matches("no-such-page", page_key(name)))
+
+
+class TestPageAppIcons(BaseAssistantTest):
+    def test_initials_two_words(self):
+        self.assertEqual(initials("Monday review"), "MR")
+
+    def test_initials_one_word(self):
+        self.assertEqual(initials("Receivables"), "R")
+
+    def test_initials_three_words_keep_two(self):
+        self.assertEqual(initials("Sales by region"), "SR")
+
+    def test_initials_skip_non_letters(self):
+        self.assertEqual(initials("2026 targets"), "2T")
+        self.assertEqual(initials("🚀 Launch plan"), "LP")
+        self.assertEqual(initials("!!!"), "#")
+        self.assertEqual(initials(""), "#")
+
+    def test_colour_is_fixed_per_page(self):
+        self.assertEqual(icon_colour("sales-board"), icon_colour("sales-board"))
+        self.assertIn(icon_colour("sales-board"), PALETTE)
+        colours = {icon_colour(f"page-{i}") for i in range(10)}
+        self.assertGreaterEqual(len(colours), 4)
+
+    def test_icon_png_is_a_png_of_the_size(self):
+        for size in (192, 512, 180):
+            image = Image.open(io.BytesIO(icon_png("sales-board", "Sales board", size)))
+            self.assertEqual(image.format, "PNG")
+            self.assertEqual(image.size, (size, size))
+
+    def test_maskable_icon_fills_the_square(self):
+        image = Image.open(io.BytesIO(icon_png("sales-board", "Sales board", 512, maskable=True))).convert(
+            "RGBA"
+        )
+        red, green, blue, alpha = image.getpixel((0, 0))
+        self.assertEqual(alpha, 255)
+        self.assertEqual(f"#{red:02x}{green:02x}{blue:02x}", icon_colour("sales-board"))
