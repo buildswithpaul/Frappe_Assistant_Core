@@ -204,13 +204,17 @@ def abandon_connect(handle: str) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-def begin_reauth(server_name: str) -> dict:
+def begin_reauth(server_name: str, client_id: str = None, client_secret: str = None) -> dict:
     """Re-authorize a connection that already exists.
 
     Distinct from ``begin_connect``: AR opens the session with ``reauth_target``
     pointing at this row, so ``commit_connect`` refreshes its credentials in
     place and returns it to ``Active`` instead of inserting a second row and
     failing the duplicate-name guard.
+
+    ``client_id``/``client_secret`` are the "use your own client" route, offered
+    when AR's payload says ``own_client_allowed``: they replace the connection's
+    client on commit.
     """
     _assert_chat_access()
     if server_name == RESERVED_MANAGED_NAME:
@@ -219,4 +223,9 @@ def begin_reauth(server_name: str) -> dict:
                 RESERVED_MANAGED_NAME
             )
         )
-    return _client().begin_mcp_reauth(server_name=server_name, user_id=_ar_user_id(frappe.session.user))
+    return _client().begin_mcp_reauth(
+        server_name=server_name,
+        user_id=_ar_user_id(frappe.session.user),
+        client_id=_blank_to_none(client_id),
+        client_secret=_blank_to_none(client_secret),
+    )

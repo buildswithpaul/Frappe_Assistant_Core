@@ -1,6 +1,10 @@
 <template>
 	<div class="manual-client" data-test="manual-panel">
-		<p class="manual-client__hint">
+		<p v-if="ownClient" class="manual-client__hint">
+			Use a client you registered with {{ serverLabel }} yourself. Register this redirect URI
+			with it, then paste back the credentials it gives you.
+		</p>
+		<p v-else class="manual-client__hint">
 			{{ serverLabel }} doesn't register clients automatically. Register this redirect URI with
 			it, then paste back the credentials it gives you.
 		</p>
@@ -65,6 +69,8 @@ const props = defineProps({
 	submitLabel: { type: String, default: "" },
 	redirectUri: { type: String, default: "" },
 	busy: { type: Boolean, default: false },
+	// Chosen over a working sign-in link, so the server does register clients.
+	ownClient: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(["credentials"]);

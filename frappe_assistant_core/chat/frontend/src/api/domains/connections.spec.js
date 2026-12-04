@@ -62,7 +62,20 @@ describe("connections connect-wizard calls", () => {
 		// that is what lets commit update the existing row instead of failing
 		// the duplicate-name guard.
 		await connections.beginReauth("Acme");
-		expect(baseCall).toHaveBeenCalledWith(`${BASE}.begin_reauth`, { server_name: "Acme" });
+		expect(baseCall).toHaveBeenCalledWith(`${BASE}.begin_reauth`, {
+			server_name: "Acme",
+			client_id: null,
+			client_secret: null,
+		});
+	});
+
+	it("beginReauth carries the user's own client when one is pasted", async () => {
+		await connections.beginReauth("Acme", "cid-9", "shh");
+		expect(baseCall).toHaveBeenCalledWith(`${BASE}.begin_reauth`, {
+			server_name: "Acme",
+			client_id: "cid-9",
+			client_secret: "shh",
+		});
 	});
 });
 

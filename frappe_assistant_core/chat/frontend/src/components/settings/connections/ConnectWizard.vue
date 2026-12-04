@@ -27,6 +27,7 @@
 				:auth="auth"
 				:redirect-uri="redirectUri"
 				:authorize-url="authorizeUrl"
+				:own-client-allowed="ownClientAllowed"
 				:busy="busy"
 				@connect="leaveForAuth"
 				@credentials="submitCredentials"
@@ -114,6 +115,7 @@ const serverInfo = ref({});
 const auth = ref({});
 const redirectUri = ref("");
 const authorizeUrl = ref("");
+const ownClientAllowed = ref(false);
 const capabilities = ref(null);
 const addedName = ref("");
 const error = ref("");
@@ -191,6 +193,8 @@ function applyPayload(payload, instant = false) {
 	auth.value = preflight.auth || {};
 	redirectUri.value = payload?.redirect_uri || redirectUri.value;
 	authorizeUrl.value = payload?.authorize_url || "";
+	// Absent on an AR older than the own-client route: the link stays hidden.
+	ownClientAllowed.value = Boolean(payload?.own_client_allowed);
 	if (payload?.handle) handle.value = payload.handle;
 	// Presence, not truthiness: a payload that carries the key and sets it to
 	// null is telling us this is an add, and that answer outranks the prop.
@@ -246,7 +250,7 @@ async function start(credentials = null) {
 	}
 }
 
-async function startReauth() {
+async function startReauth(credentials = null) {
 	error.value = "";
 	busy.value = true;
 	state.value = "checking";
@@ -259,7 +263,15 @@ async function startReauth() {
 		// The prop is the only source here by definition: no session exists yet,
 		// so there is no payload to outrank it. From the response onward the
 		// payload's reauth_server_name takes over.
-		const payload = await api.connections.beginReauth(props.reauthServerName);
+		// With the user's own client this is a re-begin: a session has spoken, so
+		// its reauth_server_name (reauthName) is the name to reconnect.
+		const payload = credentials
+			? await api.connections.beginReauth(
+					reauthName.value,
+					credentials.client_id ?? null,
+					credentials.client_secret ?? null
+				)
+			: await api.connections.beginReauth(props.reauthServerName);
 		applyPayload(payload);
 		await routeAfterPreflight();
 	} catch (err) {
@@ -392,6 +404,12 @@ async function submitCredentials(credentials) {
 			// It expires on its own within the session TTL.
 		}
 		handle.value = "";
+	}
+	// A reconnect re-begins through beginReauth: beginConnect would take the
+	// add path and refuse the name of the connection being reconnected.
+	if (reauthName.value) {
+		await startReauth(credentials);
+		return;
 	}
 	await start(credentials);
 }
