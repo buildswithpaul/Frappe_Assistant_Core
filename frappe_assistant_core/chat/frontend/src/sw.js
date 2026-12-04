@@ -10,6 +10,7 @@ import { cleanupOutdatedCaches, matchPrecache, precacheAndRoute } from "workbox-
 import { NavigationRoute, registerRoute } from "workbox-routing";
 import { CacheFirst } from "workbox-strategies";
 import { ExpirationPlugin } from "workbox-expiration";
+import { NOTIFICATION_OPEN_MESSAGE } from "./utils/notificationOpen.js";
 
 const SPA_BASE = "/assets/frappe_assistant_core/chat/spa/";
 const OFFLINE_PAGE = `${SPA_BASE}offline.html`;
@@ -43,6 +44,45 @@ registerRoute(
 		{ allowlist: [/^\/copilot(\/|$)/] }
 	)
 );
+
+// Push notifications (chat/push_alerts.py): FACO needs an approval, or a reply failed,
+// while the user was away. The payload carries the conversation's title only.
+const NOTIFICATION_ICON = `${SPA_BASE}icons/icon-192.png`;
+
+self.addEventListener("push", (event) => {
+	let message = {};
+	try {
+		message = event.data?.json() || {};
+	} catch {
+		// An unreadable payload still shows a notification: browsers require one per push.
+	}
+	const url = typeof message.url === "string" && message.url.startsWith("/copilot/") ? message.url : "/copilot/chat";
+	const shown = self.registration.showNotification(message.title || "FAC Chat", {
+		body: message.body || "",
+		tag: message.tag || "fac-chat",
+		renotify: true,
+		icon: NOTIFICATION_ICON,
+		badge: NOTIFICATION_ICON,
+		data: { url },
+	});
+	const badge = message.kind === "approval" ? self.navigator.setAppBadge?.().catch(() => {}) : null;
+	event.waitUntil(Promise.all([shown, badge]));
+});
+
+// Open the conversation: focus a FAC Chat window that is already open, else open one.
+self.addEventListener("notificationclick", (event) => {
+	event.notification.close();
+	const url = new URL(event.notification.data?.url || "/copilot/chat", self.location.origin).href;
+	event.waitUntil(
+		self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (windows) => {
+			const open = windows.find((client) => new URL(client.url).pathname.startsWith("/copilot"));
+			if (!open) return self.clients.openWindow(url);
+			// The app moves itself there (utils/notificationOpen.js), without reloading.
+			open.postMessage({ type: NOTIFICATION_OPEN_MESSAGE, url });
+			return open.focus();
+		})
+	);
+});
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));

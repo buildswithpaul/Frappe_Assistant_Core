@@ -109,6 +109,11 @@ const routes = [
 				component: () => import("@/components/settings/AppearanceSettings.vue"),
 			},
 			{
+				path: "notifications",
+				name: "settings-notifications",
+				component: () => import("@/components/settings/NotificationSettings.vue"),
+			},
+			{
 				path: "home",
 				name: "settings-home",
 				component: () => import("@/components/settings/HomeSettings.vue"),

@@ -101,6 +101,7 @@ import { usePwaInstall } from "@/composables/usePwaInstall";
 import { useToast } from "@/composables/useToast";
 import { formatCurrency } from "@/composables/useFormatters";
 import { __ } from "@/utils/i18n";
+import { forgetDeviceOnSignOut } from "@/composables/usePushNotifications";
 
 const emit = defineEmits(["open-settings"]);
 
@@ -168,6 +169,7 @@ function handleInstall(e) {
 async function handleLogout(e) {
 	e.stopPropagation();
 	isUserMenuOpen.value = false;
+	await forgetDeviceOnSignOut();
 	try {
 		await fetch("/api/method/logout", {
 			method: "POST",

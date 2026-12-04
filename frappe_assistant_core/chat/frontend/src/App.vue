@@ -53,6 +53,7 @@ import { useDiscoveryStore } from "@/stores/discoveryStore";
 import { useChatStore } from "@/stores/chatStore";
 import { useApprovalAttention } from "@/composables/useApprovalAttention";
 import { useCheckoutReturn } from "@/composables/useCheckoutReturn";
+import { startPresenceIfSubscribed } from "@/composables/usePushNotifications";
 import { logger } from "@/utils/logger";
 import { storeToRefs } from "pinia";
 import FacoRobot from "@/components/common/FacoRobot.vue";
@@ -135,6 +136,8 @@ onMounted(async () => {
 		(status) => status === "ready" && discovery.init(),
 		{ immediate: true }
 	);
+	// Holds push notifications back while this screen is on view (only for users who get them).
+	if (userStore.registrationStatus === "ready") startPresenceIfSubscribed();
 
 	isCheckingAuth.value = false;
 

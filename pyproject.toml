@@ -50,6 +50,7 @@ dependencies = [
     "python-dotenv>=1.0.0",
     "python-multipart>=0.0.6",
     "httpx>=0.24.0",
+    "pywebpush>=2.0.3,<3",  # FAC Chat push notifications (VAPID + payload encryption)
     # File processing dependencies
     "pypdf>=3.0.0",
     "Pillow>=10.0.0",
