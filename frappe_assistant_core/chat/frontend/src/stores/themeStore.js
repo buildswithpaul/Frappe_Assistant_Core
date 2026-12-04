@@ -1,5 +1,6 @@
 import { defineStore } from "pinia";
 import { ref, computed, watch } from "vue";
+import { rememberPaint } from "@/utils/bootPaint";
 
 export const useThemeStore = defineStore("theme", () => {
 	// Theme priority:
@@ -28,6 +29,7 @@ export const useThemeStore = defineStore("theme", () => {
 		effectiveTheme,
 		(theme) => {
 			document.documentElement.setAttribute("data-theme", theme);
+			rememberPaint(theme);
 		},
 		{ immediate: true }
 	);
