@@ -405,4 +405,47 @@ function copyMessage() {
 	color: var(--ql-text);
 	background-color: var(--ql-subtle);
 }
+
+/* Phones (#35461): no avatar rail, which cost ~13% of a 375px screen. The user's turns
+   sit in a bubble on the right and FACO's use the full width, so whose turn it is reads
+   at a glance; FACO keeps its label. Desktop keeps the rail. */
+@media (max-width: 640px) {
+	.ql-turn {
+		border-bottom: none;
+		padding-bottom: 0;
+	}
+
+	.ql-turn-avatar {
+		display: none;
+	}
+
+	.ql-turn-user .ql-turn-content {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+	}
+
+	/* The bubble already says it is the user's; screen readers still hear "You". */
+	.ql-turn-user .ql-turn-label {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	.ql-turn-user .ql-turn-content :deep(.message-blocks) {
+		max-width: 85%;
+		padding: 9px 14px;
+		background: var(--ql-subtle);
+		border: 1px solid var(--ql-border);
+		border-radius: 18px 18px 4px 18px;
+		overflow-wrap: anywhere;
+	}
+
+	.ql-turn-user .ql-turn-content :deep(.message-blocks p:last-child) {
+		margin-bottom: 0;
+	}
+}
 </style>
