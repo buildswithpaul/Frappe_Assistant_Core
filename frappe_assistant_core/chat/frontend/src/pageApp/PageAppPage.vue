@@ -71,9 +71,10 @@ function loggedOut() {
 	return !match || decodeURIComponent(match[1]) !== props.user;
 }
 
-// Back here after signing in: the installed app opens on this address.
+// Back here after signing in, on the same tab of a group: the installed app opens on this address.
 function signIn() {
-	window.location.assign(`/login?redirect-to=${encodeURIComponent(window.location.pathname)}`);
+	const back = window.location.pathname + (window.location.hash || "");
+	window.location.assign(`/login?redirect-to=${encodeURIComponent(back)}`);
 }
 
 async function load() {

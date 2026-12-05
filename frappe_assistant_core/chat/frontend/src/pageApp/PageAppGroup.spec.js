@@ -122,4 +122,28 @@ describe("PageApp as a group", () => {
 		expect(document.querySelector(".fac-present-bar")).toBeNull();
 		expect(tabs(w)[1].attributes("aria-selected")).toBe("true");
 	});
+
+	// Android's back gesture and Alt+Left change the hash; the deck must not go on over another page.
+	it("going back while presenting stops Present", async () => {
+		const w = await mountApp();
+		await tabs(w)[1].trigger("click");
+		await flushPromises();
+		await w.find("[data-test=page-app-present]").trigger("click");
+		await flushPromises();
+		expect(document.querySelector(".fac-present-bar")).not.toBeNull();
+		window.history.replaceState(null, "", "/fac-app/group/sales/#pipeline");
+		window.dispatchEvent(new HashChangeEvent("hashchange"));
+		await flushPromises();
+		expect(document.querySelector(".fac-present-bar")).toBeNull();
+		expect(tabs(w)[0].attributes("aria-selected")).toBe("true");
+	});
+
+	it("signing in again comes back to the same tab", async () => {
+		const assign = vi.fn();
+		vi.stubGlobal("location", { pathname: "/fac-app/group/sales/", hash: "#customers", assign });
+		getPage.mockRejectedValue(Object.assign(new Error("Your session has expired."), { status: 401 }));
+		await mountApp();
+		expect(assign).toHaveBeenCalledWith("/login?redirect-to=%2Ffac-app%2Fgroup%2Fsales%2F%23customers");
+		vi.unstubAllGlobals();
+	});
 });

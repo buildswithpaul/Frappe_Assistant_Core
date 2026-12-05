@@ -91,6 +91,8 @@ describe("groupDeck", () => {
 		const first = deck.move("next");
 		const second = await deck.move("next");
 		expect(second.label).toBe("Sales Dashboard · 1 of 1");
+		// The next page is still loading: let its open begin, then let it finish.
+		await new Promise((resolve) => setTimeout(resolve));
 		release();
 		expect((await first).label).toBe("Collections Desk · 1 of 2");
 		expect(open).toHaveBeenCalledTimes(2);
@@ -110,5 +112,22 @@ describe("groupDeck", () => {
 		await deck.start();
 		await deck.stop();
 		expect(log.at(-1)).toEqual(["Sales Dashboard", "stop"]);
+	});
+
+	it("counts sections a page's script added after it opened", async () => {
+		const log = [];
+		// The page drew one section at first; its script added a second once its data came.
+		let sections = 1;
+		const late = {
+			start: () => ({ index: 0, count: sections, titles: [] }),
+			show: (i) => ({ index: Math.min(Math.max(i, 0), sections - 1), count: sections, titles: [] }),
+			stop: () => {},
+		};
+		const open = (i) => Promise.resolve(i === 0 ? late : pageDeck(TITLES[i], 1, log));
+		const { deck } = group({ open });
+		await deck.start();
+		sections = 2;
+		expect((await deck.move("next")).label).toBe("Sales Dashboard · 2 of 2");
+		expect((await deck.move("next")).label).toBe("Collections Desk · 1 of 1");
 	});
 });

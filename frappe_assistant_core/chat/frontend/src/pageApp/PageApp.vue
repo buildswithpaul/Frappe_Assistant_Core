@@ -58,13 +58,23 @@ const active = ref(fromHash());
 const current = computed(() => pages[active.value]);
 const title = computed(() => (isGroup ? props.boot.title : pageTitle.value || props.boot.name));
 
-function select(index) {
+// A tab picked by hand is a history entry; one Present moves to replaces it, so back leaves the
+// presentation rather than stepping through its pages.
+function select(index, { replace = false } = {}) {
 	active.value = index;
-	if (isGroup) window.location.hash = encodeURIComponent(pages[index].name);
+	if (!isGroup) return;
+	const hash = `#${encodeURIComponent(pages[index].name)}`;
+	if (replace) window.history.replaceState(window.history.state, "", hash);
+	else window.location.hash = hash;
 }
 
+// Back or forward (Android's back gesture, Alt+Left) during Present would swap the page out from
+// under the deck, so it stops Present first.
 const onHashChange = () => {
-	active.value = fromHash();
+	const index = fromHash();
+	if (index === active.value) return;
+	presenting?.stop?.();
+	active.value = index;
 };
 window.addEventListener("hashchange", onHashChange);
 
@@ -73,7 +83,7 @@ const stage = ref(null);
 let presenting = null;
 
 async function openTab(index) {
-	if (index !== active.value) select(index);
+	if (index !== active.value) select(index, { replace: true });
 	await nextTick();
 	return pageRef.value.deck();
 }

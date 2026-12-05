@@ -27,24 +27,29 @@ export function groupDeck({ count, start, open, titleOf }) {
 		};
 	}
 
-	// Opens page `target` at section `at` ("first" or "last"); moves asked for meanwhile are ignored.
-	function goTo(target, at) {
-		opening = (async () => {
-			await deck?.stop();
-			const next = await open(target);
-			let shown = await next.start();
-			if (at === "last" && shown.count > 1) shown = await next.show(shown.count - 1);
-			// Together, so a state read while opening never pairs one page's title with another's slides.
-			[page, deck, inner] = [target, next, shown];
-			return state();
-		})().finally(() => {
+	// Opens page `target` at section `at` ("first" or "last").
+	async function goTo(target, at) {
+		await deck?.stop();
+		const next = await open(target);
+		let shown = await next.start();
+		if (at === "last" && shown.count > 1) shown = await next.show(shown.count - 1);
+		// Together, so a state read while opening never pairs one page's title with another's slides.
+		[page, deck, inner] = [target, next, shown];
+		return state();
+	}
+
+	// One move at a time: a key pressed while a page opens gets the current place back.
+	function busy(run) {
+		if (opening) return Promise.resolve(state());
+		opening = run().finally(() => {
 			opening = null;
 		});
 		return opening;
 	}
 
-	async function move(action) {
-		if (opening) return state();
+	async function step(action) {
+		// A page's script may add sections after it opened; re-count before leaving it.
+		if (action === "next" || action === "last") inner = await deck.show(inner.index);
 		const last = inner.count - 1;
 		if (action === "next") {
 			if (inner.index < last) inner = await deck.show(inner.index + 1);
@@ -63,12 +68,12 @@ export function groupDeck({ count, start, open, titleOf }) {
 	}
 
 	return {
-		start: () => goTo(start, "first"),
+		start: () => busy(() => goTo(start, "first")),
 		show: async (index) => {
 			inner = await deck.show(index);
 			return state();
 		},
-		move,
+		move: (action) => busy(() => step(action)),
 		stop: async () => {
 			await opening?.catch(() => {});
 			await deck?.stop();
