@@ -15,8 +15,9 @@ const FAC_PAGE_INDEX_FILTERS = [
 ];
 
 // eslint-disable-next-line no-unused-vars
-function fac_page_index({ pages, href, updated, kit_css, can_chat, actions = {} } = {}) {
+function fac_page_index({ pages, groups = [], href, updated, kit_css, can_chat, actions = {} } = {}) {
 	const root = fac_page_index_el("div", "fac-page-index", "display:flex;flex-direction:column;gap:16px;padding:16px;");
+	if (groups.length) root.append(fac_page_index_groups(groups));
 	const all = fac_page_index_order(pages || []);
 	const card_options = { href, updated, kit_css, can_chat, actions };
 	if (!all.length) {
@@ -89,6 +90,21 @@ function fac_page_index({ pages, href, updated, kit_css, can_chat, actions = {} 
 	fac_page_index_scale_previews(grid);
 	apply();
 	return root;
+}
+
+// The page groups this viewer can open (list_groups), each opening its app in a new tab. A group's
+// title is its builder's text, so it is set as text.
+function fac_page_index_groups(groups) {
+	const row = fac_page_index_el("div", "fac-page-index-groups", "display:flex;flex-wrap:wrap;align-items:center;gap:8px;");
+	row.append(fac_page_index_el("span", "text-muted", "font-size:var(--text-sm);", __("Groups")));
+	for (const group of groups) {
+		const link = fac_page_index_el("a", "btn btn-default btn-sm fac-page-index-group", "", group.title || group.name);
+		link.href = group.app_url;
+		link.target = "_blank";
+		link.rel = "noopener";
+		row.append(link);
+	}
+	return row;
 }
 
 function fac_page_index_search_text(page) {
