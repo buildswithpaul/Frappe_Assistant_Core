@@ -2,9 +2,11 @@
 # Copyright (C) 2025 Paul Clinton
 # AGPL-3.0 License
 
-"""Serves a FAC Page as an installable app at /fac-app/page/<name>/.
+"""Serves a FAC Page as an installable app at /fac-app/page/<name>/, and a FAC Page Group at
+/fac-app/group/<name>/.
 
-The shell needs the session and the same access as opening the page. The manifest and icons are
+The shell needs the session and the same access as opening the page (for a group, at least one of
+its pages). The manifest and icons are
 served by the page's key without a login (see access.py). Every refusal is the same 404, built here
 rather than by Frappe's NotFoundPage, which caches a URL's 404 for every user: one refused viewer
 would turn the app off for everyone.
@@ -21,9 +23,16 @@ from frappe.website.page_renderers.base_renderer import BaseRenderer
 from werkzeug.utils import redirect
 from werkzeug.wrappers import Response
 
-from frappe_assistant_core.chat.page_app.access import installable, key_matches, page_key
+from frappe_assistant_core.chat.page_app.access import (
+    group_key,
+    group_key_matches,
+    group_pages,
+    installable,
+    key_matches,
+    page_key,
+)
 from frappe_assistant_core.chat.page_app.icons import ICON_SIZES, icon_png
-from frappe_assistant_core.chat.page_app.manifest import app_path, keyed_path, page_manifest
+from frappe_assistant_core.chat.page_app.manifest import app_path, group_manifest, keyed_path, page_manifest
 from frappe_assistant_core.chat.utils.security_headers import _SPA_HEADERS
 from frappe_assistant_core.chat.vite_entry import read_entry
 
@@ -40,8 +49,10 @@ MANIFEST_PATH = os.path.join(
 TEMPLATE = "frappe_assistant_core/templates/fac_app/page.html"
 MANIFEST_FILE = "manifest.webmanifest"
 
-# /fac-app/page/<name>, /fac-app/page/<name>/ or /fac-app/page/<name>/<key>/<file>
-_PATH = re.compile(r"^/fac-app/page/(?P<name>[^/]+)(?:(?P<slash>/)|/(?P<key>[0-9a-f]+)/(?P<file>[\w.-]+))?$")
+# /fac-app/<kind>/<name>, /fac-app/<kind>/<name>/ or /fac-app/<kind>/<name>/<key>/<file>
+_PATH = re.compile(
+    r"^/fac-app/(?P<kind>page|group)/(?P<name>[^/]+)(?:(?P<slash>/)|/(?P<key>[0-9a-f]+)/(?P<file>[\w.-]+))?$"
+)
 _THEMES = {"Dark": "dark", "Light": "light", "Automatic": "automatic"}
 _entry_cache: dict = {}
 
@@ -53,30 +64,42 @@ class FacPageAppRenderer(BaseRenderer):
 
     def render(self):
         match = _PATH.match(frappe.local.request.path)
-        name = match["name"]
+        kind, name = match["kind"], match["name"]
         if match["file"]:
-            return _keyed_file(name, match["key"], match["file"])
+            return _keyed_file(kind, name, match["key"], match["file"])
+        address = app_path(name, kind)
         if not match["slash"]:
-            return redirect(app_path(name), 301)
+            return redirect(address, 301)
         user = frappe.session.user
         if user == "Guest":
-            return redirect("/login?redirect-to=" + urllib.parse.quote(app_path(name), safe=""), 302)
+            return redirect("/login?redirect-to=" + urllib.parse.quote(address, safe=""), 302)
+        if kind == "group":
+            pages = group_pages(name, user)
+            return _group_shell(name, user, pages) if pages else _refusal()
         if not installable(name, user):
             return _refusal()
         return _shell(name, user)
 
 
-def _keyed_file(name: str, key: str, file: str) -> Response:
-    if not key_matches(name, key):
+# kind -> (doctype, key check, manifest)
+_KINDS = {
+    "page": ("FAC Page", key_matches, page_manifest),
+    "group": ("FAC Page Group", group_key_matches, group_manifest),
+}
+
+
+def _keyed_file(kind: str, name: str, key: str, file: str) -> Response:
+    doctype, matches, manifest = _KINDS[kind]
+    if not matches(name, key):
         return _refusal()
     if file == MANIFEST_FILE:
         theme = _viewer_theme(frappe.session.user)
-        body = frappe.as_json(page_manifest(name, "light" if theme == "automatic" else theme))
+        body = frappe.as_json(manifest(name, "light" if theme == "automatic" else theme))
         return Response(body, mimetype="application/manifest+json", headers={"Cache-Control": "no-store"})
     if file not in ICON_SIZES:
         return _refusal()
     size, maskable = ICON_SIZES[file]
-    title = frappe.db.get_value("FAC Page", name, "title")
+    title = frappe.db.get_value(doctype, name, "title")
     # The key changes with the page, so an address always holds the same icon.
     return Response(
         icon_png(name, title, size, maskable),
@@ -86,21 +109,39 @@ def _keyed_file(name: str, key: str, file: str) -> Response:
 
 
 def _shell(name: str, user: str) -> Response:
-    key = page_key(name)
     boot = {
+        "kind": "page",
         "name": name,
         "user": user,
         "theme": _viewer_theme(user),
         "desk_url": f"/app/fac-pages/{name}",
     }
-    # TEMPLATE is this app's own file; only the values come from the page and the session.
+    return _render("page", name, page_key(name), frappe.db.get_value("FAC Page", name, "title"), boot)
+
+
+def _group_shell(name: str, user: str, pages: list[dict]) -> Response:
+    # Only the pages this viewer can open: the others' names, titles and count never leave here.
+    title = frappe.db.get_value("FAC Page Group", name, "title")
+    boot = {
+        "kind": "group",
+        "name": name,
+        "title": title,
+        "user": user,
+        "theme": _viewer_theme(user),
+        "pages": pages,
+    }
+    return _render("group", name, group_key(name), title, boot)
+
+
+def _render(kind: str, name: str, key: str, title: str, boot: dict) -> Response:
+    # TEMPLATE is this app's own file; only the values come from the record and the session.
     html = frappe.render_template(  # nosemgrep: frappe-ssti
         TEMPLATE,
         {
-            "title": frappe.db.get_value("FAC Page", name, "title"),
-            "manifest_url": keyed_path(name, key, MANIFEST_FILE),
-            "touch_icon_url": keyed_path(name, key, "apple-touch-icon.png"),
-            "favicon_url": keyed_path(name, key, "icon-192.png"),
+            "title": title,
+            "manifest_url": keyed_path(name, key, MANIFEST_FILE, kind),
+            "touch_icon_url": keyed_path(name, key, "apple-touch-icon.png", kind),
+            "favicon_url": keyed_path(name, key, "icon-192.png", kind),
             "csrf_token": frappe.sessions.get_csrf_token(),
             # Inside a <script>: a "</" in a value must not end it.
             "boot_json": frappe.as_json(boot, indent=None).replace("</", "<\\/"),
