@@ -1,14 +1,28 @@
 <template>
 	<main class="page-app">
-		<PageAppHeader :title="title" @refresh="pageRef?.reload()">
+		<PageAppHeader :title="title" @refresh="pageRef?.reload()" @present="present">
 			<PageAppTabs v-if="pages.length > 1" :pages="pages" :active="active" @select="select" />
 		</PageAppHeader>
-		<PageAppPage :key="current.name" ref="pageRef" :name="current.name" :user="boot.user" @title="pageTitle = $event" />
+		<!-- Present's controls belong here, not to one page, so full screen and the keys outlast a tab change. -->
+		<div ref="stage" class="page-app-stage">
+			<PageAppPage
+				:key="current.name"
+				ref="pageRef"
+				:name="current.name"
+				:user="boot.user"
+				@title="pageTitle = $event"
+				@present-key="presenting?.key?.($event)"
+			/>
+		</div>
 	</main>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref } from "vue";
+
+import { isNarrow } from "@/composables/usePagePanel";
+import { groupDeck } from "@/utils/groupDeck";
+import { mountPresentControls } from "@/utils/pagePresent";
 
 import PageAppHeader from "./PageAppHeader.vue";
 import PageAppPage from "./PageAppPage.vue";
@@ -53,10 +67,53 @@ const onHashChange = () => {
 	active.value = fromHash();
 };
 window.addEventListener("hashchange", onHashChange);
-onBeforeUnmount(() => window.removeEventListener("hashchange", onHashChange));
+
+// A start token until the controls are up, then their handle, as in PageView.
+const stage = ref(null);
+let presenting = null;
+
+async function openTab(index) {
+	if (index !== active.value) select(index);
+	await nextTick();
+	return pageRef.value.deck();
+}
+
+async function present() {
+	if (presenting) return;
+	const token = {};
+	presenting = token;
+	const deck = isGroup
+		? groupDeck({ count: pages.length, start: active.value, open: openTab, titleOf: (i) => pages[i].title })
+		: await pageRef.value.deck();
+	try {
+		const handle = await mountPresentControls({
+			container: stage.value,
+			deck,
+			fullscreen: !isNarrow(),
+			theme: () => document.documentElement.getAttribute("data-theme"),
+			onExit: () => {
+				presenting = null;
+			},
+		});
+		if (presenting === token && handle.active) presenting = handle;
+	} catch {
+		if (presenting === token) presenting = null;
+	}
+}
+
+onBeforeUnmount(() => {
+	window.removeEventListener("hashchange", onHashChange);
+	presenting?.stop?.();
+});
 </script>
 
 <style scoped>
+.page-app-stage {
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	min-height: 0;
+}
 .page-app {
 	display: flex;
 	flex-direction: column;

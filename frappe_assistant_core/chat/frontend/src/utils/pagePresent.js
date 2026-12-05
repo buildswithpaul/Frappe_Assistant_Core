@@ -140,20 +140,26 @@ export async function mountPresentControls({ container, deck, onExit, fullscreen
 	exit.style.padding = "0 14px";
 	bar.append(prev, where, next, exit);
 
+	// A deck spanning several pages (groupDeck.js) names the place and its own edges.
 	function draw() {
 		const title = state.titles?.[state.index] || "";
-		where.textContent = `${state.index + 1} / ${state.count}${title ? ` · ${title}` : ""}`;
-		prev.disabled = state.index <= 0;
-		next.disabled = state.index >= state.count - 1;
+		where.textContent = state.label ?? `${state.index + 1} / ${state.count}${title ? ` · ${title}` : ""}`;
+		prev.disabled = !(state.hasPrev ?? state.index > 0);
+		next.disabled = !(state.hasNext ?? state.index < state.count - 1);
 	}
 
 	async function key(action) {
 		if (stopped) return;
 		if (action === "exit") return stop();
-		const target = { next: state.index + 1, prev: state.index - 1, first: 0, last: state.count - 1 }[action];
-		if (target === undefined) return;
-		state = await deck.show(target);
-		draw();
+		if (deck.move) {
+			if (!["next", "prev", "first", "last"].includes(action)) return;
+			state = await deck.move(action);
+		} else {
+			const target = { next: state.index + 1, prev: state.index - 1, first: 0, last: state.count - 1 }[action];
+			if (target === undefined) return;
+			state = await deck.show(target);
+		}
+		if (!stopped) draw();
 	}
 
 	const onKey = (event) => {

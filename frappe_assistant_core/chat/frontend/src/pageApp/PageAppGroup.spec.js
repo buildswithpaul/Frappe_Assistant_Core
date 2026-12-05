@@ -28,7 +28,8 @@ const GROUP = {
 	],
 };
 
-const page = (title) => ({ title, html: `<div class="mk-card">${title}</div>`, script: "", style: "", draft: false, visibility: "Shared", owner_is_me: false });
+// One mk-section per page: each is one slide when presented (utils/pagePresent.js).
+const page = (title) => ({ title, html: `<section class="mk-section" data-title="${title}">${title}</section>`, script: "", style: "", draft: false, visibility: "Shared", owner_is_me: false });
 
 let wrapper;
 async function mountApp(boot = GROUP) {
@@ -103,5 +104,22 @@ describe("PageApp as a group", () => {
 		await flushPromises();
 		expect(w.text()).not.toContain("no longer available");
 		expect(w.findComponent(PageView).exists()).toBe(true);
+	});
+
+	it("present runs on into the next tab", async () => {
+		const w = await mountApp();
+		const where = () => document.querySelector(".fac-present-bar .fac-present-where")?.textContent;
+		await w.find("[data-test=page-app-present]").trigger("click");
+		await flushPromises();
+		expect(where()).toBe("Pipeline · 1 of 1");
+		document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
+		await flushPromises();
+		await flushPromises();
+		expect(tabs(w)[1].attributes("aria-selected")).toBe("true");
+		expect(where()).toBe("Customers · 1 of 1");
+		document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+		await flushPromises();
+		expect(document.querySelector(".fac-present-bar")).toBeNull();
+		expect(tabs(w)[1].attributes("aria-selected")).toBe("true");
 	});
 });

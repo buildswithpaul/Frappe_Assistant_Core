@@ -7,6 +7,18 @@
 				<button
 					type="button"
 					class="page-app-icon"
+					data-test="page-app-present"
+					:aria-label="__('Present')"
+					:title="__('Present')"
+					@click="emit('present')"
+				>
+					<svg viewBox="0 0 24 24" aria-hidden="true">
+						<path d="M3 4h18v12H3zM12 16v4M8 20h8" />
+					</svg>
+				</button>
+				<button
+					type="button"
+					class="page-app-icon"
 					data-test="page-app-refresh"
 					:aria-label="__('Refresh')"
 					:title="__('Refresh')"
@@ -28,7 +40,7 @@ import { __ } from "@/utils/i18n";
 import PageAppInstall from "./PageAppInstall.vue";
 
 defineProps({ title: { type: String, default: "" } });
-const emit = defineEmits(["refresh"]);
+const emit = defineEmits(["refresh", "present"]);
 </script>
 
 <style scoped>

@@ -166,4 +166,14 @@ describe("PageApp", () => {
 		expect(assign).toHaveBeenCalledWith("/login?redirect-to=%2Ffac-app%2Fpage%2Fmonday-review%2F");
 		vi.unstubAllGlobals();
 	});
+
+	it("a page app can be presented", async () => {
+		getPage.mockResolvedValue(page({ html: '<section class="mk-section" data-title="Plan">Plan</section>' }));
+		const w = await mountApp();
+		await w.find("[data-test=page-app-present]").trigger("click");
+		await flushPromises();
+		expect(document.querySelector(".fac-present-bar .fac-present-where").textContent).toBe("1 / 1 · Plan");
+		document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+		await flushPromises();
+	});
 });
