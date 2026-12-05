@@ -33,6 +33,7 @@ from frappe_assistant_core.assistant_core.doctype.fac_page.fac_page import (
 )
 from frappe_assistant_core.core.field_access import withheld_from_assistant
 from frappe_assistant_core.core.security_config import get_user_primary_role
+from frappe_assistant_core.utils.page_access import access_sentences, page_access_gaps
 
 _OPEN, _NOT_FOUND, _NOT_ALLOWED = "open", "not found", "not allowed"
 
@@ -123,7 +124,7 @@ def get_page(slug: str) -> dict:
     # Access was decided above; a shared page's reader cannot read the DocType itself.
     page = frappe.get_doc("FAC Page", slug)
     draft = page.visibility == SHARED and not page.published
-    return {
+    served = {
         "title": page.title,
         "html": _served_html(page.html, draft, page.visibility),
         "script": "" if draft else page.script,
@@ -135,6 +136,18 @@ def get_page(slug: str) -> dict:
         # FACO's screenshot of the page asks first only when the page has shown one of these.
         "withheld": withheld_from_assistant(get_user_primary_role(user)),
     }
+    # Only a System Manager can share or publish a page, so only they are told who cannot see it.
+    if "System Manager" in frappe.get_roles(user):
+        warnings = page_access_warnings(page)
+        if warnings:
+            served["access_warnings"] = warnings
+    return served
+
+
+def page_access_warnings(page) -> list[str]:
+    """Who a live shared page's roles cannot show all of it to, in plain sentences."""
+    gaps = page_access_gaps(page)
+    return access_sentences(gaps) if gaps else []
 
 
 # The site defaults Desk's frappe.format reads from frappe.boot.sysdefaults to show a number, an
