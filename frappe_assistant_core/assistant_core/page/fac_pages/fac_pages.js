@@ -502,6 +502,24 @@
 	// starts. The chat panel runs it as new Function("root_element", "frappe", "__", "fac", script),
 	// so here it runs as a function of fac and frappe as well: the same scoping, no global named
 	// fac, and a frappe.format that returns text as the panel's does (fac_page_frappe.js).
+	// Models often write `await` at a script's top level, which only an async function's body
+	// allows; such a script runs as one, as in the chat (pageScript.js). Any other runs as before.
+	function awaits_at_top_level(script) {
+		const params = ["root_element", "frappe", "__", "fac"];
+		try {
+			new Function(...params, script);
+			return false;
+		} catch (error) {
+			if (!(error instanceof SyntaxError)) return false;
+			try {
+				new (Object.getPrototypeOf(async function () {}).constructor)(...params, script);
+				return true;
+			} catch {
+				return false;
+			}
+		}
+	}
+
 	function with_page_globals(script, theme) {
 		const entry = frappe.pages["fac-pages"];
 		entry.fac = shown.fac;
@@ -510,7 +528,7 @@
 		// script runs; a chart the script draws reads it.
 		return (
 			`root_element.host.setAttribute("data-theme", ${JSON.stringify(theme === "dark" ? "dark" : "light")});\n` +
-			`(function (fac, frappe) {\n${script}\n})` +
+			`(${awaits_at_top_level(script) ? "async " : ""}function (fac, frappe) {\n${script}\n})` +
 			`(frappe.pages["fac-pages"].fac, frappe.pages["fac-pages"].page_frappe);`
 		);
 	}

@@ -72,6 +72,14 @@ afterEach(() => {
 	document.body.innerHTML = "";
 });
 
+describe("fac-pages Desk page and a script that awaits at its top level", () => {
+	it("runs it: the page draws what it awaited, and nothing fails to parse", async () => {
+		loadDeskPage({ ...shared, script: "const rows = await Promise.resolve(['WO-1']);\nroot_element.querySelector('p').textContent = rows[0];" });
+		await vi.waitFor(() => expect(shadowHost()?.shadowRoot.querySelector("p").textContent).toBe("WO-1"));
+		expect(scriptErrors).toEqual([]);
+	});
+});
+
 describe("fac-pages Desk page in Desk's theme", () => {
 	it("marks a shared page's shadow host dark before the page's script runs", async () => {
 		setTheme("dark");

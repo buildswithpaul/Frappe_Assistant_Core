@@ -70,6 +70,12 @@ describe("pageFrameDoc", () => {
 		expect(inner.querySelector(".fac-page-root > .mk-card").textContent).toBe("Sales");
 	});
 
+	it("runs a script that awaits at its top level as an async function, and any other as before", () => {
+		const runText = (script) => [...innerDoc(pageFrameSrcdoc(parts({ script }))).inner.querySelectorAll("script:not([type])")].at(-1).textContent;
+		expect(runText("const rows = await frappe.db.get_list('Work Order');")).toContain("run(async function (root_element, frappe, __, fac) {");
+		expect(runText("root_element.textContent = 'ran';")).toContain("run(function (root_element, frappe, __, fac) {");
+	});
+
 	it("loads the chart bundle only for a script that names fac", () => {
 		const charts = (script) =>
 			[...innerDoc(pageFrameSrcdoc(parts({ script }))).inner.querySelectorAll("script[src]")].some((s) =>

@@ -27,6 +27,18 @@ describe("runPageScript", () => {
 		expect(root.textContent).toBe("avery@example.com Hi object");
 	});
 
+	it("runs a script that awaits at its top level, as models write them", async () => {
+		const result = run("const rows = await Promise.resolve([{ name: 'WO-1' }]);\nroot_element.textContent = rows[0].name;");
+		expect(result).toEqual({ ok: true });
+		await vi.waitFor(() => expect(root.textContent).toBe("WO-1"));
+	});
+
+	it("still fails a script that does not parse for any other reason", () => {
+		const result = run("root_element.textContent = ;");
+		expect(result.ok).toBe(false);
+		expect(result.error).toBeInstanceOf(SyntaxError);
+	});
+
 	it("hands the script the fac it is given", () => {
 		const chart = vi.fn();
 		const result = runPageScript("fac.chart(root_element, {series: []});", root, makeFrappeStandIn(api), { chart });

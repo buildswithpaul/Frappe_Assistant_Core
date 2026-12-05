@@ -15,6 +15,8 @@
  * DNS prefetching is off, which narrows this; it does not seal it.
  */
 
+import { awaitsAtTopLevel } from "./pageScript";
+
 /** The only sandbox flag either frame gets. */
 export const PAGE_FRAME_SANDBOX = "allow-scripts";
 
@@ -98,7 +100,7 @@ export function pageFrameSrcdoc({ html, style, script, kitCss, user, formatSetti
 		"</head><body>",
 		`<div class="fac-page-root">${html || ""}</div>`,
 		// The script runs as a function of the same four names the chat panel and Desk give it.
-		`<script nonce="${nonce}">window.__fac_page && window.__fac_page.run(function (root_element, frappe, __, fac) {\n`,
+		`<script nonce="${nonce}">window.__fac_page && window.__fac_page.run(${awaitsAtTopLevel(script) ? "async " : ""}function (root_element, frappe, __, fac) {\n`,
 		inScript(script),
 		"\n});</script>",
 		"</body></html>",
