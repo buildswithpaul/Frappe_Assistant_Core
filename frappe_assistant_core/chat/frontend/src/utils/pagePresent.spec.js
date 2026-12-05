@@ -109,6 +109,30 @@ describe("mountPresentControls", () => {
 		expect(container.querySelector(".fac-present-where b")).toBeNull();
 	});
 
+	it("uses the deck's move, label and edges when it has them", async () => {
+		const container = page();
+		const moves = [];
+		const at = (label, hasPrev, hasNext) => ({ index: 0, count: 1, titles: ["x"], label, hasPrev, hasNext });
+		const deck = {
+			start: () => at("Sales · 1 of 1", false, true),
+			show: () => {
+				throw new Error("a deck with move() is never shown by index");
+			},
+			move: (action) => (moves.push(action), at("Collections · 1 of 2", true, true)),
+			stop: () => {},
+		};
+		await mountPresentControls({ container, deck, fullscreen: false });
+		expect(where(container)).toBe("Sales · 1 of 1");
+		expect(container.querySelector(".fac-present-prev").disabled).toBe(true);
+		expect(container.querySelector(".fac-present-next").disabled).toBe(false);
+		container.querySelector(".fac-present-next").click();
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(moves).toEqual(["next"]);
+		expect(where(container)).toBe("Collections · 1 of 2");
+		expect(container.querySelector(".fac-present-prev").disabled).toBe(false);
+	});
+
 	it("gives the container a page background while presenting, and puts its style back after", async () => {
 		// The container sits outside the page's shadow root, where the kit's styles do not reach,
 		// so full screen would otherwise show the browser's black backdrop.

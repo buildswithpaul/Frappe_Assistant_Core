@@ -14,6 +14,7 @@
 		<p v-else-if="!page" class="page-app-message">{{ __("Loading…") }}</p>
 		<PageView
 			v-else
+			ref="view"
 			:key="renderKey"
 			:page="page"
 			:user="user"
@@ -21,12 +22,13 @@
 			:ask-user="askUser"
 			@unsupported="unsupported = $event"
 			@error="onScriptError"
+			@present-key="emit('present-key', $event)"
 		/>
 	</div>
 </template>
 
 <script setup>
-import { computed, ref } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 
 import { isSessionError } from "@/api/_core";
 import { facPage } from "@/api/domains/facPage";
@@ -40,7 +42,7 @@ const props = defineProps({
 	name: { type: String, required: true },
 	user: { type: String, required: true },
 });
-const emit = defineEmits(["title"]);
+const emit = defineEmits(["title", "present-key"]);
 
 // get_page refuses a page the viewer may no longer open with one of these.
 const REFUSED = new Set([403, 404]);
@@ -50,6 +52,7 @@ const state = ref("loading");
 const scriptFailed = ref(false);
 const unsupported = ref(null);
 const renderKey = ref(0);
+const view = ref(null);
 // Calls a personal page asked to make, one shown at a time: {request, resolve}.
 const writeQueue = ref([]);
 const writeAsk = computed(() => writeQueue.value[0] || null);
@@ -111,9 +114,32 @@ function decideWrite(answer) {
 	writeQueue.value.shift()?.resolve(answer);
 }
 
+// A page that did not load is presented as one slide saying so.
+function messageDeck(message) {
+	const state = { index: 0, count: 1, titles: [message] };
+	return { start: () => state, show: () => state, stop: () => {} };
+}
+
+const MESSAGES = {
+	gone: () => __("This page is no longer available to you."),
+	failed: () => __("This page could not be shown."),
+};
+
+/** This page's Present deck, once its load has settled. */
+async function deck() {
+	if (state.value === "loading") {
+		await new Promise((resolve) => {
+			const stop = watch(state, (value) => value !== "loading" && (stop(), resolve()));
+		});
+	}
+	await nextTick();
+	if (state.value !== "shown") return messageDeck(MESSAGES[state.value]());
+	return view.value?.deck() || messageDeck(MESSAGES.failed());
+}
+
 load();
 
-defineExpose({ reload: load });
+defineExpose({ reload: load, deck });
 </script>
 
 <style scoped>

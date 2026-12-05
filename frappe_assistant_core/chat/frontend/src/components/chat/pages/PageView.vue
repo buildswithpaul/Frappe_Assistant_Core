@@ -22,7 +22,7 @@
 			:ask-user="askUser"
 			@unsupported="emit('unsupported', $event)"
 			@error="onError"
-			@present-key="presenting?.key($event)"
+			@present-key="onPresentKey"
 		/>
 	</div>
 	<div v-else class="page-view-frame" :class="{ 'page-view-dark': pageTheme === 'dark' }">
@@ -59,7 +59,7 @@ const props = defineProps({
 	askUser: { type: Function, default: () => Promise.resolve(false) },
 });
 
-const emit = defineEmits(["unsupported", "error"]);
+const emit = defineEmits(["unsupported", "error", "present-key"]);
 
 // A page wider than this prints on a landscape sheet.
 const WIDE_PAGE_PX = 900;
@@ -153,18 +153,30 @@ onMounted(() => {
 // or an unmount while starting never leaves a second presentation or a stray key listener behind.
 let presenting = null;
 let unmounted = false;
+
+// The page's own Present deck, for whoever draws the controls: this view, or the page app, which
+// presents a group's pages as one deck. A draft runs nothing, so it has none.
+function deck() {
+	if (!published.value) return null;
+	return personal.value ? remoteDeck(personalFrame.value) : makePresenter(host.value.shadowRoot);
+}
+
+// A key pressed inside a personal page's frame: this view's presentation, or the page app's.
+function onPresentKey(action) {
+	if (presenting) presenting.key?.(action);
+	else emit("present-key", action);
+}
+
 async function present() {
 	if (presenting || !published.value) return;
 	const token = {};
 	presenting = token;
-	const frame = personal.value ? personalFrame.value : null;
-	const container = frame ? personalBox.value : host.value?.parentElement;
-	const deck = frame ? remoteDeck(frame) : makePresenter(host.value.shadowRoot);
+	const container = personal.value ? personalBox.value : host.value?.parentElement;
 	let handle = null;
 	try {
 		handle = await mountPresentControls({
 			container,
-			deck,
+			deck: deck(),
 			fullscreen: !isNarrow(),
 			theme: () => pageTheme.value,
 			onExit: () => {
@@ -210,7 +222,7 @@ async function printSnapshot() {
 	return { ...base, html: snapshotHtml(root), wide: root.scrollWidth > WIDE_PAGE_PX };
 }
 
-defineExpose({ printSnapshot, present });
+defineExpose({ printSnapshot, present, deck });
 </script>
 
 <style scoped>
