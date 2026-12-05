@@ -19,6 +19,8 @@ function loadDeskPage(data) {
 	const page_main = { empty: () => ((main.innerHTML = ""), page_main), append: (...els) => (main.append(...els), page_main) };
 	frappe = {
 		pages: { "fac-pages": {} },
+		// Desk has xcall; the only call a shown page makes with it is the FAC Chat access check.
+		xcall: () => Promise.resolve({ can_use: false }),
 		session: { user: "avery@example.com" },
 		csrf_token: "csrf-1",
 		ui: { make_app_page: () => ({ main: page_main, set_title: vi.fn(), clear_primary_action: vi.fn(), clear_secondary_action: vi.fn(), set_secondary_action: vi.fn(), clear_menu: vi.fn(), add_menu_item: vi.fn() }) },

@@ -32,6 +32,8 @@ function loadDeskPage(data) {
 	};
 	frappe = {
 		pages: { "fac-pages": {} },
+		// Desk has xcall; the only call a shown page makes with it is the FAC Chat access check.
+		xcall: () => Promise.resolve({ can_use: false }),
 		ui: { make_app_page: () => deskPage },
 		get_route: () => ["fac-pages", "review"],
 		call: ({ callback }) => callback({ message: data }),
