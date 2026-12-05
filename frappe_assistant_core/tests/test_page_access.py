@@ -18,6 +18,8 @@
 
 import frappe
 
+from frappe_assistant_core.plugins.core.tools.create_document import DocumentCreate
+from frappe_assistant_core.plugins.core.tools.update_document import DocumentUpdate
 from frappe_assistant_core.tests.base_test import BaseAssistantTest
 from frappe_assistant_core.utils.page_access import (
     access_gaps,
@@ -162,3 +164,42 @@ class TestAccessSentences(BaseAssistantTest):
 
     def test_no_gaps_no_sentences(self):
         self.assertEqual(access_sentences({"everyone": [], "by_role": [], "unchecked": []}), [])
+
+
+class TestPublishResult(BaseAssistantTest):
+    """FACO reads who cannot see a page from the create or update result that makes it live."""
+
+    def _data(self, **values):
+        _role(VIEWER)
+        return {
+            "title": "Probe",
+            "slug": f"probe-{frappe.generate_hash(length=8).lower()}",
+            "visibility": "Shared",
+            "roles": [{"role": VIEWER}],
+            "html": "<div></div>",
+            "script": "frappe.db.get_list('Has Role', {})",
+            **values,
+        }
+
+    def test_creating_a_live_page_says_who_cannot_see_it(self):
+        result = DocumentCreate().execute({"doctype": "FAC Page", "data": self._data(published=1)})
+        self.assertTrue(result["success"], result)
+        self.assertIn("No one can list Has Role directly", result["access_warning"])
+        self.assertEqual(result["access_gaps"]["everyone"][0]["doctype"], "Has Role")
+
+    def test_a_draft_result_says_nothing(self):
+        result = DocumentCreate().execute({"doctype": "FAC Page", "data": self._data(published=0)})
+        self.assertTrue(result["success"], result)
+        self.assertNotIn("access_warning", result)
+
+    def test_publishing_a_draft_says_who_cannot_see_it(self):
+        name = DocumentCreate().execute({"doctype": "FAC Page", "data": self._data(published=0)})["name"]
+        result = DocumentUpdate().execute({"doctype": "FAC Page", "name": name, "data": {"published": 1}})
+        self.assertTrue(result["success"], result)
+        self.assertIn("Has Role", result["access_warning"])
+
+    def test_a_live_page_everyone_can_see_says_nothing(self):
+        data = self._data(published=1, script="root_element.textContent = 'hi';")
+        result = DocumentCreate().execute({"doctype": "FAC Page", "data": data})
+        self.assertTrue(result["success"], result)
+        self.assertNotIn("access_warning", result)

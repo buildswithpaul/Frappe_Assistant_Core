@@ -53,6 +53,7 @@ from frappe_assistant_core.utils.field_code import (
     resulting_rows,
     rows_field_code,
 )
+from frappe_assistant_core.utils.page_access import access_sentences, page_access_gaps
 from frappe_assistant_core.utils.sandbox_check import sandbox_problems
 
 CUSTOMISATION_DOCTYPES = frozenset(
@@ -897,11 +898,21 @@ def applies_to(doctype: str, values: Any) -> Optional[Dict[str, str]]:
     return {"doctype": target, "url": get_url_to_form(target, "new")}
 
 
+def page_access_result(doc: Any) -> Dict[str, Any]:
+    """Who a live shared page's roles cannot show it to, for FACO to tell the user; {} when no one."""
+    gaps = page_access_gaps(doc)
+    sentences = access_sentences(gaps) if gaps else []
+    if not sentences:
+        return {}
+    return {"access_gaps": gaps, "access_warning": " ".join(sentences)}
+
+
 def customisation_result(doctype: str, doc: Any, warning: Optional[str] = None) -> Dict[str, Any]:
     """The customisation details a create or update result adds.
 
     applies_to, location and warning, plus placement_warning when a Custom Field landed
-    collapsed or off the first tab, and page_url for a FAC Page (``url`` stays its form).
+    collapsed or off the first tab, and page_url for a FAC Page (``url`` stays its form), with
+    access_gaps and access_warning when the page is live for roles that cannot see all of it.
     """
     details: Dict[str, Any] = {}
     customised = applies_to(doctype, doc)
@@ -909,6 +920,7 @@ def customisation_result(doctype: str, doc: Any, warning: Optional[str] = None) 
         details["applies_to"] = customised
     if doctype == "FAC Page":
         details["page_url"] = fac_page_url(doc.name)
+        details.update(page_access_result(doc))
     if doctype == "Custom Field":
         location = custom_field_location(doc)
         if location:
