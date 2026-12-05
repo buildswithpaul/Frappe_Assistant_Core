@@ -195,7 +195,7 @@
 			frame.style.cssText = PAGE_FRAME_STYLE;
 			const host = document.createElement("div");
 			frame.append(host);
-			page.main.empty().append(frame);
+			page.main.empty().append(...access_notice(data), frame);
 			// @import must lead the stylesheet; the page's own style follows so it can override the kit.
 			const css = `@import url("${KIT_CSS_URL}");\n${data.style || ""}`;
 			frappe.create_shadow_element(
@@ -207,6 +207,24 @@
 			// Also set here: a page whose script does not parse never runs the line that sets it.
 			set_shadow_theme(fac_page_theme_of(data));
 		});
+	}
+
+	// Who the page's roles cannot show all of it to; get_page sends it only to a System Manager.
+	function access_notice(data) {
+		const warnings = Array.isArray(data.access_warnings) ? data.access_warnings : [];
+		if (!warnings.length) return [];
+		const box = document.createElement("div");
+		box.className = "alert alert-warning fac-page-access-notice";
+		const lead = document.createElement("p");
+		lead.textContent = __("Not everyone this page is shared with can see all of it:");
+		const list = document.createElement("ul");
+		for (const warning of warnings) {
+			const item = document.createElement("li");
+			item.textContent = warning;
+			list.append(item);
+		}
+		box.append(lead, list);
+		return [box];
 	}
 
 	// A personal page runs at once, in a frame with no login of its own: see pageFrameHost.js.

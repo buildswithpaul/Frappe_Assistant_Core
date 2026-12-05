@@ -109,6 +109,26 @@ class TestFACPage(BaseAssistantTest):
         # nosemgrep: frappe-setuser — test acts as a non-Administrator inside the test transaction
         frappe.set_user(user)
 
+    def test_a_system_manager_is_told_who_cannot_see_a_live_page(self):
+        slug = self._make_page(roles=("Report Manager",), script="frappe.db.get_list('Has Role', {})")
+        self._act_as("fac-page-admin", roles=("System Manager",))
+
+        self.assertIn("No one can list Has Role directly", get_page(slug)["access_warnings"][0])
+
+    def test_a_viewer_is_never_told_who_cannot_see_the_page(self):
+        slug = self._make_page(roles=("Report Manager",), script="frappe.db.get_list('Has Role', {})")
+        self._act_as("fac-page-reader", roles=("Report Manager",))
+
+        self.assertNotIn("access_warnings", get_page(slug))
+
+    def test_a_draft_tells_no_one_who_cannot_see_it(self):
+        slug = self._make_page(
+            published=0, roles=("Report Manager",), script="frappe.db.get_list('Has Role', {})"
+        )
+        self._act_as("fac-page-admin", roles=("System Manager",))
+
+        self.assertNotIn("access_warnings", get_page(slug))
+
     def test_a_listed_role_reads_the_page(self):
         slug = self._make_page(roles=("Report Manager",))
         self._act_as("fac-page-reader", roles=("Report Manager",))
