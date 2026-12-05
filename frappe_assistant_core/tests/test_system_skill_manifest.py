@@ -57,6 +57,10 @@ RICH_COMPONENT_FENCES = ("callout", "metric", "steps", "accordion", "tabs", "cha
 MIGRATE_DATA = "migrate-data"
 # The words users start a migration with (#34004): the description is what makes FACO load it.
 MIGRATE_DATA_TRIGGERS = ("migrate", "import my", "Tally")
+FAC_PAGE = "fac-page"
+# Asked to put pages together, FACO built a Workspace: only the description makes it load the skill
+# that says a FAC Page Group does that.
+FAC_PAGE_GROUP_TRIGGERS = ("one app", "tabs", "FAC Page Group")
 MIGRATE_DATA_STEPS = (
     "Session",
     "Mapping",
@@ -303,6 +307,11 @@ class TestSystemSkillManifest(BaseAssistantTest):
     def test_migrate_data_description_has_the_users_words(self):
         entry = next(e for e in _load_manifest("system_skills.json") if e["skill_id"] == MIGRATE_DATA)
         for words in MIGRATE_DATA_TRIGGERS:
+            self.assertIn(words.lower(), entry["description"].lower())
+
+    def test_fac_page_description_covers_putting_pages_together(self):
+        entry = next(e for e in _load_manifest("system_skills.json") if e["skill_id"] == FAC_PAGE)
+        for words in FAC_PAGE_GROUP_TRIGGERS:
             self.assertIn(words.lower(), entry["description"].lower())
 
     def test_rich_components_description_tells_when_to_load_it(self):
