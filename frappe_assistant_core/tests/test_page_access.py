@@ -16,6 +16,8 @@
 
 """What a shared FAC Page's roles cannot read or write, found from its script."""
 
+from unittest.mock import patch
+
 import frappe
 
 from frappe_assistant_core.plugins.core.tools.create_document import DocumentCreate
@@ -47,7 +49,10 @@ def _custom_perms(doctype: str, rows: list) -> None:
     """Replace a doctype's permissions, as saving it in the Role Permissions Manager does."""
     for role, ptypes in rows:
         perm = {"doctype": "Custom DocPerm", "parent": doctype, "role": role, "permlevel": 0}
-        perm.update({ptype: 1 for ptype in ptypes})
+        # Custom DocPerm defaults read to 1; the manager saves every box as it is ticked.
+        perm.update(
+            {ptype: int(ptype in ptypes) for ptype in ("select", "read", "write", "create", "delete")}
+        )
         frappe.get_doc(perm).insert(ignore_permissions=True)
 
 
@@ -79,6 +84,43 @@ class TestPageCalls(BaseAssistantTest):
         calls = page_calls("frappe.db.get_list(`${kind} Entry`, {})")
         self.assertEqual(calls["reads"], set())
         self.assertEqual(len(calls["unchecked"]), 1)
+
+    def test_a_call_reads_its_own_method_not_the_next_calls(self):
+        calls = page_calls(
+            "frappe.call('my_app.api.board', {}).then((r) => r);"
+            "frappe.call({method: 'frappe.client.delete', args: {doctype: 'User'}});"
+        )
+        self.assertEqual(calls["writes"], {"User": {"delete"}})
+        self.assertEqual(calls["unchecked"], ["my_app.api.board"])
+
+    def test_an_insert_takes_its_doctype_from_its_own_call(self):
+        calls = page_calls(
+            "frappe.db.insert({...row});"
+            "frappe.call({method: 'frappe.client.get_list', args: {doctype: 'Task'}});"
+        )
+        self.assertEqual(calls["writes"], {})
+        self.assertEqual(calls["reads"], {"Task"})
+        self.assertEqual(calls["unchecked"], ["frappe.db.insert"])
+
+    def test_a_key_ending_in_doctype_is_not_the_doctype(self):
+        calls = page_calls(
+            "frappe.call({method: 'frappe.client.get_list',"
+            " args: {doctype: dt, filters: {reference_doctype: 'Sales Invoice'}}});"
+        )
+        self.assertEqual(calls["reads"], set())
+        self.assertEqual(calls["unchecked"], ["frappe.client.get_list"])
+
+    def test_non_literal_writes_are_unchecked_and_single_values_are_reads(self):
+        calls = page_calls(
+            "frappe.db.set_value(dt, n, 'status', 'Open'); frappe.db.delete_doc(dt, n);"
+            "frappe.db.get_single_value('System Settings', 'country');"
+        )
+        self.assertEqual(calls["reads"], {"System Settings"})
+        self.assertEqual(calls["writes"], {})
+        self.assertEqual(len(calls["unchecked"]), 2)
+
+    def test_a_call_on_another_object_is_not_desks_frappe(self):
+        self.assertEqual(page_calls("foo.frappe.db.get_list('Bin', {})")["reads"], set())
 
 
 class TestAccessGaps(BaseAssistantTest):
@@ -115,6 +157,25 @@ class TestAccessGaps(BaseAssistantTest):
         gaps = access_gaps("frappe.db.get_list('Nope Probe Doctype', {})", [READER])
         self.assertEqual(gaps["everyone"], [{"doctype": "Nope Probe Doctype", "reason": "missing"}])
 
+    def test_a_child_table_read_through_its_parent_checks_the_parent(self):
+        script = "frappe.db.get_list('Note Seen By', {parent_doctype: 'Note', fields: ['user']})"
+        gaps = access_gaps(script, [VIEWER, READER])
+        self.assertEqual(gaps["everyone"], [])
+        self.assertEqual(gaps["by_role"], [{"role": VIEWER, "doctype": "Note", "ptype": "read"}])
+
+    def test_a_child_table_read_through_an_unknown_parent_is_unchecked(self):
+        gaps = access_gaps("frappe.db.get_list('Note Seen By', {parent_doctype: p})", [READER])
+        self.assertEqual(gaps["everyone"], [])
+        self.assertEqual(len(gaps["unchecked"]), 1)
+
+    def test_select_is_enough_to_list_but_not_to_read_a_value(self):
+        _custom_perms("Note", [(VIEWER, ("select",))])
+        self.assertEqual(access_gaps("frappe.db.get_list('Note', {})", [VIEWER])["by_role"], [])
+        self.assertEqual(
+            access_gaps("frappe.db.get_value('Note', n, 'title')", [VIEWER])["by_role"],
+            [{"role": VIEWER, "doctype": "Note", "ptype": "read"}],
+        )
+
     def test_no_roles_means_no_role_gaps(self):
         self.assertEqual(access_gaps("frappe.db.get_list('Note', {})", [])["by_role"], [])
 
@@ -144,6 +205,15 @@ class TestPageAccessGaps(BaseAssistantTest):
     def test_a_draft_or_a_personal_page_has_none(self):
         self.assertIsNone(page_access_gaps(self._page(published=0)))
         self.assertIsNone(page_access_gaps(self._page(visibility="Only me", published=0, roles=[])))
+
+    def test_a_check_that_fails_never_stops_the_page(self):
+        # Production reaches this when Frappe's permission API differs from the one this was
+        # written against, as get_perms_for's arguments do between v15 and v16.
+        page = self._page()
+        with patch(
+            "frappe_assistant_core.utils.page_access.access_gaps", autospec=True, side_effect=TypeError
+        ):
+            self.assertIsNone(page_access_gaps(page))
 
 
 class TestAccessSentences(BaseAssistantTest):
