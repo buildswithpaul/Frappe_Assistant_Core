@@ -79,11 +79,7 @@
 		const groups = frappe
 			.xcall("frappe_assistant_core.api.fac_page_group.list_groups", {}, "GET")
 			.catch(() => []);
-		const chat = frappe
-			.xcall("frappe_assistant_core.chat.api.settings.access.can_use_faco", {}, "GET")
-			.then((access) => Boolean(access && access.can_use))
-			.catch(() => false);
-		Promise.all([pages, chat, load_kit(), groups])
+		Promise.all([pages, can_use_chat(), load_kit(), groups])
 			.then(([list, can_chat, kit_css, group_list]) => {
 				if (!is_latest()) return;
 				const actions = gallery_actions(page, is_latest);
@@ -108,6 +104,20 @@
 			});
 	}
 
+	// Whether the user may use FAC Chat; anything but a clear yes hides the ways into it.
+	function can_use_chat() {
+		return frappe
+			.xcall("frappe_assistant_core.chat.api.settings.access.can_use_faco", {}, "GET")
+			.then((access) => Boolean(access && access.can_use))
+			.catch(() => false);
+	}
+
+	// A new chat with the prompt waiting in its composer and, given a page, that page beside it
+	// (usePromptFromRoute).
+	function chat_url(prompt, name) {
+		return `/copilot/chat?prompt=${encodeURIComponent(prompt)}` + (name ? `&page=${encodeURIComponent(name)}` : "");
+	}
+
 	function clear_header_actions(page) {
 		page.clear_primary_action();
 		page.clear_secondary_action();
@@ -118,9 +128,7 @@
 	// the page beside it (usePromptFromRoute). Rename and Delete go through frappe.client, so the
 	// FAC Page controller and its permissions decide; the gallery only offers what they allow.
 	function gallery_actions(page, is_latest) {
-		const chat = (prompt, name) =>
-			(window.location.href =
-				`/copilot/chat?prompt=${encodeURIComponent(prompt)}` + (name ? `&page=${encodeURIComponent(name)}` : ""));
+		const chat = (prompt, name) => (window.location.href = chat_url(prompt, name));
 		const reload = () => is_latest() && show_index(page, is_latest);
 		return {
 			new_page: () => chat(`${__("Build me a page that")} `),
@@ -156,10 +164,21 @@
 		if (data.draft === false) {
 			page.set_secondary_action(__("Present"), () => present(page, data, is_latest));
 			page.add_menu_item(__("Install as app"), () => window.open(fac_page_app_url(name), "_blank", "noopener"));
+			offer_ask(page, name, data, is_latest);
 		}
 		// Only a page that says it is Shared runs in Desk itself; any other runs in the frame.
 		if (data.visibility === "Shared") render_shared(page, data, is_latest);
 		else render_personal(page, name, data, is_latest);
+	}
+
+	// Ask FACO opens a chat in a new tab with this page beside it, where FACO can look at the page
+	// itself, so the question can be about what it shows. The Desk tab stays on the page.
+	function offer_ask(page, name, data, is_latest) {
+		can_use_chat().then((can_chat) => {
+			if (!can_chat || !is_latest()) return;
+			const prompt = `${__("About the page “{0}” ({1}):", [data.title, name])} `;
+			page.set_primary_action(__("Ask FACO"), () => window.open(chat_url(prompt, name), "_blank", "noopener"));
+		});
 	}
 
 	// A Shared page, published through the go-live card that showed its code.
