@@ -28,6 +28,8 @@ const fac_page_frappe = new Function(`${WRAPPER}\nreturn fac_page_frappe;`)();
 function deskLikeFrappe(page) {
 	const frappe = {
 		pages: { "fac-pages": {} },
+		// Desk has xcall; the only call a shown page makes with it is the FAC Chat access check.
+		xcall: () => Promise.resolve({ can_use: false }),
 		ui: { make_app_page: () => ({ main: page.main, set_title: vi.fn(), clear_primary_action: vi.fn(), clear_secondary_action: vi.fn(), set_secondary_action: vi.fn(), clear_menu: vi.fn(), add_menu_item: vi.fn() }), Dialog: vi.fn() },
 		get_route: () => ["fac-pages", "outstanding"],
 		call: vi.fn(({ callback }) => callback({ message: page.data })),
