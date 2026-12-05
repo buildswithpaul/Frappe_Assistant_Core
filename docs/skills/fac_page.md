@@ -8,7 +8,7 @@ A `FAC Page` is a full screen with its own layout, such as a planner, a board or
 
 - **Personal** ("Only me"): any Desk user can build one. It opens only for its owner, not even for System Managers, and it loads and runs as soon as it is saved, inside a walled-off frame: its script reads only what its owner may and asks them before anything else. So the owner's own creates and changes need no approval card. A shared page's script runs in Desk itself, because it was approved on the publish card. Its record name is the slug plus a six-character tag for the owner (`sales-summary-3fa9c1`), so use the `name` and `page_url` from the create result, never the slug alone. For a report or summary built in chat, follow `get_skill("pages-in-chat")`.
 - **Shared**: opens for the roles you list, once published. Its name is the slug. Only a System Manager can share a page, publish it, give it roles or change a shared page. If the user is not a System Manager, say so and offer a personal page instead. People with those roles find it under **FAC Pages** in the Desk sidebar (`/app/fac-pages`), which lists every page they can open, even without FAC Chat; tell the user that when the page goes live.
-- **Installed as an app**: a personal page, or a shared page once published, can be installed as an app of its own from **Install as app** (in the page's menu in Desk, or the install icon in the page panel beside the chat). It opens full screen at `/fac-app/page/<name>/`, works without FAC Chat, and opens only for people who can open the page. Mention it when a page goes live.
+- **Installed as an app**: a personal page, or a shared page once published, can be installed as an app of its own from **Install as app** (in the page's menu in Desk, or the install icon in the page panel beside the chat). It opens full screen at `/fac-app/page/<name>/`, works without FAC Chat, and opens only for people who can open the page. Its **Present** button shows the page one section at a time, as in Desk. Mention it when a page goes live.
 
 Website users cannot build pages, and a page cannot be shared with Frappe's Share button.
 
@@ -32,6 +32,16 @@ Website users cannot build pages, and a page cannot be shared with Frappe's Shar
    Read the Workspace first with `get_document` for its `shortcuts` and `content`. A Workspace you create needs a `module` (see step 1).
 
 To share a user's personal page, update it with `visibility: "Shared"`, the `roles` and `published: 1`. It keeps its name. That change opens the page to other people, so it asks for approval.
+
+## Page groups
+
+A `FAC Page Group` puts several shared pages together as one app with a tab per page, at `/fac-app/group/<name>/`. Each viewer sees only the tabs for pages they can open, so a group gives no one access to anything new. Its **Present** button runs every section of every page, in tab order, as one deck.
+
+- **When to suggest one:** the user has two or more shared pages for the same people, such as a sales dashboard, a collections desk and a customer view for the sales team, or asks to put pages together or install them as one app.
+- **Only a System Manager can build one.** Say so to anyone else.
+- **Build it** with `create_document` on `FAC Page Group`: `title`, a `slug` (lower-case words joined by hyphens; it becomes the name) and `pages` rows `{"page": "<FAC Page record name>"}` in the order the tabs should show. Only shared, published pages can be in a group: publish a page first. No plan or approval card is needed. To change the pages or their order, use `update_document` with the whole `pages` list.
+- **Title:** every viewer sees it, so don't name pages in it that some viewers can't open.
+- **Then** give the user the app address, and offer to link it from the Workspace its users open with a URL shortcut to `/fac-app/group/<slug>/`, as step 5 does for a page. People also find it in the **Groups** row at the top of **FAC Pages** in Desk.
 
 ## Pages people type into
 
