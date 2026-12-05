@@ -23,7 +23,7 @@ import PageView from "@/components/chat/pages/PageView.vue";
 import { usePagePanel } from "@/composables/usePagePanel";
 import PageApp from "./PageApp.vue";
 
-const BOOT = { name: "monday-review", user: "avery@example.com", theme: "light", desk_url: "/app/fac-pages/monday-review" };
+const BOOT = { kind: "page", name: "monday-review", user: "avery@example.com", theme: "light", desk_url: "/app/fac-pages/monday-review" };
 
 const page = (extra = {}) => ({
 	title: "Monday review",
