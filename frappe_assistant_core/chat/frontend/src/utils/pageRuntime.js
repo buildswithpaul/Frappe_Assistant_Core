@@ -8,6 +8,7 @@
 import { __ } from "@/utils/i18n";
 
 import { formatValue, strToUser } from "./pageFormat";
+import { compilePageScript } from "./pageScript";
 
 // A GET query string carries text only; Frappe parses JSON-encoded args back on the server.
 const toQuery = (args = {}) =>
@@ -167,7 +168,9 @@ export function runPageScript(script, rootElement, standIn, fac = {}) {
 	const before = seen.length;
 	let error = null;
 	try {
-		new Function("root_element", "frappe", "__", "fac", script || "")(rootElement, standIn, __, fac);
+		// An async script's later failures reach the page's unhandled-rejection reporting, as a
+		// script's own unawaited calls already do.
+		compilePageScript(script)(rootElement, standIn, __, fac);
 	} catch (e) {
 		error = e;
 	}
