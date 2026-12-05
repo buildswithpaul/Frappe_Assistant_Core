@@ -343,7 +343,7 @@ describe("where frappe-ui's stylesheet loads", () => {
 		const importersOf = (name) =>
 			sources().filter((f) => new RegExp(`^import\\s+\\w+\\s+from\\s+["'][^"']*/${name}\\.vue["']`, "m").test(read(f)));
 		expect(importersOf("PageWritePrompt").sort()).toEqual(
-			[join("components", "chat", "pages", "PagePanel.vue"), join("pageApp", "PageApp.vue")].sort()
+			[join("components", "chat", "pages", "PagePanel.vue"), join("pageApp", "PageAppPage.vue")].sort()
 		);
 		expect(importersOf("PagePanel").sort()).toEqual(
 			[join("components", "chat", "pages", "PageDock.vue"), join("views", "PagesView.vue")].sort()
