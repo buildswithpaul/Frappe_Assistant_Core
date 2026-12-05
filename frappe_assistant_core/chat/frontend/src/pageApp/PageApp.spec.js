@@ -37,8 +37,8 @@ const page = (extra = {}) => ({
 });
 
 let wrapper;
-async function mountApp() {
-	wrapper = mount(PageApp, { props: { boot: BOOT }, attachTo: document.body });
+async function mountApp(stubs = {}) {
+	wrapper = mount(PageApp, { props: { boot: BOOT }, attachTo: document.body, global: { stubs } });
 	await flushPromises();
 	return wrapper;
 }
@@ -175,5 +175,38 @@ describe("PageApp", () => {
 		expect(document.querySelector(".fac-present-bar .fac-present-where").textContent).toBe("1 / 1 · Plan");
 		document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
 		await flushPromises();
+	});
+
+	it("a personal page app presents through its frame, and the frame's keys move it", async () => {
+		getPage.mockResolvedValue(page({ visibility: "Only me", owner_is_me: true }));
+		// The frame presents its own sections (pageFrame/runtime.js); this stands in for its answers.
+		let index = 0;
+		const present = vi.fn(async (command, i) => {
+			if (command === "start") index = 0;
+			if (command === "show") index = i;
+			return { index, count: 2, titles: ["Plan", "Risks"] };
+		});
+		let emitKey;
+		const PageFrame = {
+			emits: ["present-key"],
+			setup(_, { emit, expose }) {
+				emitKey = (action) => emit("present-key", action);
+				expose({ present, errors: () => [], shown: () => null });
+				return () => null;
+			},
+		};
+		const w = await mountApp({ PageFrame });
+		await w.find("[data-test=page-app-present]").trigger("click");
+		await flushPromises();
+		expect(present).toHaveBeenCalledWith("start");
+		const where = () => document.querySelector(".fac-present-bar .fac-present-where").textContent;
+		expect(where()).toBe("1 / 2 · Plan");
+		emitKey("next");
+		await flushPromises();
+		expect(present).toHaveBeenCalledWith("show", 1);
+		expect(where()).toBe("2 / 2 · Risks");
+		document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+		await flushPromises();
+		expect(present).toHaveBeenCalledWith("stop");
 	});
 });
