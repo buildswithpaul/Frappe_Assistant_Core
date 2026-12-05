@@ -75,12 +75,16 @@
 		page.set_title(__("Pages"));
 		show_message(page, __("Loading…"));
 		const pages = frappe.xcall("frappe_assistant_core.api.fac_page.list_pages", {}, "GET");
+		// Groups are extra: if they cannot be listed, the pages still are.
+		const groups = frappe
+			.xcall("frappe_assistant_core.api.fac_page_group.list_groups", {}, "GET")
+			.catch(() => []);
 		const chat = frappe
 			.xcall("frappe_assistant_core.chat.api.settings.access.can_use_faco", {}, "GET")
 			.then((access) => Boolean(access && access.can_use))
 			.catch(() => false);
-		Promise.all([pages, chat, load_kit()])
-			.then(([list, can_chat, kit_css]) => {
+		Promise.all([pages, chat, load_kit(), groups])
+			.then(([list, can_chat, kit_css, group_list]) => {
 				if (!is_latest()) return;
 				const actions = gallery_actions(page, is_latest);
 				if (can_chat) {
@@ -90,6 +94,7 @@
 				page.main.empty().append(
 					fac_page_index({
 						pages: list,
+						groups: group_list || [],
 						href: (name) => frappe.router.make_url(["fac-pages", name]),
 						updated: (modified) => frappe.datetime.prettyDate(modified),
 						kit_css,

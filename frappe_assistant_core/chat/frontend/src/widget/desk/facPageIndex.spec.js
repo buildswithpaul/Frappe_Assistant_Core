@@ -51,6 +51,40 @@ const visibleTitles = (root) =>
 		.filter((card) => !card.hidden)
 		.map((card) => card.querySelector(".fac-page-index-title").textContent);
 
+// list_groups (api/fac_page_group.py): the groups this viewer can open.
+const sales = { name: "sales", title: "Sales", app_url: "/fac-app/group/sales/" };
+
+describe("fac_page_index groups", () => {
+	const links = (root) => [...root.querySelectorAll(".fac-page-index-groups a")];
+
+	it("shows the viewer's groups above the pages, opening each app in a new tab", () => {
+		const root = render({ pages: [shared], groups: [sales] });
+		const row = root.querySelector(".fac-page-index-groups");
+		expect(row).not.toBeNull();
+		expect(row.compareDocumentPosition(root.querySelector("input.fac-page-index-search")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		const [link] = links(root);
+		expect(link.textContent).toBe("Sales");
+		expect(link.getAttribute("href")).toBe("/fac-app/group/sales/");
+		expect(link.target).toBe("_blank");
+		expect(link.rel).toBe("noopener");
+	});
+
+	it("shows no Groups row without groups", () => {
+		expect(render({ pages: [shared] }).querySelector(".fac-page-index-groups")).toBeNull();
+		expect(render({ pages: [shared], groups: [] }).querySelector(".fac-page-index-groups")).toBeNull();
+	});
+
+	it("shows groups even when no pages are listed", () => {
+		expect(links(render({ pages: [], groups: [sales] }))).toHaveLength(1);
+	});
+
+	it("a group title is text, not html", () => {
+		const [link] = links(render({ pages: [shared], groups: [{ ...sales, title: "<b>Sales</b>" }] }));
+		expect(link.textContent).toBe("<b>Sales</b>");
+		expect(link.querySelector("b")).toBeNull();
+	});
+});
+
 describe("fac_page_index", () => {
 	it("lists every page as a card, the user's own first", () => {
 		const root = render({ pages: [shared, personal] });
