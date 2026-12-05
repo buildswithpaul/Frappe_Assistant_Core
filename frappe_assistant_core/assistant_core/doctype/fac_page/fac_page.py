@@ -71,6 +71,11 @@ class FACPage(Document):
         self.validate_slug_unchanged(stored)
         self.validate_slug_free()
 
+    def on_trash(self):
+        # Runs before Frappe's link check, so a page in a group can still be deleted; the group
+        # simply loses that tab.
+        frappe.db.delete("FAC Page Group Page", {"page": self.name, "parenttype": "FAC Page Group"})
+
     def drop_audience_when_unshared(self, stored):
         # A personal page opens for its owner alone, whatever its roles or published flag say.
         # Left in place they would lock the owner out of their own page, and come back live if
