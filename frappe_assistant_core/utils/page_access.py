@@ -17,32 +17,47 @@
 
 A page's script reads data through Desk's ``frappe`` as each viewer, so a role without access to a
 doctype the script uses sees that part of the page empty. This reads the doctypes out of the script
-and checks each shared role against them, at the role level only: User Permissions and other
-record-level rules depend on the user, not the role. Calls it cannot read (a custom server method,
-a doctype built at runtime) are listed as unchecked, never guessed.
+and checks each shared role against them, at the role level only: User Permissions, ``if_owner``
+rows and other record-level rules depend on the user, not the role. Calls it cannot read (a custom
+server method, a doctype built at runtime) are listed as unchecked, never guessed.
 """
 
 import re
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 import frappe
 from frappe import _
-from frappe.permissions import ALL_USER_ROLE, GUEST_ROLE, SYSTEM_USER_ROLE, get_perms_for
+from frappe.permissions import ALL_USER_ROLE, GUEST_ROLE, SYSTEM_USER_ROLE
 
 # A page opens in Desk, so each viewer also holds the roles every desk user has.
 VIEWER_AUTOMATIC_ROLES = (ALL_USER_ROLE, GUEST_ROLE, SYSTEM_USER_ROLE)
+_PTYPES = ("select", "read", "write", "create", "delete")
 
 _QUOTED = r"""(?P<q>['"`])(?P<val>(?:(?!(?P=q))[^\\$]|\\.)+?)(?P=q)"""
-_DB_READS = r"get_list|get_all|get_value|get_doc|count|exists"
-_DB_READ = re.compile(rf"frappe\.db\.({_DB_READS})\(\s*{_QUOTED}")
-_DB_READ_ANY = re.compile(rf"frappe\.db\.({_DB_READS})\(\s*([^\s,)]+)")
+_LITERAL = re.compile(_QUOTED)
+_FIRST_TOKEN = re.compile(r"[^\s,)]*")
+# Desk's own frappe, not foo.frappe.
+_START = r"(?<![\w$.])"
+# Listing accepts select; reading a value or a document needs read.
+_DB_LIST_READS = ("get_list", "get_all", "count", "exists")
+_DB_FULL_READS = ("get_value", "get_doc", "get_single_value")
+_DB_READ = re.compile(rf"{_START}frappe\.db\.({'|'.join(_DB_LIST_READS + _DB_FULL_READS)})\(\s*")
 _DB_WRITES = {"set_value": "write", "delete_doc": "delete"}
-_DB_WRITE = re.compile(rf"frappe\.db\.(set_value|delete_doc)\(\s*{_QUOTED}")
-_DB_INSERT = re.compile(r"frappe\.db\.insert\(\s*\{")
-_CALL = re.compile(r"frappe\.x?call\(")
-_DOCTYPE_KEY = re.compile(rf"doctype\s*:\s*{_QUOTED}")
-_METHOD_KEY = re.compile(rf"method\s*:\s*{_QUOTED}")
-_FIRST_ARG = re.compile(rf"\s*{_QUOTED}")
+_DB_WRITE = re.compile(rf"{_START}frappe\.db\.(set_value|delete_doc)\(\s*")
+_DB_INSERT = re.compile(rf"{_START}frappe\.db\.insert\(\s*\{{")
+_CALL = re.compile(rf"{_START}frappe\.x?call\(\s*")
+_ANY_CALL = re.compile(rf"{_START}frappe\.(?:db\.\w+|x?call)\(")
+
+
+def _key(names: str) -> "re.Pattern[str]":
+    return re.compile(rf"(?<![\w$])['\"]?(?:{names})['\"]?\s*:\s*")
+
+
+_DOCTYPE_KEY = _key("doctype")
+_METHOD_KEY = _key("method")
+# The parent a child table is read through: frappe.db.get_list's and frappe.client's names for it.
+_DB_PARENT_KEY = _key("parent_doctype")
+_CLIENT_PARENT_KEY = _key("parent")
 # What each frappe.client method does to the doctype it is given.
 _CLIENT_PTYPES = {
     "get_list": "read",
@@ -56,48 +71,91 @@ _CLIENT_PTYPES = {
     "save": "write",
     "delete": "delete",
 }
-# How far past a call to look for its method and doctype: one call's argument object.
+_CLIENT_LIST_READS = ("get_list", "get_count")
+# The most a call's arguments are read for; they end sooner at the next frappe call.
 _WINDOW = 400
 
 
+def _args(script: str, start: int) -> str:
+    """The text of one call's arguments, from ``start`` up to the next frappe call."""
+    following = _ANY_CALL.search(script, start, start + _WINDOW)
+    return script[start : following.start() if following else start + _WINDOW]
+
+
+def _literal(text: str, pos: int = 0) -> Optional[str]:
+    match = _LITERAL.match(text, pos)
+    return match.group("val") if match else None
+
+
+def _key_value(key: "re.Pattern[str]", args: str) -> Tuple[bool, Optional[str]]:
+    """Whether ``args`` names ``key``, and its value when that is a plain string."""
+    match = key.search(args)
+    return (True, _literal(args, match.end())) if match else (False, None)
+
+
 def page_calls(script: str) -> Dict[str, Any]:
-    """The doctypes ``script`` reads and writes, and the calls it makes that cannot be read."""
+    """The doctypes ``script`` reads and writes, and the calls it makes that cannot be read.
+
+    ``full_reads`` are the doctypes read as a value or a document (``select`` is not enough);
+    ``parents`` maps a doctype to the parents it is read through (``None`` when not a string).
+    """
     script = script or ""
-    reads: Set[str] = {m.group("val") for m in _DB_READ.finditer(script)}
+    reads: Set[str] = set()
+    full_reads: Set[str] = set()
+    parents: Dict[str, Set[Optional[str]]] = {}
     writes: Dict[str, Set[str]] = {}
     unchecked: List[str] = []
 
-    for match in _DB_READ_ANY.finditer(script):
-        if match.group(2)[0] not in "'\"`" or not _DB_READ.match(script, match.start()):
-            unchecked.append(f"frappe.db.{match.group(1)}({match.group(2)}")
-    for match in _DB_WRITE.finditer(script):
-        writes.setdefault(match.group("val"), set()).add(_DB_WRITES[match.group(1)])
-    for match in _DB_INSERT.finditer(script):
-        doctype = _DOCTYPE_KEY.search(script, match.end(), match.end() + _WINDOW)
+    def read(doctype: str, full: bool, args: str, parent_key: "re.Pattern[str]") -> None:
+        reads.add(doctype)
+        if full:
+            full_reads.add(doctype)
+        named, parent = _key_value(parent_key, args)
+        if named:
+            parents.setdefault(doctype, set()).add(parent)
+
+    for match in _DB_READ.finditer(script):
+        args = _args(script, match.end())
+        doctype = _literal(args)
         if doctype:
-            writes.setdefault(doctype.group("val"), set()).add("create")
+            read(doctype, match.group(1) in _DB_FULL_READS, args, _DB_PARENT_KEY)
+        else:
+            unchecked.append(f"frappe.db.{match.group(1)}({_FIRST_TOKEN.match(args).group()}")
+    for match in _DB_WRITE.finditer(script):
+        args = _args(script, match.end())
+        doctype = _literal(args)
+        if doctype:
+            writes.setdefault(doctype, set()).add(_DB_WRITES[match.group(1)])
+        else:
+            unchecked.append(f"frappe.db.{match.group(1)}({_FIRST_TOKEN.match(args).group()}")
+    for match in _DB_INSERT.finditer(script):
+        doctype = _key_value(_DOCTYPE_KEY, _args(script, match.end()))[1]
+        if doctype:
+            writes.setdefault(doctype, set()).add("create")
         else:
             unchecked.append("frappe.db.insert")
     for match in _CALL.finditer(script):
-        window = script[match.end() : match.end() + _WINDOW]
-        method = _METHOD_KEY.search(window) or _FIRST_ARG.match(window)
-        if not method:
+        args = _args(script, match.end())
+        name = _literal(args) or _key_value(_METHOD_KEY, args)[1]
+        if not name:
             unchecked.append("frappe.call")
             continue
-        name = method.group("val")
-        ptype = (
-            _CLIENT_PTYPES.get(name.removeprefix("frappe.client."))
-            if name.startswith("frappe.client.")
-            else None
-        )
-        doctype = _DOCTYPE_KEY.search(window) if ptype else None
+        client = name.removeprefix("frappe.client.") if name.startswith("frappe.client.") else None
+        ptype = _CLIENT_PTYPES.get(client)
+        doctype = _key_value(_DOCTYPE_KEY, args)[1] if ptype else None
         if not doctype:
             unchecked.append(name)
         elif ptype == "read":
-            reads.add(doctype.group("val"))
+            read(doctype, client not in _CLIENT_LIST_READS, args, _CLIENT_PARENT_KEY)
         else:
-            writes.setdefault(doctype.group("val"), set()).add(ptype)
-    return {"reads": reads, "writes": writes, "unchecked": unchecked}
+            writes.setdefault(doctype, set()).add(ptype)
+    return {
+        "reads": reads,
+        "full_reads": full_reads,
+        "parents": parents,
+        "writes": writes,
+        "unchecked": unchecked,
+    }
 
 
 def access_gaps(script: str, roles: List[str]) -> Dict[str, Any]:
@@ -106,39 +164,67 @@ def access_gaps(script: str, roles: List[str]) -> Dict[str, Any]:
     needs: Dict[str, Set[str]] = {doctype: {"read"} for doctype in calls["reads"]}
     for doctype, ptypes in calls["writes"].items():
         needs.setdefault(doctype, set()).update(ptypes)
+    full_reads: Set[str] = set(calls["full_reads"])
 
     everyone: List[Dict[str, str]] = []
-    by_role: List[Dict[str, str]] = []
+    unchecked: List[str] = list(calls["unchecked"])
+    checked: Dict[str, Set[str]] = {}
     for doctype in sorted(needs):
         if not frappe.db.exists("DocType", doctype):
             everyone.append({"doctype": doctype, "reason": "missing"})
-            continue
-        if frappe.get_meta(doctype).istable:
-            # Desk refuses a child table's list unless it is read through its parent.
-            if "read" in needs[doctype]:
+        elif not frappe.get_meta(doctype).istable:
+            checked.setdefault(doctype, set()).update(needs[doctype])
+        elif "read" in needs[doctype]:
+            # Desk refuses a child table's rows unless they are read through their parent, and
+            # then checks the parent.
+            through = calls["parents"].get(doctype)
+            if not through:
                 everyone.append({"doctype": doctype, "reason": "child_table"})
-            continue
+            for parent in sorted(through or (), key=str):
+                if parent and frappe.db.exists("DocType", parent):
+                    checked.setdefault(parent, set()).add("read")
+                    if doctype in full_reads:
+                        full_reads.add(parent)
+                else:
+                    unchecked.append(f"{doctype} ({parent or '?'})")
+
+    by_role: List[Dict[str, str]] = []
+    for doctype in sorted(checked):
         for role in roles:
             held = _role_ptypes(doctype, role)
-            for ptype in sorted(needs[doctype] - held):
+            if "select" in held and doctype not in full_reads:
+                held.add("read")
+            for ptype in sorted(checked[doctype] - held):
                 by_role.append({"role": role, "doctype": doctype, "ptype": ptype})
-    return {"everyone": everyone, "by_role": by_role, "unchecked": calls["unchecked"]}
+    return {"everyone": everyone, "by_role": by_role, "unchecked": unchecked}
 
 
 def _role_ptypes(doctype: str, role: str) -> Set[str]:
     """The ptypes a viewer holding ``role`` has on ``doctype`` at level 0, as Desk resolves them."""
-    roles = [role, *VIEWER_AUTOMATIC_ROLES]
     # A doctype with any Custom DocPerm uses those rows instead of its DocPerm, as Frappe does.
     custom = frappe.db.exists("Custom DocPerm", {"parent": doctype})
-    perms = get_perms_for(roles, "Custom DocPerm" if custom else "DocPerm", filters={"parent": doctype})
-    return {ptype for ptype in ("read", "write", "create", "delete") if any(p.get(ptype) for p in perms)}
+    perms = frappe.get_all(
+        "Custom DocPerm" if custom else "DocPerm",
+        filters={
+            "parent": doctype,
+            "permlevel": 0,
+            "role": ["in", [role, *VIEWER_AUTOMATIC_ROLES]],
+        },
+        fields=list(_PTYPES),
+    )
+    return {ptype for ptype in _PTYPES if any(p.get(ptype) for p in perms)}
 
 
 def page_access_gaps(doc: Any) -> Optional[Dict[str, Any]]:
     """The gaps of a FAC Page that is live for its roles; ``None`` for a draft or a personal page."""
     if doc.visibility != "Shared" or not doc.published:
         return None
-    return access_gaps(doc.script, [row.role for row in doc.get("roles") or []])
+    try:
+        return access_gaps(doc.script, [row.role for row in doc.get("roles") or []])
+    except Exception:
+        # Advisory only: a failed check must never stop the page from opening or publishing.
+        frappe.logger("frappe_assistant_core").exception("FAC Page access check failed: %s", doc.name)
+        return None
 
 
 _PTYPE_SENTENCES = {
