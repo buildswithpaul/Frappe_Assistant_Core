@@ -658,7 +658,7 @@
     "skill_id": "fac-page",
     "fac_cloud_only": true,
     "title": "Building a FAC Page",
-    "description": "Use when asked for a full screen of its own, such as a planner, board or tracker, that a Workspace's cards, shortcuts and charts can't give.",
+    "description": "Use when asked for a full screen of its own, such as a planner, board or tracker, that a Workspace's cards, shortcuts and charts can't give, or to put several shared pages together as one app with tabs (a FAC Page Group, not a Workspace).",
     "skill_type": "Workflow",
     "status": "Published",
     "visibility": "Public",
