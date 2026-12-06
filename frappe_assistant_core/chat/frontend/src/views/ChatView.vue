@@ -339,6 +339,7 @@ import { resolveReadWidth } from "@/utils/chatWidth";
 import LedgerIndex from "@/components/chat/index/LedgerIndex.vue";
 import { useLedgerIndex } from "@/composables/useLedgerIndex";
 import { loadPins, togglePin } from "@/utils/indexPins.js";
+import { messageContext } from "@/utils/messageContext.js";
 
 useRobotMoodWiring();
 useComposerFocus();
@@ -768,7 +769,8 @@ async function handleSendMessage({ message, files = [] }) {
 	// Abandoning a card means "send this now" — isStreaming can still read true
 	// at this point (see chatStore.sendMessage), so route the same signal that
 	// picked this branch straight through rather than letting it get queued.
-	await chatStore.sendMessage(message, uploaded, currentContext.value, modelId, null, {
+	const context = messageContext(openPageName.value, currentContext.value);
+	await chatStore.sendMessage(message, uploaded, context, modelId, null, {
 		skipQueue: route === "abort-then-send",
 	});
 }
