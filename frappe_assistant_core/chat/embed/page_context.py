@@ -106,12 +106,13 @@ def render_page_context(raw) -> str:
 def storable_context(context):
     """What FAC Chat Message can store for this context.
 
-    A widget page becomes a "Page" record; its Context Type Select has no
-    "app_page". Any other context is passed through unchanged.
+    A widget page, or a FAC Page beside the chat that the user can open, becomes a
+    "Page" record; its Context Type Select has neither "app_page" nor "fac_page".
+    Any other context is passed through unchanged.
     """
-    name = _fac_page_name(context)
-    if name:
-        if not can_open_page(name, frappe.session.user):
+    if isinstance(context, dict) and context.get("type") == "fac_page":
+        name = _fac_page_name(context)
+        if not name or not can_open_page(name, frappe.session.user):
             return None
         return {"type": "Page", "url": f"/app/fac-pages/{name}", "doctype": FAC_PAGE, "name": name}
     if not isinstance(context, dict) or context.get("type") != "app_page":
