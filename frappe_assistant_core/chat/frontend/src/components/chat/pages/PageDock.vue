@@ -65,10 +65,11 @@ watch(openName, (name) => {
 });
 
 // A page belongs to the conversation that made it; another conversation starts without one.
+// A new chat getting its first id on its first send is the same conversation.
 watch(
 	() => props.sessionId,
 	(id, previous) => {
-		if (id !== previous) close();
+		if (previous && id !== previous) close();
 	},
 );
 

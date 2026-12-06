@@ -52,6 +52,15 @@ describe("PageDock", () => {
 		expect(usePagePanel().openName.value).toBe(null);
 	});
 
+	it("keeps the page open when a new chat's first message creates its conversation", async () => {
+		// Ask FACO opens /copilot/chat?page=… on a new chat: no conversation until the first send.
+		const w = mountDock({ sessionId: null });
+		usePagePanel().open("sales-a1b2c3");
+		await nextTick();
+		await w.setProps({ sessionId: "s1" });
+		expect(w.find(".page-dock").exists()).toBe(true);
+	});
+
 	it("closes the dock when the panel asks", async () => {
 		const w = mountDock();
 		usePagePanel().open("sales-a1b2c3");
