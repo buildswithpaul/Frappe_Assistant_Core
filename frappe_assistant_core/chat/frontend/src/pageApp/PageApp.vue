@@ -1,6 +1,12 @@
 <template>
 	<main class="page-app">
-		<PageAppHeader :title="title" @refresh="pageRef?.reload()" @present="present">
+		<PageAppHeader
+			:title="title"
+			:can-ask="canAsk"
+			@refresh="pageRef?.reload()"
+			@present="present"
+			@ask="ask"
+		>
 			<PageAppTabs v-if="pages.length > 1" :pages="pages" :active="active" @select="select" />
 		</PageAppHeader>
 		<!-- Present's controls belong here, not to one page, so full screen and the keys outlast a tab change. -->
@@ -22,6 +28,7 @@ import { computed, nextTick, onBeforeUnmount, ref } from "vue";
 
 import { isNarrow } from "@/composables/usePagePanel";
 import { groupDeck } from "@/utils/groupDeck";
+import { __ } from "@/utils/i18n";
 import { mountPresentControls } from "@/utils/pagePresent";
 
 import PageAppHeader from "./PageAppHeader.vue";
@@ -57,6 +64,17 @@ function fromHash() {
 const active = ref(fromHash());
 const current = computed(() => pages[active.value]);
 const title = computed(() => (isGroup ? props.boot.title : pageTitle.value || props.boot.name));
+
+// boot.can_chat: the viewer may use FAC Chat (renderer.py _group_shell). A single page's app asks from Desk.
+const canAsk = isGroup && Boolean(props.boot.can_chat);
+
+// The same prompt as a page's Ask FACO in Desk; the chat opens the page beside it.
+function ask() {
+	const { name, title: tabTitle } = current.value;
+	const prompt = `${__("About the page “{0}” ({1}):", [tabTitle, name])} `;
+	const url = `/copilot/chat?prompt=${encodeURIComponent(prompt)}&page=${encodeURIComponent(name)}`;
+	window.open(url, "_blank", "noopener");
+}
 
 // A tab picked by hand is a history entry; one Present moves to replaces it, so back leaves the
 // presentation rather than stepping through its pages.

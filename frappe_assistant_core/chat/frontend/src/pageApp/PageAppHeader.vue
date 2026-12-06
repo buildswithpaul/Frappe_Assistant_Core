@@ -5,6 +5,19 @@
 			<div class="page-app-actions">
 				<PageAppInstall />
 				<button
+					v-if="canAsk"
+					type="button"
+					class="page-app-icon"
+					data-test="page-app-ask"
+					:aria-label="__('Ask FACO')"
+					:title="__('Ask FACO')"
+					@click="emit('ask')"
+				>
+					<svg viewBox="0 0 24 24" aria-hidden="true">
+						<path d="M21 12a8 8 0 01-11.6 7.1L4 20l1-4.6A8 8 0 1121 12z" />
+					</svg>
+				</button>
+				<button
 					type="button"
 					class="page-app-icon"
 					data-test="page-app-present"
@@ -39,8 +52,8 @@ import { __ } from "@/utils/i18n";
 
 import PageAppInstall from "./PageAppInstall.vue";
 
-defineProps({ title: { type: String, default: "" } });
-const emit = defineEmits(["refresh", "present"]);
+defineProps({ title: { type: String, default: "" }, canAsk: { type: Boolean, default: false } });
+const emit = defineEmits(["refresh", "present", "ask"]);
 </script>
 
 <style scoped>

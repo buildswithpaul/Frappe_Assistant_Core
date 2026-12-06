@@ -23,6 +23,7 @@ from frappe.website.page_renderers.base_renderer import BaseRenderer
 from werkzeug.utils import redirect
 from werkzeug.wrappers import Response
 
+from frappe_assistant_core.chat.api.settings import can_use_faco
 from frappe_assistant_core.chat.page_app.access import (
     group_key,
     group_key_matches,
@@ -129,6 +130,7 @@ def _group_shell(name: str, user: str, pages: list[dict]) -> Response:
         "user": user,
         "theme": _viewer_theme(user),
         "pages": pages,
+        "can_chat": _can_chat(),
     }
     return _render("group", name, group_key(name), title, boot)
 
@@ -151,6 +153,14 @@ def _render(kind: str, name: str, key: str, title: str, boot: dict) -> Response:
         },
     )
     return Response(html, mimetype="text/html", headers={**_SPA_HEADERS, "Cache-Control": "no-store"})
+
+
+def _can_chat() -> bool:
+    """Whether the viewer may use FAC Chat, so the group app offers Ask FACO; never raises."""
+    try:
+        return bool(can_use_faco().get("can_use"))
+    except Exception:
+        return False
 
 
 def _viewer_theme(user: str) -> str:
