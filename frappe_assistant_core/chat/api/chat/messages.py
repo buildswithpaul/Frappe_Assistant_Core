@@ -23,7 +23,7 @@ from frappe_assistant_core.chat.doctype.fac_chat_project.fac_chat_project import
     FACChatProject,
     project_addendum,
 )
-from frappe_assistant_core.chat.embed.page_context import render_page_context, storable_context
+from frappe_assistant_core.chat.embed.page_context import FAC_PAGE, render_page_context, storable_context
 
 from .._rate_limits import (
     rate_limit,
@@ -881,9 +881,11 @@ def _has_answer(row) -> bool:
 
 
 def _stored_page_addendum(row) -> str:
-    """The prompt line for the widget page the message was sent from, or ""."""
+    """The prompt section for the page the message was sent from, or ""."""
     if row.context_type != "Page" or not row.context_url:
         return ""
+    if row.context_doctype == FAC_PAGE:
+        return render_page_context({"type": "fac_page", "name": row.context_name})
     return render_page_context({"type": "app_page", "path": row.context_url})
 
 

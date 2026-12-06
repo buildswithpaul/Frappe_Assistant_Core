@@ -30,7 +30,11 @@ from urllib.parse import unquote
 
 import frappe
 
+from frappe_assistant_core.api.fac_page import can_open_page
 from frappe_assistant_core.chat.embed.apps import discover_spa_apps
+from frappe_assistant_core.chat.embed.fac_page_context import fac_page_section
+
+FAC_PAGE = "FAC Page"
 
 # Per app, the paths (after the app's route) that show one document.
 PAGE_DOCUMENTS = {
@@ -78,7 +82,11 @@ def how_to_read(doctype: str, name: str) -> str:
 
 
 def render_page_context(raw) -> str:
-    """The prompt section for a widget message's page, or "". Never raises."""
+    """The prompt section for a widget message's page or the FAC Page beside the chat, or "". Never raises."""
+    name = _fac_page_name(raw)
+    if name:
+        body = fac_page_section(name, frappe.session.user)
+        return "\n\n## Page Context\n\n" + body if body else ""
     try:
         page = _resolve(raw)
     except Exception:
@@ -101,6 +109,11 @@ def storable_context(context):
     A widget page becomes a "Page" record; its Context Type Select has no
     "app_page". Any other context is passed through unchanged.
     """
+    name = _fac_page_name(context)
+    if name:
+        if not can_open_page(name, frappe.session.user):
+            return None
+        return {"type": "Page", "url": f"/app/fac-pages/{name}", "doctype": FAC_PAGE, "name": name}
     if not isinstance(context, dict) or context.get("type") != "app_page":
         return context or None
     try:
@@ -110,6 +123,18 @@ def storable_context(context):
     if not page:
         return None
     return {"type": "Page", "url": page["path"], "doctype": page["doctype"], "name": page["name"]}
+
+
+def _fac_page_name(raw) -> str | None:
+    """The page name of a ``{"type": "fac_page", "name"}`` context, or None for any other context."""
+    try:
+        data = json.loads(raw) if isinstance(raw, str) else raw
+    except ValueError:
+        return None
+    if not isinstance(data, dict) or data.get("type") != "fac_page":
+        return None
+    name = data.get("name")
+    return name if isinstance(name, str) and SAFE_NAME.fullmatch(name) else None
 
 
 def _resolve(raw) -> dict | None:
