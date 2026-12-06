@@ -147,3 +147,33 @@ describe("PageApp as a group", () => {
 		vi.unstubAllGlobals();
 	});
 });
+
+describe("Ask FACO in a group app", () => {
+	const ask = (w) => w.find("[data-test=page-app-ask]");
+
+	it("opens the chat about the tab on screen for a viewer who can chat", async () => {
+		const open = vi.spyOn(window, "open").mockImplementation(() => null);
+		const w = await mountApp({ ...GROUP, can_chat: true });
+		await tabs(w)[1].trigger("click");
+		await flushPromises();
+		await ask(w).trigger("click");
+		expect(open).toHaveBeenCalledTimes(1);
+		const [url, target, features] = open.mock.calls[0];
+		expect([target, features]).toEqual(["_blank", "noopener"]);
+		const parsed = new URL(url, window.location.origin);
+		expect(parsed.pathname).toBe("/copilot/chat");
+		expect(parsed.searchParams.get("prompt")).toBe("About the page “Customers” (customers): ");
+		expect(parsed.searchParams.get("page")).toBe("customers");
+		open.mockRestore();
+	});
+
+	it("shows no button to a viewer who cannot chat", async () => {
+		const w = await mountApp({ ...GROUP, can_chat: false });
+		expect(ask(w).exists()).toBe(false);
+	});
+
+	it("shows no button in a single page's app", async () => {
+		const w = await mountApp({ kind: "page", name: "pipeline", user: GROUP.user, theme: "light", can_chat: true });
+		expect(ask(w).exists()).toBe(false);
+	});
+});

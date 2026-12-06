@@ -7,6 +7,7 @@
 import hashlib
 import hmac
 import json
+from unittest.mock import patch
 
 import frappe
 from frappe.utils import set_request
@@ -192,6 +193,35 @@ class TestGroupAppRenderer(PageAppTestCase):
         self.assertEqual((icon.status_code, icon.headers["Content-Type"]), (200, "image/png"))
         wrong = self.fetch(keyed_path(group, page_key(group), "manifest.webmanifest", "group"), "Guest")
         self.assertEqual(wrong.status_code, 404)
+
+    def test_a_viewer_without_a_seat_gets_no_ask_button(self):
+        # Production: an ordinary Desk user is not seated in FAC Chat until an admin seats them.
+        seller, _mine, _secret, group = self.seller_and_group()
+        self.assertIs(
+            _boot(self.fetch(app_path(group, "group"), seller).get_data(as_text=True))["can_chat"], False
+        )
+
+    def test_a_viewer_who_can_chat_gets_the_ask_button(self):
+        seller, _mine, _secret, group = self.seller_and_group()
+        # Seating needs a registered AR tenant, which a test site lacks; can_use is what seating sets.
+        with patch(
+            "frappe_assistant_core.chat.page_app.renderer.can_use_faco",
+            autospec=True,
+            return_value={"can_use": True},
+        ):
+            body = self.fetch(app_path(group, "group"), seller).get_data(as_text=True)
+        self.assertIs(_boot(body)["can_chat"], True)
+
+    def test_a_failing_chat_check_hides_the_button(self):
+        seller, _mine, _secret, group = self.seller_and_group()
+        with patch(
+            "frappe_assistant_core.chat.page_app.renderer.can_use_faco",
+            autospec=True,
+            side_effect=RuntimeError,
+        ):
+            response = self.fetch(app_path(group, "group"), seller)
+        self.assertEqual(response.status_code, 200)
+        self.assertIs(_boot(response.get_data(as_text=True))["can_chat"], False)
 
     def test_page_boot_says_kind_page(self):
         seller, mine, _secret, _group_name = self.seller_and_group()
