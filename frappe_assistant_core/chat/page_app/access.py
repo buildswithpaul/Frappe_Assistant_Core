@@ -18,7 +18,7 @@ import frappe
 from frappe.utils.password import get_encryption_key
 
 from frappe_assistant_core.api.fac_page import can_open_page
-from frappe_assistant_core.assistant_core.doctype.fac_page.fac_page import SHARED
+from frappe_assistant_core.assistant_core.doctype.fac_page.fac_page import SHARED, SYSTEM_MANAGER
 
 KEY_LENGTH = 24
 
@@ -48,7 +48,9 @@ def group_pages(name: str, user: str) -> list[dict]:
     """The pages of group ``name`` that ``user`` may open, in tab order: ``[{"name", "title"}]``.
 
     A page made personal again keeps its name and its row, and installable() would still pass it
-    for its owner, so a page counts only while it is shared and published.
+    for its owner, so a page counts only while it is shared and published. For such a page,
+    installable() comes down to a Desk user holding System Manager or one of the page's roles,
+    which is checked here for all the pages at once.
     """
     rows = frappe.get_all(
         "FAC Page Group Page",
@@ -56,21 +58,32 @@ def group_pages(name: str, user: str) -> list[dict]:
         pluck="page",
         order_by="idx asc",
     )
-    if not rows:
+    if not rows or user == "Guest" or frappe.db.get_value("User", user, "user_type") != "System User":
         return []
-    pages = {
-        page.name: page
-        for page in frappe.get_all(
+    titles = dict(
+        frappe.get_all(
             "FAC Page",
             filters={"name": ["in", rows], "visibility": SHARED, "published": 1},
             fields=["name", "title"],
+            as_list=True,
         )
-    }
-    return [
-        {"name": page, "title": pages[page].title}
-        for page in rows
-        if page in pages and installable(page, user)
-    ]
+    )
+    if not titles:
+        return []
+    user_roles = set(frappe.get_roles(user))
+    if SYSTEM_MANAGER in user_roles:
+        allowed = set(titles)
+    else:
+        allowed = {
+            row.parent
+            for row in frappe.get_all(
+                "FAC Page Role",
+                filters={"parenttype": "FAC Page", "parent": ["in", list(titles)]},
+                fields=["parent", "role"],
+            )
+            if row.role in user_roles
+        }
+    return [{"name": page, "title": titles[page]} for page in rows if page in allowed]
 
 
 def group_key(name: str) -> str | None:

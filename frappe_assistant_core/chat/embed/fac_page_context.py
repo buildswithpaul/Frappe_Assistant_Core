@@ -31,30 +31,26 @@ def fac_page_section(name: str, user: str) -> str:
 def _section(name: str, user: str) -> str:
     if not isinstance(name, str) or not name or not can_open_page(name, user):
         return ""
-    title = frappe.db.get_value("FAC Page", name, "title")
+    title = _one_line(frappe.db.get_value("FAC Page", name, "title"))
     lines = [f'The user has the FAC Page "{title}" ({name}) open beside the chat.']
     groups = _groups_with_siblings(name, user)
-    details = _page_details([page["name"] for _, siblings in groups for page in siblings])
-    listed = {name}
-    hidden = 0
+    # Each page once, under the first group that has it; only the first MAX_SIBLINGS are shown.
+    order = list(dict.fromkeys(page["name"] for _, siblings in groups for page in siblings))
+    shown = set(order[:MAX_SIBLINGS])
+    details = _page_details(list(shown))
+    listed = set()
     for group, siblings in groups:
-        new = [page for page in siblings if page["name"] not in listed]
-        if not new:
-            lines.append(
-                f'It is also a tab of the page group "{group.title}" ({group.name}), '
-                "whose other pages are listed above."
-            )
-            continue
-        lines.append(f'It is a tab of the page group "{group.title}" ({group.name}), with these other pages:')
-        for page in new:
-            listed.add(page["name"])
-            if len(listed) - 1 > MAX_SIBLINGS:
-                hidden += 1
-                continue
-            lines.append(_page_line(page, details.get(page["name"])))
-    if hidden:
-        lines.append(f"- and {hidden} more.")
-    if len(listed) > 1:
+        group_label = f'the page group "{_one_line(group.title)}" ({group.name})'
+        new = [page for page in siblings if page["name"] in shown and page["name"] not in listed]
+        if new:
+            lines.append(f"It is a tab of {group_label}, with these other pages:")
+            lines.extend(_page_line(page, details.get(page["name"])) for page in new)
+            listed.update(page["name"] for page in new)
+        elif all(page["name"] in listed for page in siblings):
+            lines.append(f"It is also a tab of {group_label}, whose other pages are listed above.")
+    if len(order) > len(shown):
+        lines.append(f"- and {len(order) - len(shown)} more pages.")
+    if order:
         lines.append(
             "When the question may involve what another page tracks, read those doctypes with "
             "the read tools before answering."
@@ -98,9 +94,14 @@ def _page_details(names: list[str]) -> dict:
     }
 
 
+def _one_line(text) -> str:
+    """User-written text on one line, so a title or description cannot start a prompt line of its own."""
+    return " ".join((text or "").split())
+
+
 def _page_line(page: dict, detail) -> str:
-    line = f'- "{page["title"]}" ({page["name"]})'
-    description = " ".join((detail.description or "").split()).rstrip(".") if detail else ""
+    line = f'- "{_one_line(page["title"])}" ({page["name"]})'
+    description = _one_line(detail.description).rstrip(".") if detail else ""
     if description:
         line += f": {description}"
     reads = sorted(page_calls(detail.script)["reads"])[:MAX_READS] if detail else []
