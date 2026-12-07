@@ -501,9 +501,14 @@ class TestSystemSkillManifest(BaseAssistantTest):
 
     def test_a_page_is_checked_in_the_chat_app_with_the_screenshot_alone(self):
         # #34515: the Desk-only steps came first, so FACO in the chat app reached for tools it can't run there.
-        step = self._read_skill("fac_page.md").split("4. **Check it**")[1].split("\n5. ")[0]
+        step = self._read_skill("fac_page.md").split("Once it is published, look at it.")[1].split("\n5. ")[0]
         self.assertIn("work only in the Desk widget", step)
         self.assertLess(step.index("`page_errors`"), step.index("`browser_navigate_to`"))
+
+    def test_a_page_is_tested_as_each_role_before_the_go_live_card(self):
+        text = self._read_skill("fac_page.md")
+        self.assertLess(text.index("`test_page_as`"), text.index("4. **Publish with one card.**"))
+        self.assertIn("sent no request and changed nothing on screen", text)
 
     def test_retired_export_template_is_removed(self):
         self.assertNotIn(
