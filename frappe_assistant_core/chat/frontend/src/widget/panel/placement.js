@@ -4,18 +4,31 @@ const SPACING = 16;
 const TIGHT = 10;
 const MARGIN = 20;
 export const COMPACT_BREAKPOINT = 1024;
-// At phone width panel.css takes the whole screen; no inline placement may override it.
-export const FULLSCREEN_BREAKPOINT = 480;
+export const PHONE_BREAKPOINT = 480;
+// dvh is the visible height, so the composer clears Safari's toolbar; the strip above stays Desk.
+const PHONE_SHEET_HEIGHT = "85dvh";
+
+export const isPhoneWidth = (width) => width <= PHONE_BREAKPOINT;
 
 /**
  * Where the panel sits relative to the launcher button. Same rules as the old
  * widget's position_chat_window: above the button when it fits, else below,
  * else pinned to the top; aligned to the button's edge, else centred. Under
  * 1024px (phone/tablet Desk) it is a bottom sheet above the launcher instead, and
- * at phone width panel.css makes it full screen.
+ * at phone width a sheet from the bottom edge, with the top of Desk still in view.
  */
 export function computePlacement({ btnRect, width, height }) {
-	if (width <= FULLSCREEN_BREAKPOINT) return {};
+	if (isPhoneWidth(width)) {
+		return {
+			left: "0px",
+			right: "0px",
+			top: "auto",
+			bottom: "0px",
+			width: "auto",
+			height: PHONE_SHEET_HEIGHT,
+			maxHeight: PHONE_SHEET_HEIGHT,
+		};
+	}
 	if (width < COMPACT_BREAKPOINT) {
 		return {
 			left: "8px",

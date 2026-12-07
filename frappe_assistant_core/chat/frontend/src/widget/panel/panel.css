@@ -19,10 +19,6 @@
 	display: none;
 }
 
-@media (max-width: 480px) {
-	:host { right: 0; bottom: 0; width: 100vw; height: 100vh; max-height: none; }
-}
-
 .fac-panel-root { height: 100%; }
 
 /* The only Tailwind sizes shared components use (icons); the build guard

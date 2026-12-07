@@ -858,6 +858,51 @@ describe("panel bootstrap", () => {
 		expect(w.findComponent(WidgetPanel).exists()).toBe(false);
 	});
 
+	describe("phone backdrop", () => {
+		const openAt = async (width) => {
+			window.innerWidth = width;
+			window.innerHeight = 844;
+			const panel = await mountPanel({ css: [] });
+			onTestFinished(() => panel.destroy());
+			panel.open();
+			return { panel, backdrop: document.getElementById("fac-widget-backdrop") };
+		};
+
+		it("dims Desk above the sheet while the panel is open at phone width", async () => {
+			const { panel, backdrop } = await openAt(390);
+			expect(backdrop.hidden).toBe(false);
+			panel.close();
+			expect(backdrop.hidden).toBe(true);
+		});
+
+		it("asks the launcher to close when the dimmed strip is tapped", async () => {
+			const { backdrop } = await openAt(390);
+			const close = vi.fn();
+			onTestFinished(bridge.on("close", close));
+			backdrop.click();
+			expect(close).toHaveBeenCalledTimes(1);
+		});
+
+		it("never dims Desk on a wider screen", async () => {
+			const { backdrop } = await openAt(1280);
+			expect(backdrop.hidden).toBe(true);
+		});
+
+		it("follows a rotation while open: landscape leaves Desk undimmed", async () => {
+			const { backdrop } = await openAt(390);
+			window.innerWidth = 844;
+			window.dispatchEvent(new Event("resize"));
+			expect(backdrop.hidden).toBe(true);
+		});
+
+		it("is removed with the panel", async () => {
+			const { panel, backdrop } = await openAt(390);
+			expect(backdrop).not.toBeNull();
+			panel.destroy();
+			expect(document.getElementById("fac-widget-backdrop")).toBeNull();
+		});
+	});
+
 	it("gives frappe-ui's overlays a .fac-fui target inside the panel's shadow root", async () => {
 		const panel = await mountPanel({ css: [] });
 		onTestFinished(() => panel.destroy());
@@ -981,8 +1026,20 @@ describe("placement", () => {
 		launcher.remove();
 	});
 
-	it("leaves a phone-width screen to the full-screen stylesheet rule", () => {
-		expect(computePlacement({ btnRect: btn({ left: 300, right: 356, top: 700, bottom: 756 }), width: 400, height: 800 })).toEqual({});
+	it("is a sheet from the bottom edge at phone width, leaving the top of Desk in view", () => {
+		const css = computePlacement({ btnRect: btn({ left: 300, right: 356, top: 700, bottom: 756 }), width: 390, height: 844 });
+		expect(css).toMatchObject({ left: "0px", right: "0px", top: "auto", bottom: "0px", width: "auto" });
+		expect(css.height).toBe("85dvh");
+		expect(css.maxHeight).toBe("85dvh");
+	});
+
+	it("sizes the phone sheet inline, so no stylesheet rule can turn it back into full screen", () => {
+		window.innerWidth = 390;
+		window.innerHeight = 844;
+		const host = document.createElement("div");
+		placePanel(host, btn({ left: 300, right: 356, top: 700, bottom: 756 }));
+		expect(host.style.height).toBe("85dvh");
+		expect(host.style.top).toBe("auto");
 	});
 
 	it("becomes a bottom sheet under 1024px, whatever the saved launcher position", () => {
