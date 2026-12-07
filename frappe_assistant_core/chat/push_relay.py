@@ -26,21 +26,34 @@ import json
 from collections import Counter
 
 import frappe
+from assistant_runtime_sdk import (
+    ARAPIError,
+    ARAuthenticationError,
+    ARConnectionError,
+    ARRateLimitError,
+    ARTimeoutError,
+)
 from frappe.utils import nowdate
 
-from frappe_assistant_core.chat import push_alerts
+from frappe_assistant_core.chat import ar_breaker, push_alerts
 from frappe_assistant_core.chat.gate import is_chat_enabled
 
 ADMINS_CACHE_KEY = "fac_push_admins"
 RESULTS_KEY = "fac_push_results"
 REPORTED_USERS_KEY = "fac_push_reported_users"
 CAP_KEY = "fac_push_capped:{user}:{day}"
+LOGGED_KEY = "fac_push_logged:{kind}"
+LOGGER_NAME = "fac_push"
 
 POLL_TIMEOUT_SECONDS = 15
 CAP_SECONDS = 2 * 24 * 3600
+LOG_ONCE_SECONDS = 24 * 3600
 PREFERENCES_DOCTYPE = "FAC Chat User Preferences"
 DEFAULT_SWITCHES = {"push_billing": 1, "push_news": 0}
 CAPPED_CATEGORIES = (push_alerts.NEWS, push_alerts.OFFERS)
+CATEGORIES = (push_alerts.BILLING, *CAPPED_CATEGORIES)
+# AR not answering is routine (no endpoint yet, an outage, a suspended tenant), not a site error.
+AR_UNAVAILABLE = (ARAPIError, ARAuthenticationError, ARConnectionError, ARRateLimitError, ARTimeoutError)
 
 
 def is_cloud_admin(user: str | None = None) -> bool:
@@ -54,8 +67,12 @@ def is_cloud_admin(user: str | None = None) -> bool:
 def poll_pending_push() -> None:
     """Scheduler job: report to FAC Cloud, collect what it has queued, queue each to send."""
     try:
-        if _can_poll():
+        if _can_poll() and not ar_breaker.is_open():
             _poll()
+    except ar_breaker.BreakerOpen:
+        pass
+    except AR_UNAVAILABLE as e:
+        _log_once(f"poll:{type(e).__name__}:{getattr(e, 'status_code', None)}", f"FAC Cloud push poll: {e}")
     except Exception:
         frappe.log_error(title="FAC Cloud push poll failed", message=frappe.get_traceback())
 
@@ -64,8 +81,22 @@ def _can_poll() -> bool:
     return bool(
         is_chat_enabled()
         and frappe.db.get_single_value("FAC Chat Settings", "registration_status") == "Registered"
-        and frappe.get_all(push_alerts.SUBSCRIPTION_DOCTYPE, limit=1, pluck="name")
+        and (frappe.get_all(push_alerts.SUBSCRIPTION_DOCTYPE, limit=1, pluck="name") or _has_unreported())
     )
+
+
+def _has_unreported() -> bool:
+    """Whether FAC Cloud still has to hear of lost devices or of finished sends."""
+    reported = _devices_of(frappe.cache.get_value(REPORTED_USERS_KEY) or {})
+    return bool(reported or frappe.cache.lrange(RESULTS_KEY, 0, 0))
+
+
+def _log_once(kind: str, message: str) -> None:
+    """Write to the fac_push log at most once a day per kind."""
+    key = frappe.cache.make_key(LOGGED_KEY.format(kind=kind))
+    # Raw set: set-if-absent has to be atomic, which set_value cannot express. make_key keeps it per site.
+    if frappe.cache.set(key, 1, nx=True, ex=LOG_ONCE_SECONDS):  # nosemgrep
+        frappe.logger(LOGGER_NAME).warning(message)
 
 
 def _poll() -> None:
@@ -83,7 +114,7 @@ def _poll() -> None:
     if deliveries:
         report["deliveries"] = deliveries
 
-    reply = client.pending_push(report=report or None, timeout=POLL_TIMEOUT_SECONDS)
+    reply = ar_breaker.call(lambda: client.pending_push(report=report or None, timeout=POLL_TIMEOUT_SECONDS))
 
     # Only what was read goes: a send job may have appended since, and that is for the next poll.
     frappe.cache.ltrim(RESULTS_KEY, len(sent_results), -1)
@@ -97,14 +128,21 @@ def _handle_reply(reply: dict) -> None:
     if isinstance(admins, list):
         frappe.cache.set_value(ADMINS_CACHE_KEY, admins)
     for notification in reply.get("notifications") or []:
-        if isinstance(notification, dict) and notification.get("id"):
-            frappe.enqueue(
-                "frappe_assistant_core.chat.push_relay.send_cloud_notification",
-                queue="short",
-                job_id=f"fac_cloud_push:{notification['id']}",
-                deduplicate=True,
-                item=notification,
+        if not isinstance(notification, dict) or not notification.get("id"):
+            continue
+        if notification.get("category") not in CATEGORIES:
+            _log_once(
+                f"category:{notification.get('category')}",
+                f"FAC Cloud push: skipped notification {notification['id']} with unknown category",
             )
+            continue
+        frappe.enqueue(
+            "frappe_assistant_core.chat.push_relay.send_cloud_notification",
+            queue="default",
+            job_id=f"fac_cloud_push:{notification['id']}",
+            deduplicate=True,
+            item=notification,
+        )
 
 
 def _decode(raw_results: list) -> list[dict]:

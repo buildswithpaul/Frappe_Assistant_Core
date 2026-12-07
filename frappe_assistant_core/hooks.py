@@ -547,8 +547,14 @@ scheduler_events["cron"].update(
 scheduler_events["cron"].setdefault("*/5 * * * *", []).append(
     "frappe_assistant_core.chat.push_relay.poll_pending_push"
 )
-# Frappe keeps these through bench clear-cache: results not yet reported are otherwise lost.
-persistent_cache_keys = ["fac_push_results", "fac_push_reported_users"]
+# Frappe keeps keys starting with these through bench clear-cache. Without them a deploy loses
+# unreported results, resets the daily news cap, and hides the Billing switch until the next poll.
+persistent_cache_keys = [
+    "fac_push_results",
+    "fac_push_reported_users",
+    "fac_push_capped:",
+    "fac_push_admins",
+]
 scheduler_events.setdefault("daily", [])
 scheduler_events["daily"].extend(
     [

@@ -21,10 +21,16 @@ from unittest.mock import create_autospec, patch
 
 import frappe
 import pywebpush
-from assistant_runtime_sdk import AssistantRuntimeClient
+from assistant_runtime_sdk import (
+    ARAPIError,
+    ARAuthenticationError,
+    ARConnectionError,
+    ARTimeoutError,
+    AssistantRuntimeClient,
+)
 from frappe.utils import nowdate
 
-from frappe_assistant_core.chat import push_alerts, push_relay
+from frappe_assistant_core.chat import ar_breaker, push_alerts, push_relay
 from frappe_assistant_core.tests.base_test import BaseAssistantTest
 
 PREFS = "FAC Chat User Preferences"
@@ -51,6 +57,14 @@ def item(category="news", notification_id="n1", user_ids=()):
 
 
 class TestPushRelay(BaseAssistantTest):
+    LOGGED_KINDS = (
+        "poll:ARAPIError:417",
+        "poll:ARConnectionError:None",
+        "poll:ARTimeoutError:None",
+        "poll:ARAuthenticationError:None",
+        "category:sms",
+    )
+
     def setUp(self):
         super().setUp()
         self.wants_news = self._make_user("relay-news@example.com", news=1)
@@ -97,6 +111,13 @@ class TestPushRelay(BaseAssistantTest):
             frappe.cache.delete_value(key)
         for user in (*self.users, "Administrator"):
             frappe.cache.delete_value(f"fac_push_capped:{user}:{nowdate()}")
+        self._reset_logged_and_breaker()
+
+    def _reset_logged_and_breaker(self):
+        for kind in self.LOGGED_KINDS:
+            frappe.cache.delete_value(push_relay.LOGGED_KEY.format(kind=kind))
+        for key in ("faco_ar_breaker_failures", "faco_ar_breaker_open", "faco_ar_breaker_was_open"):
+            frappe.cache.delete_value(key)
 
     def _send(self, notification):
         with patch.object(pywebpush, "webpush", autospec=True) as webpush:
@@ -177,7 +198,7 @@ class TestPushRelay(BaseAssistantTest):
         kwargs = enqueue.call_args_list[0].kwargs
         self.assertEqual(
             (kwargs["queue"], kwargs["job_id"], kwargs["deduplicate"], kwargs["item"]),
-            ("short", "fac_cloud_push:a", True, first),
+            ("default", "fac_cloud_push:a", True, first),
         )
         self.assertEqual(
             enqueue.call_args_list[0].args[0], "frappe_assistant_core.chat.push_relay.send_cloud_notification"
@@ -186,6 +207,77 @@ class TestPushRelay(BaseAssistantTest):
         self.assertEqual(
             self.client.pending_push.call_args.kwargs["timeout"], push_relay.POLL_TIMEOUT_SECONDS
         )
+
+    def test_poll_goes_on_after_the_last_device_is_gone(self):
+        push_relay.poll_pending_push()
+        frappe.db.delete(push_alerts.SUBSCRIPTION_DOCTYPE)
+
+        push_relay.poll_pending_push()
+        users = self._report()["users"]
+        self.assertEqual([users[user]["devices"] for user in self.users], [0, 0])
+        self.assertEqual({entry["devices"] for entry in users.values()}, {0})
+
+        calls = self.client.pending_push.call_count
+        push_relay.poll_pending_push()
+        self.assertEqual(self.client.pending_push.call_count, calls)
+
+    def test_poll_goes_on_to_deliver_a_queued_result_without_devices(self):
+        # A send job appends its result when it finishes; the sites devices may be gone by the next poll.
+        self._send(item(user_ids=self.users))
+        push_relay.poll_pending_push()
+        frappe.db.delete(push_alerts.SUBSCRIPTION_DOCTYPE)
+        self._send(item(notification_id="late", user_ids=self.users))
+        calls = self.client.pending_push.call_count
+        push_relay.poll_pending_push()
+        self.assertEqual(self.client.pending_push.call_count, calls + 1)
+        self.assertIn("late", [row["notification"] for row in self._report()["deliveries"]])
+
+    def test_ar_not_answering_is_logged_once_a_day_and_not_as_an_error(self):
+        expected = (
+            ARAPIError("Not implemented", status_code=417),
+            ARConnectionError("Failed to connect"),
+            ARTimeoutError("timed out"),
+            ARAuthenticationError("suspended"),
+        )
+        for error in expected:
+            with self.subTest(error=type(error).__name__):
+                self._reset_logged_and_breaker()
+                self.client.pending_push.side_effect = error
+                with (
+                    patch.object(push_relay.frappe, "log_error", autospec=True) as log_error,
+                    patch.object(push_relay.frappe, "logger", autospec=True) as logger,
+                ):
+                    push_relay.poll_pending_push()
+                    push_relay.poll_pending_push()
+                log_error.assert_not_called()
+                self.assertEqual(logger.call_args.args, (push_relay.LOGGER_NAME,))
+                logger.return_value.warning.assert_called_once()
+
+    def test_each_kind_of_ar_failure_is_logged_once(self):
+        self.client.pending_push.side_effect = ARAPIError("Not implemented", status_code=417)
+        with patch.object(push_relay.frappe, "logger", autospec=True) as logger:
+            push_relay.poll_pending_push()
+            push_relay.poll_pending_push()
+            self.client.pending_push.side_effect = ARAuthenticationError("suspended")
+            push_relay.poll_pending_push()
+        self.assertEqual(logger.return_value.warning.call_count, 2)
+
+    def test_poll_skips_while_the_ar_breaker_is_open(self):
+        # Three transport failures in a row open the breaker; AR then stays unasked for a minute.
+        self.client.pending_push.side_effect = ARConnectionError("Failed to connect")
+        for _ in range(ar_breaker.FAILURE_THRESHOLD):
+            push_relay.poll_pending_push()
+        self.assertTrue(ar_breaker.is_open())
+
+        calls = self.client.pending_push.call_count
+        push_relay.poll_pending_push()
+        self.assertEqual(self.client.pending_push.call_count, calls)
+
+    def test_unexpected_poll_failure_is_still_an_error_log(self):
+        self.client.pending_push.side_effect = KeyError("boom")
+        with patch.object(push_relay.frappe, "log_error", autospec=True) as log_error:
+            push_relay.poll_pending_push()
+        log_error.assert_called_once()
 
     def test_poll_never_raises(self):
         self.client.pending_push.side_effect = RuntimeError("AR is down")
@@ -213,6 +305,42 @@ class TestPushRelay(BaseAssistantTest):
         self.client.pending_push.side_effect = concurrent_send
         push_relay.poll_pending_push()
         self.assertEqual([r["notification"] for r in self._results()], ["new"])
+
+    def test_unknown_category_is_skipped_and_logged_once(self):
+        self.client.pending_push.return_value = {
+            "notifications": [item("sms", "x1"), item("news", "ok"), item("sms", "x2")],
+            "admins": [],
+        }
+        with patch(ENQUEUE, autospec=True) as enqueue, patch.object(
+            push_relay.frappe, "logger", autospec=True
+        ) as logger:
+            push_relay.poll_pending_push()
+        self.assertEqual([call.kwargs["item"]["id"] for call in enqueue.call_args_list], ["ok"])
+        self.assertEqual(logger.return_value.warning.call_count, 1)
+
+    def test_send_job_runs_on_the_default_queue(self):
+        self.client.pending_push.return_value = {"notifications": [item()], "admins": []}
+        with patch(ENQUEUE, autospec=True) as enqueue:
+            push_relay.poll_pending_push()
+        self.assertEqual(enqueue.call_args.kwargs["queue"], "default")
+
+    def test_keys_that_must_survive_clear_cache_are_persistent(self):
+        # A user's cap and the admin list are written by the send job and the poll; clear_cache
+        # keeps every key that get_keys finds for a persistent_cache_keys entry.
+        cap_key = push_relay.CAP_KEY.format(user=self.wants_news, day=nowdate())
+        frappe.cache.set_value(push_relay.ADMINS_CACHE_KEY, ["boss@example.com"])
+        push_relay._claim_today(self.wants_news)
+
+        def text(key):
+            return key.decode() if isinstance(key, bytes) else key
+
+        kept = {
+            text(key)
+            for entry in frappe.get_hooks("persistent_cache_keys")
+            for key in frappe.cache.get_keys(entry)
+        }
+        self.assertIn(text(frappe.cache.make_key(push_relay.ADMINS_CACHE_KEY)), kept)
+        self.assertIn(text(frappe.cache.make_key(cap_key)), kept)
 
     # --- sending -----------------------------------------------------------------
 
@@ -242,6 +370,16 @@ class TestPushRelay(BaseAssistantTest):
             },
         )
         self.assertEqual(webpush.call_args.kwargs["ttl"], push_alerts.TTL_SECONDS["news"])
+
+    def test_user_without_preferences_gets_no_news_or_offers(self):
+        # A user who never opened the switches has no preferences row; production creates one
+        # only when the user flips a switch.
+        frappe.db.delete(PREFS, {"user": self.no_news})
+        for category in ("news", "offers"):
+            webpush = self._send(item(category, f"p-{category}", [self.no_news]))
+            webpush.assert_not_called()
+        results = self._results()
+        self.assertEqual([(r["targeted"], r["sent"], r["skipped_switch"]) for r in results], [(1, 0, 1)] * 2)
 
     def test_billing_goes_only_to_users_with_the_billing_switch(self):
         frappe.db.set_value(PREFS, self.no_news, "push_billing", 0)
