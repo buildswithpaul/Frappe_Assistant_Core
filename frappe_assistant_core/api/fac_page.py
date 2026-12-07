@@ -123,7 +123,12 @@ def get_page(slug: str) -> dict:
 
     # Access was decided above; a shared page's reader cannot read the DocType itself.
     page = frappe.get_doc("FAC Page", slug)
-    draft = page.visibility == SHARED and not page.published
+    return serve_page(page, draft=page.visibility == SHARED and not page.published)
+
+
+def serve_page(page, draft: bool) -> dict:
+    """What the session user's browser gets to render ``page``; a draft comes without its script."""
+    user = frappe.session.user
     served = {
         "title": page.title,
         "html": _served_html(page.html, draft, page.visibility),
