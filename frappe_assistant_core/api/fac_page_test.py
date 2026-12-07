@@ -41,6 +41,14 @@ def _session(token: str) -> dict:
     return session
 
 
+def _log(token: str, entry: dict) -> None:
+    """Log ``entry``, unless the test ended during the call: the call's own outcome still stands."""
+    try:
+        record(token, entry)
+    except frappe.PermissionError:
+        pass
+
+
 @frappe.whitelist(methods=["POST"])
 def page(token: str) -> dict:
     """The page as its tested user would get it once published, script included even for a draft."""
@@ -57,7 +65,7 @@ def read(token: str, method: str, args: dict | None = None, step: int = 0) -> An
     """Run the read ``method`` as the tested user, with any rows it adds rolled back."""
     session = _session(token)
     if method not in PAGE_TEST_READ_METHODS:
-        record(token, {"step": step, "method": method, "outcome": REFUSED})
+        _log(token, {"step": step, "method": method, "outcome": REFUSED})
         frappe.throw(_("A page test cannot run {0} as a read.").format(method), frappe.PermissionError)
 
     outcome = "error"
@@ -76,7 +84,7 @@ def read(token: str, method: str, args: dict | None = None, step: int = 0) -> An
     finally:
         # A read such as getdoc adds a View Log; the test leaves no row behind.
         frappe.db.rollback(save_point=_READ_SAVEPOINT)
-        record(token, {"step": step, "method": method, "outcome": outcome})
+        _log(token, {"step": step, "method": method, "outcome": outcome})
 
 
 @frappe.whitelist(methods=["POST"])
@@ -86,7 +94,7 @@ def write(token: str, method: str, args: dict | None = None, step: int = 0) -> A
     with run_as(session["user"]):
         described = describe_write(method, args or {}, session["user"])
     entry = {key: value for key, value in described.items() if key != "reply" and value is not None}
-    record(token, {"step": step, **entry})
+    _log(token, {"step": step, **entry})
     if described["outcome"] == REFUSED:
         frappe.throw(described["reason"], frappe.PermissionError)
     return described["reply"]

@@ -18,6 +18,7 @@
 
 import frappe
 from frappe import _
+from frappe.model import child_table_fields, default_fields, table_fields
 
 WOULD_SAVE, REFUSED, NOT_RUN = "would_save", "refused", "not_run"
 
@@ -35,7 +36,8 @@ def describe_write(method: str, args: dict, user: str) -> dict:
 
     ptype, doctype, name, fields = normalised
     entry.update(doctype=doctype, name=name, fields=fields)
-    reason = _refusal(ptype, doctype, name, fields, user)
+    standard_field = method == "frappe.client.set_value" and _is_standard_field((args or {}).get("fieldname"))
+    reason = _refusal(ptype, doctype, name, fields, user, standard_field)
     if reason:
         return {**entry, "outcome": REFUSED, "reason": reason}
     return {**entry, "outcome": WOULD_SAVE, "reply": _reply(ptype, doctype, name, fields)}
@@ -64,6 +66,11 @@ def _normalise(method: str, args: dict) -> tuple[str, str, str | None, dict | No
     return None
 
 
+def _is_standard_field(fieldname) -> bool:
+    """frappe.client.set_value's own refusal: a bare fieldname that is a standard field."""
+    return isinstance(fieldname, str) and fieldname in (*default_fields, *child_table_fields)
+
+
 def _as_dict(value) -> dict:
     if isinstance(value, str):
         try:
@@ -78,8 +85,18 @@ def _without_doctype(doc: dict) -> dict:
     return {key: value for key, value in doc.items() if key != "doctype"}
 
 
-def _refusal(ptype: str, doctype: str | None, name: str | None, fields: dict | None, user: str) -> str | None:
+def _refusal(
+    ptype: str,
+    doctype: str | None,
+    name: str | None,
+    fields: dict | None,
+    user: str,
+    standard_field: bool = False,
+) -> str | None:
     """The fixed sentence a refusal gives, or None when the write is allowed."""
+    if standard_field:
+        # frappe.client.set_value refuses these before it reads the record.
+        return _("Cannot edit standard fields")
     if not doctype or not frappe.db.exists("DocType", doctype):
         return _("{0} is not a DocType on this site.").format(doctype)
     if ptype != "create" and not (name and frappe.db.exists(doctype, name)):
@@ -95,25 +112,26 @@ def _refusal(ptype: str, doctype: str | None, name: str | None, fields: dict | N
 def _fields_above_access(doctype: str, name: str | None, fields: dict | None, user: str) -> list[str]:
     """The fields above permlevel 0 the write would change that ``user`` cannot write.
 
-    Level 0 is the record's own write permission, checked before this.
+    Level 0 is the record's own write permission, checked before this. A save sends the whole
+    record, child rows and ``__`` keys included, so only the doctype's own fields are looked at.
     """
     if not fields:
         return []
     meta = frappe.get_meta(doctype)
     allowed = set(meta.get_permlevel_access("write", user=user))
-    # A save sends the whole record: only a field whose value differs is a change.
-    current = frappe.db.get_value(doctype, name, list(fields), as_dict=True) if name else {}
-    locked = []
-    for fieldname, value in fields.items():
-        df = meta.get_field(fieldname)
-        if not df or not df.permlevel or df.permlevel in allowed:
-            continue
-        if name and current and current.get(fieldname) == value:
-            continue
-        if not name and value in (None, ""):
-            continue
-        locked.append(fieldname)
-    return locked
+    candidates = {
+        fieldname: df
+        for fieldname in fields
+        if (df := meta.get_field(fieldname)) and df.permlevel and df.permlevel not in allowed
+    }
+    if not name:
+        return [fieldname for fieldname in candidates if fields[fieldname] not in (None, "", [])]
+
+    # Only a value that differs is a change. Child tables have no column to compare; a save
+    # that sends them unchanged is the common case, so they are left to the level-0 check.
+    columns = [fieldname for fieldname, df in candidates.items() if df.fieldtype not in table_fields]
+    current = frappe.db.get_value(doctype, name, columns, as_dict=True) if columns else {}
+    return [fieldname for fieldname in columns if current.get(fieldname) != fields[fieldname]]
 
 
 def _reply(ptype: str, doctype: str, name: str | None, fields: dict | None) -> dict | None:
