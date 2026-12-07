@@ -82,16 +82,16 @@ describe("runPageTest", () => {
 		const result = await run(fake, [{ action: "click", selector: "#a" }, { action: "type", selector: "#b", text: "hi" }]);
 		expect(fake.made.options).toMatchObject({ user: "u@x.com", pageName: "", kitCss: ".k{}", page: PAGE });
 		expect(await fake.made.options.askUser()).toBe("once");
-		expect(result.load).toEqual({ errors: [], text: "a" });
+		expect(result.load).toEqual({ errors: [], page_text: "a" });
 		expect(result.steps).toHaveLength(2);
-		expect(result.steps[0]).toMatchObject({ step: 1, action: "click", selector: "#a", found: true, text: "a", text_changed: false });
-		expect(result.steps[1]).toMatchObject({ step: 2, text: "b", text_changed: true });
+		expect(result.steps[0]).toMatchObject({ step: 1, action: "click", selector: "#a", found: true, page_text: "a", text_changed: false });
+		expect(result.steps[1]).toMatchObject({ step: 2, text: "hi", page_text: "b", text_changed: true });
 	});
 
-	it("reports the page text after a type step, not the typed text", async () => {
+	it("echoes the step's own text and reports the page text as page_text", async () => {
 		const fake = fakeFrame({ texts: ["page"] });
 		const result = await run(fake, [{ action: "type", selector: "#b", text: "hi" }]);
-		expect(result.steps[0].text).toBe("page");
+		expect(result.steps[0]).toMatchObject({ text: "hi", page_text: "page" });
 	});
 
 	it("runs step 2 after step 1 found nothing, hidden, or failed", async () => {
