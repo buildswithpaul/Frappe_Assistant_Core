@@ -8,6 +8,7 @@
  * which is drawn here and leaves the frame as image bytes only (capture.js).
  */
 import { __ } from "@/utils/i18n";
+import { act } from "@/utils/pageActions";
 import { snapshotHtml } from "@/utils/pagePrint";
 import { makeFrappeStandIn } from "@/utils/pageRuntime";
 import { makePresenter, presentKey } from "@/utils/pagePresent";
@@ -137,6 +138,10 @@ function snapshot({ id }) {
 	post({ op: "snapshot_result", id, html: snapshotHtml(el), wide: el.scrollWidth > WIDE_PAGE_PX });
 }
 
+function runStep({ id, step }) {
+	post({ op: "act_result", id, ...act(root(), step) });
+}
+
 window.addEventListener("message", (event) => {
 	if (event.source !== host) return;
 	const data = event.data;
@@ -152,6 +157,8 @@ window.addEventListener("message", (event) => {
 			call.reject(error);
 		}
 	} else if (data.op === "snapshot") snapshot(data);
+	else if (data.op === "act") runStep(data);
+	else if (data.op === "text") post({ op: "text_result", id: data.id, text: pageText(root()) });
 	else if (data.op === "capture") capture(data);
 	else if (data.op === "present") present(data);
 	else if (data.op === "theme") setTheme(data);

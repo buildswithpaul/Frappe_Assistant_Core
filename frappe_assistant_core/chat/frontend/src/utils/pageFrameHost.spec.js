@@ -719,3 +719,90 @@ describe("Desk's theme through the frame", () => {
 		expect(replies.filter((r) => r.op === "theme").map((r) => r.theme)).toEqual(["dark"]);
 	});
 });
+
+describe("Test steps through the frame", () => {
+	const sent = (op) => replies.find((r) => r.op === op);
+	const step = { action: "click", selector: "#go" };
+
+	async function actWith(result) {
+		mountFrame();
+		fromPage({ op: "ready" });
+		const done = frame.act(step);
+		await vi.waitFor(() => expect(sent("act")).toBeDefined());
+		fromPage({ op: "act_result", id: sent("act").id, ...result });
+		return done;
+	}
+
+	it("sends the step to the page and resolves with its result", async () => {
+		mountFrame();
+		fromPage({ op: "ready" });
+		const done = frame.act(step);
+		await vi.waitFor(() => expect(sent("act")).toBeDefined());
+		expect(sent("act").step).toEqual(step);
+		fromPage({ op: "act_result", id: sent("act").id, found: true });
+		expect(await done).toEqual({ found: true });
+	});
+
+	it("passes on a hidden or errored result", async () => {
+		expect(await actWith({ found: false, hidden: true })).toEqual({ found: false, hidden: true });
+		frame.dispose();
+		expect(await actWith({ found: false, error: "bad selector" })).toEqual({ found: false, error: "bad selector" });
+	});
+
+	it.each([
+		["found is not a boolean", { found: "yes" }],
+		["found is missing", {}],
+		["hidden is false", { found: false, hidden: false }],
+		["error is not a string", { found: false, error: { a: 1 } }],
+	])("rejects an act result when %s", async (_name, result) => {
+		await expect(actWith(result)).rejects.toThrow();
+	});
+
+	it("cuts a long error short", async () => {
+		const result = await actWith({ found: false, error: "x".repeat(5000) });
+		expect(result.error.length).toBeLessThanOrEqual(500);
+	});
+
+	it("does not wait for idle after the reply", async () => {
+		mountFrame();
+		// Never ready: whenIdle would wait out its whole cap.
+		const done = frame.act(step);
+		await vi.waitFor(() => expect(sent("act")).toBeDefined());
+		fromPage({ op: "act_result", id: sent("act").id, found: true });
+		expect(await done).toEqual({ found: true });
+	});
+
+	it("resolves text, at most 8000 characters", async () => {
+		mountFrame();
+		fromPage({ op: "ready" });
+		const done = frame.text();
+		await vi.waitFor(() => expect(sent("text")).toBeDefined());
+		fromPage({ op: "text_result", id: sent("text").id, text: "a".repeat(9000) });
+		expect((await done).length).toBe(8000);
+	});
+
+	it("gives an empty string for a malformed text result", async () => {
+		mountFrame();
+		fromPage({ op: "ready" });
+		const done = frame.text();
+		await vi.waitFor(() => expect(sent("text")).toBeDefined());
+		fromPage({ op: "text_result", id: sent("text").id, text: 5 });
+		expect(await done).toBe("");
+	});
+
+	it("whenIdle resolves only after an in-flight call replies", async () => {
+		let release;
+		transport.get = vi.fn(() => new Promise((resolve) => (release = resolve)));
+		mountFrame();
+		fromPage({ op: "ready" });
+		fromPage({ op: "call", id: 1, method: "frappe.client.get_list", args: {}, type: "GET" });
+		await vi.waitFor(() => expect(release).toBeDefined());
+		let idle = false;
+		const waiting = frame.whenIdle().then(() => (idle = true));
+		await new Promise((resolve) => setTimeout(resolve, 450));
+		expect(idle).toBe(false);
+		release([]);
+		await waiting;
+		expect(idle).toBe(true);
+	});
+});
