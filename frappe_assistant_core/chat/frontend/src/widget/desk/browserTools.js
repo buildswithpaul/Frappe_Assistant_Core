@@ -35,7 +35,18 @@ import { fetchTransport } from "@/utils/pageFetchTransport.js";
 import { createDispatcher } from "@/utils/browserToolDispatch.js";
 import { describeScreenshotFit, fitScreenshot } from "@/utils/screenshotFit.js";
 
-const KIT_CSS_URL = "/assets/frappe_assistant_core/css/mockup_kit.css";
+const KIT_CSS_URL = `/assets/frappe_assistant_core/css/mockup_kit.css?v=${window._version_number || ""}`;
+
+// The kit the page is drawn with. A failed fetch must not put an error page into the frame as CSS.
+async function loadKitCss() {
+	try {
+		const response = await fetch(KIT_CSS_URL, { credentials: "same-origin" });
+		if (response.ok) return { css: await response.text() };
+	} catch {
+		// reported below
+	}
+	return { css: "", error: __("The page style could not be loaded; the page may look different.") };
+}
 const loadHtml2canvas = () => import("html2canvas-pro").then((m) => m.default || m);
 
 // Replaced by startBrowserTools(); the default denies so an unwired host fails closed.
@@ -134,12 +145,12 @@ const FACOBrowserTools = {
 		 * tested user is refused is expected here.
 		 */
 		async test_page_as({ token, user, steps }) {
-			const [{ runPageTest }, kitCss] = await Promise.all([
-				import("@/utils/pageTestRun.js"),
-				fetch(KIT_CSS_URL, { credentials: "same-origin" }).then((response) => response.text()),
-			]);
+			const { runPageTest } = await import("@/utils/pageTestRun.js");
 			const { post } = fetchTransport(getCsrfToken);
-			return runPageTest({ token, user, steps, post, kitCss });
+			const kit = await loadKitCss();
+			const result = await runPageTest({ token, user, steps, post, kitCss: kit.css });
+			if (kit.error) result.load.errors.unshift(kit.error);
+			return result;
 		},
 
 		/**
@@ -751,6 +762,9 @@ function withTestCopy(request) {
 	return { ...request, copy };
 }
 
+// Trust is for the user the card named: one test as Ann must not let a test as Bob run unasked.
+const testUserKey = (tool_name, params) => (tool_name === "test_page_as" ? `${tool_name}|${params?.user}` : tool_name);
+
 const dispatcher = createDispatcher({
 	transport: {
 		on: (event, fn) =>
@@ -764,10 +778,11 @@ const dispatcher = createDispatcher({
 	confirmTools: TOOLS_REQUIRING_CONFIRMATION,
 	// "Allow on this page in this chat": this chat, the current Desk route, this tool. Without a chat
 	// id there is nothing to key, since that trust must never outlive or cross a chat.
-	pageTrustKey: (tool_name) => {
+	trustKey: testUserKey,
+	pageTrustKey: (tool_name, params) => {
 		const sid = deps.getSessionId();
 		if (!sid) return null;
-		return JSON.stringify([sid, window.frappe?.get_route?.() || [], tool_name]);
+		return JSON.stringify([sid, window.frappe?.get_route?.() || [], testUserKey(tool_name, params)]);
 	},
 	describe: (tool_name, params) => FACOBrowserTools._describeParams(tool_name, params),
 	// The host prompts and opens the panel if it is closed: a silent prompt defeats the purpose.

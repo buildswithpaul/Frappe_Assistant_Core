@@ -71,7 +71,7 @@ describe("testTransport", () => {
 });
 
 describe("runPageTest", () => {
-	beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
+	beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] }));
 	afterEach(() => vi.useRealTimers());
 
 	const run = (fake, steps, send = post()) =>
@@ -185,6 +185,64 @@ describe("runPageTest", () => {
 		expect(fake.made.frame.dispose).toHaveBeenCalledOnce();
 	});
 
+	it("keeps an unsupported name reported after the load text was read", async () => {
+		const fake = fakeFrame();
+		const create = (options) => {
+			const frame = fake.create(options);
+			const text = frame.text;
+			frame.text = vi.fn(async () => {
+				const value = await text();
+				options.onUnsupported("frappe.msgprint");
+				return value;
+			});
+			return frame;
+		};
+		const result = await runPageTest({ token: "t", user: "u", steps: [{ action: "click" }], post: post(), createFrame: create });
+		expect(result.load.unsupported).toEqual(["frappe.msgprint"]);
+	});
+
+	it("stops at the deadline and returns the steps so far, the rest skipped, with a note", async () => {
+		const fake = fakeFrame();
+		const create = (options) => {
+			const frame = fake.create(options);
+			// A polling page: it never goes idle, so every step costs the full 5 s cap.
+			frame.whenIdle = () => new Promise(() => {});
+			return frame;
+		};
+		const steps = Array.from({ length: 20 }, (_, i) => ({ action: "click", selector: `#s${i}` }));
+		const pending = runPageTest({ token: "t", user: "u", steps, post: post(), createFrame: create, deadlineMs: 12000 });
+		await vi.advanceTimersByTimeAsync(60000);
+		const result = await pending;
+		expect(result.steps).toHaveLength(20);
+		const ran = result.steps.filter((s) => !s.skipped);
+		expect(ran.length).toBeGreaterThanOrEqual(2);
+		expect(ran.length).toBeLessThan(20);
+		expect(result.steps[19]).toEqual({ step: 20, action: "click", selector: "#s19", skipped: true });
+		expect(result.note).toBe("Stopped at the 50 s time limit; later steps did not run.");
+		expect(fake.made.frame.dispose).toHaveBeenCalled();
+	});
+
+	it("bounds a step whose act never answers by the deadline", async () => {
+		const fake = fakeFrame();
+		const create = (options) => {
+			const frame = fake.create(options);
+			frame.act = () => new Promise(() => {});
+			return frame;
+		};
+		const pending = runPageTest({ token: "t", user: "u", steps: [{ action: "click" }, { action: "click" }], post: post(), createFrame: create, deadlineMs: 3000 });
+		await vi.advanceTimersByTimeAsync(10000);
+		const result = await pending;
+		expect(result.steps[0].found).toBe(false);
+		expect(result.steps[1].skipped).toBe(true);
+		expect(result.note).toMatch(/time limit/);
+	});
+
+	it("has no note when the run finishes in time", async () => {
+		const result = await run(fakeFrame(), [{ action: "click" }]);
+		expect(result.note).toBeUndefined();
+	});
+
+	// The throw stands in for an unexpected fault in the run; the frame's own calls never throw here.
 	it("removes and disposes the frame when a step throws unexpectedly", async () => {
 		const fake = fakeFrame();
 		const create = (options) => {
