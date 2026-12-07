@@ -12,8 +12,8 @@
 	<InteractionShell
 		v-else
 		class="go-live-card"
-		:title="__('{0} changes go live', [blocks.length])"
-		:subtitle="__('Approving switches these on for the people they reach. Each one\'s code is one click away.')"
+		:title="title"
+		:subtitle="subtitle"
 		:app="site"
 		:risk="risk"
 		:decided="allDecided"
@@ -74,6 +74,7 @@ import ApprovalDetails from "./ApprovalDetails.vue";
 import InteractionShell from "./InteractionShell.vue";
 import { frameFor, setupRisk, siteApp } from "./approvalFrame";
 import { approvalHeadline } from "./approvalHeadline";
+import { allGoLive } from "./goLiveBatch";
 import { useDecisionClaim } from "./useDecisionClaim";
 
 const props = defineProps({
@@ -90,6 +91,16 @@ const openIds = ref(new Set());
 const blockingIds = ref(new Set());
 
 const allDecided = computed(() => props.blocks.every((b) => b.decision));
+// Drafts that FACO asked about with a change that goes live are not all "going live".
+const live = computed(() => allGoLive(props.blocks));
+const title = computed(() =>
+	live.value ? __("{0} changes go live", [props.blocks.length]) : __("{0} site changes", [props.blocks.length])
+);
+const subtitle = computed(() =>
+	live.value
+		? __("Approving switches these on for the people they reach. Each one's code is one click away.")
+		: __("Approving makes these changes to this site's setup. Each one's code is one click away.")
+);
 // One destructive change among them makes the primary the red one, as a single card's would be.
 const destructive = computed(() => props.blocks.some((block) => frameFor(block).destructive));
 

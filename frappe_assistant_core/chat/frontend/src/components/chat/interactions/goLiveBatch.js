@@ -15,3 +15,8 @@ export function findGoLiveBatch(blocks) {
 	const batch = (blocks || []).filter(isGoLiveApproval);
 	return batch.length >= 2 ? batch : [];
 }
+
+/** Whether every change in the batch goes live: AR's goes_live, where an older AR that sends none counts as live. */
+export function allGoLive(blocks) {
+	return (blocks || []).every((block) => block.interrupts?.[0]?.reason?.goes_live !== false);
+}
