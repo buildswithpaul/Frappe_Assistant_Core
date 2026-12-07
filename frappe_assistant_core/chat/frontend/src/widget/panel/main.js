@@ -8,7 +8,9 @@ import "@/styles/fui.js";
 import "./panel.css";
 import PanelApp from "./PanelApp.vue";
 import { createRouterShim } from "./routerShim.js";
-import { placePanel } from "./placement.js";
+import { isPhoneWidth, placePanel } from "./placement.js";
+import { createBackdrop } from "./backdrop.js";
+import { bridge } from "../bridge.js";
 import { isolateTyping } from "./keyIsolation.js";
 import { TELEPORT_TARGET_KEY } from "@/composables/useTeleportTarget";
 import { configureWidgetSurface } from "./widgetSurface.js";
@@ -60,27 +62,33 @@ export async function mountPanel(config) {
 	app.provide(FUI_PORTAL_TARGET_KEY, fuiPortal);
 	app.mount(mountEl);
 
+	// Closing goes through the launcher, which owns the open state and the button.
+	const backdrop = createBackdrop(() => bridge.emit("close"));
+
 	// The launcher can be dragged or the window resized while the panel is open.
 	// The launcher button is hidden while open, so remember where it last had a size.
 	let anchor = null;
 	const place = () => {
 		anchor = placePanel(host, anchor) || anchor;
+		backdrop.show(!host.hidden && isPhoneWidth(window.innerWidth));
 	};
 	window.addEventListener("resize", place);
 
 	return {
 		open({ anchorRect } = {}) {
 			if (anchorRect && anchorRect.width > 0 && anchorRect.height > 0) anchor = anchorRect;
-			place();
 			host.hidden = false;
+			place();
 		},
 		close() {
 			host.hidden = true;
+			backdrop.show(false);
 		},
 		destroy() {
 			window.removeEventListener("resize", place);
 			releaseTyping();
 			app.unmount();
+			backdrop.remove();
 			host.remove();
 		},
 	};
