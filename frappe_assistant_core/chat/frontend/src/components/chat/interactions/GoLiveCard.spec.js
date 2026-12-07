@@ -51,6 +51,17 @@ describe("GoLiveCard", () => {
 		expect(mountCard().find(".approval-title").text()).toBe("2 changes go live");
 	});
 
+	it("does not say go live when a change stays a draft", () => {
+		// AR sends goes_live in the card reason (approval_hook), which the stored block keeps.
+		const draft = serverScript("b", "Beta");
+		draft.interrupts[0].reason.goes_live = false;
+		const live = serverScript("a", "Alpha");
+		live.interrupts[0].reason.goes_live = true;
+		const wrapper = mountCard([live, draft]);
+		expect(wrapper.find(".approval-title").text()).toBe("2 site changes");
+		expect(wrapper.text()).not.toContain("go live");
+	});
+
 	it("shows each headline with its code hidden", () => {
 		const wrapper = mountCard();
 		const rows = wrapper.findAll(".glc-item");
