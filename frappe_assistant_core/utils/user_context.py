@@ -304,3 +304,34 @@ def test_user_context_security():
 if __name__ == "__main__":
     # Run tests if executed directly
     test_user_context_security()
+
+
+@contextmanager
+def run_as(user: str):
+    """Run the block as ``user`` and put the caller's whole request context back afterwards.
+
+    ``frappe.set_user`` sets ``session.sid`` to the username and wipes ``session.data`` and
+    ``form_dict``; Frappe persists that at request end and would log the caller out. Unlike
+    ``secure_user_context`` this restores every field ``set_user`` touches, even on a raise.
+    """
+    local = frappe.local
+    saved = {
+        "user": local.session.user,
+        "sid": local.session.sid,
+        "data": local.session.data,
+    }
+    saved_local = {
+        name: getattr(local, name, None)
+        for name in ("form_dict", "cache", "user_perms", "role_permissions", "new_doc_templates")
+    }
+
+    # nosemgrep: frappe-setuser — the finally block below restores the caller's whole context
+    frappe.set_user(user)
+    try:
+        yield
+    finally:
+        local.session.user = saved["user"]
+        local.session.sid = saved["sid"]
+        local.session.data = saved["data"]
+        for name, value in saved_local.items():
+            setattr(local, name, value)
