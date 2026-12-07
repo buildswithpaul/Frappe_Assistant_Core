@@ -16,14 +16,18 @@
 
 """A page test reads as the tested user, never writes, and leaves the caller's session alone."""
 
+from unittest.mock import patch
+
 import frappe
 
 from frappe_assistant_core.api.fac_page_test import page, read, write
 from frappe_assistant_core.assistant_core.doctype.fac_page.fac_page import PERSONAL
 from frappe_assistant_core.tests.base_test import NO_RIGHTS_ROLE, BaseAssistantTest
+from frappe_assistant_core.utils import page_test_session
 from frappe_assistant_core.utils.page_test_session import discard, mint, requests
 
 DOCTYPE = "FAC Test Page Test Doc"
+ROW_DOCTYPE = "FAC Test Page Test Row"
 READER_ROLE = "FAC Test Page Reader"
 WRITER_ROLE = "FAC Test Page Writer"
 READER = "reader@example.invalid"
@@ -39,6 +43,17 @@ def _create_doctype() -> None:
             frappe.get_doc({"doctype": "Role", "role_name": role, "desk_access": 1}).insert(
                 ignore_permissions=True
             )
+    if not frappe.db.exists("DocType", ROW_DOCTYPE):
+        frappe.get_doc(
+            {
+                "doctype": "DocType",
+                "name": ROW_DOCTYPE,
+                "module": "Custom",
+                "custom": 1,
+                "istable": 1,
+                "fields": [{"fieldname": "note", "label": "Note", "fieldtype": "Data"}],
+            }
+        ).insert(ignore_permissions=True)
     if not frappe.db.exists("DocType", DOCTYPE):
         frappe.get_doc(
             {
@@ -51,6 +66,7 @@ def _create_doctype() -> None:
                 "fields": [
                     {"fieldname": "status", "label": "Status", "fieldtype": "Data"},
                     {"fieldname": "approved_by", "label": "Approved By", "fieldtype": "Data", "permlevel": 1},
+                    {"fieldname": "rows", "label": "Rows", "fieldtype": "Table", "options": ROW_DOCTYPE},
                 ],
                 "permissions": [
                     {"role": "System Manager", "read": 1, "write": 1, "create": 1, "delete": 1},
@@ -65,7 +81,12 @@ def _create_doctype() -> None:
 
 
 def _drop_doctype() -> None:
-    deleted = (("DocType", DOCTYPE), ("Role", READER_ROLE), ("Role", WRITER_ROLE))
+    deleted = (
+        ("DocType", DOCTYPE),
+        ("DocType", ROW_DOCTYPE),
+        ("Role", READER_ROLE),
+        ("Role", WRITER_ROLE),
+    )
     for doctype, name in deleted:
         frappe.delete_doc(doctype, name, force=True, ignore_permissions=True, delete_permanently=True)
     # delete_doc leaves a "Deleted" feed comment for each record; the test leaves no row behind.
@@ -107,7 +128,9 @@ class TestFacPageTestApi(BaseAssistantTest):
         _insert_user(WRITER, WRITER_ROLE)
         _insert_user(NOBODY, NO_RIGHTS_ROLE)
         cls.record_name = (
-            frappe.get_doc({"doctype": DOCTYPE, "status": "Open"}).insert(ignore_permissions=True).name
+            frappe.get_doc({"doctype": DOCTYPE, "status": "Open", "rows": [{"note": "first"}]})
+            .insert(ignore_permissions=True)
+            .name
         )
 
     def token_for(self, user: str, page_name: str = "Some Page") -> str:
@@ -185,6 +208,49 @@ class TestFacPageTestApi(BaseAssistantTest):
         self.assertEqual({doctype: frappe.db.count(doctype) for doctype in SIDE_EFFECT_DOCTYPES}, counts)
         self.assertEqual(reply["status"], "Fixed")
         self.assertEqual(requests(token)[-1]["outcome"], "would_save")
+
+    def test_a_saved_full_record_would_save(self):
+        token = self.token_for(WRITER)
+        before = frappe.db.get_value(DOCTYPE, self.record_name, ["status", "modified"], as_dict=True)
+        # A page saves what it read: the whole record, its child rows and the client's __ keys.
+        doc = {
+            **frappe.get_doc(DOCTYPE, self.record_name).as_dict(),
+            "status": "Fixed",
+            "__unsaved": 1,
+            "__last_sync_on": "2026-12-07T10:00:00.000Z",
+        }
+
+        reply = write(token, "frappe.client.save", {"doc": doc})
+
+        self.assertEqual(requests(token)[-1]["outcome"], "would_save")
+        self.assertEqual(reply["status"], "Fixed")
+        self.assertEqual(
+            frappe.db.get_value(DOCTYPE, self.record_name, ["status", "modified"], as_dict=True), before
+        )
+
+    def test_set_value_on_a_standard_field_is_refused(self):
+        token = self.token_for(WRITER)
+        args = {"doctype": DOCTYPE, "name": self.record_name, "fieldname": "owner", "value": WRITER}
+
+        with self.assertRaises(frappe.PermissionError) as raised:
+            write(token, "frappe.client.set_value", args)
+
+        self.assertIn("Cannot edit standard fields", str(raised.exception))
+        self.assertEqual(requests(token)[-1]["outcome"], "refused")
+
+    def test_a_test_that_ends_mid_read_keeps_the_reads_outcome(self):
+        reader, nobody = self.token_for(READER), self.token_for(NOBODY)
+        # Production reaches this when the 120 s run out while a slow read is running: the endpoint's
+        # own check passed, the log's check after the read fails.
+        ended = patch.object(page_test_session, "load", autospec=True, side_effect=page_test_session._ended())
+
+        with ended:
+            rows = read(reader, "frappe.client.get_list", {"doctype": DOCTYPE, "fields": ["name"]})
+            with self.assertRaises(frappe.PermissionError) as refused:
+                read(nobody, "frappe.client.get_list", {"doctype": DOCTYPE})
+
+        self.assertIn(self.record_name, [row["name"] for row in rows])
+        self.assertNotEqual(str(refused.exception), str(page_test_session._ended()))
 
     def test_write_refused_for_a_reader(self):
         token = self.token_for(READER)
