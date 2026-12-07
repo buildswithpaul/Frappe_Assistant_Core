@@ -1,0 +1,108 @@
+/**
+ * Runs the agent's test steps against a FAC Page mounted off-screen in the real sandboxed frame,
+ * as another user: the server serves the page and answers its calls under that user's permissions.
+ */
+import { __ } from "@/utils/i18n";
+import { PAGE_API_CHECK, PAGE_READ_METHODS, createPageFrame } from "@/utils/pageFrameHost";
+
+const API = "frappe_assistant_core.api.fac_page_test";
+const PAGE_METHOD = `${API}.page`;
+const READ_METHOD = `${API}.read`;
+const WRITE_METHOD = `${API}.write`;
+
+const READY_TIMEOUT_MS = 10000;
+const IDLE_CAP_MS = 5000;
+const OFFSCREEN_STYLE = "position:fixed;left:-10000px;top:0;width:720px;height:900px;";
+
+/**
+ * The frame's transport for a test: reads and writes both go to the test endpoints, which refuse
+ * what the tested user may not do. The caller sets `step` before each step (0 while loading).
+ *
+ * @param {(method: string, args: object) => Promise<any>} post sends a POST to a whitelisted method
+ */
+export function testTransport(post) {
+	const transport = { step: 0 };
+	const send = (endpoint, method, args) => post(endpoint, { token: transport.token, method, args, step: transport.step });
+	transport.get = (method, args) =>
+		send(PAGE_READ_METHODS.has(method) || method === PAGE_API_CHECK ? READ_METHOD : WRITE_METHOD, method, args);
+	transport.post = (method, args) => send(WRITE_METHOD, method, args);
+	return transport;
+}
+
+// Resolves with `promise`'s value, or with `fallback` once `ms` has passed.
+function within(promise, ms, fallback) {
+	let timer;
+	const timeout = new Promise((resolve) => {
+		timer = setTimeout(() => resolve(fallback), ms);
+	});
+	return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * @param {object} options
+ * @param {string} options.token the test run's token
+ * @param {string} options.user the user to test as
+ * @param {{action: string, selector?: string, text?: string}[]} options.steps
+ * @param {(method: string, args: object) => Promise<any>} options.post
+ * @param {string} options.kitCss
+ */
+export async function runPageTest({ token, user, steps, post, createFrame = createPageFrame, kitCss }) {
+	const page = await post(PAGE_METHOD, { token });
+	const transport = testTransport(post);
+	transport.token = token;
+
+	let entry = { errors: [] };
+	let signalReady;
+	const ready = new Promise((resolve) => {
+		signalReady = resolve;
+	});
+	const frame = createFrame({
+		page,
+		kitCss,
+		user,
+		pageName: "",
+		transport,
+		askUser: async () => "once",
+		onError: (message) => entry.errors.push(message),
+		onUnsupported: (name) => (entry.unsupported ||= []).push(name),
+		onReady: () => signalReady(true),
+	});
+	frame.element.style.cssText = OFFSCREEN_STYLE;
+	document.body.append(frame.element);
+
+	try {
+		const isReady = await within(ready, READY_TIMEOUT_MS, false);
+		if (!isReady) entry.errors.push(__("The page did not finish loading."));
+		const readText = () => frame.text().catch(() => "");
+		let previous = isReady ? await readText() : "";
+		const load = { errors: entry.errors, text: previous };
+		if (entry.unsupported) load.unsupported = entry.unsupported;
+		if (!isReady) return { load, steps: [] };
+
+		const results = [];
+		for (const [index, step] of steps.entries()) {
+			transport.step = index + 1;
+			entry = { errors: [] };
+			const outcome = await frame.act(step).catch((error) => ({ found: false, error: error.message }));
+			await within(frame.whenIdle(), IDLE_CAP_MS);
+			const text = await readText();
+			// `text` is the page's text after the step, not what a "type" step typed.
+			const result = {
+				step: index + 1,
+				action: step.action,
+				selector: step.selector,
+				...outcome,
+				errors: entry.errors,
+				text,
+				text_changed: text !== previous,
+			};
+			if (entry.unsupported) result.unsupported = entry.unsupported;
+			previous = text;
+			results.push(result);
+		}
+		return { load, steps: results };
+	} finally {
+		frame.dispose();
+		frame.element.remove();
+	}
+}

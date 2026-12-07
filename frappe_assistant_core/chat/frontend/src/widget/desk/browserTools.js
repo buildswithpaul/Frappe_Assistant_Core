@@ -30,9 +30,12 @@
 import { logger } from "@/utils/logger";
 import pageContext from "./pageContext.js";
 import { getCsrfToken } from "@/api/_core.js";
+import { __ } from "@/utils/i18n.js";
+import { fetchTransport } from "@/utils/pageFetchTransport.js";
 import { createDispatcher } from "@/utils/browserToolDispatch.js";
 import { describeScreenshotFit, fitScreenshot } from "@/utils/screenshotFit.js";
 
+const KIT_CSS_URL = "/assets/frappe_assistant_core/css/mockup_kit.css";
 const loadHtml2canvas = () => import("html2canvas-pro").then((m) => m.default || m);
 
 // Replaced by startBrowserTools(); the default denies so an unwired host fails closed.
@@ -84,6 +87,7 @@ const TOOLS_REQUIRING_CONFIRMATION = new Set([
 	"take_screenshot",
 	"get_form_data",
 	"capture_diagnostics",
+	"test_page_as",
 ]);
 
 // Capture bounds. html2canvas' own defaults are tuned for "render this small
@@ -124,6 +128,20 @@ const FACOBrowserTools = {
 	 * Tool handlers - each handler receives params and returns a result
 	 */
 	handlers: {
+		/**
+		 * Open a FAC Page off-screen as another user and run the agent's steps on it. Sent with
+		 * fetch, not frappe.call: Desk opens an error dialog for each failed call, and a read the
+		 * tested user is refused is expected here.
+		 */
+		async test_page_as({ token, user, steps }) {
+			const [{ runPageTest }, kitCss] = await Promise.all([
+				import("@/utils/pageTestRun.js"),
+				fetch(KIT_CSS_URL, { credentials: "same-origin" }).then((response) => response.text()),
+			]);
+			const { post } = fetchTransport(getCsrfToken);
+			return runPageTest({ token, user, steps, post, kitCss });
+		},
+
 		/**
 		 * Get structured page context (always includes DOM content)
 		 */
@@ -723,6 +741,16 @@ const FACOBrowserTools = {
 	},
 };
 
+// The card names the user the page is opened as, which the fixed copy table cannot.
+function withTestCopy(request) {
+	if (request.tool_name !== "test_page_as") return request;
+	const copy = {
+		action: __("Test page as another user"),
+		detail: __("FACO wants to open the page as {0} to test it. Nothing is saved.", [request.params?.user]),
+	};
+	return { ...request, copy };
+}
+
 const dispatcher = createDispatcher({
 	transport: {
 		on: (event, fn) =>
@@ -743,7 +771,7 @@ const dispatcher = createDispatcher({
 	},
 	describe: (tool_name, params) => FACOBrowserTools._describeParams(tool_name, params),
 	// The host prompts and opens the panel if it is closed: a silent prompt defeats the purpose.
-	confirm: (request) => deps.confirm(request),
+	confirm: (request) => deps.confirm(withTestCopy(request)),
 	getSessionId: () => deps.getSessionId(),
 });
 

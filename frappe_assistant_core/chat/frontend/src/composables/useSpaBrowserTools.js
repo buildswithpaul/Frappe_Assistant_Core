@@ -8,10 +8,13 @@ import { isNarrow, usePagePanel } from "@/composables/usePagePanel";
 import { useChatStore } from "@/stores/chatStore";
 import { createDispatcher } from "@/utils/browserToolDispatch";
 import { __ } from "@/utils/i18n";
+import { runPageTest } from "@/utils/pageTestRun";
 import { describeScreenshotFit, fitScreenshot } from "@/utils/screenshotFit";
 import { logger } from "@/utils/logger";
 import { askConfirm } from "@/widget/panel/confirmQueue";
 
+// The one copy of the kit, as the page panel loads it.
+const loadKitCss = () => import("../../../../public/css/mockup_kit.css?raw").then((m) => m.default);
 const loadHtml2canvas = () => import("html2canvas-pro").then((m) => m.default || m);
 
 // The same bounds as the Desk widget's capture (widget/desk/browserTools.js).
@@ -189,6 +192,8 @@ export function useSpaBrowserTools({ getSessionId }) {
 	const unasked = new WeakSet();
 	const pageKey = (toolName) => `${getSessionId()}|${usePagePanel().openName.value}|${toolName}`;
 	function preflight(toolName, params) {
+		// A page test mounts its own copy of the page: it needs no page open in the panel.
+		if (toolName === "test_page_as") return null;
 		const problem = pageProblem();
 		if (!problem) askedAbout.set(params, usePagePanel().openName.value);
 		return problem;
@@ -199,6 +204,9 @@ export function useSpaBrowserTools({ getSessionId }) {
 		handlers: {
 			take_screenshot: (params) =>
 				takePageScreenshot(params, askedAbout.get(params), { unasked: unasked.has(params) }),
+			// Opens the page off-screen as another user: nothing on screen to confirm or capture.
+			test_page_as: async ({ token, user, steps }) =>
+				runPageTest({ token, user, steps, post: baseCall, kitCss: await loadKitCss() }),
 		},
 		// The chat app's turns only, or a widget's turn this tab took over (the server retypes those
 		// calls); an older AR names no client and never offers the chat app a tool.
