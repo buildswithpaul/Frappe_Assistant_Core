@@ -25,6 +25,8 @@
   "auto_approve_notice_seen",
   "pinned_prompt_templates",
   "selected_model",
+  "push_billing",
+  "push_news",
   "feedback_pulse_next",
   "feedback_pulse_shown",
   "feedback_pulse_submitted",
@@ -165,6 +167,18 @@
    "hidden": 1,
    "label": "Selected Model",
    "length": 140
+  },
+  {
+   "default": "1",
+   "fieldname": "push_billing",
+   "fieldtype": "Check",
+   "label": "Phone Billing Alerts"
+  },
+  {
+   "default": "0",
+   "fieldname": "push_news",
+   "fieldtype": "Check",
+   "label": "Phone News and Offers"
   },
   {
    "description": "The earliest date the satisfaction pulse card may show again: set when it is shown or dismissed.",

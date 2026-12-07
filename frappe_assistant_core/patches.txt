@@ -106,3 +106,6 @@ frappe_assistant_core.patches.v3_4.reconcile_plugin_configuration
 
 # Version 3.4.2 - initialize negotiates the client's version, up to 2025-11-25 (#34776)
 frappe_assistant_core.patches.v3_4.show_latest_mcp_handshake_version
+
+# Version 3.5.0 - billing alerts default on: rows that predate push_billing read off (#35482)
+frappe_assistant_core.patches.v3_5.switch_on_billing_push_alerts

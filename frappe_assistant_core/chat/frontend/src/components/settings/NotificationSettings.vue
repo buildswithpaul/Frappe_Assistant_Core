@@ -1,7 +1,7 @@
 <template>
 	<div class="notification-settings">
 		<section class="profile-section">
-			<h3 class="section-title">{{ __("Notifications on this device") }}</h3>
+			<h3 class="section-title">{{ __("Notifications") }}</h3>
 			<p class="section-description">
 				{{
 					__(
@@ -10,23 +10,26 @@
 				}}
 			</p>
 
-			<div v-if="support === 'supported'" class="setting-item">
-				<div class="setting-info">
-					<label class="setting-label" for="push-toggle">{{ __("Notify me on this device") }}</label>
-					<p class="setting-description">{{ __("Turn it on for each phone or computer you use.") }}</p>
+			<template v-if="support === 'supported'">
+				<div class="setting-item">
+					<div class="setting-info">
+						<label class="setting-label" for="push-toggle">{{ __("Notifications on this device") }}</label>
+						<p class="setting-description">{{ __("Turn it on for each phone or computer you use.") }}</p>
+					</div>
+					<label class="toggle">
+						<input
+							id="push-toggle"
+							type="checkbox"
+							data-test="push-toggle"
+							:checked="enabled"
+							:disabled="busy"
+							@change="$event.target.checked ? enable() : disable()"
+						/>
+						<span class="toggle-slider"></span>
+					</label>
 				</div>
-				<label class="toggle">
-					<input
-						id="push-toggle"
-						type="checkbox"
-						data-test="push-toggle"
-						:checked="enabled"
-						:disabled="busy"
-						@change="$event.target.checked ? enable() : disable()"
-					/>
-					<span class="toggle-slider"></span>
-				</label>
-			</div>
+				<NotificationTopics :device-on="enabled" />
+			</template>
 
 			<p v-else-if="support === 'needs-install'" class="notice" data-test="push-needs-install">
 				{{ __("On iPhone and iPad, add FAC Chat to your Home Screen first: tap Share, then Add to Home Screen. Open it from there to turn notifications on.") }}
@@ -47,6 +50,7 @@
 
 <script setup>
 import { onMounted } from "vue";
+import NotificationTopics from "./NotificationTopics.vue";
 import { usePushNotifications } from "@/composables/usePushNotifications";
 import { __ } from "@/utils/i18n";
 
