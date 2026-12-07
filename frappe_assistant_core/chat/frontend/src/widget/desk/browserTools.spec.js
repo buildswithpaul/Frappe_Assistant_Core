@@ -261,6 +261,28 @@ describe("the confirmation gate fails closed", () => {
 		}
 	);
 
+	it("asks before a page test, naming the user the page is opened as", async () => {
+		const test = vi.spyOn(tools.handlers, "test_page_as").mockResolvedValue({ steps: [] });
+		const confirm = vi.fn(async () => "approve");
+		await start(confirm);
+		await tools._handleToolCall({
+			call_id: "pt1",
+			tool_name: "test_page_as",
+			params: { token: "t", user: "ann@x.com", steps: [] },
+		});
+		expect(confirm.mock.calls[0][0].copy.detail).toBe(
+			"FACO wants to open the page as ann@x.com to test it. Nothing is saved."
+		);
+		expect(test).toHaveBeenCalledTimes(1);
+	});
+
+	it("does not run a page test the user declines", async () => {
+		const test = vi.spyOn(tools.handlers, "test_page_as").mockResolvedValue({});
+		await start(async () => "reject");
+		await tools._handleToolCall({ call_id: "pt2", tool_name: "test_page_as", params: { token: "t", user: "u", steps: [] } });
+		expect(test).not.toHaveBeenCalled();
+	});
+
 	it("runs on approve", async () => {
 		await start(async () => "approve");
 		await call("p1");

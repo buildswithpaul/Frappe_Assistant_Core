@@ -16,6 +16,9 @@ vi.mock("html2canvas-pro", () => ({
 	},
 }));
 
+const runPageTest = vi.hoisted(() => vi.fn(async () => ({ load: {}, steps: [] })));
+vi.mock("@/utils/pageTestRun", () => ({ runPageTest }));
+
 const baseCall = vi.hoisted(() => vi.fn(async () => null));
 vi.mock("@/api/_core", () => ({ baseCall, getCall: vi.fn() }));
 
@@ -260,6 +263,16 @@ describe("useSpaBrowserTools", () => {
 		await call("c1");
 		expect(confirms.value).toEqual([]);
 		expect(results()).toEqual([{ call_id: "c1", error: NO_PAGE }]);
+	});
+
+	it("runs a page test on its own turn without asking, and returns the result", async () => {
+		wrapper = mount(Host);
+		await call("t1", { tool_name: "test_page_as", params: { token: "tok", user: "ann@x.com", steps: [{ action: "click" }] } });
+		await flushPromises();
+		expect(confirms.value).toEqual([]);
+		expect(runPageTest).toHaveBeenCalledWith(expect.objectContaining({ token: "tok", user: "ann@x.com", post: baseCall }));
+		expect(results()[0]).toMatchObject({ call_id: "t1" });
+		expect(results()[0].error).toBeUndefined();
 	});
 
 	it("answers a draft at once too, without asking", async () => {
