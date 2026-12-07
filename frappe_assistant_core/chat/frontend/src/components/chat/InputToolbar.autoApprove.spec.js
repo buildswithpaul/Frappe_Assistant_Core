@@ -30,7 +30,7 @@ describe("the composer's auto-approve switch", () => {
 	// site's records; a connected app follows its Connections access level.
 	it("says the mode covers this site's records and connected apps follow Connections", () => {
 		const title = toggle(toolbar({ autoApproveAvailable: true, autoApprove: true })).attributes("title");
-		expect(title).toContain("everyday changes to this site's records run without asking");
+		expect(title).toContain("everyday changes to this site's records, unpublished drafts and data checks run without asking");
 		expect(title).toContain("Connected apps follow their access level in Connections.");
 	});
 
@@ -63,7 +63,7 @@ describe("the one-time auto-approve notice", () => {
 		expect(wrapper.text()).toContain("Once you choose Got it");
 		expect(wrapper.text()).toContain("Submitting, deleting, emailing, publishing and admin changes still ask");
 		expect(wrapper.text()).toContain("An edit has no Undo");
-		expect(wrapper.text()).toContain("everyday changes to this site's records");
+		expect(wrapper.text()).toContain("everyday changes to this site's records, unpublished drafts and data checks run without asking");
 		expect(wrapper.text()).toContain("Connected apps follow their access level in Connections.");
 		const [turnOff, keep] = wrapper.findAll("button");
 		await turnOff.trigger("click");

@@ -39,6 +39,9 @@
 				@reject="(blockId, responses) => $emit('reject', blockId, responses)"
 			/>
 
+			<!-- A build plan shown without asking (auto-approve mode) -->
+			<PlanSummaryCard v-else-if="segment.type === 'plan_summary'" :plan="segment.plan" />
+
 			<!-- Interaction Card: HITL approval + LLM questions -->
 			<InteractionCard
 				v-else-if="segment.type === 'interaction'"
@@ -164,6 +167,8 @@ import BatchedApprovalCard from "./interactions/BatchedApprovalCard.vue";
 import GoLiveCard from "./interactions/GoLiveCard.vue";
 import { findApprovalBatch } from "./interactions/approvalBatch";
 import { findGoLiveBatch } from "./interactions/goLiveBatch";
+import { autoApprovedPlan } from "./interactions/autoPlan";
+import PlanSummaryCard from "./interactions/PlanSummaryCard.vue";
 import ChangesBlock from "./ChangesBlock.vue";
 import { findQuestionGroups } from "./interactions/questionGroup";
 import SourcesBlock from "./SourcesBlock.vue";
@@ -338,6 +343,11 @@ const groupedContent = computed(() => {
 					sealedByApproval = false;
 				}
 			}
+		} else if (autoApprovedPlan(block)) {
+			// The plan stands at the top level, like the card it replaces in auto-approve mode.
+			currentGroup = null;
+			sealedByApproval = false;
+			segments.push({ type: "plan_summary", id: `ps_${block.id}`, plan: autoApprovedPlan(block) });
 		} else if (block.type === "thinking" || block.type === "tool_call") {
 			if (!currentGroup || sealedByApproval) {
 				currentGroup = {
