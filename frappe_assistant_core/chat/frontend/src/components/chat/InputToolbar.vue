@@ -188,7 +188,7 @@ const props = defineProps({
 const autoApproveTitle = computed(() =>
 	props.autoApprove
 		? __(
-				"Auto-approve is on: everyday changes to this site's records run without asking and are listed in the reply. Submitting, deleting, emailing, publishing and admin changes still ask. Connected apps follow their access level in Connections.",
+				"Auto-approve is on: everyday changes to this site's records, unpublished drafts and data checks run without asking, and changes are listed in the reply. Submitting, deleting, emailing, publishing and admin changes still ask. Connected apps follow their access level in Connections.",
 			)
 		: __("Auto-approve is off: every change asks first."),
 );
