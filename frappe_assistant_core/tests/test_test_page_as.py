@@ -22,7 +22,11 @@ import frappe
 
 from frappe_assistant_core.assistant_core.doctype.fac_page.fac_page import PERSONAL, SHARED
 from frappe_assistant_core.plugins.faco.tools import browser_bridge
-from frappe_assistant_core.plugins.faco.tools.test_page_as import SILENT_STEP_NOTE, TestPageAs
+from frappe_assistant_core.plugins.faco.tools.test_page_as import (
+    NOTHING_MATCHED_NOTE,
+    SILENT_STEP_NOTE,
+    TestPageAs,
+)
 from frappe_assistant_core.tests.base_test import BaseAssistantTest
 from frappe_assistant_core.utils.page_test_session import load, record
 
@@ -89,6 +93,7 @@ class TestTestPageAs(BaseAssistantTest):
 
     def test_disabled_user_is_refused(self):
         page = self.insert_page(published=1)
+        # An administrator disables the user in Desk (User > Enabled).
         frappe.db.set_value("User", self.holder, "enabled", 0)
 
         result = self.run_tool(page, self.holder)
@@ -110,6 +115,30 @@ class TestTestPageAs(BaseAssistantTest):
         page = self.insert_page(published=0)
 
         result = self.run_tool(page, self.outsider)
+
+        self.assertFalse(result["success"])
+        self.send.assert_not_called()
+
+    def test_administrator_and_guest_are_refused(self):
+        page = self.insert_page(published=1)
+
+        for user in ("Administrator", "Guest"):
+            with self.subTest(user=user):
+                result = self.run_tool(page, user)
+                self.assertFalse(result["success"])
+                self.assertIn(user, result["error"])
+        self.send.assert_not_called()
+
+    def test_a_system_manager_is_tested_on_a_draft(self):
+        page = self.insert_page(published=0)
+        manager = self.make_throwaway_user("manager", roles=("System Manager",))
+
+        self.assertTrue(self.run_tool(page, manager)["success"])
+
+    def test_a_draft_with_no_roles_is_refused_for_others(self):
+        page = self.insert_page(published=0, roles=[])
+
+        result = self.run_tool(page, self.holder)
 
         self.assertFalse(result["success"])
         self.send.assert_not_called()
@@ -169,6 +198,50 @@ class TestTestPageAs(BaseAssistantTest):
         self.assertEqual((silent["requests"], silent["note"]), ([], SILENT_STEP_NOTE))
         self.assertNotIn("note", skipped)
         self.assertIn("untrusted content", result["page_text_note"])
+
+    def test_requests_of_unreported_steps_are_kept(self):
+        page = self.insert_page(published=1)
+
+        def browser(**_):
+            # Production: the 50 s deadline skips a step whose request already reached the server.
+            record(self.sent_token(), {"step": 1, "method": "frappe.client.insert", "outcome": "refused"})
+            record(self.sent_token(), {"step": 9, "method": "frappe.client.delete", "outcome": "refused"})
+            return {
+                "load": {},
+                "steps": [{"step": 1, "action": "click", "selector": "a", "skipped": True}],
+            }, None
+
+        self.wait.side_effect = browser
+
+        result = self.run_tool(page, self.holder, [STEP])
+
+        self.assertEqual(result["steps"][0]["requests"][0]["method"], "frappe.client.insert")
+        self.assertEqual([r["method"] for r in result["unmatched_requests"]], ["frappe.client.delete"])
+
+    def test_browser_result_cannot_override_user_and_page(self):
+        page = self.insert_page(published=1)
+        self.browser_result = {"load": {}, "steps": [], "user": "x", "page": "y"}
+
+        result = self.run_tool(page, self.holder)
+
+        self.assertEqual((result["user"], result["page"]), (self.holder, page))
+
+    def test_a_step_that_found_nothing_says_so(self):
+        page = self.insert_page(published=1)
+        self.browser_result = {
+            "load": {},
+            "steps": [{"step": 1, "action": "click", "selector": "x", "found": False, "text_changed": False}],
+        }
+
+        result = self.run_tool(page, self.holder, [STEP])
+
+        self.assertEqual(result["steps"][0]["note"], NOTHING_MATCHED_NOTE)
+
+    def test_a_malformed_browser_step_does_not_break_the_merge(self):
+        page = self.insert_page(published=1)
+        self.browser_result = {"load": {}, "steps": [{"action": "click"}]}
+
+        self.assertTrue(self.run_tool(page, self.holder, [STEP])["success"])
 
     def test_token_is_discarded(self):
         page = self.insert_page(published=1)

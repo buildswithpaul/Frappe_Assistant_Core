@@ -48,9 +48,11 @@ Each request has the `method` and an `outcome`:
 ## Reading the result
 
 - A `refused` request means the page is not done. Fix the roles or the page, then test again.
-- A step with no requests and `text_changed: false` carries the note "This step sent no request and changed nothing on screen." Its selector missed, or the button does nothing. The page is not done.
+- A step with `found: false` carries the note "Nothing on the page matched this step." Fix the selector or the page, then test again.
+- Any other step with no requests and `text_changed: false` carries the note "This step sent no request and changed nothing on screen." The button does nothing. The page is not done.
+- `unmatched_requests` lists requests the server logged for a step the browser did not report. Treat them like any other request.
 - `unsupported` lists Desk-only APIs the page called (such as `frappe.ui.Dialog` or `frappe.msgprint`). They do nothing in the chat panel either; they are not script errors.
-- Steps marked `skipped`, or a `note` on the result, mean the 50 second limit was reached. Test fewer steps per call.
+- Steps marked `skipped` (which may still list requests that arrived before the limit), or a `note` on the result, mean the 50 second limit was reached. Test fewer steps per call.
 
 ## Limits
 
