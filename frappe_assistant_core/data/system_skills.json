@@ -685,6 +685,17 @@
     "content_file": "page_reports.md"
   },
   {
+    "skill_id": "test-page-as",
+    "fac_cloud_only": true,
+    "title": "How to Use test_page_as",
+    "description": "Testing a shared FAC Page as another user before it goes live: what they see, what each click sends, which writes would be refused",
+    "skill_type": "Tool Usage",
+    "linked_tool": "test_page_as",
+    "status": "Published",
+    "visibility": "Public",
+    "content_file": "test_page_as.md"
+  },
+  {
     "skill_id": "test-as-user-usage",
     "title": "How to Use test_as_user",
     "description": "Checking what another user may read, write, create or submit after changing roles, user permissions or sharing",
