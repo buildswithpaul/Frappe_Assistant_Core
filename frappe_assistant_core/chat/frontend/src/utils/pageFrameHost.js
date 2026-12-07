@@ -172,6 +172,20 @@ function presentState(state) {
 	return valid ? { index, count, titles: titles.map((title) => title.slice(0, MAX_PRESENT_TITLE)) } : undefined;
 }
 
+// A test step's result as the frame reports it, or undefined when malformed.
+function actResult(data) {
+	const { found, hidden, error } = data;
+	const valid =
+		typeof found === "boolean" &&
+		(hidden === undefined || hidden === true) &&
+		(error === undefined || typeof error === "string");
+	if (!valid) return undefined;
+	const result = { found };
+	if (hidden) result.hidden = true;
+	if (error !== undefined) result.error = error.slice(0, MAX_TEXT);
+	return result;
+}
+
 export function createPageFrame({
 	page,
 	kitCss,
@@ -471,6 +485,13 @@ export function createPageFrame({
 				if (state === undefined) return settle(data.id, new Error(__("This page could not be presented.")));
 				return settle(data.id, state);
 			}
+			case "act_result": {
+				const result = actResult(data);
+				if (!result) return settle(data.id, new Error(__("The page sent a malformed step result.")));
+				return settle(data.id, result);
+			}
+			case "text_result":
+				return settle(data.id, typeof data.text === "string" ? data.text.slice(0, MAX_PAGE_TEXT) : "");
 			case "present_key":
 				if (PRESENT_KEYS.has(data.key)) onPresentKey?.(data.key);
 				return;
@@ -513,6 +534,11 @@ export function createPageFrame({
 			await whenIdle();
 			return request("capture", { scale, quality });
 		},
+		whenIdle,
+		/** Runs one test step in the page: {found, hidden?, error?}. Does not wait for idle. */
+		act: (step) => request("act", { step }),
+		/** The page's visible text, at most MAX_PAGE_TEXT characters. */
+		text: () => request("text"),
 		/** Present mode, run inside the frame: "start", "show" with an index, or "stop". */
 		present: (command, index) => request("present", { command, index }, PRESENT_TIMEOUT_MS),
 		/** Desk's theme changed: the page switches without reloading. */
