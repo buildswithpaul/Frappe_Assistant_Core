@@ -12,6 +12,8 @@ const WRITE_METHOD = `${API}.write`;
 
 const READY_TIMEOUT_MS = 10000;
 const IDLE_CAP_MS = 5000;
+// The server tool gives up after 60 s: answer with what ran before that, not a timeout.
+export const TOTAL_DEADLINE_MS = 50000;
 const OFFSCREEN_STYLE = "position:fixed;left:-10000px;top:0;width:720px;height:900px;";
 
 /**
@@ -29,11 +31,13 @@ export function testTransport(post) {
 	return transport;
 }
 
+const EXPIRED = Symbol("expired");
+
 // Resolves with `promise`'s value, or with `fallback` once `ms` has passed.
 function within(promise, ms, fallback) {
 	let timer;
 	const timeout = new Promise((resolve) => {
-		timer = setTimeout(() => resolve(fallback), ms);
+		timer = setTimeout(() => resolve(fallback), Math.max(ms, 0));
 	});
 	return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
@@ -45,13 +49,34 @@ function within(promise, ms, fallback) {
  * @param {{action: string, selector?: string, text?: string}[]} options.steps
  * @param {(method: string, args: object) => Promise<any>} options.post
  * @param {string} options.kitCss
+ * @param {number} [options.deadlineMs] the whole run's time limit
  */
-export async function runPageTest({ token, user, steps, post, createFrame = createPageFrame, kitCss }) {
+export async function runPageTest({
+	token,
+	user,
+	steps,
+	post,
+	createFrame = createPageFrame,
+	kitCss,
+	deadlineMs = TOTAL_DEADLINE_MS,
+}) {
+	const started = Date.now();
+	const remaining = () => deadlineMs - (Date.now() - started);
+	let cutShort = false;
+	// An await bounded by the time left; `fallback` also stands in when the time is gone.
+	const bounded = async (promise, fallback, capMs = Infinity) => {
+		const value = await within(promise, Math.min(capMs, remaining()), EXPIRED);
+		if (value !== EXPIRED) return value;
+		if (remaining() <= 0) cutShort = true;
+		return fallback;
+	};
+
 	const page = await post(PAGE_METHOD, { token });
 	const transport = testTransport(post);
 	transport.token = token;
 
-	let entry = { errors: [] };
+	const loadEntry = { errors: [] };
+	let entry = loadEntry;
 	let signalReady;
 	const ready = new Promise((resolve) => {
 		signalReady = resolve;
@@ -71,25 +96,38 @@ export async function runPageTest({ token, user, steps, post, createFrame = crea
 	document.body.append(frame.element);
 
 	try {
-		const isReady = await within(ready, READY_TIMEOUT_MS, false);
-		if (!isReady) entry.errors.push(__("The page did not finish loading."));
-		const readText = () => frame.text().catch(() => "");
+		const isReady = await bounded(ready, false, READY_TIMEOUT_MS);
+		if (!isReady) loadEntry.errors.push(__("The page did not finish loading."));
+		const readText = (fallback = "") => bounded(frame.text().catch(() => fallback), fallback);
 		let previous = isReady ? await readText() : "";
-		const load = { errors: entry.errors, page_text: previous };
-		if (entry.unsupported) load.unsupported = entry.unsupported;
-		if (!isReady) return { load, steps: [] };
+		const loadText = previous;
+		// Built at the end, so a name reported after the load text was read is still in it.
+		const buildLoad = () => ({
+			errors: loadEntry.errors,
+			page_text: loadText,
+			...(loadEntry.unsupported && { unsupported: loadEntry.unsupported }),
+		});
+		if (!isReady) return { load: buildLoad(), steps: [] };
 
 		const results = [];
 		for (const [index, step] of steps.entries()) {
+			const base = { step: index + 1, action: step.action, selector: step.selector };
+			if (remaining() <= 0) {
+				cutShort = true;
+				results.push({ ...base, skipped: true });
+				continue;
+			}
 			transport.step = index + 1;
 			entry = { errors: [] };
-			const outcome = await frame.act(step).catch((error) => ({ found: false, error: error.message }));
-			await within(frame.whenIdle(), IDLE_CAP_MS);
-			const text = await readText();
+			const lost = { found: false, error: __("The step did not finish in time.") };
+			const outcome = await bounded(
+				frame.act(step).catch((error) => ({ found: false, error: error.message })),
+				lost,
+			);
+			await bounded(frame.whenIdle(), undefined, IDLE_CAP_MS);
+			const text = await readText(previous);
 			const result = {
-				step: index + 1,
-				action: step.action,
-				selector: step.selector,
+				...base,
 				// The step's own match text, echoed; the page's text is page_text.
 				...(step.text !== undefined && { text: step.text }),
 				...outcome,
@@ -101,7 +139,9 @@ export async function runPageTest({ token, user, steps, post, createFrame = crea
 			previous = text;
 			results.push(result);
 		}
-		return { load, steps: results };
+		const result = { load: buildLoad(), steps: results };
+		if (cutShort) result.note = __("Stopped at the 50 s time limit; later steps did not run.");
+		return result;
 	} finally {
 		frame.dispose();
 		frame.element.remove();

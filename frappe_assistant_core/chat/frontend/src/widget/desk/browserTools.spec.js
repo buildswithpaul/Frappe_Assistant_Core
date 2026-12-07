@@ -276,6 +276,20 @@ describe("the confirmation gate fails closed", () => {
 		expect(test).toHaveBeenCalledTimes(1);
 	});
 
+	it("does not carry trust for a test as one user over to another user", async () => {
+		const test = vi.spyOn(tools.handlers, "test_page_as").mockResolvedValue({ steps: [] });
+		const confirm = vi.fn(async () => "trust");
+		await start(confirm);
+		const as = (id, user) =>
+			tools._handleToolCall({ call_id: id, tool_name: "test_page_as", params: { token: "t", user, steps: [] } });
+		await as("tr1", "ann@x.com");
+		await as("tr2", "ann@x.com");
+		await as("tr3", "bob@x.com");
+		expect(confirm).toHaveBeenCalledTimes(2);
+		expect(confirm.mock.calls[1][0].params.user).toBe("bob@x.com");
+		expect(test).toHaveBeenCalledTimes(3);
+	});
+
 	it("does not run a page test the user declines", async () => {
 		const test = vi.spyOn(tools.handlers, "test_page_as").mockResolvedValue({});
 		await start(async () => "reject");
@@ -399,5 +413,65 @@ describe("the confirmation gate fails closed", () => {
 		expect(calls).toEqual([]);
 		expect(confirm).not.toHaveBeenCalled();
 		expect(run).not.toHaveBeenCalled();
+	});
+});
+
+describe("the real test_page_as handler in the widget", () => {
+	let tools;
+	beforeEach(async () => {
+		vi.resetModules();
+		globalThis.frappe = { call: vi.fn(), get_route: () => [], realtime: { socket: {}, on: () => {} } };
+		tools = (await import("./browserTools.js")).default;
+	});
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		vi.restoreAllMocks();
+	});
+
+	it("sends the page fetch with fetch, never frappe.call, and loads the kit with the asset version", async () => {
+		const urls = [];
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async (url) => {
+				urls.push(String(url));
+				if (String(url).includes("mockup_kit.css")) return new Response(".kit{}", { status: 200 });
+				return new Response(JSON.stringify({ message: null }), { status: 200 });
+			}),
+		);
+		const frame = { element: document.createElement("iframe"), dispose: vi.fn(), text: async () => "", whenIdle: async () => {}, act: async () => ({ found: true }) };
+		vi.doMock("@/utils/pageFrameHost", async (original) => ({
+			...(await original()),
+			createPageFrame: (options) => {
+				queueMicrotask(() => options.onReady());
+				return frame;
+			},
+		}));
+		await tools.handlers.test_page_as({ token: "t", user: "u", steps: [{ action: "click" }] });
+		expect(urls.some((u) => u.includes("/api/method/frappe_assistant_core.api.fac_page_test.page"))).toBe(true);
+		expect(urls.some((u) => /mockup_kit\.css\?v=/.test(u))).toBe(true);
+		expect(globalThis.frappe.call).not.toHaveBeenCalled();
+	});
+
+	it("goes on with an empty kit and says so when the kit fails to load", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async (url) =>
+				String(url).includes("mockup_kit.css")
+					? new Response("<html>not found</html>", { status: 404 })
+					: new Response(JSON.stringify({ message: null }), { status: 200 }),
+			),
+		);
+		let kit;
+		vi.doMock("@/utils/pageFrameHost", async (original) => ({
+			...(await original()),
+			createPageFrame: (options) => {
+				kit = options.kitCss;
+				queueMicrotask(() => options.onReady());
+				return { element: document.createElement("iframe"), dispose() {}, text: async () => "", whenIdle: async () => {}, act: async () => ({ found: true }) };
+			},
+		}));
+		const result = await tools.handlers.test_page_as({ token: "t", user: "u", steps: [] });
+		expect(kit).toBe("");
+		expect(result.load.errors[0]).toMatch(/style could not be loaded/);
 	});
 });
