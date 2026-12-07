@@ -75,7 +75,7 @@ export async function runPageTest({ token, user, steps, post, createFrame = crea
 		if (!isReady) entry.errors.push(__("The page did not finish loading."));
 		const readText = () => frame.text().catch(() => "");
 		let previous = isReady ? await readText() : "";
-		const load = { errors: entry.errors, text: previous };
+		const load = { errors: entry.errors, page_text: previous };
 		if (entry.unsupported) load.unsupported = entry.unsupported;
 		if (!isReady) return { load, steps: [] };
 
@@ -86,14 +86,15 @@ export async function runPageTest({ token, user, steps, post, createFrame = crea
 			const outcome = await frame.act(step).catch((error) => ({ found: false, error: error.message }));
 			await within(frame.whenIdle(), IDLE_CAP_MS);
 			const text = await readText();
-			// `text` is the page's text after the step, not what a "type" step typed.
 			const result = {
 				step: index + 1,
 				action: step.action,
 				selector: step.selector,
+				// The step's own match text, echoed; the page's text is page_text.
+				...(step.text !== undefined && { text: step.text }),
 				...outcome,
 				errors: entry.errors,
-				text,
+				page_text: text,
 				text_changed: text !== previous,
 			};
 			if (entry.unsupported) result.unsupported = entry.unsupported;
