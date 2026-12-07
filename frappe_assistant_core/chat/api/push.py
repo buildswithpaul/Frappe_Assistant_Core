@@ -24,8 +24,11 @@ from importlib.util import find_spec
 import frappe
 from frappe import _
 
-from frappe_assistant_core.chat import push_alerts
+from frappe_assistant_core.chat import push_alerts, push_relay
 from frappe_assistant_core.chat.api.settings.access import has_seat
+from frappe_assistant_core.chat.doctype.fac_chat_user_preferences.fac_chat_user_preferences import (
+    FACChatUserPreferences,
+)
 from frappe_assistant_core.chat.gate import is_chat_enabled
 
 MAX_CLIENT_ID_LENGTH = 64
@@ -43,14 +46,39 @@ def _push_available() -> bool:
     return find_spec("pywebpush") is not None
 
 
+def _topics(user: str) -> dict:
+    prefs = FACChatUserPreferences.get_or_create_preferences(user)
+    return {
+        "billing": bool(prefs.push_billing),
+        "news": bool(prefs.push_news),
+        "show_billing": push_relay.is_cloud_admin(user),
+    }
+
+
 @frappe.whitelist(methods=["GET"])
 def get_push_status() -> dict:
-    """Whether the site can send pushes and how many of the user's devices receive them."""
+    """Whether the site can send pushes, how many of the user's devices receive them, whether
+    FAC Cloud is connected, and the user's switches for what FAC Cloud sends."""
     user = _require_chat_user()
     return {
         "available": _push_available(),
         "devices": frappe.db.count(push_alerts.SUBSCRIPTION_DOCTYPE, {"user": user}),
+        "cloud": frappe.db.get_single_value("FAC Chat Settings", "registration_status") == "Registered",
+        **_topics(user),
     }
+
+
+@frappe.whitelist(methods=["POST"])
+def update_push_topics(billing: bool | None = None, news: bool | None = None) -> dict:
+    """Switch the user's billing alerts and news and offers; only the ones passed change."""
+    user = _require_chat_user()
+    prefs = FACChatUserPreferences.get_or_create_preferences(user)
+    changes = {"push_billing": billing, "push_news": news}
+    for field, value in changes.items():
+        if value is not None:
+            prefs.set(field, int(frappe.utils.sbool(value)))
+    prefs.save(ignore_permissions=True)
+    return _topics(user)
 
 
 @frappe.whitelist(methods=["POST"])

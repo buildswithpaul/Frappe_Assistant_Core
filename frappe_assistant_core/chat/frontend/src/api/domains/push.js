@@ -5,6 +5,9 @@ const PUSH = "frappe_assistant_core.chat.api.push";
 export const push = {
 	status: () => getCall(`${PUSH}.get_push_status`),
 
+	/** Save the user's switches for FAC Cloud's notifications; only the keys passed change. */
+	topics: (patch) => baseCall(`${PUSH}.update_push_topics`, patch),
+
 	key: () => baseCall(`${PUSH}.get_push_key`),
 
 	subscribe: (subscription, deviceLabel) =>
