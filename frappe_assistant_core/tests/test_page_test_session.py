@@ -16,6 +16,7 @@
 
 """A page test token names who may use it, who the page runs as, and for how long."""
 
+import copy
 import re
 from datetime import timedelta
 from pathlib import Path
@@ -56,6 +57,7 @@ class TestPageTestSession(BaseAssistantTest):
 
     def test_another_caller_is_refused(self):
         other = "page-test-other@example.invalid"
+        # Production reaches this state when another System Manager opens the same token URL.
         frappe.get_doc(
             {
                 "doctype": "User",
@@ -100,6 +102,18 @@ class TestPageTestSession(BaseAssistantTest):
 
         self.assertEqual(requests(self.token), [{"method": "a"}, {"method": "b"}])
 
+    def test_overlapping_records_both_survive(self):
+        # Two requests that both read the session before either wrote, as concurrent page loads do.
+        stale = page_test_session._get(self.token)
+
+        with patch.object(
+            page_test_session, "_get", autospec=True, side_effect=lambda _: copy.deepcopy(stale)
+        ):
+            record(self.token, {"method": "a"})
+            record(self.token, {"method": "b"})
+
+        self.assertEqual(requests(self.token), [{"method": "a"}, {"method": "b"}])
+
     def test_discard_ends_the_token(self):
         discard(self.token)
 
@@ -108,7 +122,9 @@ class TestPageTestSession(BaseAssistantTest):
 
     def test_read_list_matches_the_page_host(self):
         source = HOST_JS.read_text()
-        block = re.search(r"PAGE_READ_METHODS = new Set\(\[(.*?)\]\)", source, re.S).group(1)
+        found = re.search(r"PAGE_READ_METHODS = new Set\(\[(.*?)\]\)", source, re.S)
+        self.assertIsNotNone(found, "PAGE_READ_METHODS not found in pageFrameHost.js")
+        block = found.group(1)
         js_methods = set(re.findall(r"\"([^\"]+)\"", block))
 
         self.assertEqual(

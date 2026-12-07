@@ -16,6 +16,7 @@
 
 """Tokens for testing a FAC Page as another user, and the reads such a test may run unasked."""
 
+import json
 from datetime import timedelta
 
 import frappe
@@ -68,7 +69,6 @@ def mint(user: str, page: str) -> str:
             "user": user,
             "page": page,
             "expires_at": frappe.utils.now_datetime() + timedelta(seconds=TOKEN_SECONDS),
-            "requests": [],
         },
     )
     return token
@@ -82,18 +82,19 @@ def load(token: str) -> dict:
     return {key: data[key] for key in ("caller", "user", "page", "expires_at")}
 
 
+def _log_key(token: str) -> str:
+    return f"{_key(token)}:requests"
+
+
 def record(token: str, entry: dict) -> None:
-    data = _get(token)
-    if data is None:
-        return
-    data["requests"].append(entry)
-    frappe.cache.set_value(_key(token), data)
+    """Append ``entry`` to the token's log. A list push is atomic, so concurrent requests keep theirs."""
+    load(token)
+    frappe.cache.rpush(_log_key(token), frappe.as_json(entry))
 
 
 def requests(token: str) -> list[dict]:
-    data = _get(token)
-    return list(data["requests"]) if data else []
+    return [json.loads(item) for item in frappe.cache.lrange(_log_key(token), 0, -1)]
 
 
 def discard(token: str) -> None:
-    frappe.cache.delete_value(_key(token))
+    frappe.cache.delete_value([_key(token), _log_key(token)])
