@@ -42,10 +42,15 @@ SETTINGS_DOCTYPE = "FAC Chat Settings"
 
 APPROVAL = "approval"
 FAILED = "failed"
+# What FAC Cloud sends, by the category it names.
+BILLING = "billing"
+NEWS = "news"
+OFFERS = "offers"
 
 # How long a push service keeps an undelivered message. An approval stays useful until
-# answered; a failure is stale news after an hour.
-TTL_SECONDS = {APPROVAL: 24 * 3600, FAILED: 3600}
+# answered; a failure is stale news after an hour; a billing warning is good for a day and
+# news or an offer for three.
+TTL_SECONDS = {APPROVAL: 24 * 3600, FAILED: 3600, BILLING: 24 * 3600, NEWS: 72 * 3600, OFFERS: 72 * 3600}
 
 # A screen that stops reporting (the app was killed while on view) counts as gone after this.
 ON_SCREEN_SECONDS = 90
@@ -291,6 +296,18 @@ def notification_payload(kind: str, session_id: str, chat_title: str) -> dict:
     }
 
 
+def cloud_payload(item: dict) -> dict:
+    """What the service worker shows for a FAC Cloud notification. The text is FAC Cloud's own."""
+    route = item.get("route")
+    return {
+        "kind": item["category"],
+        "title": item.get("title") or "",
+        "body": item.get("body") or "",
+        "tag": f"fac-cloud:{item['id']}",
+        "url": f"/copilot{route}" if route else "/copilot",
+    }
+
+
 def _vapid_subject() -> str:
     url = get_url()
     if url.startswith("https://"):
@@ -312,25 +329,21 @@ def may_receive(user: str) -> bool:
     return has_seat(user) is not False
 
 
-def deliver(user: str, kind: str, session_id: str, chat_title: str = "") -> None:
-    """Background job: send one notification to every device the user subscribed."""
+def send_to_user(user: str, payload: str, ttl: int, headers: dict) -> tuple[int, int]:
+    """Send ``payload`` to every device the user subscribed and return (sent, failed).
+    A device its push service reports gone is forgotten."""
     from pywebpush import WebPushException, webpush
 
-    if not may_receive(user):
-        return
-    frappe.local.lang = get_user_lang(user)
-    payload = json.dumps(notification_payload(kind, session_id, chat_title))
     devices = frappe.get_all(
         SUBSCRIPTION_DOCTYPE, filters={"user": user}, fields=["name", "endpoint", "p256dh", "auth"]
     )
     if not devices:
-        return
+        return 0, 0
     _public, private = _keys()
     from py_vapid import Vapid
 
     vapid = Vapid.from_pem(private.encode())
-    headers = {"Urgency": "high" if kind == APPROVAL else "normal", "Topic": _topic(session_id)}
-
+    sent = failed = 0
     for device in devices:
         try:
             webpush(
@@ -341,12 +354,14 @@ def deliver(user: str, kind: str, session_id: str, chat_title: str = "") -> None
                 data=payload,
                 vapid_private_key=vapid,
                 vapid_claims={"sub": _vapid_subject()},
-                ttl=TTL_SECONDS[kind],
+                ttl=ttl,
                 headers=headers,
                 timeout=10,
             )
             frappe.db.set_value(SUBSCRIPTION_DOCTYPE, device.name, "last_sent", now_datetime())
+            sent += 1
         except WebPushException as exc:
+            failed += 1
             status = getattr(exc.response, "status_code", None)
             if status in (404, 410):
                 # The browser dropped this subscription (app uninstalled, permission revoked).
@@ -354,5 +369,17 @@ def deliver(user: str, kind: str, session_id: str, chat_title: str = "") -> None
             else:
                 frappe.log_error(title="FAC push notification failed", message=f"status={status}")
         except Exception:
+            failed += 1
             frappe.log_error(title="FAC push notification failed", message=frappe.get_traceback())
+    return sent, failed
+
+
+def deliver(user: str, kind: str, session_id: str, chat_title: str = "") -> None:
+    """Background job: send one notification to every device the user subscribed."""
+    if not may_receive(user):
+        return
+    frappe.local.lang = get_user_lang(user)
+    payload = json.dumps(notification_payload(kind, session_id, chat_title))
+    headers = {"Urgency": "high" if kind == APPROVAL else "normal", "Topic": _topic(session_id)}
+    send_to_user(user, payload, TTL_SECONDS[kind], headers)
     # No commit here: Frappe's job runner (execute_job) commits once this returns.

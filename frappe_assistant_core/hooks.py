@@ -543,6 +543,12 @@ scheduler_events["cron"].update(
         "0 */6 * * *": ["frappe_assistant_core.chat.api.billing.sync.scheduled_sync_subscription"],
     }
 )
+# setdefault: the Raven sweep above already owns this schedule, and update() would replace it.
+scheduler_events["cron"].setdefault("*/5 * * * *", []).append(
+    "frappe_assistant_core.chat.push_relay.poll_pending_push"
+)
+# Frappe keeps these through bench clear-cache: results not yet reported are otherwise lost.
+persistent_cache_keys = ["fac_push_results", "fac_push_reported_users"]
 scheduler_events.setdefault("daily", [])
 scheduler_events["daily"].extend(
     [
