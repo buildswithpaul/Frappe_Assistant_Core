@@ -110,6 +110,10 @@ def _insert_user(email: str, role: str) -> None:
     ).insert(ignore_permissions=True)
 
 
+def _rows(result) -> list:
+    return result["values"] if "values" in result else result
+
+
 class TestFacPageTestApi(BaseAssistantTest):
     @classmethod
     def setUpClass(cls):
@@ -150,6 +154,18 @@ class TestFacPageTestApi(BaseAssistantTest):
         self.assertEqual(
             [(entry["method"], entry["outcome"]) for entry in requests(token)],
             [("frappe.client.get_list", "refused")],
+        )
+
+    def test_a_reportview_read_gets_its_args(self):
+        # Production: reportview.get reads form_dict, which a live GET fills and set_user empties.
+        result = read(
+            self.token_for(READER),
+            "frappe.desk.reportview.get",
+            {"doctype": DOCTYPE, "fields": ["name"], "limit_page_length": 5},
+        )
+
+        self.assertIn(
+            self.record_name, [row[0] if isinstance(row, list) else row["name"] for row in _rows(result)]
         )
 
     def test_read_leaves_the_caller_session_alone(self):

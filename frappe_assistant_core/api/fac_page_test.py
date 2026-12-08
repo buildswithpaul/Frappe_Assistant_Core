@@ -74,6 +74,8 @@ def read(token: str, method: str, args: dict | None = None, step: int = 0) -> An
         with run_as(session["user"]):
             fn = frappe.get_attr(method)
             frappe.is_whitelisted(fn)
+            # reportview.get reads form_dict, which set_user emptied; a live GET fills it. run_as restores it.
+            frappe.local.form_dict = frappe._dict(args or {})
             # nosemgrep: frappe-codeinjection-eval — method is one of PAGE_TEST_READ_METHODS, checked above
             result = frappe.call(fn, **(args or {}))
         outcome = "read"
