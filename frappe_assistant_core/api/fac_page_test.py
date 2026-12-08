@@ -37,7 +37,9 @@ _READ_SAVEPOINT = "fac_page_test_read"
 
 def _session(token: str) -> dict:
     session = load(token)
-    frappe.only_for(SYSTEM_MANAGER)
+    # Not frappe.only_for: on Frappe v15 it returns early whenever flags.in_test is set.
+    if SYSTEM_MANAGER not in frappe.get_roles():
+        frappe.throw(_("Only a System Manager can run a page test."), frappe.PermissionError)
     return session
 
 
