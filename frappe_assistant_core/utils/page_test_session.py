@@ -22,7 +22,10 @@ from datetime import timedelta
 import frappe
 from frappe import _
 
-TOKEN_SECONDS = 120
+from frappe_assistant_core.plugins.faco.tools.browser_bridge import MAX_TOTAL_WAIT
+
+# The token is minted before the call is sent, so it must outlive the longest the bridge waits on the widget.
+TOKEN_SECONDS = MAX_TOTAL_WAIT + 30
 
 # Must equal PAGE_READ_METHODS in chat/frontend/src/utils/pageFrameHost.js plus is_page_api_method;
 # test_page_test_session.py fails when they drift.

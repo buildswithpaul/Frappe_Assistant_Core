@@ -25,6 +25,7 @@ from unittest.mock import patch
 import frappe
 from frappe.utils import now_datetime
 
+from frappe_assistant_core.plugins.faco.tools.browser_bridge import MAX_TOTAL_WAIT
 from frappe_assistant_core.tests.base_test import BaseAssistantTest
 from frappe_assistant_core.utils import page_test_session
 from frappe_assistant_core.utils.page_test_session import (
@@ -81,6 +82,13 @@ class TestPageTestSession(BaseAssistantTest):
         with patch.object(page_test_session.frappe.utils, "now_datetime", autospec=True, return_value=later):
             with self.assertRaises(frappe.PermissionError):
                 load(self.token)
+
+    def test_a_token_outlives_the_bridges_longest_wait(self):
+        # Production: the widget's approval wait can run up to MAX_TOTAL_WAIT before the page's first call.
+        later = now_datetime() + timedelta(seconds=MAX_TOTAL_WAIT - 1)
+
+        with patch.object(page_test_session.frappe.utils, "now_datetime", autospec=True, return_value=later):
+            self.assertEqual(load(self.token)["user"], TEST_USER)
 
     def test_a_missing_token_is_refused_with_the_same_message(self):
         with self.assertRaises(frappe.PermissionError) as missing:
