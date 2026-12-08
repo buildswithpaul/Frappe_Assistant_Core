@@ -23,6 +23,7 @@ import frappe
 from frappe_assistant_core.assistant_core.doctype.fac_page.fac_page import PERSONAL, SHARED
 from frappe_assistant_core.plugins.faco.tools import browser_bridge
 from frappe_assistant_core.plugins.faco.tools.test_page_as import (
+    HIDDEN_STEP_NOTE,
     NOTHING_MATCHED_NOTE,
     SILENT_STEP_NOTE,
     TestPageAs,
@@ -236,6 +237,26 @@ class TestTestPageAs(BaseAssistantTest):
         result = self.run_tool(page, self.holder, [STEP])
 
         self.assertEqual(result["steps"][0]["note"], NOTHING_MATCHED_NOTE)
+
+    def merged_note(self, step: dict) -> str | None:
+        page = self.insert_page(published=1)
+        self.browser_result = {"load": {}, "steps": [{"step": 1, "text_changed": False, **step}]}
+
+        return self.run_tool(page, self.holder, [STEP])["steps"][0].get("note")
+
+    def test_a_fill_step_with_no_requests_is_not_called_silent(self):
+        # page_text is innerText: it never shows an input's value, so a fill never changes it.
+        self.assertIsNone(self.merged_note({"action": "fill", "selector": "input", "found": True}))
+
+    def test_a_hidden_click_says_it_was_not_clicked(self):
+        note = self.merged_note({"action": "click", "selector": "button", "found": True, "hidden": True})
+
+        self.assertEqual(note, HIDDEN_STEP_NOTE)
+
+    def test_a_visible_click_that_did_nothing_is_called_silent(self):
+        note = self.merged_note({"action": "click", "selector": "button", "found": True, "hidden": False})
+
+        self.assertEqual(note, SILENT_STEP_NOTE)
 
     def test_a_malformed_browser_step_does_not_break_the_merge(self):
         page = self.insert_page(published=1)

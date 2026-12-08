@@ -39,6 +39,7 @@ STEP_FIELDS = ("action", "selector", "text", "value")
 # 20 steps must fit the browser's 50 s deadline with a margin for the round trip.
 TEST_TIMEOUT = 60
 SILENT_STEP_NOTE = "This step sent no request and changed nothing on screen."
+HIDDEN_STEP_NOTE = "This element is hidden from this user, so the step did not click it."
 NOTHING_MATCHED_NOTE = "Nothing on the page matched this step."
 # Same wording as chat/frontend/src/composables/useSpaBrowserTools.js.
 PAGE_TEXT_NOTE = (
@@ -196,10 +197,22 @@ def _merge(result: dict, log: list[dict]) -> dict:
                 step["requests"] = step_requests
         else:
             step["requests"] = step_requests
-            if not step_requests and step.get("text_changed") is False:
-                step["note"] = NOTHING_MATCHED_NOTE if step.get("found") is False else SILENT_STEP_NOTE
+            note = _step_note(step, step_requests)
+            if note:
+                step["note"] = note
         merged["steps"].append(step)
     leftover = [entry for entries in by_step.values() for entry in entries]
     if leftover:
         merged["unmatched_requests"] = leftover
     return merged
+
+
+def _step_note(step: dict, step_requests: list[dict]) -> str | None:
+    """Why a step with no requests may mean something. Only a visible click is expected to do anything."""
+    if step_requests or step.get("text_changed") is not False:
+        return None
+    if step.get("found") is False:
+        return NOTHING_MATCHED_NOTE
+    if step.get("hidden"):
+        return _(HIDDEN_STEP_NOTE)
+    return SILENT_STEP_NOTE if step.get("action") == "click" else None
