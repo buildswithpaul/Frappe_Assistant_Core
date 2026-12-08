@@ -143,6 +143,25 @@ describe("runPageTest", () => {
 		expect(result.steps[0].errors).toEqual(["bad call"]);
 	});
 
+	it("waits for a page still loading after ready, and keeps what it reported in load", async () => {
+		// A script that awaits at its top level says ready at its first await; its later reads, and a
+		// refusal it throws, arrive while the host waits for idle.
+		const fake = fakeFrame({ texts: ["loaded", "after click"] });
+		const create = (options) => {
+			const frame = fake.create(options);
+			let loading = true;
+			frame.whenIdle = vi.fn(async () => {
+				if (loading) options.onError("Insufficient Permission for Workstation");
+				loading = false;
+			});
+			return frame;
+		};
+		const result = await runPageTest({ token: "t", user: "u", steps: [{ action: "click" }], post: post(), createFrame: create });
+		expect(result.load.errors).toEqual(["Insufficient Permission for Workstation"]);
+		expect(result.load.page_text).toBe("loaded");
+		expect(result.steps[0].errors).toEqual([]);
+	});
+
 	it("reports a page that never becomes ready as a load error, without throwing", async () => {
 		const fake = fakeFrame({ ready: false });
 		const pending = run(fake, [{ action: "click", selector: "#a" }]);
@@ -153,7 +172,7 @@ describe("runPageTest", () => {
 		expect(fake.made.frame.dispose).toHaveBeenCalled();
 	});
 
-	it("stops waiting for an idle that never comes after 5 s", async () => {
+	it("stops waiting for an idle that never comes after 5 s, at load and at each step", async () => {
 		const fake = fakeFrame();
 		const create = (options) => {
 			const frame = fake.create(options);
@@ -161,7 +180,7 @@ describe("runPageTest", () => {
 			return frame;
 		};
 		const pending = runPageTest({ token: "t", user: "u", steps: [{ action: "click" }], post: post(), createFrame: create });
-		await vi.advanceTimersByTimeAsync(5000);
+		await vi.advanceTimersByTimeAsync(10000);
 		expect((await pending).steps).toHaveLength(1);
 	});
 

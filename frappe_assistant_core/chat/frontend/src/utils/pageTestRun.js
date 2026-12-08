@@ -99,6 +99,9 @@ export async function runPageTest({
 		const isReady = await bounded(ready, false, READY_TIMEOUT_MS);
 		if (!isReady) loadEntry.errors.push(__("The page did not finish loading."));
 		const readText = (fallback = "") => bounded(frame.text().catch(() => fallback), fallback);
+		// A script that awaits at its top level is ready at its first await; what it reads and
+		// throws after that is still the load's.
+		if (isReady) await bounded(frame.whenIdle(), undefined, IDLE_CAP_MS);
 		let previous = isReady ? await readText() : "";
 		const loadText = previous;
 		// Built at the end, so a name reported after the load text was read is still in it.
