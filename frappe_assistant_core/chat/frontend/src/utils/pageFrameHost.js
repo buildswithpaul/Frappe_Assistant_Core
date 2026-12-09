@@ -99,6 +99,8 @@ const IDLE_QUIET_MS = 300;
 // The frame runtime says hello as it loads, ahead of the page's own load; a frame that has loaded
 // and still not said it this long after has no runtime, and nothing on it will ever answer.
 const START_GRACE_MS = 1500;
+// The fewest milliseconds between two records the page opens.
+const OPEN_INTERVAL_MS = 1000;
 
 /**
  * A call message from the frame as {id, method, args, type, quietRefusal}, or null when it is
@@ -421,11 +423,19 @@ export function createPageFrame({
 		else pending.resolve(value);
 	}
 
-	// The page's frame cannot open tabs; this opens one record of this site, and only for a click:
-	// a page script that asks in a loop holds no user activation.
+	// The page's frame cannot open tabs; this opens one record of this site, and only for a click in
+	// the page: the click gives transient activation and focuses the page's frame in this document.
+	// Activation from typing in the chat leaves focus here, and one click opens one tab, so a page
+	// script that asks in a loop opens at most one a second.
+	let lastOpen = -Infinity;
 	function openRecord(data) {
 		if (!isRecordTarget(data.doctype, data.name)) return;
 		if (navigator.userActivation?.isActive === false) return;
+		// The frame's own root: the document, or a shadow root, whose activeElement is the frame.
+		if (element.getRootNode().activeElement !== element) return;
+		const now = Date.now();
+		if (now - lastOpen < OPEN_INTERVAL_MS) return;
+		lastOpen = now;
 		window.open(recordRoute(data.doctype, data.name), "_blank", "noopener");
 	}
 
