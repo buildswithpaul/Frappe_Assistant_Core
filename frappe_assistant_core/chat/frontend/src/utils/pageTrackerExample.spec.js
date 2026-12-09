@@ -87,17 +87,25 @@ const dn = (name, order, row, posting) => ({
 	posting_date: posting,
 	_child: { doctype: "Delivery Note Item", against_sales_order: order, so_detail: row },
 });
-const mr = (name, order, item, status = "Pending") => ({
+// One request line: its child name is the request and the item, as a Purchase Order Item names it.
+const mr = (name, order, item, status = "Pending", type = "Purchase") => ({
 	name,
 	docstatus: 1,
 	status,
-	_child: { doctype: "Material Request Item", sales_order: order, item_code: item },
+	material_request_type: type,
+	_child: { doctype: "Material Request Item", name: `${name}:${item}`, sales_order: order, item_code: item },
 });
 const bin = (item, warehouse, qty) => ({ name: `BIN-${item}-${warehouse}`, item_code: item, warehouse, actual_qty: qty });
-const po = (name, request, date) => ({
+// A Purchase Order line raised for one request line (`MR-NAME:ITEM`).
+const po = (name, requestLine, date) => ({
 	name,
 	docstatus: 1,
-	_child: { doctype: "Purchase Order Item", material_request: request, schedule_date: date },
+	_child: {
+		doctype: "Purchase Order Item",
+		material_request: requestLine.split(":")[0],
+		material_request_item: requestLine,
+		schedule_date: date,
+	},
 });
 
 // Orders beside the brief's four, each pinning one rule that ordinary ERPNext data reaches.
@@ -132,6 +140,17 @@ const SCENARIOS = {
 			jc("JC-QUEUE-1", "WO-QUEUE", "Cutting", 1, done("2026-11-14", "2026-11-18")),
 			jc("JC-QUEUE-2", "WO-QUEUE", "Welding", 2),
 		);
+	},
+	// One request for two items, ordered for one only; a manufacture request and a request already
+	// manufactured, neither waiting on a Purchase Order.
+	requests(t) {
+		t["Material Request"].push(
+			mr("MAT-MR-TWO", "SO-RISK", "RM-PAINT"),
+			mr("MAT-MR-TWO", "SO-RISK", "RM-WIRE"),
+			mr("MAT-MR-MFG", "SO-RISK", "RM-SUB", "Pending", "Manufacture"),
+			mr("MAT-MR-DONE", "SO-RISK", "RM-DONE", "Manufactured"),
+		);
+		t["Purchase Order"].push(po("PUR-ORD-WIRE", "MAT-MR-TWO:RM-WIRE", "2026-12-02"));
 	},
 	// A backflush Work Order (skip_transfer) never transfers material: it is done once work starts.
 	backflush(t) {
@@ -201,7 +220,7 @@ function records({ extraAtRisk = 0, plainOpen = 0, scenarios = [] } = {}) {
 		],
 		// A request already received no longer blocks anything.
 		"Material Request": [mr("MAT-MR-RISK", "SO-RISK", "RM-STEEL"), mr("MAT-MR-OLD", "SO-RISK", "RM-BOLT", "Received")],
-		"Purchase Order": [po("PUR-ORD-RISK", "MAT-MR-RISK", "2026-11-28")],
+		"Purchase Order": [po("PUR-ORD-RISK", "MAT-MR-RISK:RM-STEEL", "2026-11-28")],
 		Bin: [],
 	};
 	for (const name of scenarios) SCENARIOS[name](t);
@@ -213,7 +232,7 @@ function records({ extraAtRisk = 0, plainOpen = 0, scenarios = [] } = {}) {
 		t["Job Card"].push(jc(`JC-X${i}`, `WO-X${i}`, "Cutting", 1));
 		t["Delivery Note"].push(dn(`DN-X${i}`, order.name, `X${i}-1`, "2026-11-01"));
 		t["Material Request"].push(mr(`MAT-MR-X${i}`, order.name, "RM-STEEL"));
-		t["Purchase Order"].push(po(`PUR-ORD-X${i}`, `MAT-MR-X${i}`, "2026-11-30"));
+		t["Purchase Order"].push(po(`PUR-ORD-X${i}`, `MAT-MR-X${i}:RM-STEEL`, "2026-11-30"));
 	}
 	for (let i = 0; i < plainOpen; i++) {
 		t["Sales Order"].push(soLine(so(`SO-P${String(i).padStart(3, "0")}`), `P${i}-1`));
@@ -446,6 +465,18 @@ describe("the page-trackers worked example", () => {
 		const openRead = calls.find((c) => c.doctype === "Sales Order");
 		expect(openRead.limit_page_length).toBeGreaterThan(0);
 		expect(openRead.limit_page_length).toBeLessThanOrEqual(201);
+	});
+
+	it("matches each Purchase Order to its request line, and names only open purchase requests", async () => {
+		await draw(records({ scenarios: ["requests"] }));
+		await expandAll();
+		const lines = [...group("SO-RISK").querySelector(".mk-row-lines").children].map((line) => line.textContent);
+		const chain = (item) => lines.find((line) => line.includes(`Material request for ${item}`));
+		expect(chain("RM-PAINT")).toMatch(/MAT-MR-TWO → no Purchase Order yet/);
+		expect(chain("RM-WIRE")).toMatch(/MAT-MR-TWO → PUR-ORD-WIRE/);
+		expect(chain("RM-STEEL")).toMatch(/MAT-MR-RISK → PUR-ORD-RISK/);
+		expect(root.textContent).not.toContain("MAT-MR-MFG");
+		expect(root.textContent).not.toContain("MAT-MR-DONE");
 	});
 
 	it("keeps drawing when a doctype is refused, without its links", async () => {

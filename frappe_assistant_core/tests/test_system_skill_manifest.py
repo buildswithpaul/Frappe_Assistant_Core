@@ -634,6 +634,9 @@ class TestSystemSkillManifest(BaseAssistantTest):
             "today included",
             "Unknown",
             "Shipped shows no number",
+            "`material_request_item`",
+            "Manufactured",
+            "`material_request_type` Purchase",
         ):
             self.assertIn(claim, text)
 
