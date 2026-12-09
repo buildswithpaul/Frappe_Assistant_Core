@@ -391,11 +391,6 @@ button.mk-tile {
 	width: 12px;
 	height: 12px;
 	border-radius: 2px;
-	background: var(--mk-stage-todo);
-}
-
-.mk-legend-swatch.mk-stage-not_applicable {
-	background: none;
 }
 
 /* A rows block: a search box over a block that scrolls sideways when it is wider than its container. */
@@ -551,7 +546,12 @@ button.mk-tile {
 		overflow: visible;
 	}
 
+	.mk-rows-scroll > * {
+		min-width: 0;
+	}
+
 	.mk-row {
+		grid-template-columns: minmax(0, 2fr) minmax(0, 4fr) repeat(3, minmax(0, 1fr));
 		break-inside: avoid;
 	}
 }

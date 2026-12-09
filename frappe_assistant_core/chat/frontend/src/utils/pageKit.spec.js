@@ -80,6 +80,17 @@ describe("the mockup kit", () => {
 	it("scrolls a wide rows block sideways instead of squashing it", () => {
 		expect(KIT).toMatch(/\.mk-rows-scroll\s*\{[^}]*overflow-x:\s*auto/);
 	});
+
+	it("lets a legend swatch take its colour from the stage or tone class it carries", () => {
+		const swatch = KIT.match(/\n\.mk-legend-swatch\s*\{([^}]*)\}/)[1];
+		expect(swatch).not.toMatch(/background/);
+	});
+
+	it("prints a rows block at the sheet's width, not its 960px screen minimum", () => {
+		const print = KIT.slice(KIT.indexOf("@media print"));
+		expect(print).toMatch(/\.mk-rows-scroll\s*>\s*\*\s*\{[^}]*min-width:\s*0/);
+		expect(print).toMatch(/\.mk-row\s*\{[^}]*grid-template-columns:[^;]*minmax\(0/);
+	});
 });
 
 // A page follows Desk's theme: data-theme="dark" on the document (a frame) or on the shadow host.
