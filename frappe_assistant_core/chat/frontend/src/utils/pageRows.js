@@ -72,6 +72,8 @@ export function rows(host, options) {
 	}
 	const grid = el("div");
 	grid.style.setProperty("--mk-row-cols", template);
+	// The kit widens the scrolled block with the stage count, so many stages never squash.
+	if (hasStages) grid.style.setProperty("--mk-stages", String(stages.length));
 	grid.style.setProperty(
 		"--mk-row-cols-print",
 		template.replaceAll(/minmax\(\d+px/g, "minmax(0"),
@@ -111,7 +113,11 @@ export function rows(host, options) {
 		if (hasStages) {
 			const strip = el("div", "mk-strip");
 			strip.style.setProperty("--mk-stages", String(stages.length));
-			for (const stage of stages) strip.append(el("span", "mk-row-sub", stage.label));
+			for (const stage of stages) {
+				const label = el("span", "mk-row-sub mk-strip-label", stage.label);
+				label.title = textOf(stage.label);
+				strip.append(label);
+			}
 			node.append(strip);
 		}
 		for (const column of columns) {

@@ -421,8 +421,9 @@ button.mk-tile {
 	overflow-x: auto;
 }
 
+/* Wide enough for the lead and trailing columns plus 64px per stage (pageRows.js sets --mk-stages). */
 .mk-rows-scroll > * {
-	min-width: 960px;
+	min-width: max(960px, calc(500px + var(--mk-stages, 6) * 64px));
 }
 
 .mk-row {
@@ -445,8 +446,17 @@ button.mk-tile {
 	font-weight: 500;
 }
 
-.mk-row-child {
-	padding-left: 32px;
+/* A child row indents its lead cell, not the row, so its strip lines up under the stage columns. */
+.mk-row-child > .mk-row-lead {
+	padding-left: 20px;
+}
+
+/* A stage's header label: cut short with its full text in its title, never pushing the columns. */
+.mk-strip-label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .mk-row-lead {
