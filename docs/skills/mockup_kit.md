@@ -139,6 +139,64 @@ fac.periodPicker(root_element.querySelector("#period"), { options: ["NOV-26 F1",
 show("NOV-26 F1");
 ```
 
+## Tracker blocks
+
+For a page about things moving through states (orders in production, tickets, projects), use the tracker blocks, not a hand-built table. They work in Desk, beside the chat and on a personal page. Decide whether the request fits the pattern, and how to read the data, with `get_skill("page-trackers")`. Every cell value is set as text: pass a string, a DOM node (from `fac.link`) or `{ text, sub, tone }`, never an HTML string.
+
+**States and tones.** A stage state is exactly one of `done`, `current`, `warning`, `late`, `not_started`, `not_applicable`. A tone is exactly one of `neutral`, `ok`, `warn`, `danger`, `info`. The page must say what the states mean (see the legend).
+
+- **`fac.summary(el, tiles, { onSelect })`** draws one tile per `{ key, label, value, note, tone }`. With `onSelect(key)` the tiles are buttons that act as filters: one is selected at a time, and `key` is `null` when the selected tile is clicked again. It returns `{ update(tiles), select(key) }`.
+- **`fac.legend(el, items)`** draws a swatch and label per item `{ state, label }` (a stage colour) or `{ tone, label }` (a badge colour). Always add one beside a stage strip.
+- **`fac.stageCell({ label, status, days, norm })`** turns one stage of one record into the cell the strip draws. `status` is `"done"`, `"active"`, `"pending"` (not started) or anything else for `not_applicable`. For `"active"`, `days` is the days in stage and `norm` is `[expected, max]`: up to `expected` is `current`, above it up to `max` is `warning`, above `max` is `late`. The text reads "13d (norm 3/6)". Without a `norm` the stage stays `current`. It returns `{ state, text, detail, days, normText }`.
+- **`fac.rollUp(children, stages)`** folds a parent's children (each `{ cells }`, cells keyed by stage `key` as `fac.stageCell` returns them) into the parent's own `cells`: per stage the worst child's cell, `not_applicable` when no child has the stage. It also returns `current` (`{ key, label, days, normText }` of the least advanced child, or `null` when all are done), `linesDone` and `lines`.
+- **`fac.rows(el, { lead, columns, rows, stages, expand, search, filter, emptyText })`** draws an expandable list, one row per business object. `lead` is `{ label }` for the title column; `columns` are `{ key, label, align }` for the trailing cells; `stages` are `[{ key, label }]` and draw the strip. Each row is `{ title, sub, meta, cells, values, groups, search, expandable, toggleLabel }`: `title` and `sub` may be a node from `fac.link`, `cells` is the strip (`{ [stageKey]: stageCell }`), `values` holds each column's value by `key`, `groups` lists the summary keys the row belongs to (the filter), and `search` is the text the search box matches (the title by default). `expandable: true` with `expand(row)` shows a button that calls `expand` once, on first open, and draws the child rows it resolves (same shape, plus `lines`, an array of nodes or text). A failed `expand` shows a message in that row and tries again on the next open. It returns `{ update(rows), setFilter(key) }`; `setFilter(null)` shows all. A wide strip scrolls sideways inside the block.
+- **`fac.link(doctype, name, label)`** returns an anchor that opens the record in Desk in a new tab, wherever the page is shown. Never put a document name on the page without `fac.link`. In a personal page the link asks the chat to open the record, and only Desk record pages open. Pass `null` as the doctype when the viewer cannot read it: the name shows as plain text, not a link that leads to "no permission".
+
+Mockup markup, with sample data and class names only (a mockup cannot run these helpers):
+
+```html
+<div class="mk-page">
+  <div class="mk-summary">
+    <div class="mk-tile mk-tone-danger"><div class="mk-tile-label">Late</div><div class="mk-tile-value">3</div><div class="mk-tile-note">past delivery date</div></div>
+    <div class="mk-tile mk-tone-warn"><div class="mk-tile-label">At risk</div><div class="mk-tile-value">5</div></div>
+    <div class="mk-tile mk-tone-ok is-selected"><div class="mk-tile-label">On track</div><div class="mk-tile-value">12</div></div>
+  </div>
+  <div class="mk-rows">
+    <div class="mk-rows-head"><input class="mk-rows-search" type="search" placeholder="Search"></div>
+    <div class="mk-rows-scroll">
+      <div class="mk-row-group">
+        <div class="mk-row">
+          <div class="mk-row-lead"><button class="mk-row-toggle">Lines</button><div><div class="mk-row-title">SO-0001</div><div class="mk-row-sub">Acme Ltd</div></div></div>
+          <div class="mk-strip" style="--mk-stages:3">
+            <span class="mk-stage mk-stage-done">✓</span>
+            <span class="mk-stage mk-stage-late">13d</span>
+            <span class="mk-stage mk-stage-not_started"></span>
+          </div>
+          <div class="mk-row-cell"><span class="mk-badge mk-tone-danger">Late</span></div>
+        </div>
+        <div class="mk-row mk-row-child">...</div>
+      </div>
+    </div>
+  </div>
+  <div class="mk-legend">
+    <span class="mk-legend-item"><span class="mk-stage mk-stage-late mk-legend-swatch"></span>Over norm</span>
+  </div>
+</div>
+```
+
+```js
+const stages = [{ key: "cut", label: __("Cut") }, { key: "weld", label: __("Weld") }];
+const cells = { cut: fac.stageCell({ label: __("Cut"), status: "done" }), weld: fac.stageCell({ label: __("Weld"), status: "active", days: 13, norm: [3, 6] }) };
+const grid = fac.rows(root_element.querySelector("#orders"), {
+  lead: { label: __("Order") },
+  columns: [{ key: "status", label: __("Status") }],
+  stages,
+  rows: [{ title: fac.link("Sales Order", "SO-0001"), sub: "Acme Ltd", cells, values: { status: { text: __("Late"), tone: "danger" } }, groups: ["late"] }],
+});
+fac.summary(root_element.querySelector("#tiles"), [{ key: "late", label: __("Late"), value: 1, tone: "danger" }], { onSelect: (key) => grid.setFilter(key) });
+fac.legend(root_element.querySelector("#legend"), [{ state: "late", label: __("Over norm") }, { state: "current", label: __("In stage") }]);
+```
+
 ## Printing
 
 The chat's page panel has a Download PDF button. It prints the page as it is drawn at that moment, charts included, in the kit's design:

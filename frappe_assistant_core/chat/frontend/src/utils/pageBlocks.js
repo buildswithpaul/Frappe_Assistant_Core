@@ -1,7 +1,8 @@
 /**
  * The tools a FAC Page uses to let people type into records: whether the viewer may change a
  * record, who changed it last, inline editing of a text field or a child table, and a period
- * picker. Bundled with fac.chart and fac.report (pageFacBundle.js), so Desk, the chat panel and a
+ * picker; and the tracker blocks (summary, legend, rows, link, stageCell, rollUp) for things
+ * moving through states. Bundled with fac.chart and fac.report (pageFacBundle.js), so Desk, the chat panel and a
  * personal page's frame run the same code.
  *
  * Each tool uses only what Desk's frappe and the chat's stand-in both offer: frappe.call,
@@ -13,7 +14,10 @@ import { __ } from "@/utils/i18n";
 
 import { makeEditors } from "./pageEditList";
 import { fetchTransport } from "./pageFetchTransport";
+import { rows } from "./pageRows";
 import { makeLink } from "./pageRecordLink";
+import { rollUp, stageCell } from "./pageStages";
+import { legend, summary } from "./pageSummary";
 
 const message = (r) => r?.message;
 let pickers = 0;
@@ -84,7 +88,19 @@ export function makeBlocks(frappe, options = {}) {
 		return when ? __("Updated by {0} · {1}", [doc.modified_by, when]) : __("Updated by {0}", [doc.modified_by]);
 	}
 
-	return { canWrite, hasRole, updated, ...makeEditors(frappe, canWrite), periodPicker, link: makeLink(options.openRecord) };
+	return {
+		canWrite,
+		hasRole,
+		updated,
+		...makeEditors(frappe, canWrite),
+		periodPicker,
+		summary,
+		legend,
+		rows,
+		stageCell,
+		rollUp,
+		link: makeLink(options.openRecord),
+	};
 }
 
 /**
