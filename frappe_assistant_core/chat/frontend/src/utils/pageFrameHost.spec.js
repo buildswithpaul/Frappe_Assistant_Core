@@ -843,10 +843,21 @@ describe("opening a record from the page", () => {
 		open = vi.spyOn(window, "open").mockImplementation(() => null);
 		// A click in the page's frame gives the host transient activation; the browser reports it here.
 		setActivation({ isActive: true });
+		vi.useFakeTimers({ toFake: ["Date"] });
 		mountFrame();
+		// The same click focuses the page's frame, which this document sees as its iframe element.
+		document.body.append(frame.element);
+		frame.element.focus();
 	});
 
-	afterEach(() => delete navigator.userActivation);
+	afterEach(() => {
+		delete navigator.userActivation;
+		vi.useRealTimers();
+	});
+
+	it("is focused on the page's frame for the tests below", () => {
+		expect(document.activeElement).toBe(frame.element);
+	});
 
 	it("opens a valid record in a new tab when the page asks", () => {
 		fromPage({ op: "open", doctype: "Sales Order", name: "SAL-ORD-1" });
@@ -857,6 +868,37 @@ describe("opening a record from the page", () => {
 		delete navigator.userActivation;
 		fromPage({ op: "open", doctype: "Sales Order", name: "SAL-ORD-1" });
 		expect(open).toHaveBeenCalledTimes(1);
+	});
+
+	it("ignores open while focus is in the host, not the page's frame", () => {
+		// Typing in the chat's composer gives the host activation while focus stays in its document.
+		const composer = document.createElement("textarea");
+		document.body.append(composer);
+		composer.focus();
+		fromPage({ op: "open", doctype: "Sales Order", name: "SAL-ORD-1" });
+		expect(open).not.toHaveBeenCalled();
+	});
+
+	it("opens for a frame inside a shadow root, as the frame's root reports focus there", () => {
+		// The Desk widget renders the SPA components in a shadow root: document.activeElement is its host.
+		const shadowHost = document.createElement("div");
+		document.body.append(shadowHost);
+		shadowHost.attachShadow({ mode: "open" }).append(frame.element);
+		frame.element.focus();
+		fromPage({ op: "open", doctype: "Sales Order", name: "SAL-ORD-1" });
+		expect(open).toHaveBeenCalledTimes(1);
+	});
+
+	it("opens at most one record a second", () => {
+		// A page script that asks in a loop during the activation one click gives.
+		for (let i = 0; i < 5; i++) fromPage({ op: "open", doctype: "Item", name: `A-${i}` });
+		expect(open).toHaveBeenCalledTimes(1);
+		vi.advanceTimersByTime(999);
+		fromPage({ op: "open", doctype: "Item", name: "B" });
+		expect(open).toHaveBeenCalledTimes(1);
+		vi.advanceTimersByTime(1);
+		fromPage({ op: "open", doctype: "Item", name: "C" });
+		expect(open).toHaveBeenCalledTimes(2);
 	});
 
 	it("encodes the record's name", () => {
