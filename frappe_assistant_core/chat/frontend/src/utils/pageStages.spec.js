@@ -13,12 +13,24 @@ describe("stageCell", () => {
 			days: 13,
 		});
 	});
+	it("keeps the max itself a warning and only days past it late", () => {
+		expect(stageCell({ label: "X", status: "active", days: 6, norm: [3, 6] }).state).toBe("warning");
+		expect(stageCell({ label: "X", status: "active", days: 7, norm: [3, 6] }).state).toBe("late");
+	});
 	it("is current with no norm, and never negative", () => {
 		expect(stageCell({ label: "X", status: "active", days: -2, norm: null })).toMatchObject({
 			state: "current",
 			text: "0d",
 			days: 0,
 		});
+	});
+	it("treats a norm that is not two finite numbers as no norm", () => {
+		for (const norm of [[undefined, 6], ["a", "b"], [3], [NaN, 6]]) {
+			const cell = stageCell({ label: "X", status: "active", days: 4, norm });
+			expect(cell).toMatchObject({ state: "current", normText: "4d" });
+			expect(cell.detail).not.toContain("NaN");
+			expect(cell.detail).not.toContain("norm");
+		}
 	});
 	it("reads a reversed norm as [low, high]", () => {
 		expect(stageCell({ label: "X", status: "active", days: 4, norm: [6, 3] }).state).toBe("warning");
@@ -55,6 +67,17 @@ describe("rollUp", () => {
 		expect(r.cells.qc.state).toBe("not_applicable");
 		expect(r.linesDone).toBe(1);
 		expect(r.lines).toBe(2);
+	});
+	it("copies the worst child's cell with the most days when several share the worst state", () => {
+		const r = rollUp(
+			[
+				{ cells: { mat: c("active", 5, [1, 2]) } },
+				{ cells: { mat: c("active", 13, [1, 2]) } },
+				{ cells: { mat: c("active", 8, [1, 2]) } },
+			],
+			stages,
+		);
+		expect(r.cells.mat).toMatchObject({ state: "late", text: "13d" });
 	});
 	it("takes the current stage and days from the least-advanced child", () => {
 		const r = rollUp(
