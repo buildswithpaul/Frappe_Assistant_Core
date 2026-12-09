@@ -685,6 +685,16 @@
     "content_file": "page_reports.md"
   },
   {
+    "skill_id": "page-trackers",
+    "fac_cloud_only": true,
+    "title": "Tracker Pages",
+    "description": "Use when a FAC Page tracks things moving through stages, such as open sales orders by production stage: summary tiles, one row per order with a stage strip against norms, lines that open into their documents and blockers.",
+    "skill_type": "Workflow",
+    "status": "Published",
+    "visibility": "Public",
+    "content_file": "page_trackers.md"
+  },
+  {
     "skill_id": "test-page-as",
     "fac_cloud_only": true,
     "title": "How to Use test_page_as",

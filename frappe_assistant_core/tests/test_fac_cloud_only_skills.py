@@ -47,6 +47,7 @@ EXPECTED_FLAGGED = {
     "fac-page",
     "mockup-kit",
     "page-reports",
+    "page-trackers",
     "test-page-as",
     "crm-follow-up",
     "frappe-app-pages",
