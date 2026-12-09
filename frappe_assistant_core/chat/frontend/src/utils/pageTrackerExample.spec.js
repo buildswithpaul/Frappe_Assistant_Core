@@ -472,6 +472,14 @@ describe("the page-trackers worked example", () => {
 		expect(tiles()["Ready to ship"]).toBe("2");
 	});
 
+	it("says a current stage that has not started yet is not started", async () => {
+		await draw(records({ scenarios: ["stock"] }));
+		const stage = (name) => group(name).querySelector(".mk-row").querySelectorAll(":scope > .mk-row-cell")[1].textContent;
+		expect(stage("SO-NOSTOCK")).toContain("Ready to ship");
+		expect(stage("SO-NOSTOCK")).toContain("not started");
+		expect(stage("SO-STOCK")).not.toContain("not started");
+	});
+
 	it("leaves quality out for a line nobody inspects", async () => {
 		await draw(records({ scenarios: ["noqi"] }));
 		const quality = [...group("SO-NOQI").querySelector(".mk-row .mk-strip").children][3];

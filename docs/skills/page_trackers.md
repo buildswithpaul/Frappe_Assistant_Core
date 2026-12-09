@@ -125,8 +125,13 @@ const isActive = (c) => ["current", "warning", "late"].includes(c.state);
 const blindBefore = (cells, current) =>
   STAGES.slice(0, current ? STAGES.findIndex((s) => s.key === current.key) : STAGES.length)
     .some((s) => cells[s.key]?.unknown);
-const stageValue = (current, blind) => (blind ? { text: "?", sub: __("Stage not available to you") }
-  : current ? { text: current.label, sub: current.normText } : __("Delivered"));
+// A current stage that has not started (no stock, a queue with no recorded start) says so.
+const stageValue = (current, blind, cells) => {
+  if (blind) return { text: "?", sub: __("Stage not available to you") };
+  if (!current) return __("Delivered");
+  const waiting = cells[current.key]?.state === "not_started";
+  return { text: current.label, sub: waiting ? __("not started") : current.normText };
+};
 
 function lineCells(order, line, wo, d) {
   const delivered = line.delivered_qty >= line.qty;
@@ -212,7 +217,7 @@ function orderRow(order, lines, d) {
     const current = fac.rollUp([{ cells }], STAGES).current;
     const blind = blindBefore(cells, current);
     return { title: fac.link("Item", line.item_code), cells, ready, doneQty, qty: line.qty, blind,
-      values: { stage: stageValue(current, blind) }, lines: lineDocs(order, line, wo, cells, d) };
+      values: { stage: stageValue(current, blind, cells) }, lines: lineDocs(order, line, wo, cells, d) };
   });
   const roll = fac.rollUp(children, STAGES);
   const states = Object.values(roll.cells).map((c) => c.state);
@@ -227,7 +232,7 @@ function orderRow(order, lines, d) {
   return {
     title: fac.link("Sales Order", order.name), sub: fac.link("Customer", order.customer), cells: roll.cells,
     values: {
-      due: frappe.datetime.str_to_user(order.delivery_date), stage: stageValue(roll.current, children.some((c) => c.blind)),
+      due: frappe.datetime.str_to_user(order.delivery_date), stage: stageValue(roll.current, children.some((c) => c.blind), roll.cells),
       status: { text, tone },
       done: { text: `${pct}%`, sub: __("{0}/{1} lines", [roll.linesDone, roll.lines]) },
     },
