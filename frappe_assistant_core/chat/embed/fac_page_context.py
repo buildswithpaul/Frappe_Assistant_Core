@@ -36,12 +36,12 @@ def _section(name: str, user: str) -> str:
     if not isinstance(name, str) or not name or not can_open_page(name, user):
         return ""
     title = _one_line(frappe.db.get_value("FAC Page", name, "title"))
-    lines = [f'The user has the FAC Page "{title}" ({name}) open beside the chat.', LOOK_FIRST]
     groups = _groups_with_siblings(name, user)
     # Each page once, under the first group that has it; only the first MAX_SIBLINGS are shown.
     order = list(dict.fromkeys(page["name"] for _, siblings in groups for page in siblings))
     shown = set(order[:MAX_SIBLINGS])
-    details = _page_details(list(shown))
+    details = _page_details([name, *shown])
+    lines = [_open_page_line(title, name, details.get(name)), LOOK_FIRST]
     listed = set()
     for group, siblings in groups:
         group_label = f'the page group "{_one_line(group.title)}" ({group.name})'
@@ -103,12 +103,31 @@ def _one_line(text) -> str:
     return " ".join((text or "").split())
 
 
+def _description(detail) -> str:
+    return _one_line(detail.description).rstrip(".") if detail else ""
+
+
+def _reads(detail) -> list[str]:
+    return sorted(page_calls(detail.script)["reads"])[:MAX_READS] if detail else []
+
+
+def _open_page_line(title: str, name: str, detail) -> str:
+    """The open page's own line, with its description and reads, so a sibling's reads are never taken for its own."""
+    line = f'The user has the FAC Page "{title}" ({name}) open beside the chat'
+    description = _description(detail)
+    line += f": {description}." if description else "."
+    reads = _reads(detail)
+    if reads:
+        line += f" It reads: {', '.join(reads)}."
+    return line
+
+
 def _page_line(page: dict, detail) -> str:
     line = f'- "{_one_line(page["title"])}" ({page["name"]})'
-    description = _one_line(detail.description).rstrip(".") if detail else ""
+    description = _description(detail)
     if description:
         line += f": {description}"
-    reads = sorted(page_calls(detail.script)["reads"])[:MAX_READS] if detail else []
+    reads = _reads(detail)
     line += "."
     if reads:
         line += f" Reads: {', '.join(reads)}."
