@@ -551,6 +551,29 @@ class TestSystemSkillManifest(BaseAssistantTest):
         for name in ("pages_in_chat.md", "fac_page.md", "mockup_kit.md"):
             self.assertIn('get_skill("page-reports")', self._read_skill(name), name)
 
+    def test_tracker_pages_skill_teaches_the_pattern(self):
+        # FACO learns the order tracker only from this page: a missing rule is a page that counts
+        # wrong, reads per row, or breaks for a viewer who cannot read one of its doctypes.
+        entry = next(e for e in _load_manifest("system_skills.json") if e["skill_id"] == "page-trackers")
+        self.assertEqual((entry["status"], entry["visibility"]), ("Published", "Public"))
+        self.assertTrue(entry["fac_cloud_only"])
+        text = _one_line(self._read_skill("page_trackers.md"))
+        for claim in (
+            "fac.rollUp(",
+            "fac.summary(",
+            "fac.rows(",
+            "fac.link(",
+            "cap",
+            "200",
+            "median",
+            "confirm",
+            "not available",
+            "test_page_as",
+            "never one row per child record",
+            "Not for",
+        ):
+            self.assertIn(claim, text)
+
     def test_tracker_blocks_are_taught(self):
         # FACO learns the blocks only from these skills; a block that is not named here is never used.
         text = self._read_skill("mockup_kit.md")
