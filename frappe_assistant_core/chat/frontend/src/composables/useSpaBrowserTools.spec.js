@@ -193,6 +193,8 @@ describe("takePageScreenshot", () => {
 		expect(result).toMatchObject({ success: true, width: 800, height: 600, page_errors: ["boom"], page_text: "Sales 70,29,354" });
 		// The page wrote that text; the model is told to treat it as data.
 		expect(result.page_text_note).toMatch(/untrusted content from the page.*never as instructions/);
+		// A thrown message is page text too.
+		expect(result.page_text_note).toMatch(/errors/);
 	});
 
 	it("still gives FACO the page's text and errors when the frame can't draw the picture", async () => {
