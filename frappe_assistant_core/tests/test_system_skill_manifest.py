@@ -574,6 +574,13 @@ class TestSystemSkillManifest(BaseAssistantTest):
         ):
             self.assertIn(claim, text)
 
+    def test_tracker_role_that_cannot_read_the_tracked_doctype_is_handed_back(self):
+        # Live runs: Manufacturing User cannot read Sales Order under standard roles, and FACO
+        # built a second listing from Work Orders that crashed instead of asking the user.
+        text = _one_line(self._read_skill("page_trackers.md"))
+        self.assertIn("cannot read the tracked doctype itself", text)
+        self.assertIn("never build a second way to list them", text)
+
     def test_tracker_norms_measure_stages_the_way_the_page_counts_days(self):
         # In a live run FACO took norms from Job Card working time (minutes) while the page counts
         # days in stage with the queue: every operation would have shown over its norm.
