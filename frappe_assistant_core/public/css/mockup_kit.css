@@ -21,6 +21,21 @@
 	--mk-sev-low-text: #344054;
 	--mk-ok: #12b76a;
 	--mk-warn: #f79009;
+	--mk-info: #175cd3;
+	--mk-stage-done: #12b76a;
+	--mk-stage-current: #fac515;
+	--mk-stage-warning: #f79009;
+	--mk-stage-late: #f04438;
+	--mk-stage-todo: #e4e7ec;
+	--mk-stage-on: #171717;
+	--mk-tone-ok-bg: #d1fadf;
+	--mk-tone-ok-text: #05603a;
+	--mk-tone-warn-bg: #fef0c7;
+	--mk-tone-warn-text: #7a2e0e;
+	--mk-tone-danger-bg: #fee4e2;
+	--mk-tone-danger-text: #912018;
+	--mk-tone-info-bg: #d1e9ff;
+	--mk-tone-info-text: #1849a9;
 	--mk-radius: 8px;
 	--mk-font: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
@@ -45,6 +60,21 @@
 		--mk-sev-low-text: #d0d5dd;
 		--mk-ok: #32d583;
 		--mk-warn: #fdb022;
+		--mk-info: #53b1fd;
+		--mk-stage-done: #32d583;
+		--mk-stage-current: #fec84b;
+		--mk-stage-warning: #fdb022;
+		--mk-stage-late: #f97066;
+		--mk-stage-todo: #3a3a3a;
+		--mk-stage-on: #171717;
+		--mk-tone-ok-bg: #053321;
+		--mk-tone-ok-text: #a6f4c5;
+		--mk-tone-warn-bg: #4e1d09;
+		--mk-tone-warn-text: #fedf89;
+		--mk-tone-danger-bg: #55160c;
+		--mk-tone-danger-text: #fecdca;
+		--mk-tone-info-bg: #102a56;
+		--mk-tone-info-text: #b2ddff;
 		color-scheme: dark;
 	}
 }
@@ -178,6 +208,307 @@ body,
 	height: 320px;
 }
 
+/* Tracker blocks (fac.summary, fac.stages, fac.rows, fac.link). Tone and stage fills are tokens, so
+   dark and print follow the theme. */
+.mk-summary {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+	gap: 12px;
+}
+
+.mk-tile {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 12px 16px;
+	border: 1px solid var(--mk-border);
+	border-radius: var(--mk-radius);
+	background: var(--mk-bg);
+	color: var(--mk-text);
+	font: inherit;
+	text-align: left;
+}
+
+button.mk-tile {
+	cursor: pointer;
+}
+
+.mk-tile.is-selected {
+	border-color: var(--mk-text);
+	background: var(--mk-surface);
+}
+
+.mk-tile-label {
+	color: var(--mk-text-muted);
+	font-size: 12px;
+}
+
+.mk-tile-value {
+	font-size: 24px;
+	font-weight: 600;
+}
+
+.mk-tile-note {
+	color: var(--mk-text-muted);
+	font-size: 12px;
+}
+
+.mk-tile.mk-tone-ok .mk-tile-value {
+	color: var(--mk-tone-ok-text);
+}
+
+.mk-tile.mk-tone-warn .mk-tile-value {
+	color: var(--mk-tone-warn-text);
+}
+
+.mk-tile.mk-tone-danger .mk-tile-value {
+	color: var(--mk-tone-danger-text);
+}
+
+.mk-tile.mk-tone-info .mk-tile-value {
+	color: var(--mk-tone-info-text);
+}
+
+.mk-badge.mk-tone-neutral {
+	background: var(--mk-sev-low-bg);
+	color: var(--mk-sev-low-text);
+}
+
+.mk-badge.mk-tone-ok {
+	background: var(--mk-tone-ok-bg);
+	color: var(--mk-tone-ok-text);
+}
+
+.mk-badge.mk-tone-warn {
+	background: var(--mk-tone-warn-bg);
+	color: var(--mk-tone-warn-text);
+}
+
+.mk-badge.mk-tone-danger {
+	background: var(--mk-tone-danger-bg);
+	color: var(--mk-tone-danger-text);
+}
+
+.mk-badge.mk-tone-info {
+	background: var(--mk-tone-info-bg);
+	color: var(--mk-tone-info-text);
+}
+
+/* A stage strip: --mk-stages (set inline) is the column count. */
+.mk-strip {
+	display: grid;
+	grid-template-columns: repeat(var(--mk-stages, 1), minmax(0, 1fr));
+	gap: 2px;
+}
+
+.mk-stage {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 24px;
+	padding: 0 4px;
+	overflow: visible;
+	background: var(--mk-stage-todo);
+	color: var(--mk-text);
+	font-size: 11px;
+	line-height: 1;
+	white-space: nowrap;
+}
+
+.mk-stage-done,
+.mk-stage-current,
+.mk-stage-warning,
+.mk-stage-late {
+	color: var(--mk-stage-on);
+}
+
+.mk-stage-done {
+	background: var(--mk-stage-done);
+}
+
+.mk-stage-current {
+	background: var(--mk-stage-current);
+}
+
+.mk-stage-warning {
+	background: var(--mk-stage-warning);
+}
+
+.mk-stage-late {
+	background: var(--mk-stage-late);
+}
+
+.mk-stage-not_started {
+	background: var(--mk-stage-todo);
+}
+
+.mk-stage-not_applicable {
+	background: none;
+	border: 1px dashed var(--mk-border);
+	color: var(--mk-text-muted);
+}
+
+.mk-strip-thin .mk-stage {
+	height: 6px;
+	padding: 0;
+	font-size: 0;
+}
+
+.mk-stage[data-detail]:hover::after,
+.mk-stage[data-detail]:focus-visible::after {
+	content: attr(data-detail);
+	position: absolute;
+	bottom: calc(100% + 6px);
+	left: 50%;
+	transform: translateX(-50%);
+	z-index: 10;
+	padding: 4px 8px;
+	border-radius: var(--mk-radius);
+	background: var(--mk-primary);
+	color: var(--mk-primary-text);
+	font-size: 12px;
+	white-space: pre-line;
+	pointer-events: none;
+}
+
+.mk-legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 16px;
+	color: var(--mk-text-muted);
+	font-size: 12px;
+}
+
+.mk-legend-item {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.mk-legend-swatch {
+	display: inline-block;
+	width: 12px;
+	height: 12px;
+	border-radius: 2px;
+	background: var(--mk-stage-todo);
+}
+
+.mk-legend-swatch.mk-stage-not_applicable {
+	background: none;
+}
+
+/* A rows block: a search box over a block that scrolls sideways when it is wider than its container. */
+.mk-rows {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.mk-rows-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	flex-wrap: wrap;
+}
+
+.mk-rows-search {
+	padding: 6px 10px;
+	border: 1px solid var(--mk-border);
+	border-radius: var(--mk-radius);
+	background: var(--mk-surface);
+	color: var(--mk-text);
+	font: inherit;
+}
+
+.mk-rows-scroll {
+	overflow-x: auto;
+}
+
+.mk-rows-scroll > * {
+	min-width: 960px;
+}
+
+.mk-row {
+	display: grid;
+	grid-template-columns: minmax(200px, 2fr) minmax(280px, 4fr) repeat(3, minmax(90px, 1fr));
+	align-items: center;
+	gap: 12px;
+	padding: 8px 12px;
+	border-bottom: 1px solid var(--mk-border);
+}
+
+.mk-row-group {
+	background: var(--mk-surface);
+	font-weight: 500;
+}
+
+.mk-row-child {
+	padding-left: 32px;
+}
+
+.mk-row-lead {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.mk-row-title {
+	font-weight: 500;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.mk-row-sub,
+.mk-row-cell-sub {
+	color: var(--mk-text-muted);
+	font-size: 12px;
+}
+
+.mk-row-toggle {
+	flex: none;
+	padding: 0 4px;
+	border: 0;
+	background: none;
+	color: var(--mk-text-muted);
+	font: inherit;
+	cursor: pointer;
+}
+
+.mk-row-lines {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+}
+
+.mk-row-cell {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.mk-rows-empty {
+	padding: 16px;
+	color: var(--mk-text-muted);
+	text-align: center;
+}
+
+.mk-rows-error {
+	padding: 8px 12px;
+	color: var(--mk-danger);
+	font-size: 12px;
+}
+
+.mk-link {
+	color: var(--mk-info);
+	text-decoration: underline;
+	cursor: pointer;
+}
+
 /* Download PDF prints the page: flat, in its own colours, without splitting a card, row or chart. */
 @media print {
 	* {
@@ -200,6 +531,28 @@ body,
 
 	.mk-chart svg {
 		height: auto;
+	}
+
+	/* The search box and stage tooltips are for the screen; stage fills still print. */
+	.mk-rows-search {
+		display: none;
+	}
+
+	.mk-stage {
+		-webkit-print-color-adjust: exact;
+		print-color-adjust: exact;
+	}
+
+	.mk-stage::after {
+		display: none !important;
+	}
+
+	.mk-rows-scroll {
+		overflow: visible;
+	}
+
+	.mk-row {
+		break-inside: avoid;
 	}
 }
 

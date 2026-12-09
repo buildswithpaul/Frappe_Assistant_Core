@@ -23,8 +23,62 @@ describe("the mockup kit", () => {
 		".mk-period",
 		".fac-presenting",
 		".fac-present-off",
+		".mk-summary",
+		".mk-tile",
+		".mk-tile-label",
+		".mk-tile-value",
+		".mk-tile-note",
+		".mk-tile.is-selected",
+		".mk-tone-neutral",
+		".mk-tone-ok",
+		".mk-tone-warn",
+		".mk-tone-danger",
+		".mk-tone-info",
+		".mk-stage",
+		".mk-stage-done",
+		".mk-stage-current",
+		".mk-stage-warning",
+		".mk-stage-late",
+		".mk-stage-not_started",
+		".mk-stage-not_applicable",
+		".mk-strip",
+		".mk-strip-thin",
+		".mk-legend",
+		".mk-legend-item",
+		".mk-legend-swatch",
+		".mk-rows",
+		".mk-rows-head",
+		".mk-rows-search",
+		".mk-rows-scroll",
+		".mk-row",
+		".mk-row-group",
+		".mk-row-child",
+		".mk-row-lead",
+		".mk-row-title",
+		".mk-row-sub",
+		".mk-row-toggle",
+		".mk-row-lines",
+		".mk-row-cell",
+		".mk-row-cell-sub",
+		".mk-rows-empty",
+		".mk-rows-error",
+		".mk-link",
 	])("styles %s", (selector) => {
 		expect(KIT).toContain(selector);
+	});
+
+	it("draws a stage's detail on hover and on keyboard focus", () => {
+		expect(KIT).toMatch(/\.mk-stage\[data-detail\]:hover::after,\s*\.mk-stage\[data-detail\]:focus-visible::after/);
+	});
+
+	it("prints without the search box or stage tooltips, keeping stage colours", () => {
+		const print = KIT.slice(KIT.indexOf("@media print"));
+		expect(print).toMatch(/\.mk-rows-search[^{]*\{[^}]*display:\s*none/);
+		expect(print).toMatch(/\.mk-stage[^{]*\{[^}]*print-color-adjust:\s*exact/);
+	});
+
+	it("scrolls a wide rows block sideways instead of squashing it", () => {
+		expect(KIT).toMatch(/\.mk-rows-scroll\s*\{[^}]*overflow-x:\s*auto/);
 	});
 });
 
