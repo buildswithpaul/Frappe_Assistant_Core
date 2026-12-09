@@ -562,6 +562,7 @@ class TestSystemSkillManifest(BaseAssistantTest):
             "fac.stageCell(",
             "fac.rollUp(",
             "not_applicable",
+            "normText",
             'get_skill("page-trackers")',
         ):
             self.assertIn(claim, text)
