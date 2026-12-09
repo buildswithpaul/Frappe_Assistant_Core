@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { deskBlocks, makeBlocks } from "./pageBlocks";
+import { makeFrappeStandIn } from "./pageRuntime";
 import { fakeFrappe } from "./__tests__/pageBlocksFake";
 
 describe("canWrite", () => {
@@ -120,5 +121,85 @@ describe("the tracker blocks", () => {
 		const el = document.createElement("div");
 		makeBlocks(fakeFrappe()).summary(el, [{ key: "late", label: "Late", value: 3, tone: "danger" }]);
 		expect(el.querySelector(".mk-tile")).not.toBeNull();
+	});
+});
+
+describe("fac.list", () => {
+	const fail = (status, message = "Not permitted") => Object.assign(new Error(message), { status });
+
+	it("reads every row with frappe.client.get_list over GET unless a limit is given", async () => {
+		const call = vi.fn(async () => [{ name: "SO-1" }]);
+		const frappe = makeFrappeStandIn({ call, user: "a@example.com" });
+		expect(await makeBlocks(frappe).list("Sales Order", { filters: { docstatus: 1 } })).toEqual([{ name: "SO-1" }]);
+		expect(call.mock.calls[0][0]).toBe("frappe.client.get_list");
+		expect(call.mock.calls[0][1]).toMatchObject({
+			doctype: "Sales Order",
+			fields: ["name"],
+			filters: { docstatus: 1 },
+			limit_page_length: 0,
+		});
+		expect(call.mock.calls[0][2]).toBe("GET");
+		await makeBlocks(frappe).list("Sales Order", { fields: ["name", "customer"], order_by: "name asc", limit: 5 });
+		expect(call.mock.calls[1][1]).toMatchObject({ fields: ["name", "customer"], order_by: "name asc", limit_page_length: 5 });
+	});
+
+	it("reads a child table through the parent it names", async () => {
+		const call = vi.fn(async () => []);
+		const frappe = makeFrappeStandIn({ call, user: "a@example.com" });
+		expect(await makeBlocks(frappe).list("Has Role", { parent_doctype: "User" })).toEqual([]);
+		expect(call.mock.calls[0][1]).toMatchObject({ doctype: "Has Role", parent: "User" });
+	});
+
+	it("resolves null for a refused read, and reports no page error", async () => {
+		// The server answers 403 when the viewer's roles cannot read the doctype.
+		const onError = vi.fn();
+		const frappe = makeFrappeStandIn({ call: async () => Promise.reject(fail(403)), user: "a@example.com" }, { onError });
+		expect(await makeBlocks(frappe).list("Purchase Order")).toBeNull();
+		expect(onError).not.toHaveBeenCalled();
+	});
+
+	it("rejects any other failure, reported as a page error as frappe.db.get_list's is", async () => {
+		// A misspelt field: Frappe answers 417.
+		const onError = vi.fn();
+		const frappe = makeFrappeStandIn({ call: async () => Promise.reject(fail(417, "Unknown column")), user: "a@example.com" }, { onError });
+		await expect(makeBlocks(frappe).list("Sales Order", { fields: ["nope"] })).rejects.toThrow("Unknown column");
+		expect(onError).toHaveBeenCalledWith(expect.objectContaining({ status: 417 }), "frappe.client.get_list");
+	});
+
+	it("asks a personal page's host to note no error for a refusal", async () => {
+		const call = vi.fn(async () => []);
+		await makeBlocks(makeFrappeStandIn({ call, user: "a@example.com" })).list("ToDo");
+		expect(call.mock.calls[0][3]).toEqual({ quietRefusal: true });
+	});
+});
+
+describe("fac.list on Desk", () => {
+	afterEach(() => delete globalThis.fetch);
+
+	it("resolves null for a 403 through fetch, with no Desk dialog and no other call", async () => {
+		// Desk's frappe.db.get_list never settles on a 403 and opens "Not permitted" over the page.
+		const deskFrappe = { datetime: {}, call: vi.fn(), msgprint: vi.fn(), db: { get_list: vi.fn() } };
+		const sent = [];
+		globalThis.fetch = vi.fn(async (url) => {
+			sent.push(url);
+			return { ok: false, status: 403, statusText: "Forbidden", json: async () => ({ exc_type: "PermissionError" }) };
+		});
+		expect(await deskBlocks(deskFrappe, () => "csrf").list("Purchase Order", { fields: ["name"] })).toBeNull();
+		expect(sent).toHaveLength(1);
+		expect(sent[0]).toMatch(/^\/api\/method\/frappe\.client\.get_list\?/);
+		expect(sent[0]).toContain("limit_page_length=0");
+		expect(deskFrappe.call).not.toHaveBeenCalled();
+		expect(deskFrappe.msgprint).not.toHaveBeenCalled();
+		expect(deskFrappe.db.get_list).not.toHaveBeenCalled();
+	});
+
+	it("rejects a server error on Desk", async () => {
+		globalThis.fetch = vi.fn(async () => ({ ok: false, status: 500, statusText: "Server Error", json: async () => ({}) }));
+		await expect(deskBlocks({ datetime: {} }, () => "csrf").list("Sales Order")).rejects.toMatchObject({ status: 500 });
+	});
+
+	it("returns the rows on Desk", async () => {
+		globalThis.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ message: [{ name: "SO-1" }] }) }));
+		expect(await deskBlocks({ datetime: {} }, () => "csrf").list("Sales Order")).toEqual([{ name: "SO-1" }]);
 	});
 });

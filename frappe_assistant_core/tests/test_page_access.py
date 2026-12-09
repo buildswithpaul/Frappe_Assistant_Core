@@ -75,6 +75,18 @@ class TestPageCalls(BaseAssistantTest):
         self.assertIn("Project", calls["reads"])
         self.assertEqual(calls["unchecked"], ["my_app.api.board"])
 
+    def test_fac_list_reads_its_doctype_like_db_get_list(self):
+        calls = page_calls(
+            "const so = await fac.list('Sales Order', {fields: ['name'], limit: 201});\n"
+            'const lines = await fac.list("Note Seen By", {parent_doctype: "Note"});\n'
+            "const any = await fac.list(kind, {});"
+        )
+        self.assertEqual(calls["reads"], {"Sales Order", "Note Seen By"})
+        self.assertEqual(calls["full_reads"], set())
+        self.assertEqual(calls["parents"], {"Note Seen By": {"Note"}})
+        self.assertEqual(calls["unchecked"], ["fac.list(kind"])
+        self.assertEqual(page_calls("my.fac.list('Bin', {})")["reads"], set())
+
     def test_non_literal_doctype_is_unchecked(self):
         calls = page_calls("const rows = await frappe.db.get_list(dt, {});")
         self.assertEqual(calls["reads"], set())
@@ -147,6 +159,14 @@ class TestAccessGaps(BaseAssistantTest):
     def test_a_permission_given_to_desk_user_covers_every_role(self):
         _custom_perms("Contact", [("Desk User", ("read",))])
         self.assertEqual(access_gaps("frappe.db.get_list('Contact', {})", [VIEWER])["by_role"], [])
+
+    def test_fac_list_is_checked_against_the_shared_roles(self):
+        gaps = access_gaps("fac.list('Note', {})", [VIEWER, READER])
+        self.assertTrue(gaps["by_role"])
+        self.assertEqual(
+            gaps,
+            access_gaps("frappe.db.get_list('Note', {})", [VIEWER, READER]),
+        )
 
     def test_child_table_listed_directly_fails_for_everyone(self):
         gaps = access_gaps("frappe.db.get_list('Has Role', {})", [READER])

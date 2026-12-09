@@ -1,7 +1,7 @@
 /**
- * The tools a FAC Page uses to let people type into records: whether the viewer may change a
- * record, who changed it last, inline editing of a text field or a child table, and a period
- * picker; and the tracker blocks (summary, legend, rows, link, stageCell, rollUp) for things
+ * The tools a FAC Page uses to read records and let people type into them: a list read that
+ * answers null when the viewer may not read the doctype, whether the viewer may change a record,
+ * who changed it last, inline editing of a text field or a child table, and a period picker; and the tracker blocks (summary, legend, rows, link, stageCell, rollUp) for things
  * moving through states. Bundled with fac.chart and fac.report (pageFacBundle.js), so Desk, the chat panel and a
  * personal page's frame run the same code.
  *
@@ -13,7 +13,7 @@
 import { __ } from "@/utils/i18n";
 
 import { makeEditors } from "./pageEditList";
-import { fetchTransport } from "./pageFetchTransport";
+import { fetchTransport, isRefusal } from "./pageFetchTransport";
 import { rows } from "./pageRows";
 import { makeLink } from "./pageRecordLink";
 import { rollUp, stageCell } from "./pageStages";
@@ -55,6 +55,34 @@ function periodPicker(root, { options = [], value, onChange, label = __("Period"
 
 /** The page tools for a page whose script sees `frappe`; `openRecord` opens a record from a link. */
 export function makeBlocks(frappe, options = {}) {
+	/**
+	 * fac.list(doctype, {fields, filters, order_by, limit, parent_doctype}): the rows, as
+	 * frappe.db.get_list reads them but every row unless `limit` says otherwise; or null when the
+	 * server refuses this viewer the read, with no dialog and no page error. Any other failure rejects.
+	 */
+	async function list(doctype, args = {}) {
+		try {
+			const r = await frappe.call({
+				method: "frappe.client.get_list",
+				type: "GET",
+				args: {
+					doctype,
+					fields: args.fields || ["name"],
+					filters: args.filters,
+					order_by: args.order_by,
+					limit_page_length: args.limit ?? 0,
+					parent: args.parent_doctype,
+				},
+				quiet_refusal: true,
+			});
+			// null means refused, so an empty answer is an empty list.
+			return message(r) || [];
+		} catch (error) {
+			if (isRefusal(error)) return null;
+			throw error;
+		}
+	}
+
 	async function canWrite(doctype, name) {
 		try {
 			const r = await frappe.call({
@@ -89,6 +117,7 @@ export function makeBlocks(frappe, options = {}) {
 	}
 
 	return {
+		list,
 		canWrite,
 		hasRole,
 		updated,

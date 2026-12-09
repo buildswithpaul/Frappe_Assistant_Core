@@ -72,6 +72,25 @@ describe("the personal page frame's runtime", () => {
 		posted.mockRestore();
 	});
 
+	it("gives the page fac.list, which resolves null for a refusal and reports no error", async () => {
+		window.fac_page_charts = { report, makeBlocks };
+		const posted = vi.spyOn(window, "postMessage");
+		let fac;
+		window.__fac_page.run((root_element, pageFrappe, translate, pageFac) => (fac = pageFac));
+		posted.mockClear();
+		const rows = fac.list("Purchase Order", { fields: ["name"] });
+		await Promise.resolve();
+		const call = posted.mock.calls.map(([message]) => message).find((message) => message.op === "call");
+		expect(call).toMatchObject({ method: "frappe.client.get_list", type: "GET", quiet_refusal: true });
+		expect(call.args).toMatchObject({ doctype: "Purchase Order", fields: ["name"], limit_page_length: 0 });
+		// The host replies 403 when the viewer's roles cannot read Purchase Order.
+		const reply = { fac_page: 1, op: "reply", id: call.id, ok: false, error: { message: "No permission", status: 403 } };
+		window.dispatchEvent(new MessageEvent("message", { data: reply, source: window }));
+		expect(await rows).toBeNull();
+		expect(posted.mock.calls.map(([message]) => message).some((message) => message.op === "error")).toBe(false);
+		posted.mockRestore();
+	});
+
 	it("gives the page fac.hasRole, which asks the host for the viewer's roles", async () => {
 		window.fac_page_charts = { report, makeBlocks };
 		const posted = vi.spyOn(window, "postMessage");

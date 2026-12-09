@@ -32,11 +32,11 @@ post({ op: "hello" });
 const pending = new Map();
 let nextId = 0;
 
-function bridgeCall(method, args, type) {
+function bridgeCall(method, args, type, { quietRefusal = false } = {}) {
 	const id = ++nextId;
 	return new Promise((resolve, reject) => {
 		pending.set(id, { resolve, reject });
-		post({ op: "call", id, method, args, type });
+		post({ op: "call", id, method, args, type, quiet_refusal: quietRefusal });
 	});
 }
 
@@ -64,7 +64,21 @@ const frappe = makeFrappeStandIn(
 // The page tools come from the same bundle, found when a tool is first called, as fac.chart and
 // fac.report find it; without the bundle each tool says so.
 const openRecord = (doctype, name) => post({ op: "open", doctype, name });
-const PAGE_TOOLS = ["canWrite", "hasRole", "updated", "editText", "editList", "periodPicker", "summary", "legend", "rows", "link", "stageCell", "rollUp"];
+const PAGE_TOOLS = [
+	"list",
+	"canWrite",
+	"hasRole",
+	"updated",
+	"editText",
+	"editList",
+	"periodPicker",
+	"summary",
+	"legend",
+	"rows",
+	"link",
+	"stageCell",
+	"rollUp",
+];
 let pageTools = null;
 
 function pageTool(name) {

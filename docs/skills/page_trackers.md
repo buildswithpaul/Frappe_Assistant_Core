@@ -26,21 +26,21 @@ A tracker page follows things moving through stages, such as open sales orders o
 
 ## Reading the data
 
-- **One `frappe.db.get_list` per doctype** for all the visible orders, with an `in` filter on their names, such as `{ sales_order: ["in", names] }`. Never read inside a loop over rows: 200 orders must cost the same handful of reads as 2. Rows open into lines already read; `expand` resolves them without reading again.
-- **Cap the open orders** read, at 200, ordered by delivery date, and say on the page that it reads at most 200 and when the cap is hit. Pass `limit` on every read: without it `get_list` returns only 20 rows. `limit: 0` reads every row, which is safe only behind an `in` filter on the capped orders.
+- **Read with `fac.list(`** (`get_skill("mockup-kit")`, "Reading records"), never `frappe.db.get_list`: a tracker is shared with roles that cannot read some of its doctypes, and on Desk a refused `frappe.db.get_list` opens a "Not permitted" dialog and never settles, so the page stops drawing. `fac.list` resolves `null` for a refused read, with no dialog and no page error; any other failure rejects and is reported, so never add `.catch(() => null)`.
+- **One `fac.list` per doctype** for all the visible orders, with an `in` filter on their names, such as `{ sales_order: ["in", names] }`. Never read inside a loop over rows: 200 orders must cost the same handful of reads as 2. Rows open into lines already read; `expand` resolves them without reading again.
+- **Cap the open orders** read, at 200, ordered by delivery date, and say on the page that it reads at most 200 and when the cap is hit. `fac.list` reads every row unless `limit` says otherwise, which is safe only behind an `in` filter on the capped orders: give the open-orders read and any date-window read a `limit`.
 - **Read child rows through the parent's child-table fields.** `frappe.client.get_list` refuses a child doctype, such as `Sales Order Item`, on its own. Name the child table's fields on the parent and filter on them with the four-part form, which gives one row per child row:
 
   ```js
-  frappe.db.get_list("Delivery Note", {
+  fac.list("Delivery Note", {
     fields: ["name", "`tabDelivery Note Item`.so_detail as so_detail"],
     filters: [["Delivery Note", "docstatus", "=", 1], ["Delivery Note Item", "against_sales_order", "in", names]],
-    limit: 0,
   });
   ```
 
   Verify the field syntax on the dev site with `list_documents` or a draft page first.
 - **The links between documents:** Sales Order Item `item_code`, `warehouse`, `qty`, `delivered_qty`; Work Order `sales_order`, `sales_order_item` and `skip_transfer`; Bin `item_code`, `warehouse` and `actual_qty`; Job Card `work_order`, `operation`, `sequence_id`, `status`, `actual_start_date`, `actual_end_date`; Delivery Note Item `against_sales_order` and `so_detail`; Material Request `status` and Material Request Item `sales_order`; Purchase Order Item `material_request` and `schedule_date`; Quality Inspection `reference_type` and `reference_name`. Count only submitted documents (`docstatus` 1), or drafts and submitted for Job Cards and inspections (`docstatus` below 2), never cancelled ones.
-- **An unreadable doctype** (the read rejects with 403): catch each read on its own. That doctype's stages show as not available (a cell whose `detail` says so) and its names as plain text through `fac.link(null, name)`; the page keeps drawing every order. The tiles degrade too: when Delivery Notes are refused, Shipped shows no number, with the note "not available", never 0; an order with a stage the viewer cannot read (a refused Work Order, Job Card, inspection or Bin read) is Unknown, not On track, and the page says so. Its Stage column says the stage is not available: `rollUp` passes over a stage it cannot see, so never let it name a later stage such as Shipped.
+- **An unreadable doctype** (`fac.list` resolves `null`): that doctype's stages show as not available (a cell whose `detail` says so) and its names as plain text through `fac.link(null, name)`; the page keeps drawing every order. When the tracked doctype itself, or its lines, cannot be read, the page shows one line saying what cannot be read, never "Delivered", "On track" or 0%. The tiles degrade too: when Delivery Notes are refused, Shipped shows no number, with the note "not available", never 0; an order with a stage the viewer cannot read (a refused Work Order, Job Card, inspection or Bin read) is Unknown, not On track, and the page says so. Its Stage column says the stage is not available: `rollUp` passes over a stage it cannot see, so never let it name a later stage such as Shipped.
 - Days in stage count from the stage's start: the order date for material; the Job Card's `actual_start_date` for an operation in progress. An operation not yet started waits from the previous operation's end, and that queue counts against its norm; quality likewise waits from the last operation's end. The first operation's queue has no recorded start, so it shows as not started until its Job Card starts. Take today from `frappe.datetime.get_today()`.
 
 ## Counting
@@ -102,11 +102,9 @@ const daysSince = (date) => Math.round((Date.parse(today) - Date.parse(String(da
 const daysBefore = (n) => new Date(Date.parse(today) - n * DAY).toISOString().slice(0, 10);
 const byKey = (list, key) => list && list.reduce((map, row) => ((map[row[key]] ||= []).push(row), map), {});
 const child = (table, field, as = field) => `\`tab${table}\`.${field} as ${as}`;
-// One read per doctype for every visible order. A refused read gives null: that doctype's stages
-// and links show as not available, and the page keeps drawing.
+// One fac.list per doctype for every visible order. A refused read gives null: that doctype's
+// stages and links show as not available, and the page keeps drawing. Any other failure rejects.
 // Each read names its doctype in the call, so the publish check can say who cannot read it.
-const read = (request) => request.catch(() => null);
-const all = (fields, filters, more = {}) => ({ fields, filters, limit: 0, ...more });
 const link = (doctype, readable, name) => fac.link(readable ? doctype : null, name);
 const label = (key) => STAGES.find((s) => s.key === key).label;
 const cell = (key, status, since) =>
@@ -242,52 +240,76 @@ function orderRow(order, lines, d) {
 }
 
 async function draw() {
-  const open = await read(frappe.db.get_list("Sales Order", all(["name", "customer", "transaction_date", "delivery_date"],
-    { docstatus: 1, per_delivered: ["<", 100], status: ["not in", ["Closed", "On Hold"]] },
-    { order_by: "delivery_date asc", limit: CAP + 1 })));
+  const open = await fac.list("Sales Order", {
+    fields: ["name", "customer", "transaction_date", "delivery_date"],
+    filters: { docstatus: 1, per_delivered: ["<", 100], status: ["not in", ["Closed", "On Hold"]] },
+    order_by: "delivery_date asc", limit: CAP + 1,
+  });
   if (!open) return ($("#orders").textContent = __("You can't read Sales Orders, so there is nothing to track."));
   const orders = open.slice(0, CAP);
   const names = orders.map((o) => o.name);
+  const item = (field, as) => child("Sales Order Item", field, as);
+  const [lines, wos, dns, mrs, recent] = await Promise.all([
+    fac.list("Sales Order", {
+      fields: ["name", item("name", "item_row"), item("item_code"), item("warehouse"), item("qty"), item("delivered_qty")],
+      filters: [["Sales Order", "name", "in", names]],
+    }),
+    fac.list("Work Order", {
+      fields: ["name", "sales_order_item", "status", "qty", "produced_qty", "skip_transfer",
+        "material_transferred_for_manufacturing", "actual_end_date"],
+      filters: { docstatus: 1, sales_order: ["in", names] },
+    }),
+    fac.list("Delivery Note", {
+      fields: ["name", child("Delivery Note Item", "so_detail")],
+      filters: [["Delivery Note", "docstatus", "=", 1], ["Delivery Note Item", "against_sales_order", "in", names]],
+    }),
+    fac.list("Material Request", {
+      fields: ["name", child("Material Request Item", "item_code"), child("Material Request Item", "sales_order")],
+      filters: [["Material Request", "docstatus", "=", 1],
+        ["Material Request", "status", "not in", ["Received", "Stopped", "Cancelled", "Issued", "Transferred"]],
+        ["Material Request Item", "sales_order", "in", names]],
+    }),
+    fac.list("Delivery Note", {
+      fields: [child("Delivery Note Item", "against_sales_order", "sales_order")],
+      filters: [["Delivery Note", "docstatus", "=", 1], ["Delivery Note", "posting_date", ">", daysBefore(SHIPPED_DAYS)]],
+      order_by: "posting_date desc", limit: CAP,
+    }),
+  ]);
+  // Without the orders' lines there is no stage, percent or status to show for any of them.
+  if (!lines) return ($("#orders").textContent = __("You can't read the Sales Orders' lines, so there is nothing to track."));
   $("#cap").textContent = open.length > CAP
     ? __("Showing the first {0} open orders by delivery date; more are open.", [CAP])
     : __("Reads up to {0} open orders.", [CAP]);
-  const item = (field, as) => child("Sales Order Item", field, as);
-  const [lines, wos, dns, mrs, recent] = await Promise.all([
-    read(frappe.db.get_list("Sales Order", all(["name", item("name", "item_row"), item("item_code"), item("warehouse"), item("qty"),
-      item("delivered_qty")], [["Sales Order", "name", "in", names]]))),
-    read(frappe.db.get_list("Work Order", all(["name", "sales_order_item", "status", "qty", "produced_qty", "skip_transfer",
-      "material_transferred_for_manufacturing", "actual_end_date"], { docstatus: 1, sales_order: ["in", names] }))),
-    read(frappe.db.get_list("Delivery Note", all(["name", child("Delivery Note Item", "so_detail")],
-      [["Delivery Note", "docstatus", "=", 1], ["Delivery Note Item", "against_sales_order", "in", names]]))),
-    read(frappe.db.get_list("Material Request", all(["name", child("Material Request Item", "item_code"), child("Material Request Item", "sales_order")],
-      [["Material Request", "docstatus", "=", 1],
-        ["Material Request", "status", "not in", ["Received", "Stopped", "Cancelled", "Issued", "Transferred"]],
-        ["Material Request Item", "sales_order", "in", names]]))),
-    read(frappe.db.get_list("Delivery Note", all([child("Delivery Note Item", "against_sales_order", "sales_order")],
-      [["Delivery Note", "docstatus", "=", 1], ["Delivery Note", "posting_date", ">", daysBefore(SHIPPED_DAYS)]],
-      { order_by: "posting_date desc", limit: CAP }))),
-  ]);
   const made = new Set((wos || []).map((w) => w.sales_order_item));
-  const fromStock = (lines || []).filter((l) => !made.has(l.item_row) && l.delivered_qty < l.qty);
+  const fromStock = lines.filter((l) => !made.has(l.item_row) && l.delivered_qty < l.qty);
   const shippedNames = [...new Set((recent || []).map((r) => r.sales_order).filter(Boolean))];
   const [cards, pos, bins, shipped] = await Promise.all([
-    wos && read(frappe.db.get_list("Job Card", all(["name", "work_order", "operation", "sequence_id", "status", "actual_start_date",
-      "actual_end_date"], { docstatus: ["<", 2], work_order: ["in", wos.map((w) => w.name)] }, { order_by: "sequence_id asc" }))),
-    mrs && read(frappe.db.get_list("Purchase Order", all(["name", child("Purchase Order Item", "material_request"),
-      child("Purchase Order Item", "schedule_date")],
-      [["Purchase Order", "docstatus", "=", 1], ["Purchase Order Item", "material_request", "in", mrs.map((m) => m.name)]]))),
-    wos && read(frappe.db.get_list("Bin", all(["item_code", "warehouse", "actual_qty"],
-      { item_code: ["in", fromStock.map((l) => l.item_code)], warehouse: ["in", fromStock.map((l) => l.warehouse)] }))),
-    read(frappe.db.get_list("Sales Order", all(["name", "customer", "delivery_date"], { name: ["in", shippedNames], per_delivered: [">=", 100] }))),
+    wos && fac.list("Job Card", {
+      fields: ["name", "work_order", "operation", "sequence_id", "status", "actual_start_date", "actual_end_date"],
+      filters: { docstatus: ["<", 2], work_order: ["in", wos.map((w) => w.name)] }, order_by: "sequence_id asc",
+    }),
+    mrs && fac.list("Purchase Order", {
+      fields: ["name", child("Purchase Order Item", "material_request"), child("Purchase Order Item", "schedule_date")],
+      filters: [["Purchase Order", "docstatus", "=", 1], ["Purchase Order Item", "material_request", "in", mrs.map((m) => m.name)]],
+    }),
+    wos && fac.list("Bin", {
+      fields: ["item_code", "warehouse", "actual_qty"],
+      filters: { item_code: ["in", fromStock.map((l) => l.item_code)], warehouse: ["in", fromStock.map((l) => l.warehouse)] },
+    }),
+    fac.list("Sales Order", {
+      fields: ["name", "customer", "delivery_date"], filters: { name: ["in", shippedNames], per_delivered: [">=", 100] },
+    }),
   ]);
-  const qis = cards && await read(frappe.db.get_list("Quality Inspection", all(["name", "reference_name", "status", "docstatus"],
-    { reference_type: "Job Card", docstatus: ["<", 2], reference_name: ["in", cards.map((c) => c.name)] })));
+  const qis = cards && await fac.list("Quality Inspection", {
+    fields: ["name", "reference_name", "status", "docstatus"],
+    filters: { reference_type: "Job Card", docstatus: ["<", 2], reference_name: ["in", cards.map((c) => c.name)] },
+  });
   const d = {
     wos: byKey(wos, "sales_order_item"), cards: byKey(cards, "work_order"), qis: byKey(qis, "reference_name"),
     dns: byKey(dns, "so_detail"), mrs: byKey(mrs, "sales_order"), pos: byKey(pos, "material_request"),
     bins: byKey(bins?.map((b) => ({ ...b, key: `${b.item_code}|${b.warehouse}` })), "key"),
   };
-  const linesOf = byKey(lines || [], "name");
+  const linesOf = byKey(lines, "name");
   const openRows = orders.map((o) => orderRow(o, linesOf[o.name] || [], d));
   const shippedRows = (recent ? shipped || [] : []).map((o) => ({
     title: fac.link("Sales Order", o.name), sub: fac.link("Customer", o.customer), groups: ["shipped"],
@@ -330,7 +352,8 @@ draw();
 ## Anti-patterns
 
 - One row per Sales Order Item at the top level, or a hand-built table instead of the blocks.
-- A `get_list` inside a loop over orders or lines, or a read with no `limit`.
+- A `fac.list` inside a loop over orders or lines, or an open-orders read with no `limit`.
+- `frappe.db.get_list` for a doctype some viewers cannot read, or `.catch(() => null)` on a read, which hides a real error as "not available".
 - Norms typed in without a basis, or not shown to the user in the build plan.
 - Counting a warning stage as at risk, or counting a late order again as at risk.
 - Counting an order as on track, or Shipped as 0, when a read it depends on was refused.

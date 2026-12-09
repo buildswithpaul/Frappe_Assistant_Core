@@ -12,6 +12,9 @@ export const queryArgs = (args = {}) =>
 			.map(([key, value]) => [key, typeof value === "object" ? JSON.stringify(value) : value]),
 	);
 
+/** Whether a failed call was the server refusing this viewer, not a fault: Frappe answers 403. */
+export const isRefusal = (error) => Number(error?.status) === 403;
+
 // The first message Frappe sent with an error, as plain text.
 function serverMessage(data) {
 	try {

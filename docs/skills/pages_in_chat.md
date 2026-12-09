@@ -32,6 +32,7 @@ When a user asks for a report, a summary or "a PDF of …" about their own data,
 - **`mk-section` blocks with a `data-title`** make a page presentable: the **Present** button in the panel shows one section per screen (`get_skill("mockup-kit")`).
 - **`fac.editList`, `fac.editText`, `fac.periodPicker`, `fac.canWrite` and `fac.updated`** let people type into records on the page: use them, never `frappe.ui` dialogs, so the page works beside the chat too (`get_skill("mockup-kit")`).
 - **`fac.summary(el, tiles)`, `fac.rows(el, options)`, `fac.legend(el, items)`, `fac.link(doctype, name)`, `fac.stageCell(...)` and `fac.rollUp(...)`** (the tracker blocks) show things moving through states: summary tiles that filter, expandable rows with a stage strip, a legend, and links that open a record in a new tab (`get_skill("mockup-kit")`, `get_skill("page-trackers")`).
+- **`fac.list(doctype, { fields, filters, order_by, limit })`** reads rows like `frappe.db.get_list`, but resolves `null` when the viewer may not read the doctype, with no page error, and reads every row unless `limit` is given. A page reading a doctype some viewers cannot read uses `fac.list` (`get_skill("mockup-kit")`, "Reading records").
 - **`fac.report(name, filters)`** reads a report the viewer may run, such as P&L or receivables, as clean rows, totals and summary: use it for any figure a report already computes (`get_skill("page-reports")`).
 - **`__(text)`** for translatable text.
 - **`frappe`**: in the chat panel, only these members:
@@ -46,7 +47,7 @@ When a user asks for a report, a summary or "a PDF of …" about their own data,
 
   For text, a name or a link (`Data`, `Select`, `Link` and the like), don't use `frappe.format`. Put the record's own value in, escaped with `frappe.utils.escape_html`, as the example does with `r.name` and `r.customer`.
 
-  The script runs as the user, so it reads only what they may. **Frappe's own reads run at once:** `frappe.db.get_list`, `get_value` and `get_doc`, and a `frappe.call` to `frappe.client.get_count`, `frappe.client.get_single_value`, `frappe.desk.reportview.get` or `frappe.desk.query_report.run`. **Everything else asks the user first**, in plain words in the panel:
+  The script runs as the user, so it reads only what they may. **Frappe's own reads run at once:** `fac.list`, `frappe.db.get_list`, `get_value` and `get_doc`, and a `frappe.call` to `frappe.client.get_count`, `frappe.client.get_single_value`, `frappe.desk.reportview.get` or `frappe.desk.query_report.run`. **Everything else asks the user first**, in plain words in the panel:
   - **Every change asks each time**, listing every field it sets: `insert`, `set_value`, `delete_doc`. A save or submit shows each field before and after, and what it would clear.
   - **Any other method** asks too. Only a Server Script API method (a name with no dot, the kind you write, which the site confirms) offers **Allow for this page**, which lets this version of the page call it again without asking. Any dotted method asks every time. Once allowed, that API runs without a question, whatever it does, so a page's own API should only read; put changes through `frappe.db` so each one is asked about.
   - If the user says no, that method is refused for the rest of this version of the page. At most five questions wait at once; further calls fail.
@@ -71,7 +72,7 @@ frappe.db.get_list("Sales Invoice", {
 
 ## Gotchas
 
-- `frappe.db.get_list` returns 20 rows unless you pass `limit`.
+- `frappe.db.get_list` returns 20 rows unless you pass `limit`; `fac.list` returns every row unless you pass one.
 - A failed call leaves part of the page empty, and the panel says part of the page didn't load. Check the doctype and fields with `get_doctype_info` first.
 - The Desk widget has no panel beside the chat. Its chip opens the page in Desk, and the screenshot captures whatever the Desk tab shows, so ask the user to open the page from the chip before you look.
 - If the user moved from the Desk widget to the full chat while you worked, the full chat takes over your browser calls, so the screenshot reaches the page beside the chat. A tool that needs the Desk page, such as reading a form, then answers that the conversation moved. If a screenshot still fails, test the page's queries with the read tools instead, and say so.

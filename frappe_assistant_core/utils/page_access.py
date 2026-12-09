@@ -46,7 +46,9 @@ _DB_WRITES = {"set_value": "write", "delete_doc": "delete"}
 _DB_WRITE = re.compile(rf"{_START}frappe\.db\.(set_value|delete_doc)\(\s*")
 _DB_INSERT = re.compile(rf"{_START}frappe\.db\.insert\(\s*\{{")
 _CALL = re.compile(rf"{_START}frappe\.x?call\(\s*")
-_ANY_CALL = re.compile(rf"{_START}frappe\.(?:db\.\w+|x?call)\(")
+# fac.list reads a doctype as frappe.db.get_list does; it only answers null where that is refused.
+_FAC_LIST = re.compile(rf"{_START}fac\.list\(\s*")
+_ANY_CALL = re.compile(rf"{_START}(?:frappe\.(?:db\.\w+|x?call)|fac\.list)\(")
 
 
 def _key(names: str) -> "re.Pattern[str]":
@@ -121,6 +123,13 @@ def page_calls(script: str) -> Dict[str, Any]:
             read(doctype, match.group(1) in _DB_FULL_READS, args, _DB_PARENT_KEY)
         else:
             unchecked.append(f"frappe.db.{match.group(1)}({_FIRST_TOKEN.match(args).group()}")
+    for match in _FAC_LIST.finditer(script):
+        args = _args(script, match.end())
+        doctype = _literal(args)
+        if doctype:
+            read(doctype, False, args, _DB_PARENT_KEY)
+        else:
+            unchecked.append(f"fac.list({_FIRST_TOKEN.match(args).group()}")
     for match in _DB_WRITE.finditer(script):
         args = _args(script, match.end())
         doctype = _literal(args)

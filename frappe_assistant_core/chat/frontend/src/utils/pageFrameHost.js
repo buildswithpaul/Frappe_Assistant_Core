@@ -12,6 +12,7 @@
  */
 import { __ } from "@/utils/i18n";
 
+import { isRefusal } from "./pageFetchTransport";
 import { PAGE_FRAME_SANDBOX, makeNonce, pageFrameSrcdoc } from "./pageFrameDoc";
 import { isRecordTarget, recordRoute } from "./pageRecordLink";
 import { failedCallText } from "./pageRuntime";
@@ -99,7 +100,10 @@ const IDLE_QUIET_MS = 300;
 // and still not said it this long after has no runtime, and nothing on it will ever answer.
 const START_GRACE_MS = 1500;
 
-/** A call message from the frame as {id, method, args, type}, or null when it is malformed. */
+/**
+ * A call message from the frame as {id, method, args, type, quietRefusal}, or null when it is
+ * malformed. quietRefusal (fac.list) only says a refusal is the page's answer, not an error to note.
+ */
 export function readCall(data) {
 	if (!Number.isInteger(data.id) || data.id < 1) return null;
 	// A plain dotted path only: no "/", "?", "%" or "..", which could reach another endpoint.
@@ -114,7 +118,7 @@ export function readCall(data) {
 	}
 	if (size > MAX_ARGS_BYTES) return null;
 	if (data.type !== undefined && data.type !== "GET" && data.type !== "POST") return null;
-	return { id: data.id, method: data.method, args, type: data.type };
+	return { id: data.id, method: data.method, args, type: data.type, quietRefusal: data.quiet_refusal === true };
 }
 
 // A JPEG from the frame: an ArrayBuffer of a sensible size that starts as a JPEG does.
@@ -400,7 +404,7 @@ export function createPageFrame({
 			toPage({ op: "reply", id: call.id, ok: true, message: message === undefined ? null : message });
 		} catch (error) {
 			const reply = errorReply(error);
-			noteError(failedCallText(call.method, reply));
+			if (!(call.quietRefusal && isRefusal(reply))) noteError(failedCallText(call.method, reply));
 			toPage({ op: "reply", id: call.id, ok: false, error: reply });
 		} finally {
 			inFlight--;

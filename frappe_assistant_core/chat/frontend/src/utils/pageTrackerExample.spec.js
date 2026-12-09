@@ -273,9 +273,13 @@ function getList(tables, { doctype, fields, filters, order_by, limit_page_length
 }
 
 let calls;
+let pageErrors;
 
+// `refuse` lists doctypes, or says of one read's args whether the server refuses it.
 function standIn(tables, { refuse = [] } = {}) {
 	calls = [];
+	pageErrors = [];
+	const refused = typeof refuse === "function" ? refuse : (args) => refuse.includes(args.doctype);
 	const api = {
 		user: "sales@example.com",
 		// A personal page's frame and the chat hand the stand-in's calls to this, with plain args.
@@ -283,11 +287,12 @@ function standIn(tables, { refuse = [] } = {}) {
 			if (method === "frappe_assistant_core.api.fac_page.my_roles") return ["Sales User"];
 			if (method !== "frappe.client.get_list") throw new Error(`unexpected call ${method}`);
 			calls.push(args);
-			if (refuse.includes(args.doctype)) throw Object.assign(new Error("Not permitted"), { status: 403 });
+			// Frappe answers a read the viewer's roles may not make with 403, as the transports report it.
+			if (refused(args)) throw Object.assign(new Error("Not permitted"), { status: 403 });
 			return getList(tables, args);
 		},
 	};
-	return makeFrappeStandIn(api);
+	return makeFrappeStandIn(api, { onError: (error, method) => pageErrors.push(`${method}: ${error.message}`) });
 }
 
 const flush = async () => {
@@ -446,6 +451,7 @@ describe("the page-trackers worked example", () => {
 	it("keeps drawing when a doctype is refused, without its links", async () => {
 		await draw(records(), { refuse: ["Purchase Order"] });
 		expect(groups()).toHaveLength(4);
+		expect(pageErrors).toEqual([]);
 		await expandAll();
 		const lines = group("SO-RISK").querySelector(".mk-row-lines");
 		expect(lines.textContent).toContain("MAT-MR-RISK");
@@ -524,6 +530,22 @@ describe("the page-trackers worked example", () => {
 			for (const g of groups()) expect(stageText(g.querySelector(".mk-row")), refuse.join()).not.toMatch(/Delivered/);
 			root.remove();
 		}
+	});
+
+	it("says so in one line, never Delivered or 0%, when it cannot read the orders' lines", async () => {
+		// Frappe checks read on each joined table (db_query.append_table), so a viewer refused
+		// Sales Order Item is refused the lines read while the open-orders read passes.
+		await draw(records(), { refuse: (args) => args.fields.some((f) => f.includes("tabSales Order Item")) });
+		expect(root.querySelector("#orders").textContent).toBe("You can't read the Sales Orders' lines, so there is nothing to track.");
+		expect(groups()).toHaveLength(0);
+		expect(root.textContent).not.toMatch(/Delivered|On track|0%/);
+		expect(pageErrors).toEqual([]);
+	});
+
+	it("reports no page error for any refused read", async () => {
+		await draw(records(), { refuse: ["Work Order", "Delivery Note", "Material Request", "Bin"] });
+		expect(groups()).toHaveLength(4);
+		expect(pageErrors).toEqual([]);
 	});
 
 	it("does not count orders whose stages it cannot read as on track", async () => {
