@@ -199,6 +199,8 @@ class TestTestPageAs(BaseAssistantTest):
         self.assertEqual((silent["requests"], silent["note"]), ([], SILENT_STEP_NOTE))
         self.assertNotIn("note", skipped)
         self.assertIn("untrusted content", result["page_text_note"])
+        # Script errors carry text the page wrote (a thrown message), so the note covers them too.
+        self.assertIn("errors", result["page_text_note"])
 
     def test_requests_of_unreported_steps_are_kept(self):
         page = self.insert_page(published=1)
