@@ -52,6 +52,7 @@ Each request has the `method` and an `outcome`:
 - A step with `found: false` carries the note "Nothing on the page matched this step." Fix the selector or the page, then test again.
 - A step with `hidden: true` carries the note "This element is hidden from this user, so the step did not click it." The user cannot see that control. Fix the page or the roles if they should.
 - A `click` on a visible element with no requests and `text_changed: false` carries the note "This step sent no request and changed nothing on screen." The button does nothing. The page is not done.
+- A `select` whose list has no option with that `value` returns `found: true` with an `error` and leaves the list as it was. Use an option's `value`, not its label.
 - `fill` and `select` never change `page_text` (it is the page's visible text, which leaves out input values), so no request and no text change on them is normal and gets no note.
 - `unmatched_requests` lists requests the server logged for a step the browser did not report. Treat them like any other request.
 - `unsupported` lists Desk-only APIs the page called (such as `frappe.ui.Dialog` or `frappe.msgprint`). They do nothing in the chat panel either; they are not script errors.
