@@ -117,6 +117,7 @@ Apply these to an order, ticket, invoice or project tracker, built from the trac
 - Say what "late", "at risk" and "on track" mean on the page (a norm, a due date), and show days in stage.
 - Plan the page with a mockup that uses the blocks with sample data before building; the build plan already carries a mockup.
 - Read in batches, cap and say so, and degrade per stage when a doctype is unreadable.
+- A page that reads a doctype some viewers cannot read reads it with `fac.list(doctype, args)`, never `frappe.db.get_list`: `fac.list` resolves `null` for a refused read, with no dialog and no page error, and Desk's `frappe.db.get_list` opens "Not permitted" over the page and never settles (`get_skill("mockup-kit")`, "Reading records").
 - Use the tracker pattern only when the request is about things moving through states (`get_skill("page-trackers")`). Never force it on a form, report or meeting page.
 
 ## Gotchas

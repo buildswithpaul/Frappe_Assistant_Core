@@ -48,7 +48,7 @@ Each request has the `method` and an `outcome`:
 ## Reading the result
 
 - A `refused` request the role should be allowed means the page is not done. Fix the roles or the page, then test again.
-- A `refused` read the role is not meant to have (a Sales User reading Work Orders, say) is fine only when the page still draws and shows that part as not available, never as 0 or empty. Say which parts each role cannot see, and let the user decide whether to change the roles; never change them to make a test pass.
+- A `refused` read the role is not meant to have (a Sales User reading Work Orders, say) is fine only when the page still draws and shows that part as not available, never as 0 or empty. Say which parts each role cannot see, and let the user decide whether to change the roles; never change them to make a test pass. A read through `fac.list` is listed as `frappe.client.get_list`; when it is `refused`, the page got `null` and reported no error, so check that it shows the part as not available.
 - A step with `found: false` carries the note "Nothing on the page matched this step." Fix the selector or the page, then test again.
 - A step with `hidden: true` carries the note "This element is hidden from this user, so the step did not click it." The user cannot see that control. Fix the page or the roles if they should.
 - A `click` on a visible element with no requests and `text_changed: false` carries the note "This step sent no request and changed nothing on screen." The button does nothing. The page is not done.

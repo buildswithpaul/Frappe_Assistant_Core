@@ -139,6 +139,15 @@ fac.periodPicker(root_element.querySelector("#period"), { options: ["NOV-26 F1",
 show("NOV-26 F1");
 ```
 
+## Reading records
+
+**`fac.list(doctype, { fields, filters, order_by, limit, parent_doctype })`** reads rows as `frappe.db.get_list` does, in Desk, beside the chat and on a personal page. It resolves the rows, or `null` when the server refuses this viewer the read (HTTP 403, a role that cannot read the doctype): no "Not permitted" dialog, no page error, no "Part of this page didn't load" warning. Any other failure, such as a misspelt field or a server error, rejects and is reported as for any other read, so never add `.catch(() => null)`. It reads every row unless you give `limit` (the default `limit` is 0, all rows), so cap a read that is not narrowed by an `in` filter. Use it whenever some viewers may not be able to read a doctype the page reads: in Desk a refused `frappe.db.get_list` opens a dialog over the page and never settles. Name the doctype as a string, `fac.list("Purchase Order", ...)`, so the publish check can say which roles cannot read it.
+
+```js
+const orders = await fac.list("Purchase Order", { fields: ["name", "schedule_date"], filters: { docstatus: 1 }, limit: 50 });
+if (orders === null) root_element.querySelector("#po").textContent = __("Purchase Orders: not available to you");
+```
+
 ## Tracker blocks
 
 For a page about things moving through states (orders in production, tickets, projects), use the tracker blocks, not a hand-built table. They work in Desk, beside the chat and on a personal page. Decide whether the request fits the pattern, and how to read the data, with `get_skill("page-trackers")`. Every cell value is set as text: pass a string, a DOM node (from `fac.link`) or `{ text, sub, tone }`, never an HTML string.

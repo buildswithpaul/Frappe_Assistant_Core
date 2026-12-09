@@ -529,6 +529,26 @@ describe("createPageFrame", () => {
 		expect(onError).toHaveBeenCalledTimes(2);
 	});
 
+	it("notes no error for a refusal fac.list answers with null, and still replies with it", async () => {
+		const onError = vi.fn();
+		mountFrame({ onError });
+		// The server answers 403 when the viewer's roles cannot read the doctype fac.list asks for.
+		transport.get.mockRejectedValue(Object.assign(new Error("No permission"), { status: 403 }));
+		fromPage({ op: "call", id: 1, method: "frappe.client.get_list", args: {}, type: "GET", quiet_refusal: true });
+		await settle();
+		expect(reply(1)).toMatchObject({ ok: false, error: { status: 403 } });
+		expect(frame.errors).toEqual([]);
+		expect(onError).not.toHaveBeenCalled();
+	});
+
+	it("still notes fac.list's other failures", async () => {
+		mountFrame();
+		transport.get.mockRejectedValue(Object.assign(new Error("Unknown column"), { status: 417 }));
+		fromPage({ op: "call", id: 1, method: "frappe.client.get_list", args: {}, type: "GET", quiet_refusal: true });
+		await settle();
+		expect(frame.errors).toEqual(["frappe.client.get_list failed (HTTP 417): Unknown column"]);
+	});
+
 	it("snapshots only once the script has run and its calls are back", async () => {
 		vi.useFakeTimers();
 		try {
@@ -585,7 +605,15 @@ describe("createPageFrame", () => {
 
 describe("readCall", () => {
 	it("accepts a dotted method, plain args and GET, POST or no type", () => {
-		expect(readCall({ id: 1, method: "a.b_c.d", args: { x: [1] } })).toEqual({ id: 1, method: "a.b_c.d", args: { x: [1] }, type: undefined });
+		expect(readCall({ id: 1, method: "a.b_c.d", args: { x: [1] } })).toEqual({
+			id: 1,
+			method: "a.b_c.d",
+			args: { x: [1] },
+			type: undefined,
+			quietRefusal: false,
+		});
+		expect(readCall({ id: 3, method: "a.b", quiet_refusal: true }).quietRefusal).toBe(true);
+		expect(readCall({ id: 4, method: "a.b", quiet_refusal: "yes" }).quietRefusal).toBe(false);
 		expect(readCall({ id: 2, method: "a.b", type: "POST" }).type).toBe("POST");
 	});
 

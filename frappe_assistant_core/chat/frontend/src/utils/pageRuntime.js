@@ -7,6 +7,7 @@
  */
 import { __ } from "@/utils/i18n";
 
+import { isRefusal } from "./pageFetchTransport";
 import { formatValue, strToUser } from "./pageFormat";
 import { compilePageScript } from "./pageScript";
 
@@ -67,6 +68,8 @@ export function failedCallText(method, error) {
  *   error callback for, with its method, which would otherwise leave part of the page silently empty.
  *   `formatSettings` is get_page's `format_settings`, so `frappe.format` and
  *   `frappe.datetime.str_to_user` show what Desk shows (pageFormat.js).
+ *   A call made with `quiet_refusal: true` (fac.list) treats a refusal as its answer: onError never
+ *   hears of it, and a personal page's host notes no page error for it.
  */
 export function makeFrappeStandIn(api, { onUnsupported, onError, formatSettings = {} } = {}) {
 	const unsupported = [];
@@ -77,10 +80,12 @@ export function makeFrappeStandIn(api, { onUnsupported, onError, formatSettings 
 
 	function call(opts, args, callback) {
 		const o = typeof opts === "string" ? { method: opts, args, callback } : opts || {};
+		const quietRefusal = o.quiet_refusal === true;
 		// A personal page's frame hands every call to its host, which decides how to send it, so it
 		// passes the type the script asked for, or none.
+		const type = o.type ? String(o.type).toUpperCase() : undefined;
 		let request;
-		if (api.call) request = api.call(o.method, o.args || {}, o.type ? String(o.type).toUpperCase() : undefined);
+		if (api.call) request = api.call(o.method, o.args || {}, type, { quietRefusal });
 		else
 			request =
 				String(o.type || "POST").toUpperCase() === "GET"
@@ -94,7 +99,7 @@ export function makeFrappeStandIn(api, { onUnsupported, onError, formatSettings 
 			},
 			(error) => {
 				if (o.error) o.error(error);
-				else onError?.(error, o.method);
+				else if (!(quietRefusal && isRefusal(error))) onError?.(error, o.method);
 				throw error;
 			},
 		);

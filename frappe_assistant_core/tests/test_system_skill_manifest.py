@@ -583,6 +583,10 @@ class TestSystemSkillManifest(BaseAssistantTest):
         script = re.search(r"```js tracker-example\n(.*?)```", text, re.S).group(1)
         calls = page_calls(script)
         self.assertEqual(calls["unchecked"], [])
+        # null now means refused: a catch-all would hide a real error as "not available".
+        self.assertNotIn("frappe.db.get_list", script)
+        self.assertNotIn(".catch(", script)
+        self.assertIn('fac.list("Sales Order"', script)
         for doctype in (
             "Sales Order",
             "Work Order",
@@ -652,6 +656,25 @@ class TestSystemSkillManifest(BaseAssistantTest):
         for claim in ("one row per business object", "never one row per child record"):
             self.assertIn(claim, rules)
         self.assertIn("fac.summary(", self._read_skill("pages_in_chat.md"))
+
+    def test_fac_list_is_taught_for_reads_some_viewers_are_refused(self):
+        # Desk's frappe.db.get_list never settles on a 403 and opens "Not permitted" over the page,
+        # so a page shared with roles that cannot read a doctype must read it with fac.list.
+        text = _one_line(self._read_skill("mockup_kit.md"))
+        for claim in (
+            "fac.list(doctype, { fields, filters, order_by, limit, parent_doctype })",
+            "`null` when the server refuses this viewer the read",
+            'no "Not permitted" dialog, no page error',
+            "Any other failure",
+            "rejects",
+            "the default `limit` is 0",
+        ):
+            self.assertIn(claim, text)
+        for name in ("fac_page.md", "pages_in_chat.md"):
+            text = _one_line(self._read_skill(name))
+            self.assertIn("fac.list(", text, name)
+            self.assertIn("some viewers cannot read", text, name)
+        self.assertIn("Read with `fac.list(`", _one_line(self._read_skill("page_trackers.md")))
 
     def test_pages_are_created_with_a_description(self):
         # The Desk Pages gallery shows each page's description under its title.
