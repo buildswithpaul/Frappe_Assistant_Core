@@ -8,7 +8,7 @@ import "@/styles/fui.js";
 import "./panel.css";
 import PanelApp from "./PanelApp.vue";
 import { createRouterShim } from "./routerShim.js";
-import { isPhoneWidth, placePanel } from "./placement.js";
+import { isPhoneLayout, placePanel } from "./placement.js";
 import { createBackdrop } from "./backdrop.js";
 import { bridge } from "../bridge.js";
 import { isolateTyping } from "./keyIsolation.js";
@@ -70,7 +70,7 @@ export async function mountPanel(config) {
 	let anchor = null;
 	const place = () => {
 		anchor = placePanel(host, anchor) || anchor;
-		backdrop.show(!host.hidden && isPhoneWidth(window.innerWidth));
+		backdrop.show(!host.hidden && isPhoneLayout(window.innerWidth, window.innerHeight));
 	};
 	window.addEventListener("resize", place);
 

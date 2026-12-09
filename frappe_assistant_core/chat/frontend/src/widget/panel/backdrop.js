@@ -1,5 +1,6 @@
 /**
- * The dimmed strip of Desk above the phone sheet: a tap on it closes the panel.
+ * The dimmed part of Desk beside the phone panel (above it, or left of it in landscape):
+ * a tap on it closes the panel.
  *
  * It lives in Desk's document, outside the panel's shadow root, so its look is inline: no
  * stylesheet of ours reaches Desk. It sits one layer under the panel host (panel.css, 1050).
