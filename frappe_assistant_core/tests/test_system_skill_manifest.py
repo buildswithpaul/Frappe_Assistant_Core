@@ -574,6 +574,14 @@ class TestSystemSkillManifest(BaseAssistantTest):
         ):
             self.assertIn(claim, text)
 
+    def test_a_read_the_role_is_not_meant_to_have_does_not_block_publishing(self):
+        # A tracker shared with Sales, Manufacturing and Stock meets refused reads under standard
+        # ERPNext roles; a rule that every refusal blocks left it a draft forever in a live run.
+        text = _one_line(self._read_skill("test_page_as.md"))
+        self.assertNotIn("A `refused` request means the page is not done.", text)
+        self.assertIn("A `refused` request the role should be allowed means the page is not done", text)
+        self.assertIn("shows that part as not available", text)
+
     def test_tracker_pages_skill_states_the_rules_ordinary_sites_reach(self):
         # Each rule is a count that disagreed with ERPNext on an ordinary site when it was missing:
         # stock lines, uninspected items, queues between operations, backflush, refused reads.
