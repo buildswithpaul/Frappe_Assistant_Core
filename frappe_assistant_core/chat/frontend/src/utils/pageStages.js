@@ -13,6 +13,9 @@ export const STAGE_STATES = ["late", "warning", "current", "not_started", "done"
 
 const CLOSED = ["done", "not_applicable"];
 
+const validNorm = (norm) =>
+	Array.isArray(norm) && norm.length === 2 && norm.every((n) => typeof n === "number" && Number.isFinite(n));
+
 const whole = (days) => Math.max(0, Math.floor(Number(days) || 0));
 
 export function stageCell({ label, status, days, norm = null }) {
@@ -26,15 +29,15 @@ export function stageCell({ label, status, days, norm = null }) {
 		return { state: "not_applicable", text: "", detail: __("{0}: not applicable", [label]), days: 0, normText: "" };
 	}
 	const count = whole(days);
-	const text = `${count}d`;
+	const text = __("{0}d", [count]);
 	let state = "current";
 	let normText = text;
 	let detail = __("{0}: {1} days in stage", [label, count]);
-	if (norm) {
+	if (validNorm(norm)) {
 		const [lo, hi] = [Math.min(...norm), Math.max(...norm)];
 		if (count > hi) state = "late";
 		else if (count > lo) state = "warning";
-		normText = `${text} (norm ${lo}/${hi})`;
+		normText = __("{0}d (norm {1}/{2})", [count, lo, hi]);
 		detail = __("{0}: {1} days in stage (norm {2}/{3})", [label, count, lo, hi]);
 	}
 	return { state, text, detail, days: count, normText };
@@ -56,7 +59,9 @@ export function rollUp(children, stages) {
 		let worst = null;
 		for (const child of children) {
 			const cell = child.cells?.[key];
-			if (cell && (!worst || rank(cell) < rank(worst))) worst = cell;
+			if (!cell) continue;
+			const better = !worst || rank(cell) < rank(worst) || (rank(cell) === rank(worst) && cell.days > worst.days);
+			if (better) worst = cell;
 		}
 		cells[key] = worst || notApplicable(label);
 	}
