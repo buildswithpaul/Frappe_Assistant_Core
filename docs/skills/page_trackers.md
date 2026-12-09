@@ -39,7 +39,7 @@ A tracker page follows things moving through stages, such as open sales orders o
   ```
 
   Verify the field syntax on the dev site with `list_documents` or a draft page first.
-- **The links between documents:** Sales Order Item `item_code`, `warehouse`, `qty`, `delivered_qty`; Work Order `sales_order`, `sales_order_item` and `skip_transfer`; Bin `item_code`, `warehouse` and `actual_qty`; Job Card `work_order`, `operation`, `sequence_id`, `status`, `actual_start_date`, `actual_end_date`; Delivery Note Item `against_sales_order` and `so_detail`; Material Request `status` and Material Request Item `sales_order`; Purchase Order Item `material_request` and `schedule_date`; Quality Inspection `reference_type` and `reference_name`. Count only submitted documents (`docstatus` 1), or drafts and submitted for Job Cards and inspections (`docstatus` below 2), never cancelled ones.
+- **The links between documents:** Sales Order Item `item_code`, `warehouse`, `qty`, `delivered_qty`; Work Order `sales_order`, `sales_order_item` and `skip_transfer`; Bin `item_code`, `warehouse` and `actual_qty`; Job Card `work_order`, `operation`, `sequence_id`, `status`, `actual_start_date`, `actual_end_date`; Delivery Note Item `against_sales_order` and `so_detail`; Material Request `status` and `material_request_type`, and Material Request Item `name`, `item_code` and `sales_order`; Purchase Order Item `material_request_item` (the request line it orders) and `schedule_date`; Quality Inspection `reference_type` and `reference_name`. Count only submitted documents (`docstatus` 1), or drafts and submitted for Job Cards and inspections (`docstatus` below 2), never cancelled ones.
 - **An unreadable doctype** (`fac.list` resolves `null`): that doctype's stages show as not available (a cell whose `detail` says so) and its names as plain text through `fac.link(null, name)`; the page keeps drawing every order. When the tracked doctype itself, or its lines, cannot be read, the page shows one line saying what cannot be read, never "Delivered", "On track" or 0%. The tiles degrade too: when Delivery Notes are refused, Shipped shows no number, with the note "not available", never 0; an order with a stage the viewer cannot read (a refused Work Order, Job Card, inspection or Bin read) is Unknown, not On track, and the page says so. Its Stage column says the stage is not available: `rollUp` passes over a stage it cannot see, so never let it name a later stage such as Shipped.
 - Days in stage count from the stage's start: the order date for material; the Job Card's `actual_start_date` for an operation in progress. An operation not yet started waits from the previous operation's end, and that queue counts against its norm; quality likewise waits from the last operation's end. The first operation's queue has no recorded start, so it shows as not started until its Job Card starts. Take today from `frappe.datetime.get_today()`.
 
@@ -58,7 +58,7 @@ A tracker page follows things moving through stages, such as open sales orders o
 
 A line names what holds it and the chain that will clear it, with the date it is due:
 
-- material: the order's open Material Requests (status not Received, Stopped, Cancelled, Issued or Transferred) with their item, on each of the order's lines still in material, and the Purchase Order raised for each, with its `schedule_date`; "no Purchase Order yet" when there is none. A request is linked to the order, not to a line, so it names an item the order needs; it does not prove this line's own item is short. Label it "Material request", not "short";
+- material: the order's open purchase Material Requests (`material_request_type` Purchase; status not Received, Stopped, Cancelled, Issued, Transferred or Manufactured) with their item, on each of the order's lines still in material, and the Purchase Order raised for that request line (Purchase Order Item `material_request_item` against Material Request Item `name`), with its `schedule_date`; "no Purchase Order yet" when that line has none, even if the request's other items are ordered. A request is linked to the Sales Order, not to the order's line, so it names an item the order needs; it does not prove this line's own item is short. Label it "Material request", not "short";
 - subcontracting: the Subcontracting Order;
 - quality: the Quality Inspection and its status.
 
@@ -188,7 +188,8 @@ function lineDocs(order, line, wo, cells, d) {
     // A request belongs to the order, not the line: it names an item the order still needs.
     if (!d.mrs) docs.push(__("Material Requests: not available to you"));
     for (const request of d.mrs?.[order.name] || []) {
-      const po = d.pos?.[request.name]?.sort((a, b) => (a.schedule_date < b.schedule_date ? -1 : 1))[0];
+      // The Purchase Order raised for this request line, not just for the request.
+      const po = d.pos?.[request.mr_item]?.sort((a, b) => (a.schedule_date < b.schedule_date ? -1 : 1))[0];
       const due = po && __("due {0}", [frappe.datetime.str_to_user(po.schedule_date)]);
       const chain = !d.pos ? [__("Purchase Order not available to you")]
         : po ? [link("Purchase Order", d.pos, po.name), " ", due] : [__("no Purchase Order yet")];
@@ -264,9 +265,10 @@ async function draw() {
       filters: [["Delivery Note", "docstatus", "=", 1], ["Delivery Note Item", "against_sales_order", "in", names]],
     }),
     fac.list("Material Request", {
-      fields: ["name", child("Material Request Item", "item_code"), child("Material Request Item", "sales_order")],
-      filters: [["Material Request", "docstatus", "=", 1],
-        ["Material Request", "status", "not in", ["Received", "Stopped", "Cancelled", "Issued", "Transferred"]],
+      fields: ["name", child("Material Request Item", "name", "mr_item"), child("Material Request Item", "item_code"),
+        child("Material Request Item", "sales_order")],
+      filters: [["Material Request", "docstatus", "=", 1], ["Material Request", "material_request_type", "=", "Purchase"],
+        ["Material Request", "status", "not in", ["Received", "Stopped", "Cancelled", "Issued", "Transferred", "Manufactured"]],
         ["Material Request Item", "sales_order", "in", names]],
     }),
     fac.list("Delivery Note", {
@@ -289,8 +291,9 @@ async function draw() {
       filters: { docstatus: ["<", 2], work_order: ["in", wos.map((w) => w.name)] }, order_by: "sequence_id asc",
     }),
     mrs && fac.list("Purchase Order", {
-      fields: ["name", child("Purchase Order Item", "material_request"), child("Purchase Order Item", "schedule_date")],
-      filters: [["Purchase Order", "docstatus", "=", 1], ["Purchase Order Item", "material_request", "in", mrs.map((m) => m.name)]],
+      fields: ["name", child("Purchase Order Item", "material_request_item"), child("Purchase Order Item", "schedule_date")],
+      filters: [["Purchase Order", "docstatus", "=", 1],
+        ["Purchase Order Item", "material_request_item", "in", mrs.map((m) => m.mr_item)]],
     }),
     wos && fac.list("Bin", {
       fields: ["item_code", "warehouse", "actual_qty"],
@@ -306,7 +309,7 @@ async function draw() {
   });
   const d = {
     wos: byKey(wos, "sales_order_item"), cards: byKey(cards, "work_order"), qis: byKey(qis, "reference_name"),
-    dns: byKey(dns, "so_detail"), mrs: byKey(mrs, "sales_order"), pos: byKey(pos, "material_request"),
+    dns: byKey(dns, "so_detail"), mrs: byKey(mrs, "sales_order"), pos: byKey(pos, "material_request_item"),
     bins: byKey(bins?.map((b) => ({ ...b, key: `${b.item_code}|${b.warehouse}` })), "key"),
   };
   const linesOf = byKey(lines, "name");
