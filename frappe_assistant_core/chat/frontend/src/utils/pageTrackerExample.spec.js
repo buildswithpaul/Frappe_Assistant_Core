@@ -81,9 +81,10 @@ const qi = (name, jobCard, more) => ({
 	status: "Accepted",
 	...more,
 });
-const dn = (name, order, row, posting) => ({
+const dn = (name, order, row, posting, isReturn = 0) => ({
 	name,
 	docstatus: 1,
+	is_return: isReturn,
 	posting_date: posting,
 	_child: { doctype: "Delivery Note Item", against_sales_order: order, so_detail: row },
 });
@@ -151,6 +152,13 @@ const SCENARIOS = {
 			mr("MAT-MR-DONE", "SO-RISK", "RM-DONE", "Manufactured"),
 		);
 		t["Purchase Order"].push(po("PUR-ORD-WIRE", "MAT-MR-TWO:RM-WIRE", "2026-12-02"));
+	},
+	// Return notes, submitted against delivered lines inside the Shipped window: nothing shipped.
+	returns(t) {
+		t["Delivery Note"].push(
+			dn("DN-RET-OLD", "SO-SHIP-OLD", "SHIPOLD-1", "2026-11-24", 1),
+			dn("DN-RET-LATE", "SO-LATE", "LATE-2", "2026-11-24", 1),
+		);
 	},
 	// A backflush Work Order (skip_transfer) never transfers material: it is done once work starts.
 	backflush(t) {
@@ -477,6 +485,20 @@ describe("the page-trackers worked example", () => {
 		expect(chain("RM-STEEL")).toMatch(/MAT-MR-RISK → PUR-ORD-RISK/);
 		expect(root.textContent).not.toContain("MAT-MR-MFG");
 		expect(root.textContent).not.toContain("MAT-MR-DONE");
+	});
+
+	it("leaves return Delivery Notes out of Shipped and out of the lines", async () => {
+		await draw(records({ scenarios: ["returns"] }));
+		await expandAll();
+		expect(tiles().Shipped).toBe("2");
+		expect(root.textContent).not.toContain("DN-RET");
+	});
+
+	it("keeps an order Late or At risk with a stage the viewer cannot read, as the page's rules say", async () => {
+		await draw(records({ scenarios: ["queued"] }), { refuse: ["Quality Inspection"] });
+		expect(group("SO-LATE").textContent).toContain("Late");
+		expect(group("SO-QUEUE").textContent).toContain("At risk");
+		expect(group("SO-WARN").textContent).toContain("Unknown");
 	});
 
 	it("keeps drawing when a doctype is refused, without its links", async () => {

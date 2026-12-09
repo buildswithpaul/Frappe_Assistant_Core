@@ -39,7 +39,7 @@ A tracker page follows things moving through stages, such as open sales orders o
   ```
 
   Verify the field syntax on the dev site with `list_documents` or a draft page first.
-- **The links between documents:** Sales Order Item `item_code`, `warehouse`, `qty`, `delivered_qty`; Work Order `sales_order`, `sales_order_item` and `skip_transfer`; Bin `item_code`, `warehouse` and `actual_qty`; Job Card `work_order`, `operation`, `sequence_id`, `status`, `actual_start_date`, `actual_end_date`; Delivery Note Item `against_sales_order` and `so_detail`; Material Request `status` and `material_request_type`, and Material Request Item `name`, `item_code` and `sales_order`; Purchase Order Item `material_request_item` (the request line it orders) and `schedule_date`; Quality Inspection `reference_type` and `reference_name`. Count only submitted documents (`docstatus` 1), or drafts and submitted for Job Cards and inspections (`docstatus` below 2), never cancelled ones.
+- **The links between documents:** Sales Order Item `item_code`, `warehouse`, `qty`, `delivered_qty`; Work Order `sales_order`, `sales_order_item` and `skip_transfer`; Bin `item_code`, `warehouse` and `actual_qty`; Job Card `work_order`, `operation`, `sequence_id`, `status`, `actual_start_date`, `actual_end_date`; Delivery Note `is_return` (leave returns out) and Delivery Note Item `against_sales_order` and `so_detail`; Material Request `status` and `material_request_type`, and Material Request Item `name`, `item_code` and `sales_order`; Purchase Order Item `material_request_item` (the request line it orders) and `schedule_date`; Quality Inspection `reference_type` and `reference_name`. Count only submitted documents (`docstatus` 1), or drafts and submitted for Job Cards and inspections (`docstatus` below 2), never cancelled ones.
 - **An unreadable doctype** (`fac.list` resolves `null`): that doctype's stages show as not available (a cell whose `detail` says so) and its names as plain text through `fac.link(null, name)`; the page keeps drawing every order. When the tracked doctype itself, or its lines, cannot be read, the page shows one line saying what cannot be read, never "Delivered", "On track" or 0%. The tiles degrade too: when Delivery Notes are refused, Shipped shows no number, with the note "not available", never 0; an order with a stage the viewer cannot read (a refused Work Order, Job Card, inspection or Bin read) is Unknown, not On track, and the page says so. Its Stage column says the stage is not available: `rollUp` passes over a stage it cannot see, so never let it name a later stage such as Shipped.
 - Days in stage count from the stage's start: the order date for material; the Job Card's `actual_start_date` for an operation in progress. An operation not yet started waits from the previous operation's end, and that queue counts against its norm; quality likewise waits from the last operation's end. The first operation's queue has no recorded start, so it shows as not started until its Job Card starts. Take today from `frappe.datetime.get_today()`.
 
@@ -48,7 +48,7 @@ A tracker page follows things moving through stages, such as open sales orders o
 - **Roll each order up from its lines with `fac.rollUp(`** `children, stages)`: per stage the worst line, the order's current stage and days from its least advanced line, and `linesDone` of `lines`. Build each line's cells with `fac.stageCell`.
 - **Tiles** with `fac.summary(`, in this order:
   - Open: the open orders (not fully delivered).
-  - Late, At risk and On track split the open orders with no overlap. Late: past its delivery date. At risk: not late, and some stage over its norm. On track: the rest. A stage in warning still counts as on track, and shows a Warning badge on its row. An order with a stage the viewer cannot read is Unknown: in none of the three, with an Unknown badge.
+  - Late, At risk and On track split the open orders with no overlap. Late: past its delivery date. At risk: not late, and some stage over its norm. On track: the rest. A stage in warning still counts as on track, and shows a Warning badge on its row. A Late order is Late and an At risk order is At risk even with a stage the viewer cannot read; an order otherwise on track with a stage the viewer cannot read is Unknown: in none of the three, with an Unknown badge.
   - Ready to ship: open orders with at least one line ready. It overlaps the three above.
   - Shipped: orders fully delivered in the last 3 days, today included, a named constant (`SHIPPED_DAYS`): orders now fully delivered with a Delivery Note whose `posting_date` is after today minus `SHIPPED_DAYS`. Read that window's Delivery Notes newest first with a `limit`, and say when it is hit. The example reads these orders at load for the tile's number; selecting the tile lists them, and every other tile filters the open rows.
 - **Percent done** is the share of item quantity delivered or ready, shown with "n/m lines" from `linesDone` and `lines`.
@@ -262,7 +262,8 @@ async function draw() {
     }),
     fac.list("Delivery Note", {
       fields: ["name", child("Delivery Note Item", "so_detail")],
-      filters: [["Delivery Note", "docstatus", "=", 1], ["Delivery Note Item", "against_sales_order", "in", names]],
+      filters: [["Delivery Note", "docstatus", "=", 1], ["Delivery Note", "is_return", "=", 0],
+        ["Delivery Note Item", "against_sales_order", "in", names]],
     }),
     fac.list("Material Request", {
       fields: ["name", child("Material Request Item", "name", "mr_item"), child("Material Request Item", "item_code"),
@@ -273,7 +274,8 @@ async function draw() {
     }),
     fac.list("Delivery Note", {
       fields: [child("Delivery Note Item", "against_sales_order", "sales_order")],
-      filters: [["Delivery Note", "docstatus", "=", 1], ["Delivery Note", "posting_date", ">", daysBefore(SHIPPED_DAYS)]],
+      filters: [["Delivery Note", "docstatus", "=", 1], ["Delivery Note", "is_return", "=", 0],
+        ["Delivery Note", "posting_date", ">", daysBefore(SHIPPED_DAYS)]],
       order_by: "posting_date desc", limit: CAP,
     }),
   ]);

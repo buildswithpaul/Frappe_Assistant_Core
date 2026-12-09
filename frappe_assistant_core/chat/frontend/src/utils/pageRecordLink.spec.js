@@ -7,7 +7,8 @@ describe("recordRoute", () => {
 		["Sales Order", "SAL-ORD-2026-00459", "/app/sales-order/SAL-ORD-2026-00459"],
 		["Work Order", "MFG/WO/1", "/app/work-order/MFG%2FWO%2F1"],
 		["Item", "A?b#c", "/app/item/A%3Fb%23c"],
-		["Job_Card", 7, "/app/job-card/7"],
+		["Job_Card", 7, "/app/job_card/7"],
+		["Quality Inspection Template", "QIT 1", "/app/quality-inspection-template/QIT%201"],
 		["Item", "javascript:alert(1)", "/app/item/javascript%3Aalert(1)"],
 	])("routes %s %s", (doctype, name, route) => expect(recordRoute(doctype, name)).toBe(route));
 

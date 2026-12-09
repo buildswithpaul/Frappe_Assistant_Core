@@ -12,13 +12,15 @@ export function isRecordTarget(doctype, name) {
 	if (typeof doctype !== "string" || !DOCTYPE_PATTERN.test(doctype)) return false;
 	if (typeof name !== "string" && typeof name !== "number") return false;
 	const text = String(name);
-	return text.length >= 1 && text.length <= MAX_NAME_LENGTH && !CONTROL_CHARACTERS.test(text) && text !== "." && text !== "..";
+	if (text.length < 1 || text.length > MAX_NAME_LENGTH || CONTROL_CHARACTERS.test(text)) return false;
+	return text !== "." && text !== "..";
 }
 
 /** The route of a record in this site's Desk, or null when the target is not allowed. */
 export function recordRoute(doctype, name) {
 	if (!isRecordTarget(doctype, name)) return null;
-	const slug = doctype.toLowerCase().replace(/[ _]/g, "-");
+	// As Desk's frappe.router.slug: spaces only, so "Job_Card" stays job_card.
+	const slug = doctype.toLowerCase().replace(/ /g, "-");
 	return `/app/${slug}/${encodeURIComponent(String(name))}`;
 }
 

@@ -388,6 +388,7 @@ button.mk-tile {
 
 .mk-legend-swatch {
 	display: inline-block;
+	padding: 0;
 	width: 12px;
 	height: 12px;
 	border-radius: 2px;
@@ -560,6 +561,12 @@ button.mk-tile {
 
 	.mk-rows-scroll {
 		overflow: visible;
+	}
+
+	/* A link prints as the plain text around it. */
+	.mk-link {
+		color: inherit;
+		text-decoration: none;
 	}
 
 	.mk-rows-scroll > * {

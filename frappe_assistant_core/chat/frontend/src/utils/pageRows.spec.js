@@ -325,6 +325,21 @@ describe("rows", () => {
 		expect(el.querySelector(".mk-row-group .mk-row").style.gridTemplateColumns).toBe("");
 	});
 
+	it("shows the lines when they arrive after a close and reopen during the load", async () => {
+		let resolve;
+		const expand = vi.fn(() => new Promise((r) => (resolve = r)));
+		const { el } = make({ expand });
+		const toggle = el.querySelector(".mk-row-toggle");
+		toggle.click();
+		toggle.click();
+		toggle.click();
+		expect(toggle.getAttribute("aria-expanded")).toBe("true");
+		resolve([CHILD]);
+		await flush();
+		expect(expand).toHaveBeenCalledTimes(1);
+		expect(el.querySelector(".mk-row-child").hidden).toBe(false);
+	});
+
 	it("keeps children hidden when the row was closed while they loaded", async () => {
 		let resolve;
 		const expand = vi.fn(() => new Promise((r) => (resolve = r)));

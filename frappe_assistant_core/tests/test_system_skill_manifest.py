@@ -637,6 +637,8 @@ class TestSystemSkillManifest(BaseAssistantTest):
             "`material_request_item`",
             "Manufactured",
             "`material_request_type` Purchase",
+            "A Late order is Late and an At risk order is At risk even with a stage the viewer cannot read",
+            "`is_return`",
         ):
             self.assertIn(claim, text)
 
