@@ -63,14 +63,15 @@ const frappe = makeFrappeStandIn(
 
 // The page tools come from the same bundle, found when a tool is first called, as fac.chart and
 // fac.report find it; without the bundle each tool says so.
-const PAGE_TOOLS = ["canWrite", "hasRole", "updated", "editText", "editList", "periodPicker"];
+const openRecord = (doctype, name) => post({ op: "open", doctype, name });
+const PAGE_TOOLS = ["canWrite", "hasRole", "updated", "editText", "editList", "periodPicker", "summary", "legend", "rows", "link", "stageCell", "rollUp"];
 let pageTools = null;
 
 function pageTool(name) {
 	return (...args) => {
 		const bundle = window.fac_page_charts;
 		if (!bundle?.makeBlocks) throw new Error(__("Page tools could not be loaded"));
-		pageTools = pageTools || bundle.makeBlocks(frappe);
+		pageTools = pageTools || bundle.makeBlocks(frappe, { openRecord });
 		return pageTools[name](...args);
 	};
 }

@@ -13,6 +13,7 @@
 import { __ } from "@/utils/i18n";
 
 import { PAGE_FRAME_SANDBOX, makeNonce, pageFrameSrcdoc } from "./pageFrameDoc";
+import { isRecordTarget, recordRoute } from "./pageRecordLink";
 import { failedCallText } from "./pageRuntime";
 import {
 	DOC_REPLACING_WRITES,
@@ -416,6 +417,14 @@ export function createPageFrame({
 		else pending.resolve(value);
 	}
 
+	// The page's frame cannot open tabs; this opens one record of this site, and only for a click:
+	// a page script that asks in a loop holds no user activation.
+	function openRecord(data) {
+		if (!isRecordTarget(data.doctype, data.name)) return;
+		if (navigator.userActivation?.isActive === false) return;
+		window.open(recordRoute(data.doctype, data.name), "_blank", "noopener");
+	}
+
 	function onMessage(event) {
 		const source = pageWindow();
 		if (!source || event.source !== source) return;
@@ -430,6 +439,8 @@ export function createPageFrame({
 				}
 				return;
 			}
+			case "open":
+				return openRecord(data);
 			case "error":
 				if (typeof data.message === "string") noteError(data.message);
 				return;

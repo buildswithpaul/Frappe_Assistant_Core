@@ -53,6 +53,25 @@ describe("the personal page frame's runtime", () => {
 		posted.mockRestore();
 	});
 
+	it("fac.link in a personal page posts open to the host, not a navigation", () => {
+		// The frame loads the bundle that sets window.fac_page_charts before the page runs.
+		window.fac_page_charts = { report, makeBlocks };
+		const posted = vi.spyOn(window, "postMessage");
+		let fac;
+		window.__fac_page.run((root_element, pageFrappe, translate, pageFac) => (fac = pageFac));
+		const link = fac.link("Sales Order", "SAL-ORD-1");
+		const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+		link.dispatchEvent(click);
+		expect(click.defaultPrevented).toBe(true);
+		expect(posted.mock.calls.map(([message]) => message)).toContainEqual({
+			fac_page: 1,
+			op: "open",
+			doctype: "Sales Order",
+			name: "SAL-ORD-1",
+		});
+		posted.mockRestore();
+	});
+
 	it("gives the page fac.hasRole, which asks the host for the viewer's roles", async () => {
 		window.fac_page_charts = { report, makeBlocks };
 		const posted = vi.spyOn(window, "postMessage");
