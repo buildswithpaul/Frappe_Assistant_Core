@@ -574,6 +574,25 @@ class TestSystemSkillManifest(BaseAssistantTest):
         ):
             self.assertIn(claim, text)
 
+    def test_tracker_example_reads_are_ones_the_publish_check_can_name(self):
+        # Every tracker built from the example went live with a "Not checked:
+        # frappe.db.get_list(doctype" banner: the publish check reads literal doctypes only.
+        from frappe_assistant_core.utils.page_access import page_calls
+
+        text = self._read_skill("page_trackers.md")
+        script = re.search(r"```js tracker-example\n(.*?)```", text, re.S).group(1)
+        calls = page_calls(script)
+        self.assertEqual(calls["unchecked"], [])
+        for doctype in (
+            "Sales Order",
+            "Work Order",
+            "Job Card",
+            "Delivery Note",
+            "Bin",
+            "Quality Inspection",
+        ):
+            self.assertIn(doctype, calls["reads"])
+
     def test_tracker_role_that_cannot_read_the_tracked_doctype_is_handed_back(self):
         # Live runs: Manufacturing User cannot read Sales Order under standard roles, and FACO
         # built a second listing from Work Orders that crashed instead of asking the user.
