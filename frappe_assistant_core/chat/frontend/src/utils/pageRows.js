@@ -71,6 +71,11 @@ export function rows(host, options) {
 		root.append(el("div", "mk-rows-head", input));
 	}
 	const grid = el("div");
+	grid.style.setProperty("--mk-row-cols", template);
+	grid.style.setProperty(
+		"--mk-row-cols-print",
+		template.replaceAll(/minmax\(\d+px/g, "minmax(0"),
+	);
 	root.append(el("div", "mk-rows-scroll", grid));
 	const empty = el("div", "mk-rows-empty", emptyText ?? __("Nothing to show."));
 	root.append(empty);
@@ -78,7 +83,6 @@ export function rows(host, options) {
 
 	const makeRow = (row, { child = false } = {}) => {
 		const node = el("div", child ? "mk-row mk-row-child" : "mk-row");
-		node.style.gridTemplateColumns = template;
 		const leadCell = el("div", "mk-row-lead");
 		const text = el("div");
 		text.append(el("div", "mk-row-title", row.title));
@@ -103,7 +107,6 @@ export function rows(host, options) {
 
 	const makeHeader = () => {
 		const node = el("div", "mk-row");
-		node.style.gridTemplateColumns = template;
 		node.append(el("div", "mk-row-sub", lead?.label ?? ""));
 		if (hasStages) {
 			const strip = el("div", "mk-strip");
@@ -153,6 +156,7 @@ export function rows(host, options) {
 			entry.children = children.map((child) => makeRow(child, { child: true }).node);
 			entry.group.append(...entry.children);
 			entry.loaded = true;
+			setOpen(entry, entry.open);
 		} catch {
 			if (token !== generation) return;
 			entry.error = el("div", "mk-rows-error", __("These lines could not be loaded."));
