@@ -503,6 +503,21 @@ describe("the page-trackers worked example", () => {
 		expect(tiles().Open).toBe("4");
 	});
 
+	it("never names Shipped as the stage of an open order whose earlier stages it cannot read", async () => {
+		const stageText = (row) => row.querySelectorAll(":scope > .mk-row-cell")[1].textContent;
+		for (const [refuse, scenarios] of [[["Work Order"], []], [["Bin"], ["stock"]]]) {
+			await draw(records({ scenarios }), { refuse });
+			await expandAll();
+			const rows = groups().flatMap((g) => [...g.querySelectorAll(".mk-row")].filter((r) => r.querySelector(".mk-row-cell")));
+			const unread = rows.filter((r) => /not available/.test(stageText(r)));
+			expect(unread.length, refuse.join()).toBeGreaterThan(0);
+			for (const row of rows) expect(stageText(row), refuse.join()).not.toMatch(/Shipped/);
+			// A delivered line may say Delivered; an open order never does.
+			for (const g of groups()) expect(stageText(g.querySelector(".mk-row")), refuse.join()).not.toMatch(/Delivered/);
+			root.remove();
+		}
+	});
+
 	it("does not count orders whose stages it cannot read as on track", async () => {
 		await draw(records(), { refuse: ["Work Order"] });
 		expect(tiles()).toMatchObject({ Open: "4", Late: "1", "On track": "0", "Ready to ship": "0" });

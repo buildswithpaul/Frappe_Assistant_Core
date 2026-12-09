@@ -40,7 +40,7 @@ A tracker page follows things moving through stages, such as open sales orders o
 
   Verify the field syntax on the dev site with `list_documents` or a draft page first.
 - **The links between documents:** Sales Order Item `item_code`, `warehouse`, `qty`, `delivered_qty`; Work Order `sales_order`, `sales_order_item` and `skip_transfer`; Bin `item_code`, `warehouse` and `actual_qty`; Job Card `work_order`, `operation`, `sequence_id`, `status`, `actual_start_date`, `actual_end_date`; Delivery Note Item `against_sales_order` and `so_detail`; Material Request `status` and Material Request Item `sales_order`; Purchase Order Item `material_request` and `schedule_date`; Quality Inspection `reference_type` and `reference_name`. Count only submitted documents (`docstatus` 1), or drafts and submitted for Job Cards and inspections (`docstatus` below 2), never cancelled ones.
-- **An unreadable doctype** (the read rejects with 403): catch each read on its own. That doctype's stages show as not available (a cell whose `detail` says so) and its names as plain text through `fac.link(null, name)`; the page keeps drawing every order. The tiles degrade too: when Delivery Notes are refused, Shipped shows no number, with the note "not available", never 0; an order with a stage the viewer cannot read (a refused Work Order, Job Card, inspection or Bin read) is Unknown, not On track, and the page says so.
+- **An unreadable doctype** (the read rejects with 403): catch each read on its own. That doctype's stages show as not available (a cell whose `detail` says so) and its names as plain text through `fac.link(null, name)`; the page keeps drawing every order. The tiles degrade too: when Delivery Notes are refused, Shipped shows no number, with the note "not available", never 0; an order with a stage the viewer cannot read (a refused Work Order, Job Card, inspection or Bin read) is Unknown, not On track, and the page says so. Its Stage column says the stage is not available: `rollUp` passes over a stage it cannot see, so never let it name a later stage such as Shipped.
 - Days in stage count from the stage's start: the order date for material; the Job Card's `actual_start_date` for an operation in progress. An operation not yet started waits from the previous operation's end, and that queue counts against its norm; quality likewise waits from the last operation's end. The first operation's queue has no recorded start, so it shows as not started until its Job Card starts. Take today from `frappe.datetime.get_today()`.
 
 ## Counting
@@ -119,7 +119,13 @@ const inStock = () => ({
   detail: __("{0}: in stock, not yet delivered", [label("ready")]),
 });
 const isActive = (c) => ["current", "warning", "late"].includes(c.state);
-const stageValue = (current) => (current ? { text: current.label, sub: current.normText } : __("Delivered"));
+// rollUp passes over a stage the viewer cannot read, so a line with one before its current stage
+// would name a later stage (even Shipped). Its stage is not available instead.
+const blindBefore = (cells, current) =>
+  STAGES.slice(0, current ? STAGES.findIndex((s) => s.key === current.key) : STAGES.length)
+    .some((s) => cells[s.key]?.unknown);
+const stageValue = (current, blind) => (blind ? { text: "?", sub: __("Stage not available to you") }
+  : current ? { text: current.label, sub: current.normText } : __("Delivered"));
 
 function lineCells(order, line, wo, d) {
   const delivered = line.delivered_qty >= line.qty;
@@ -203,8 +209,9 @@ function orderRow(order, lines, d) {
     const ready = isActive(cells.ready);
     const doneQty = ready ? line.qty : Math.min(line.qty, line.delivered_qty);
     const current = fac.rollUp([{ cells }], STAGES).current;
-    return { title: fac.link("Item", line.item_code), cells, ready, doneQty, qty: line.qty,
-      values: { stage: stageValue(current) }, lines: lineDocs(order, line, wo, cells, d) };
+    const blind = blindBefore(cells, current);
+    return { title: fac.link("Item", line.item_code), cells, ready, doneQty, qty: line.qty, blind,
+      values: { stage: stageValue(current, blind) }, lines: lineDocs(order, line, wo, cells, d) };
   });
   const roll = fac.rollUp(children, STAGES);
   const states = Object.values(roll.cells).map((c) => c.state);
@@ -219,7 +226,8 @@ function orderRow(order, lines, d) {
   return {
     title: fac.link("Sales Order", order.name), sub: fac.link("Customer", order.customer), cells: roll.cells,
     values: {
-      due: frappe.datetime.str_to_user(order.delivery_date), stage: stageValue(roll.current), status: { text, tone },
+      due: frappe.datetime.str_to_user(order.delivery_date), stage: stageValue(roll.current, children.some((c) => c.blind)),
+      status: { text, tone },
       done: { text: `${pct}%`, sub: __("{0}/{1} lines", [roll.linesDone, roll.lines]) },
     },
     groups: ["open", group, ...(children.some((c) => c.ready) ? ["ready"] : [])],
