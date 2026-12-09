@@ -62,4 +62,14 @@ describe("the Desk chart bundle", () => {
 		win.eval(bundle);
 		expect(win.eval("typeof fac_page_charts.makeBlocks")).toBe("function");
 	});
+
+	it("gives Desk the tracker blocks", () => {
+		const win = browserWindow();
+		win.eval(bundle);
+		win.eval(`
+			const blocks = fac_page_charts.makeBlocks({ call: () => Promise.resolve({}), db: {}, datetime: {} });
+			blocks.summary(document.getElementById('c'), [{ key: 'late', label: 'Late', value: 2, tone: 'danger' }]);
+		`);
+		expect(win.document.querySelector("#c .mk-tile")).not.toBeNull();
+	});
 });

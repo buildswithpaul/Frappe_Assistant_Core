@@ -31,6 +31,7 @@ When a user asks for a report, a summary or "a PDF of …" about their own data,
 - **`fac.chart(el, option)`** draws an ECharts bar, line or pie chart as SVG (see `mockup-kit`).
 - **`mk-section` blocks with a `data-title`** make a page presentable: the **Present** button in the panel shows one section per screen (`get_skill("mockup-kit")`).
 - **`fac.editList`, `fac.editText`, `fac.periodPicker`, `fac.canWrite` and `fac.updated`** let people type into records on the page: use them, never `frappe.ui` dialogs, so the page works beside the chat too (`get_skill("mockup-kit")`).
+- **`fac.summary(el, tiles)`, `fac.rows(el, options)`, `fac.legend(el, items)`, `fac.link(doctype, name)`, `fac.stageCell(...)` and `fac.rollUp(...)`** (the tracker blocks) show things moving through states: summary tiles that filter, expandable rows with a stage strip, a legend, and links that open a record in a new tab (`get_skill("mockup-kit")`, `get_skill("page-trackers")`).
 - **`fac.report(name, filters)`** reads a report the viewer may run, such as P&L or receivables, as clean rows, totals and summary: use it for any figure a report already computes (`get_skill("page-reports")`).
 - **`__(text)`** for translatable text.
 - **`frappe`**: in the chat panel, only these members:

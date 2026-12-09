@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { makeBlocks } from "./pageBlocks";
+import { deskBlocks, makeBlocks } from "./pageBlocks";
 import { fakeFrappe } from "./__tests__/pageBlocksFake";
 
 describe("canWrite", () => {
@@ -100,5 +100,25 @@ describe("hasRole", () => {
 		const f = fakeFrappe();
 		expect(await makeBlocks(f).hasRole("")).toBe(false);
 		expect(f.calls).toHaveLength(0);
+	});
+});
+
+const TRACKER_BLOCKS = ["summary", "legend", "rows", "link", "stageCell", "rollUp"];
+
+describe("the tracker blocks", () => {
+	it("makeBlocks offers the tracker blocks", () => {
+		const blocks = makeBlocks(fakeFrappe());
+		for (const name of TRACKER_BLOCKS) expect(typeof blocks[name], name).toBe("function");
+	});
+
+	it("deskBlocks offers them too", () => {
+		const blocks = deskBlocks({ datetime: {} }, () => "csrf");
+		for (const name of TRACKER_BLOCKS) expect(typeof blocks[name], name).toBe("function");
+	});
+
+	it("draws a summary tile through the offered block", () => {
+		const el = document.createElement("div");
+		makeBlocks(fakeFrappe()).summary(el, [{ key: "late", label: "Late", value: 3, tone: "danger" }]);
+		expect(el.querySelector(".mk-tile")).not.toBeNull();
 	});
 });

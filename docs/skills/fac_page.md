@@ -107,6 +107,18 @@ When a page's teams write their own part of it, such as each business unit's ris
 - **`doctypes`**: every doctype the page reads or writes, as `{"doctype_link": ...}` rows. Read it before changing the page and reuse those doctypes. It grants nothing, and deleting the page leaves them.
 - **`roles`** (shared pages only): users with any listed role can open the page. No roles means System Managers only. "All" or "Guest" opens it to every logged-in user, website users included, so pick roles on purpose.
 
+## Design rules for pages about things moving through states
+
+Apply these to an order, ticket, invoice or project tracker, built from the tracker blocks (`get_skill("mockup-kit")`, `get_skill("page-trackers")`):
+
+- Lead with a summary row of counts the user acts on (late, at risk, ready), then one row per business object (an order, an invoice, a ticket), never one row per child record at the top level.
+- Show each object's state as a stage strip when it has an ordered sequence of stages, and as a status badge otherwise.
+- Every row opens into its detail, and every document name is a link (`fac.link`). A blocked item names its blocker and the chain that will clear it, with the date it is due.
+- Say what "late", "at risk" and "on track" mean on the page (a norm, a due date), and show days in stage.
+- Plan the page with a mockup that uses the blocks with sample data before building; the build plan already carries a mockup.
+- Read in batches, cap and say so, and degrade per stage when a doctype is unreadable.
+- Use the tracker pattern only when the request is about things moving through states (`get_skill("page-trackers")`). Never force it on a form, report or meeting page.
+
 ## Gotchas
 
 - In the page's `style`, colour only with the kit's tokens (`var(--mk-bg)`, `var(--mk-surface)`, `var(--mk-text)`, `var(--mk-border)` and the rest in `mockup-kit`), never a literal colour, so the page follows Desk's light or dark theme. A page that names a colour of its own is always shown light. To move an older page to dark, replace its colours with these tokens.

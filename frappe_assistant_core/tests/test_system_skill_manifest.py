@@ -551,6 +551,25 @@ class TestSystemSkillManifest(BaseAssistantTest):
         for name in ("pages_in_chat.md", "fac_page.md", "mockup_kit.md"):
             self.assertIn('get_skill("page-reports")', self._read_skill(name), name)
 
+    def test_tracker_blocks_are_taught(self):
+        # FACO learns the blocks only from these skills; a block that is not named here is never used.
+        text = self._read_skill("mockup_kit.md")
+        for claim in (
+            "fac.summary(",
+            "fac.rows(",
+            "fac.legend(",
+            "fac.link(",
+            "fac.stageCell(",
+            "fac.rollUp(",
+            "not_applicable",
+            'get_skill("page-trackers")',
+        ):
+            self.assertIn(claim, text)
+        rules = self._read_skill("fac_page.md")
+        for claim in ("one row per business object", "never one row per child record"):
+            self.assertIn(claim, rules)
+        self.assertIn("fac.summary(", self._read_skill("pages_in_chat.md"))
+
     def test_pages_are_created_with_a_description(self):
         # The Desk Pages gallery shows each page's description under its title.
         self.assertIn("`description`", self._read_skill("pages_in_chat.md"))
