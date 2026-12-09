@@ -117,6 +117,17 @@ describe("the mockup kit", () => {
 		expect(KIT).toMatch(/\n\.mk-row-child\s*>\s*\.mk-row-lead\s*\{[^}]*padding-left/);
 	});
 
+	it("prints a link as plain text", () => {
+		const print = KIT.slice(KIT.indexOf("@media print"));
+		const link = print.match(/\.mk-link\s*\{([^}]*)\}/)[1];
+		expect(link).toMatch(/color:\s*inherit/);
+		expect(link).toMatch(/text-decoration:\s*none/);
+	});
+
+	it("keeps a toned legend swatch square, without the badge's padding", () => {
+		expect(KIT.match(/\n\.mk-legend-swatch\s*\{([^}]*)\}/)[1]).toMatch(/padding:\s*0/);
+	});
+
 	it("prints a rows block at the sheet's width, not its 960px screen minimum", () => {
 		const print = KIT.slice(KIT.indexOf("@media print"));
 		expect(print).toMatch(/\.mk-rows-scroll\s*>\s*\*\s*\{[^}]*min-width:\s*0/);

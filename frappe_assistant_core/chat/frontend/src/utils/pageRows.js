@@ -175,9 +175,9 @@ export function rows(host, options) {
 
 	const onToggle = (entry) => {
 		if (entry.open) return setOpen(entry, false);
-		if (entry.loading) return;
 		setOpen(entry, true);
-		if (entry.loaded) return;
+		// Lines still loading show when they arrive (load opens them as entry.open says).
+		if (entry.loaded || entry.loading) return;
 		entry.error?.remove();
 		entry.error = null;
 		load(entry, generation);
