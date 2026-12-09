@@ -2,6 +2,8 @@
  * One step of a page test: find an element under the page's root and click, fill or select it.
  */
 
+import { __ } from "@/utils/i18n";
+
 function hiddenByStyle(el) {
 	// Walked by hand because jsdom has no layout, so getClientRects is empty for every element.
 	for (let node = el; node && node.nodeType === Node.ELEMENT_NODE; node = node.parentElement) {
@@ -44,6 +46,9 @@ export function act(root, { action, selector, text, value }) {
 		fire(el, "input");
 		fire(el, "change");
 	} else if (action === "select") {
+		// Setting a value no option has leaves a <select> blank, so the step would only look done.
+		if (el instanceof HTMLSelectElement && ![...el.options].some((option) => option.value === value))
+			return { found: true, error: __("This list has no option with the value {0}.", [JSON.stringify(value)]) };
 		el.value = value;
 		fire(el, "change");
 	}

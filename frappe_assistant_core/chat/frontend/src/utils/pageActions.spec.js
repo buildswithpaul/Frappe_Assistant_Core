@@ -48,6 +48,17 @@ describe("act", () => {
 		expect(seen).toEqual(["change"]);
 	});
 
+	it("select with no option of that value reports it and changes nothing", () => {
+		root.innerHTML = '<select id="s"><option value="a">A</option><option value="b">B</option></select>';
+		const select = root.querySelector("#s");
+		const seen = record(select, ["change"]);
+		const result = act(root, { action: "select", selector: "#s", value: "In Progress" });
+		expect(result.found).toBe(true);
+		expect(result.error).toMatch(/In Progress/);
+		expect(select.value).toBe("a");
+		expect(seen).toEqual([]);
+	});
+
 	it("text picks the matching element among several", () => {
 		root.innerHTML = "<button>Take</button><button> Mark fixed </button>";
 		const [take, fixed] = root.querySelectorAll("button");
