@@ -7,17 +7,36 @@ export const COMPACT_BREAKPOINT = 1024;
 export const PHONE_BREAKPOINT = 480;
 // dvh is the visible height, so the composer clears Safari's toolbar; the strip above stays Desk.
 const PHONE_SHEET_HEIGHT = "85dvh";
+const SIDE_PANEL_WIDTH = "min(420px, 100%)";
 
-export const isPhoneWidth = (width) => width <= PHONE_BREAKPOINT;
+const isPhoneWidth = (width) => width <= PHONE_BREAKPOINT;
+// A phone held sideways is short and wide; a tablet held sideways is not short.
+export const isPhoneLandscape = (width, height) =>
+	height <= PHONE_BREAKPOINT && width > height && width < COMPACT_BREAKPOINT;
+// Either way the panel takes the phone's full height or most of it and dims the rest of Desk.
+export const isPhoneLayout = (width, height) => isPhoneWidth(width) || isPhoneLandscape(width, height);
 
 /**
  * Where the panel sits relative to the launcher button. Same rules as the old
  * widget's position_chat_window: above the button when it fits, else below,
  * else pinned to the top; aligned to the button's edge, else centred. Under
  * 1024px (phone/tablet Desk) it is a bottom sheet above the launcher instead, and
- * at phone width a sheet from the bottom edge, with the top of Desk still in view.
+ * at phone width a sheet from the bottom edge, with the top of Desk still in view. On a
+ * phone held sideways a bottom sheet would be a sliver, so it is a full-height panel on
+ * the right, with the left of Desk still in view.
  */
 export function computePlacement({ btnRect, width, height }) {
+	if (isPhoneLandscape(width, height)) {
+		return {
+			left: "auto",
+			right: "0px",
+			top: "0px",
+			bottom: "0px",
+			width: SIDE_PANEL_WIDTH,
+			height: "100dvh",
+			maxHeight: "100dvh",
+		};
+	}
 	if (isPhoneWidth(width)) {
 		return {
 			left: "0px",

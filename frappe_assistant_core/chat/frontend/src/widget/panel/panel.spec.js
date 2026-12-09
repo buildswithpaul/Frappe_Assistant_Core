@@ -888,9 +888,17 @@ describe("panel bootstrap", () => {
 			expect(backdrop.hidden).toBe(true);
 		});
 
-		it("follows a rotation while open: landscape leaves Desk undimmed", async () => {
+		it("follows a rotation while open: Desk stays dimmed beside the landscape side panel", async () => {
 			const { backdrop } = await openAt(390);
 			window.innerWidth = 844;
+			window.innerHeight = 390;
+			window.dispatchEvent(new Event("resize"));
+			expect(backdrop.hidden).toBe(false);
+		});
+
+		it("never dims Desk on a tablet held sideways", async () => {
+			const { backdrop } = await openAt(1180);
+			window.innerHeight = 820;
 			window.dispatchEvent(new Event("resize"));
 			expect(backdrop.hidden).toBe(true);
 		});
@@ -1040,6 +1048,30 @@ describe("placement", () => {
 		placePanel(host, btn({ left: 300, right: 356, top: 700, bottom: 756 }));
 		expect(host.style.height).toBe("85dvh");
 		expect(host.style.top).toBe("auto");
+	});
+
+	it("is a full-height panel on the right on a phone held sideways, leaving Desk in view", () => {
+		for (const [width, height] of [[844, 390], [667, 375], [932, 430]]) {
+			const css = computePlacement({ btnRect: btn({ left: 760, right: 816, top: 300, bottom: 356 }), width, height });
+			expect(css).toMatchObject({ left: "auto", right: "0px", top: "0px", bottom: "0px", width: "min(420px, 100%)" });
+			expect(css.height).toBe("100dvh");
+			expect(css.maxHeight).toBe("100dvh");
+		}
+	});
+
+	it("sizes the landscape side panel inline, overriding the stylesheet's desktop height", () => {
+		window.innerWidth = 844;
+		window.innerHeight = 390;
+		const host = document.createElement("div");
+		placePanel(host, btn({ left: 760, right: 816, top: 300, bottom: 356 }));
+		expect(host.style.height).toBe("100dvh");
+		expect(host.style.top).toBe("0px");
+		expect(host.style.left).toBe("auto");
+	});
+
+	it("keeps the tablet bottom sheet on a tablet held sideways", () => {
+		const css = computePlacement({ btnRect: btn({ left: 20, right: 76, top: 10, bottom: 66 }), width: 1000, height: 700 });
+		expect(css).toMatchObject({ left: "8px", right: "8px", bottom: "76px" });
 	});
 
 	it("becomes a bottom sheet under 1024px, whatever the saved launcher position", () => {
