@@ -98,6 +98,25 @@ describe("the mockup kit", () => {
 		expect(print).toMatch(/\.mk-row\s*\{[^}]*grid-template-columns:\s*var\(--mk-row-cols-print,/);
 	});
 
+	it("widens a rows block with its stage count, at least 960px", () => {
+		const screen = KIT.slice(0, KIT.indexOf("@media print"));
+		expect(screen).toMatch(
+			/\.mk-rows-scroll\s*>\s*\*\s*\{[^}]*min-width:\s*max\(960px,\s*calc\(500px \+ var\(--mk-stages, 6\) \* 64px\)\)/,
+		);
+	});
+
+	it("cuts a long stage header short instead of widening its column", () => {
+		const label = KIT.match(/\n\.mk-strip-label\s*\{([^}]*)\}/)[1];
+		expect(label).toMatch(/overflow:\s*hidden/);
+		expect(label).toMatch(/text-overflow:\s*ellipsis/);
+		expect(label).toMatch(/white-space:\s*nowrap/);
+	});
+
+	it("indents a child row's lead cell, not the row, so its strip lines up with the parent's", () => {
+		expect(KIT).not.toMatch(/\n\.mk-row-child\s*\{[^}]*padding/);
+		expect(KIT).toMatch(/\n\.mk-row-child\s*>\s*\.mk-row-lead\s*\{[^}]*padding-left/);
+	});
+
 	it("prints a rows block at the sheet's width, not its 960px screen minimum", () => {
 		const print = KIT.slice(KIT.indexOf("@media print"));
 		expect(print).toMatch(/\.mk-rows-scroll\s*>\s*\*\s*\{[^}]*min-width:\s*0/);

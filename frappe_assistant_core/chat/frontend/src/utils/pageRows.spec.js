@@ -81,6 +81,21 @@ describe("rows", () => {
 		expect(head.textContent).toContain("Status");
 	});
 
+	it("gives each stage header the full label as its title, to be cut short by the kit", () => {
+		const { el } = make({ stages: [{ key: "qc", label: "Quality inspection before delivery" }] });
+		const label = el.querySelector(".mk-rows-scroll > * > .mk-row .mk-strip > *");
+		expect(label.classList.contains("mk-strip-label")).toBe(true);
+		expect(label.title).toBe("Quality inspection before delivery");
+	});
+
+	it("tells the kit how many stages there are, so the block widens with them", () => {
+		const stages = Array.from({ length: 10 }, (_, i) => ({ key: `s${i}`, label: `Stage ${i}` }));
+		const { el } = make({ stages });
+		expect(el.querySelector(".mk-rows-scroll > *").style.getPropertyValue("--mk-stages")).toBe("10");
+		const { el: plain } = make({ stages: [] });
+		expect(plain.querySelector(".mk-rows-scroll > *").style.getPropertyValue("--mk-stages")).toBe("");
+	});
+
 	it("draws a row's title, sub, meta, strip and trailing values; a tone value is a badge", () => {
 		const { el } = make();
 		const [first, second] = el.querySelectorAll(".mk-row-group");
