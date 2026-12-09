@@ -574,6 +574,13 @@ class TestSystemSkillManifest(BaseAssistantTest):
         ):
             self.assertIn(claim, text)
 
+    def test_tracker_norms_measure_stages_the_way_the_page_counts_days(self):
+        # In a live run FACO took norms from Job Card working time (minutes) while the page counts
+        # days in stage with the queue: every operation would have shown over its norm.
+        text = _one_line(self._read_skill("page_trackers.md"))
+        self.assertIn("Measure each stage the way the page counts its days", text)
+        self.assertIn("never a Job Card's working time", text)
+
     def test_a_read_the_role_is_not_meant_to_have_does_not_block_publishing(self):
         # A tracker shared with Sales, Manufacturing and Stock meets refused reads under standard
         # ERPNext roles; a rule that every refusal blocks left it a draft forever in a live run.
