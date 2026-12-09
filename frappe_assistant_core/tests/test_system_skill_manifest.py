@@ -574,6 +574,24 @@ class TestSystemSkillManifest(BaseAssistantTest):
         ):
             self.assertIn(claim, text)
 
+    def test_tracker_pages_skill_states_the_rules_ordinary_sites_reach(self):
+        # Each rule is a count that disagreed with ERPNext on an ordinary site when it was missing:
+        # stock lines, uninspected items, queues between operations, backflush, refused reads.
+        # The prose only: the example script uses the same words, and FACO reads the rules here.
+        text = _one_line(self._read_skill("page_trackers.md").split("## The worked example")[0])
+        for claim in (
+            "`Bin`",
+            "qty - delivered_qty",
+            "no inspection",
+            "waits from the previous operation's end",
+            "material is done once its first operation starts",
+            "Received",
+            "today included",
+            "Unknown",
+            "Shipped shows no number",
+        ):
+            self.assertIn(claim, text)
+
     def test_tracker_blocks_are_taught(self):
         # FACO learns the blocks only from these skills; a block that is not named here is never used.
         text = self._read_skill("mockup_kit.md")

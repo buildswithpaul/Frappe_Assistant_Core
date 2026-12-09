@@ -38,7 +38,15 @@ const so = (name, more) => ({
 });
 const soLine = (order, row, more) => ({
 	...order,
-	_child: { doctype: "Sales Order Item", name: row, item_code: `ITEM-${row}`, qty: 1, delivered_qty: 0, ...more },
+	_child: {
+		doctype: "Sales Order Item",
+		name: row,
+		item_code: `ITEM-${row}`,
+		warehouse: "Finished Goods",
+		qty: 1,
+		delivered_qty: 0,
+		...more,
+	},
 });
 const wo = (name, order, row, more) => ({
 	name,
@@ -49,6 +57,7 @@ const wo = (name, order, row, more) => ({
 	qty: 1,
 	produced_qty: 0,
 	material_transferred_for_manufacturing: 1,
+	skip_transfer: 0,
 	actual_end_date: null,
 	...more,
 });
@@ -78,20 +87,69 @@ const dn = (name, order, row, posting) => ({
 	posting_date: posting,
 	_child: { doctype: "Delivery Note Item", against_sales_order: order, so_detail: row },
 });
-const mr = (name, order, item) => ({
+const mr = (name, order, item, status = "Pending") => ({
 	name,
 	docstatus: 1,
+	status,
 	_child: { doctype: "Material Request Item", sales_order: order, item_code: item },
 });
+const bin = (item, warehouse, qty) => ({ name: `BIN-${item}-${warehouse}`, item_code: item, warehouse, actual_qty: qty });
 const po = (name, request, date) => ({
 	name,
 	docstatus: 1,
 	_child: { doctype: "Purchase Order Item", material_request: request, schedule_date: date },
 });
 
+// Orders beside the brief's four, each pinning one rule that ordinary ERPNext data reaches.
+const SCENARIOS = {
+	// Lines with no Work Order ship from stock: ready only while their warehouse holds what is
+	// left to deliver (qty - delivered_qty).
+	stock(t) {
+		t["Sales Order"].push(
+			soLine(so("SO-STOCK"), "STOCK-1", { item_code: "ITEM-FG", warehouse: "Stores", qty: 4, delivered_qty: 2 }),
+			soLine(so("SO-NOSTOCK"), "NOSTOCK-1", { item_code: "ITEM-SHORT", warehouse: "Stores", qty: 3 }),
+		);
+		t.Bin.push(bin("ITEM-FG", "Stores", 2), bin("ITEM-SHORT", "Stores", 1), bin("ITEM-SHORT", "Other", 10));
+	},
+	// Produced, and the site never inspected it: quality does not apply, the line is ready.
+	noqi(t) {
+		const order = so("SO-NOQI", { transaction_date: "2026-11-14", delivery_date: "2026-12-03" });
+		t["Sales Order"].push(soLine(order, "NOQI-1"));
+		t["Work Order"].push(
+			wo("WO-NOQI", order.name, "NOQI-1", { status: "Completed", produced_qty: 1, actual_end_date: "2026-11-24 12:00:00" }),
+		);
+		t["Job Card"].push(
+			jc("JC-NOQI-1", "WO-NOQI", "Cutting", 1, done("2026-11-16", "2026-11-18")),
+			jc("JC-NOQI-2", "WO-NOQI", "Welding", 2, done("2026-11-19", "2026-11-22")),
+		);
+	},
+	// Cutting finished on the 18th and Welding never started: 7 days queued against Welding's 3/5.
+	queued(t) {
+		const order = so("SO-QUEUE", { transaction_date: "2026-11-12" });
+		t["Sales Order"].push(soLine(order, "QUEUE-1"));
+		t["Work Order"].push(wo("WO-QUEUE", order.name, "QUEUE-1"));
+		t["Job Card"].push(
+			jc("JC-QUEUE-1", "WO-QUEUE", "Cutting", 1, done("2026-11-14", "2026-11-18")),
+			jc("JC-QUEUE-2", "WO-QUEUE", "Welding", 2),
+		);
+	},
+	// A backflush Work Order (skip_transfer) never transfers material: it is done once work starts.
+	backflush(t) {
+		const order = so("SO-BACK");
+		t["Sales Order"].push(soLine(order, "BACK-1"));
+		t["Work Order"].push(
+			wo("WO-BACK", order.name, "BACK-1", { status: "Not Started", skip_transfer: 1, material_transferred_for_manufacturing: 0 }),
+		);
+		t["Job Card"].push(
+			jc("JC-BACK-1", "WO-BACK", "Cutting", 1, { status: "Work In Progress", actual_start_date: "2026-11-24 09:00:00" }),
+			jc("JC-BACK-2", "WO-BACK", "Welding", 2),
+		);
+	},
+};
+
 // Today is 2026-11-25. Norms in the example: material 3/6, Cutting 2/4, Welding 3/5, quality 1/2,
-// ready 2/4; shipped counts the last 3 days.
-function records({ extraAtRisk = 0, plainOpen = 0 } = {}) {
+// ready 2/4; shipped counts the last 3 days, today included (posting_date after 2026-11-22).
+function records({ extraAtRisk = 0, plainOpen = 0, scenarios = [] } = {}) {
 	const late = so("SO-LATE", { delivery_date: "2026-11-20", per_delivered: 50 });
 	const risk = so("SO-RISK", { transaction_date: "2026-11-12" });
 	const warn = so("SO-WARN", { transaction_date: "2026-11-15", delivery_date: "2026-12-05" });
@@ -107,6 +165,7 @@ function records({ extraAtRisk = 0, plainOpen = 0 } = {}) {
 			soLine(shipped("SO-SHIP-1"), "SHIP1-1", { delivered_qty: 1 }),
 			soLine(shipped("SO-SHIP-2"), "SHIP2-1", { delivered_qty: 1 }),
 			soLine(shipped("SO-SHIP-OLD"), "SHIPOLD-1", { delivered_qty: 1 }),
+			soLine(shipped("SO-SHIP-EDGE"), "SHIPEDGE-1", { delivered_qty: 1 }),
 		],
 		"Work Order": [
 			wo("WO-LATE", "SO-LATE", "LATE-1", { qty: 5, material_transferred_for_manufacturing: 5 }),
@@ -137,10 +196,15 @@ function records({ extraAtRisk = 0, plainOpen = 0 } = {}) {
 			dn("DN-SHIP-1", "SO-SHIP-1", "SHIP1-1", "2026-11-23"),
 			dn("DN-SHIP-2", "SO-SHIP-2", "SHIP2-1", "2026-11-23"),
 			dn("DN-SHIP-OLD", "SO-SHIP-OLD", "SHIPOLD-1", "2026-11-20"),
+			// Exactly SHIPPED_DAYS ago: outside the window.
+			dn("DN-SHIP-EDGE", "SO-SHIP-EDGE", "SHIPEDGE-1", "2026-11-22"),
 		],
-		"Material Request": [mr("MAT-MR-RISK", "SO-RISK", "RM-STEEL")],
+		// A request already received no longer blocks anything.
+		"Material Request": [mr("MAT-MR-RISK", "SO-RISK", "RM-STEEL"), mr("MAT-MR-OLD", "SO-RISK", "RM-BOLT", "Received")],
 		"Purchase Order": [po("PUR-ORD-RISK", "MAT-MR-RISK", "2026-11-28")],
+		Bin: [],
 	};
+	for (const name of scenarios) SCENARIOS[name](t);
 	// More at-risk orders with the whole document chain, so a read per row would show in the count.
 	for (let i = 0; i < extraAtRisk; i++) {
 		const order = so(`SO-X${i}`, { transaction_date: "2026-11-12" });
@@ -318,7 +382,7 @@ describe("the page-trackers worked example", () => {
 		await expandAll();
 		const t = records();
 		const names = new Set([
-			...Object.values(t).flatMap((rows) => rows.map((r) => r.name)),
+			...Object.values(t).flatMap((rows) => rows.map((r) => r.name).filter((n) => !n.startsWith("BIN-"))),
 			...t["Sales Order"].flatMap((r) => [r.customer, r._child.item_code]),
 			...t["Material Request"].map((r) => r._child.item_code),
 		]);
@@ -340,8 +404,9 @@ describe("the page-trackers worked example", () => {
 		await draw(records());
 		await expandAll();
 		const lines = group("SO-RISK").querySelector(".mk-row-lines").textContent;
-		expect(lines).toMatch(/RM-STEEL.*MAT-MR-RISK.*PUR-ORD-RISK/);
+		expect(lines).toMatch(/Material request.*RM-STEEL.*MAT-MR-RISK.*PUR-ORD-RISK/);
 		expect(lines).toContain("28");
+		expect(root.textContent).not.toContain("MAT-MR-OLD");
 	});
 
 	it("reads each doctype in one batch, however many orders there are", async () => {
@@ -357,8 +422,11 @@ describe("the page-trackers worked example", () => {
 			"Delivery Note": 2,
 			"Material Request": 1,
 			"Purchase Order": 1,
+			Bin: 1,
 		});
 		expect(calls.every((c) => c.limit_page_length !== 20)).toBe(true);
+		const window = calls.find((c) => JSON.stringify(c.filters).includes("posting_date"));
+		expect(window.limit_page_length).toBeGreaterThan(0);
 		await draw(records({ extraAtRisk: 6 }));
 		expect(groups()).toHaveLength(10);
 		expect(callsPerDoctype()).toEqual(counts);
@@ -391,5 +459,54 @@ describe("the page-trackers worked example", () => {
 		expect(tiles().Open).toBe("4");
 		expect(root.querySelector('a[href^="/app/work-order/"]')).toBeNull();
 		expect(group("SO-RISK").querySelector(".mk-stage").getAttribute("aria-label")).toContain("not available");
+	});
+
+	it("makes a line without a Work Order ready only from stock, and counts no days for it", async () => {
+		await draw(records({ scenarios: ["stock"] }));
+		const ready = (name) => [...group(name).querySelector(".mk-row .mk-strip").children].at(-2);
+		expect(ready("SO-STOCK").className).not.toContain("mk-stage-not_started");
+		expect(ready("SO-STOCK").textContent).not.toMatch(/\d+d/);
+		expect(ready("SO-NOSTOCK").className).toContain("mk-stage-not_started");
+		expect(group("SO-NOSTOCK").textContent).toContain("0%");
+		expect(group("SO-STOCK").textContent).toContain("100%");
+		expect(tiles()["Ready to ship"]).toBe("2");
+	});
+
+	it("leaves quality out for a line nobody inspects", async () => {
+		await draw(records({ scenarios: ["noqi"] }));
+		const quality = [...group("SO-NOQI").querySelector(".mk-row .mk-strip").children][3];
+		expect(quality.className).toContain("mk-stage-not_applicable");
+		expect(group("SO-NOQI").textContent).toContain("On track");
+		expect(tiles()).toMatchObject({ "Ready to ship": "2", "At risk": "1" });
+	});
+
+	it("counts the days an operation waits after the previous one finished", async () => {
+		await draw(records({ scenarios: ["queued"] }));
+		const welding = [...group("SO-QUEUE").querySelector(".mk-row .mk-strip").children][2];
+		expect(welding.className).toContain("mk-stage-late");
+		expect(welding.textContent).toBe("7d");
+		expect(group("SO-QUEUE").textContent).toContain("At risk");
+	});
+
+	it("treats a backflush Work Order's material as done once work starts", async () => {
+		await draw(records({ scenarios: ["backflush"] }));
+		const material = group("SO-BACK").querySelector(".mk-row .mk-strip .mk-stage");
+		expect(material.className).toContain("mk-stage-done");
+		expect(group("SO-BACK").textContent).toContain("On track");
+	});
+
+	it("shows Shipped as not available, not 0, when Delivery Notes are refused", async () => {
+		await draw(records(), { refuse: ["Delivery Note"] });
+		const shipped = [...root.querySelectorAll(".mk-tile")].find((t) => t.textContent.startsWith("Shipped"));
+		expect(shipped.querySelector(".mk-tile-value").textContent).toBe("");
+		expect(shipped.querySelector(".mk-tile-note").textContent).toContain("not available");
+		expect(tiles().Open).toBe("4");
+	});
+
+	it("does not count orders whose stages it cannot read as on track", async () => {
+		await draw(records(), { refuse: ["Work Order"] });
+		expect(tiles()).toMatchObject({ Open: "4", Late: "1", "On track": "0", "Ready to ship": "0" });
+		expect(group("SO-WARN").textContent).toContain("Unknown");
+		expect(root.querySelector("#rules").textContent).toContain("Unknown");
 	});
 });
