@@ -806,3 +806,52 @@ describe("Test steps through the frame", () => {
 		expect(idle).toBe(true);
 	});
 });
+
+describe("opening a record from the page", () => {
+	let open;
+	const setActivation = (value) => Object.defineProperty(navigator, "userActivation", { value, configurable: true });
+
+	beforeEach(() => {
+		open = vi.spyOn(window, "open").mockImplementation(() => null);
+		// A click in the page's frame gives the host transient activation; the browser reports it here.
+		setActivation({ isActive: true });
+		mountFrame();
+	});
+
+	afterEach(() => delete navigator.userActivation);
+
+	it("opens a valid record in a new tab when the page asks", () => {
+		fromPage({ op: "open", doctype: "Sales Order", name: "SAL-ORD-1" });
+		expect(open).toHaveBeenCalledWith("/app/sales-order/SAL-ORD-1", "_blank", "noopener");
+	});
+
+	it("opens it when the browser offers no activation state", () => {
+		delete navigator.userActivation;
+		fromPage({ op: "open", doctype: "Sales Order", name: "SAL-ORD-1" });
+		expect(open).toHaveBeenCalledTimes(1);
+	});
+
+	it("encodes the record's name", () => {
+		fromPage({ op: "open", doctype: "Work Order", name: "MFG/WO?1#x" });
+		expect(open).toHaveBeenCalledWith("/app/work-order/MFG%2FWO%3F1%23x", "_blank", "noopener");
+	});
+
+	it("ignores open for an invalid target", () => {
+		for (const [doctype, name] of [["../app", "x"], ["Item;", "x"], ["Item", ""], ["Item", ".."], ["Item", { a: 1 }], [null, "x"], ["Item", "x".repeat(141)]]) {
+			fromPage({ op: "open", doctype, name });
+		}
+		expect(open).not.toHaveBeenCalled();
+	});
+
+	it("ignores open without user activation", () => {
+		setActivation({ isActive: false });
+		for (let i = 0; i < 5; i++) fromPage({ op: "open", doctype: "Item", name: `A-${i}` });
+		expect(open).not.toHaveBeenCalled();
+	});
+
+	it("ignores open from any window but the page's", () => {
+		fromPage({ op: "open", doctype: "Item", name: "A" }, other);
+		fromPage({ op: "open", doctype: "Item", name: "A" }, window);
+		expect(open).not.toHaveBeenCalled();
+	});
+});

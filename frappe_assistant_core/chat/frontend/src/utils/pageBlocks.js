@@ -13,6 +13,7 @@ import { __ } from "@/utils/i18n";
 
 import { makeEditors } from "./pageEditList";
 import { fetchTransport } from "./pageFetchTransport";
+import { makeLink } from "./pageRecordLink";
 
 const message = (r) => r?.message;
 let pickers = 0;
@@ -48,8 +49,8 @@ function periodPicker(root, { options = [], value, onChange, label = __("Period"
 	};
 }
 
-/** The page tools for a page whose script sees `frappe`. */
-export function makeBlocks(frappe) {
+/** The page tools for a page whose script sees `frappe`; `openRecord` opens a record from a link. */
+export function makeBlocks(frappe, options = {}) {
 	async function canWrite(doctype, name) {
 		try {
 			const r = await frappe.call({
@@ -83,7 +84,7 @@ export function makeBlocks(frappe) {
 		return when ? __("Updated by {0} · {1}", [doc.modified_by, when]) : __("Updated by {0}", [doc.modified_by]);
 	}
 
-	return { canWrite, hasRole, updated, ...makeEditors(frappe, canWrite), periodPicker };
+	return { canWrite, hasRole, updated, ...makeEditors(frappe, canWrite), periodPicker, link: makeLink(options.openRecord) };
 }
 
 /**
