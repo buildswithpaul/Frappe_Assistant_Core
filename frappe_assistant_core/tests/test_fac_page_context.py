@@ -8,7 +8,7 @@ import frappe
 
 from frappe_assistant_core.chat.api.chat.messages import _stored_page_addendum
 from frappe_assistant_core.chat.doctype.fac_chat_message.fac_chat_message import FACChatMessage
-from frappe_assistant_core.chat.embed.fac_page_context import fac_page_section
+from frappe_assistant_core.chat.embed.fac_page_context import LOOK_FIRST, fac_page_section
 from frappe_assistant_core.chat.embed.page_context import render_page_context, storable_context
 from frappe_assistant_core.tests.test_fac_page_group import _group
 from frappe_assistant_core.tests.test_page_app import PageAppTestCase, _shared_page
@@ -35,7 +35,9 @@ class TestFacPageSection(PageAppTestCase):
         _group([self.page_a, self.page_b, self.page_c], title="Plant floor")
         section = fac_page_section(self.page_a, self.viewer)
         self.assertIn(
-            f'The user has the FAC Page "Production" ({self.page_a}) open beside the chat.', section
+            f'The user has the FAC Page "Production" ({self.page_a}) open beside the chat: '
+            "Output per line today. It reads: Note.",
+            section,
         )
         self.assertIn(f'- "Downtime" ({self.page_b}). Reads: ToDo.', section)
         self.assertNotIn("Margins", section)
@@ -70,13 +72,29 @@ class TestFacPageSection(PageAppTestCase):
 
     def test_a_page_in_no_group_names_only_itself(self):
         section = fac_page_section(self.page_a, self.viewer)
-        self.assertTrue(
-            section.startswith(
-                f'The user has the FAC Page "Production" ({self.page_a}) open beside the chat.'
-            )
+        self.assertEqual(
+            section.splitlines()[0],
+            f'The user has the FAC Page "Production" ({self.page_a}) open beside the chat: '
+            "Output per line today. It reads: Note.",
         )
         self.assertNotIn("tab of", section)
         self.assertNotIn("other page", section)
+
+    def test_the_open_page_names_its_own_reads_apart_from_its_siblings(self):
+        # A sibling's reads alone once led FACO to answer from the wrong page's doctype.
+        _group([self.page_a, self.page_b], title="Plant floor")
+        first = fac_page_section(self.page_b, self.viewer).splitlines()[0]
+        self.assertEqual(
+            first,
+            f'The user has the FAC Page "Downtime" ({self.page_b}) open beside the chat. It reads: ToDo.',
+        )
+
+    def test_a_page_with_no_description_or_reads_adds_nothing(self):
+        bare = _shared_page(roles=(ROLE,), title="Notice board")
+        self.assertEqual(
+            fac_page_section(bare, self.viewer),
+            f'The user has the FAC Page "Notice board" ({bare}) open beside the chat.\n{LOOK_FIRST}',
+        )
 
     def test_more_than_twelve_siblings_are_capped(self):
         others = [_shared_page(roles=(ROLE,), title=f"Line {n}") for n in range(14)]
