@@ -427,11 +427,17 @@ button.mk-tile {
 
 .mk-row {
 	display: grid;
-	grid-template-columns: minmax(200px, 2fr) minmax(280px, 4fr) repeat(3, minmax(90px, 1fr));
+	grid-template-columns: var(--mk-row-cols, minmax(200px, 2fr) minmax(280px, 4fr) repeat(3, minmax(90px, 1fr)));
 	align-items: center;
 	gap: 12px;
 	padding: 8px 12px;
 	border-bottom: 1px solid var(--mk-border);
+}
+
+.mk-row[hidden],
+.mk-row-group[hidden],
+.mk-rows-empty[hidden] {
+	display: none;
 }
 
 .mk-row-group {
@@ -551,7 +557,7 @@ button.mk-tile {
 	}
 
 	.mk-row {
-		grid-template-columns: minmax(0, 2fr) minmax(0, 4fr) repeat(3, minmax(0, 1fr));
+		grid-template-columns: var(--mk-row-cols-print, minmax(0, 2fr) minmax(0, 4fr) repeat(3, minmax(0, 1fr)));
 		break-inside: avoid;
 	}
 }

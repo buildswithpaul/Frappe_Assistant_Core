@@ -298,4 +298,30 @@ describe("rows", () => {
 		const { el } = make({ expand: async () => [] });
 		expect(el.querySelector(".mk-row-toggle").textContent).toBe("Lines");
 	});
+
+	it("sets the columns through variables, never inline on a row, with 0 minimums for print", () => {
+		const { el } = make();
+		const grid = el.querySelector(".mk-rows-scroll > *");
+		expect(grid.style.getPropertyValue("--mk-row-cols")).toContain("minmax(280px, 4fr)");
+		const print = grid.style.getPropertyValue("--mk-row-cols-print");
+		expect(print).toContain("minmax(0, 4fr)");
+		expect(print).not.toMatch(/\d+px/);
+		expect(el.querySelector(".mk-row").style.gridTemplateColumns).toBe("");
+		expect(el.querySelector(".mk-row-group .mk-row").style.gridTemplateColumns).toBe("");
+	});
+
+	it("keeps children hidden when the row was closed while they loaded", async () => {
+		let resolve;
+		const expand = vi.fn(() => new Promise((r) => (resolve = r)));
+		const { el } = make({ expand });
+		const toggle = el.querySelector(".mk-row-toggle");
+		toggle.click();
+		toggle.click();
+		resolve([CHILD]);
+		await flush();
+		expect(toggle.getAttribute("aria-expanded")).toBe("false");
+		expect(el.querySelector(".mk-row-child").hidden).toBe(true);
+		toggle.click();
+		expect(el.querySelector(".mk-row-child").hidden).toBe(false);
+	});
 });

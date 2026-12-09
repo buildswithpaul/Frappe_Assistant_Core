@@ -86,6 +86,18 @@ describe("the mockup kit", () => {
 		expect(swatch).not.toMatch(/background/);
 	});
 
+	it("keeps hidden rows, groups and the empty message hidden despite their display rules", () => {
+		expect(KIT).toMatch(/\.mk-row\[hidden\][^{]*\{[^}]*display:\s*none/);
+		expect(KIT).toMatch(/\.mk-row-group\[hidden\][^{]*\{[^}]*display:\s*none/);
+		expect(KIT).toMatch(/\.mk-rows-empty\[hidden\][^{]*\{[^}]*display:\s*none/);
+	});
+
+	it("takes the row columns from a variable, with a separate zero-minimum one for print", () => {
+		expect(KIT).toMatch(/\.mk-row\s*\{[^}]*grid-template-columns:\s*var\(--mk-row-cols,/);
+		const print = KIT.slice(KIT.indexOf("@media print"));
+		expect(print).toMatch(/\.mk-row\s*\{[^}]*grid-template-columns:\s*var\(--mk-row-cols-print,/);
+	});
+
 	it("prints a rows block at the sheet's width, not its 960px screen minimum", () => {
 		const print = KIT.slice(KIT.indexOf("@media print"));
 		expect(print).toMatch(/\.mk-rows-scroll\s*>\s*\*\s*\{[^}]*min-width:\s*0/);
