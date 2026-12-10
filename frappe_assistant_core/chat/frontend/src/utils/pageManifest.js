@@ -23,6 +23,7 @@ export const DENIED_DOCTYPES = new Set([
 	"FAC Page",
 	"FAC Skill",
 	"Prompt Template",
+	"FAC Marketplace Repo",
 ]);
 
 // Reads that name no doctype and only answer about the viewer or a report's access.

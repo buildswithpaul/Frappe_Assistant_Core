@@ -1,1 +1,1 @@
-console.log("board");
+document.getElementById("board");

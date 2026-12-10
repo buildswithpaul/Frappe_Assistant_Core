@@ -47,6 +47,15 @@ describe("writeAllowed", () => {
 		expect(writeAllowed(bad, "frappe.client.set_value", payload)).toBe(false);
 	});
 
+	it("refuses a write to FAC Marketplace Repo even when declared", () => {
+		const bad = {
+			reads: [],
+			writes: [{ method: "set_value", doctype: "FAC Marketplace Repo", fields: ["auto_update"] }],
+		};
+		const payload = { doctype: "FAC Marketplace Repo", name: "r1", fieldname: { auto_update: 1 } };
+		expect(writeAllowed(bad, "frappe.client.set_value", payload)).toBe(false);
+	});
+
 	it("refuses any method outside the record writes", () => {
 		expect(writeAllowed(manifest, "frappe.core.doctype.user.user.reset_password", { user: "x" })).toBe(false);
 	});

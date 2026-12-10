@@ -21,6 +21,7 @@ ROOT_FILE = "fac-marketplace.json"
 BLOCKLIST_FILE = "blocklist.json"
 KNOWN_ITEM_FOLDERS = ("skills", "prompts", "pages")
 SKILL_FRONT_MATTER_KEYS = ("title", "description", "category", "skill_type", "linked_tool", "requires_app")
+PROMPT_TEXT_KEYS = ("title", "description", "template_content", "rendering_engine")
 
 
 class RepoFormatError(Exception):
@@ -132,6 +133,12 @@ def _parse_blocklist(files: dict[str, bytes]) -> list[BlockEntry]:
     return blocked
 
 
+def _require_strings(values: dict, keys, path: str) -> None:
+    for key in keys:
+        if values.get(key) is not None and not isinstance(values[key], str):
+            raise RepoFormatError(_("{0}: {1} must be text").format(path, key))
+
+
 def _parse_skill(files: dict[str, bytes], path: str) -> SkillSpec:
     text = _text(files, path)
     parts = text.split("---", 2)
@@ -142,6 +149,7 @@ def _parse_skill(files: dict[str, bytes], path: str) -> SkillSpec:
     except yaml.YAMLError as exc:
         raise RepoFormatError(_("{0} has invalid front matter").format(path)) from exc
     meta = _object(meta, path)
+    _require_strings(meta, ("skill_id", *SKILL_FRONT_MATTER_KEYS), path)
     skill_id = meta.get("skill_id") or splitext(basename(path))[0]
     fields = {key: meta.get(key) for key in SKILL_FRONT_MATTER_KEYS}
     fields["content"] = parts[2].strip("\n")
@@ -150,6 +158,13 @@ def _parse_skill(files: dict[str, bytes], path: str) -> SkillSpec:
 
 def _parse_prompt(files: dict[str, bytes], path: str) -> PromptSpec:
     fields = _object(_load_json(files, path), path)
+    _require_strings(fields, ("prompt_id", *PROMPT_TEXT_KEYS), path)
+    arguments = fields.get("arguments")
+    if arguments is not None:
+        if not isinstance(arguments, list) or not all(isinstance(row, dict) for row in arguments):
+            raise RepoFormatError(_("{0}: arguments must be a list of objects").format(path))
+        for row in arguments:
+            _require_strings(row, ("argument_name", "argument_type", "description"), path)
     prompt_id = fields.pop("prompt_id", None) or splitext(basename(path))[0]
     return PromptSpec(prompt_id=prompt_id, fields=fields)
 
@@ -219,7 +234,11 @@ def _parse_pack(files: dict[str, bytes], folder: str, notices: list[str]) -> Pac
                 if name.endswith(".json")
             ]
         elif child == "pages":
-            pack.pages = [_parse_page(files, f"{base}/{name}") for name in _children(files, base)]
+            for name in _children(files, base):
+                if f"{base}/{name}/page.json" in files:
+                    pack.pages.append(_parse_page(files, f"{base}/{name}"))
+                else:
+                    notices.append(_("Pack {0}: ignored {1} in pages").format(folder, name))
         else:
             notices.append(_("Pack {0}: ignored unknown folder {1}").format(folder, child))
     return pack

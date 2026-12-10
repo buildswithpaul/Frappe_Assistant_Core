@@ -30,9 +30,16 @@ def _normalise_arguments(arguments: list | None) -> list[dict] | None:
     return [{key: row.get(key) for key in ARGUMENT_KEYS} for row in arguments]
 
 
+JSON_FIELDS = ("manifest",)
+
+
 def content_hash(doctype: str, values: dict) -> str:
     """SHA-256 over the doctype's content fields; a missing field counts as None."""
     fields = {name: values.get(name) for name in CONTENT_FIELDS[doctype]}
+    for name in JSON_FIELDS:
+        if isinstance(fields.get(name), str):
+            # A JSON field read back from the database arrives as its serialised string.
+            fields[name] = json.loads(fields[name])
     if "arguments" in fields:
         fields["arguments"] = _normalise_arguments(fields["arguments"])
     payload = json.dumps(fields, sort_keys=True, separators=(",", ":"), ensure_ascii=False)

@@ -5,7 +5,9 @@
 """Tests for the marketplace repo parser, content hash and page manifest helpers."""
 
 import copy
+import hashlib
 import json
+import re
 from pathlib import Path
 
 from frappe_assistant_core.marketplace import manifest as manifest_helpers
@@ -212,3 +214,62 @@ class TestMarketplaceFormat(BaseAssistantTest):
         )
 
         self.assertEqual(lines, ["Reads ToDo", "Changes ToDo: description", "Submits Sales Order"])
+
+    def test_denied_doctypes_match_the_bridge_list(self):
+        source = (FIXTURE.parents[2] / "chat/frontend/src/utils/pageManifest.js").read_text()
+        block = re.search(r"DENIED_DOCTYPES = new Set\(\[(.*?)\]\)", source, re.S).group(1)
+
+        self.assertEqual(set(re.findall(r'"([^"]+)"', block)), set(manifest_helpers.DENIED_DOCTYPES))
+
+    def test_hash_matches_a_pinned_digest(self):
+        values = {
+            "title": "Café",
+            "template_content": "x",
+            "arguments": [{"argument_name": "a", "required": 1, "name": "ignored"}],
+        }
+        # Independent serialisation of the documented format, written out by hand.
+        literal = (
+            '{"arguments":[{"argument_name":"a","argument_type":null,"default_value":null,'
+            '"description":null,"required":1}],"description":null,"rendering_engine":null,'
+            '"template_content":"x","title":"Café"}'
+        )
+
+        self.assertEqual(
+            content_hash("Prompt Template", values), hashlib.sha256(literal.encode("utf-8")).hexdigest()
+        )
+
+    def test_hash_is_the_same_for_manifest_dict_or_json_string(self):
+        manifest = manifest_with()
+
+        self.assertEqual(
+            content_hash("FAC Page", {"html": "x", "manifest": manifest}),
+            content_hash("FAC Page", {"html": "x", "manifest": json.dumps(manifest)}),
+        )
+
+    def test_rejects_non_text_skill_front_matter(self):
+        files = load_fixture()
+        path = "packs/ops-basics/skills/daily-review.md"
+        files[path] = files[path].replace(
+            b"description: Walk", b"description: 2026-12-10\ndescription2: Walk"
+        )
+
+        with self.assertRaises(RepoFormatError):
+            parse_repo(files)
+
+    def test_rejects_malformed_prompt(self):
+        path = "packs/ops-basics/prompts/summarise-todos.json"
+        for change in ({"arguments": "user"}, {"arguments": ["user"]}, {"title": 5}):
+            files = load_fixture()
+            files[path] = json.dumps({**json.loads(files[path]), **change}).encode()
+            with self.assertRaises(RepoFormatError, msg=str(change)):
+                parse_repo(files)
+
+    def test_stray_entries_under_pages_are_notices(self):
+        files = load_fixture()
+        files["packs/ops-basics/pages/README.md"] = b"hello"
+        files["packs/ops-basics/pages/.gitkeep"] = b""
+
+        repo = parse_repo(files)
+
+        self.assertEqual(len(repo.packs[0].pages), 1)
+        self.assertEqual(len(repo.notices), 2)
