@@ -27,13 +27,17 @@ export const DENIED_DOCTYPES = new Set([
 ]);
 
 // Every doctype of this app and its runtime companions: settings, credentials and records of use.
-export const DENIED_PREFIXES = ["FAC ", "Assistant "];
+export const DENIED_PREFIXES = ["FAC ", "Assistant ", "Prompt "];
 
+const fold = (name) => name.trim().toLowerCase();
+const DENIED_FOLDED = new Set([...DENIED_DOCTYPES].map(fold));
+const PREFIXES_FOLDED = DENIED_PREFIXES.map((prefix) => prefix.toLowerCase());
+
+// Frappe finds a doctype whatever its case, so "user" or " User" is User.
 export function isDenied(doctype) {
-	return (
-		DENIED_DOCTYPES.has(doctype) ||
-		DENIED_PREFIXES.some((prefix) => doctype.startsWith(prefix))
-	);
+	if (typeof doctype !== "string") return true;
+	const name = fold(doctype);
+	return DENIED_FOLDED.has(name) || PREFIXES_FOLDED.some((prefix) => name.startsWith(prefix));
 }
 
 const declared = (list) => (Array.isArray(list) ? list : []);
@@ -50,13 +54,7 @@ const SELF_READS = new Set([
 const LIST_KEYS = ["doctype", "fields", "filters", "or_filters", "order_by", "group_by", "debug"];
 const READ_KEYS = {
 	"frappe.client.get": ["doctype", "name", "filters", "parent"],
-	"frappe.client.get_list": [
-		...LIST_KEYS,
-		"limit_start",
-		"limit_page_length",
-		"parent",
-		"as_dict",
-	],
+	"frappe.client.get_list": [...LIST_KEYS, "limit_start", "limit_page_length", "parent", "as_dict"],
 	"frappe.client.get_count": ["doctype", "filters", "debug", "cache"],
 	"frappe.client.get_value": ["doctype", "fieldname", "filters", "as_dict", "debug", "parent"],
 	"frappe.client.get_single_value": ["doctype", "field"],
@@ -69,20 +67,8 @@ const READ_KEYS = {
 		"limit_page_length",
 		"with_comment_count",
 	],
-	"frappe.desk.reportview.get_count": [
-		"doctype",
-		"filters",
-		"or_filters",
-		"limit",
-		"distinct",
-		"debug",
-	],
-	"frappe.desk.query_report.run": [
-		"report_name",
-		"filters",
-		"ignore_prepared_report",
-		"are_default_filters",
-	],
+	"frappe.desk.reportview.get_count": ["doctype", "filters", "or_filters", "limit", "distinct", "debug"],
+	"frappe.desk.query_report.run": ["report_name", "filters", "ignore_prepared_report", "are_default_filters"],
 	"frappe.desk.form.load.getdoc": ["doctype", "name"],
 	"frappe.client.has_permission": ["doctype", "docname", "perm_type"],
 };
@@ -92,11 +78,11 @@ const PLAIN_FIELD = /^[a-z0-9_]+$/i;
 const ORDER_TERM = /^[a-z0-9_]+(\s+(asc|desc))?$/i;
 
 const isPlainField = (value) => typeof value === "string" && PLAIN_FIELD.test(value);
-const isScalar = (value) =>
-	value === null || ["string", "number", "boolean"].includes(typeof value);
+const isScalar = (value) => value === null || ["string", "number", "boolean"].includes(typeof value);
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
 const UNPARSED = Symbol("unparsed");
+const LOOKS_STRUCTURED = /^\s*[[{]/;
 
 // A JSON string as Frappe parses it, or UNPARSED.
 function parsed(value) {
@@ -121,10 +107,7 @@ function fieldnameSafe(fieldname) {
 // order_by and group_by: a comma-separated string, or a list of terms.
 function termsSafe(value, term) {
 	const terms = typeof value === "string" ? value.split(",") : value;
-	return (
-		Array.isArray(terms) &&
-		terms.every((item) => typeof item === "string" && term.test(item.trim()))
-	);
+	return Array.isArray(terms) && terms.every((item) => typeof item === "string" && term.test(item.trim()));
 }
 
 // One rule of a filter list: [field, value], [field, op, value] or [doctype, field, op, value, …],
@@ -139,9 +122,11 @@ function filterRuleSafe(rule, target) {
 
 function filtersSafe(filters, target, nameAllowed) {
 	const value = parsed(filters);
+	// Python's json.loads (Frappe v15) reads NaN and Infinity, which JSON.parse refuses, so a string
+	// shaped as a list or object that does not parse here may still be a filter there.
+	if (value === UNPARSED) return nameAllowed && !LOOKS_STRUCTURED.test(filters);
 	// get_value reads a string that is not JSON, or a JSON string or number, as a record's name.
-	if (value === UNPARSED || typeof value === "string" || typeof value === "number")
-		return nameAllowed;
+	if (typeof value === "string" || typeof value === "number") return nameAllowed;
 	if (value === null) return true;
 	if (Array.isArray(value)) return value.every((rule) => filterRuleSafe(rule, target));
 	if (isObject(value)) return Object.keys(value).every(isPlainField);
@@ -178,11 +163,7 @@ function argsSafe(manifest, method, payload, target) {
 			case "or_filters":
 				return filtersSafe(value, target, false);
 			case "parent":
-				return (
-					typeof value === "string" &&
-					!isDenied(value) &&
-					declared(manifest?.reads).includes(value)
-				);
+				return typeof value === "string" && !isDenied(value) && declared(manifest?.reads).includes(value);
 			default:
 				return isScalar(value);
 		}
@@ -206,12 +187,7 @@ export function readAllowed(manifest, method, payload) {
 	if (SELF_READS.has(method)) return true;
 	if (!isObject(payload)) return false;
 	const target = readTarget(method, payload);
-	if (
-		typeof target !== "string" ||
-		isDenied(target) ||
-		!declared(manifest?.reads).includes(target)
-	)
-		return false;
+	if (typeof target !== "string" || isDenied(target) || !declared(manifest?.reads).includes(target)) return false;
 	return argsSafe(manifest, method, payload, target);
 }
 

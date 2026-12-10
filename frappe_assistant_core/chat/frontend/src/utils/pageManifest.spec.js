@@ -13,66 +13,36 @@ describe("readAllowed", () => {
 	});
 
 	it("refuses a read of an undeclared doctype", () => {
-		expect(readAllowed(manifest, "frappe.client.get_list", { doctype: "Customer" })).toBe(
-			false,
-		);
+		expect(readAllowed(manifest, "frappe.client.get_list", { doctype: "Customer" })).toBe(false);
 	});
 
 	it("allows a declared report and refuses another", () => {
-		expect(
-			readAllowed(manifest, "frappe.desk.query_report.run", {
-				report_name: "Open Tasks Report",
-			}),
-		).toBe(true);
-		expect(
-			readAllowed(manifest, "frappe.desk.query_report.run", {
-				report_name: "General Ledger",
-			}),
-		).toBe(false);
+		expect(readAllowed(manifest, "frappe.desk.query_report.run", { report_name: "Open Tasks Report" })).toBe(true);
+		expect(readAllowed(manifest, "frappe.desk.query_report.run", { report_name: "General Ledger" })).toBe(false);
 	});
 
 	it("allows the viewer's own role and access checks that name no doctype", () => {
-		expect(readAllowed(manifest, "frappe_assistant_core.api.fac_page.my_roles", {})).toBe(
-			true,
-		);
+		expect(readAllowed(manifest, "frappe_assistant_core.api.fac_page.my_roles", {})).toBe(true);
 	});
 });
 
 describe("readAllowed on the shape of a read", () => {
 	const todo = { reads: ["ToDo"], writes: [] };
-	const list = (args) =>
-		readAllowed(todo, "frappe.client.get_list", { doctype: "ToDo", ...args });
+	const list = (args) => readAllowed(todo, "frappe.client.get_list", { doctype: "ToDo", ...args });
+	const value = (args) => readAllowed(todo, "frappe.client.get_value", { doctype: "ToDo", ...args });
 
 	it("allows an ordinary read of plain fields, filters and order", () => {
-		const args = {
-			fields: ["name", "description"],
-			filters: { status: "Open" },
-			order_by: "modified desc",
-		};
+		const args = { fields: ["name", "description"], filters: { status: "Open" }, order_by: "modified desc" };
 		expect(list(args)).toBe(true);
-		expect(
-			list({
-				fields: '["name"]',
-				filters: '[["status", "=", "Open"]]',
-				limit_page_length: 20,
-			}),
-		).toBe(true);
-		expect(list({ filters: [["ToDo", "status", "=", "Open"]], group_by: "status" })).toBe(
-			true,
-		);
+		expect(list({ fields: '["name"]', filters: '[["status", "=", "Open"]]', limit_page_length: 20 })).toBe(true);
+		expect(list({ filters: [["ToDo", "status", "=", "Open"]], group_by: "status" })).toBe(true);
 	});
 
 	it("refuses a key the read methods do not take, and debug", () => {
 		expect(list({ expand: ["owner"] })).toBe(false);
 		expect(list({ aggregate_on_doctype: "User" })).toBe(false);
 		expect(list({ debug: 1 })).toBe(false);
-		expect(
-			readAllowed(todo, "frappe.client.get", {
-				doctype: "ToDo",
-				name: "T-1",
-				fields: ["name"],
-			}),
-		).toBe(false);
+		expect(readAllowed(todo, "frappe.client.get", { doctype: "ToDo", name: "T-1", fields: ["name"] })).toBe(false);
 	});
 
 	it.each([
@@ -87,12 +57,10 @@ describe("readAllowed on the shape of a read", () => {
 
 	it("refuses a field object and a fieldname that is not plain", () => {
 		expect(list({ fields: [{ COUNT: "*" }] })).toBe(false);
-		const value = (fieldname) =>
-			readAllowed(todo, "frappe.client.get_value", { doctype: "ToDo", fieldname });
-		expect(value("status")).toBe(true);
-		expect(value(["status", "owner.full_name"])).toBe(false);
-		expect(value('["status", "`tabUser`.name"]')).toBe(false);
-		expect(value({ status: 1 })).toBe(false);
+		expect(value({ fieldname: "status" })).toBe(true);
+		expect(value({ fieldname: ["status", "owner.full_name"] })).toBe(false);
+		expect(value({ fieldname: '["status", "`tabUser`.name"]' })).toBe(false);
+		expect(value({ fieldname: { status: 1 } })).toBe(false);
 	});
 
 	it("refuses an order or group term that is not a plain field", () => {
@@ -118,61 +86,64 @@ describe("readAllowed on the shape of a read", () => {
 		expect(list({ fields: "name" })).toBe(false);
 	});
 
+	it.each([
+		["NaN", '[["User", "name", "like", "a%"], ["ToDo", "name", "not in", ["x", NaN]]]'],
+		["Infinity", '{"status": Infinity, "`tabUser`.name": "x"}'],
+		["-Infinity behind whitespace", '  [["FAC Installed Pack", "status", "=", "x"], ["x", "=", -Infinity]]'],
+	])("refuses a get_value filter string with %s, which Python's json.loads reads as filters", (_, filters) => {
+		expect(value({ fieldname: "status", filters })).toBe(false);
+	});
+
 	it("reads a plain string filter of get_value as the record's name", () => {
-		const args = { doctype: "ToDo", fieldname: "status", filters: "T-0001" };
-		expect(readAllowed(todo, "frappe.client.get_value", args)).toBe(true);
+		expect(value({ fieldname: "status", filters: "T-0001" })).toBe(true);
 	});
 
 	it("allows a parent only when it is declared too", () => {
 		const child = { reads: ["ToDo Item", "ToDo"], writes: [] };
 		const args = { doctype: "ToDo Item", fields: ["name"], parent: "ToDo" };
 		expect(readAllowed(child, "frappe.client.get_list", args)).toBe(true);
-		expect(
-			readAllowed(child, "frappe.client.get_list", { ...args, parent: "Sales Invoice" }),
-		).toBe(false);
+		expect(readAllowed(child, "frappe.client.get_list", { ...args, parent: "Sales Invoice" })).toBe(false);
 	});
 
 	it("refuses report filters keyed by anything but plain names", () => {
 		const reports = { reads: ["Open Tasks Report"], writes: [] };
-		const run = (filters) =>
-			readAllowed(reports, "frappe.desk.query_report.run", {
-				report_name: "Open Tasks Report",
-				filters,
-			});
-		expect(run({ company: "Tq3c", from_date: "2026-01-01" })).toBe(true);
-		expect(run({ "`tabUser`.name": "x" })).toBe(false);
-		expect(
-			readAllowed(reports, "frappe.desk.query_report.run", {
-				report_name: "Open Tasks Report",
-				custom_columns: [],
-			}),
-		).toBe(false);
+		const run = (args) =>
+			readAllowed(reports, "frappe.desk.query_report.run", { report_name: "Open Tasks Report", ...args });
+		expect(run({ filters: { company: "Tq3c", from_date: "2026-01-01" } })).toBe(true);
+		expect(run({ filters: { "`tabUser`.name": "x" } })).toBe(false);
+		expect(run({ custom_columns: [] })).toBe(false);
 	});
 });
 
 describe("isDenied", () => {
-	it.each(["User", "FAC Installed Pack", "Assistant Core Settings", "FAC Marketplace Repo"])(
-		"denies %s",
-		(doctype) => {
-			expect(isDenied(doctype)).toBe(true);
-		},
-	);
+	it.each([
+		"User",
+		"FAC Installed Pack",
+		"Assistant Core Settings",
+		"FAC Marketplace Repo",
+		"Prompt Category",
+		"Prompt Template Argument",
+		"fac installed pack",
+		" User",
+		"USER ",
+		"assistant core settings",
+	])("denies %j", (doctype) => {
+		expect(isDenied(doctype)).toBe(true);
+	});
 
 	it("allows an ordinary doctype, including one that only contains FAC", () => {
 		expect(isDenied("ToDo")).toBe(false);
 		expect(isDenied("FACT Sheet")).toBe(false);
 	});
 
-	it.each(["FAC Installed Pack", "Assistant Core Settings"])(
-		"refuses reads and writes of %s even when declared",
+	it.each(["FAC Installed Pack", "Assistant Core Settings", "fac installed pack", " User"])(
+		"refuses reads and writes of %j even when declared",
 		(doctype) => {
-			const bad = {
-				reads: [doctype],
-				writes: [{ method: "set_value", doctype, fields: ["title"] }],
-			};
+			const bad = { reads: [doctype], writes: [{ method: "set_value", doctype, fields: ["title"] }] };
 			expect(readAllowed(bad, "frappe.client.get_list", { doctype })).toBe(false);
-			const payload = { doctype, name: "x", fieldname: { title: "y" } };
-			expect(writeAllowed(bad, "frappe.client.set_value", payload)).toBe(false);
+			expect(
+				writeAllowed(bad, "frappe.client.set_value", { doctype, name: "x", fieldname: { title: "y" } }),
+			).toBe(false);
 		},
 	);
 });
@@ -184,25 +155,16 @@ describe("writeAllowed", () => {
 	});
 
 	it("refuses a set_value that touches an undeclared field", () => {
-		const payload = {
-			doctype: "Task",
-			name: "T-1",
-			fieldname: { status: "Completed", owner: "x" },
-		};
+		const payload = { doctype: "Task", name: "T-1", fieldname: { status: "Completed", owner: "x" } };
 		expect(writeAllowed(manifest, "frappe.client.set_value", payload)).toBe(false);
 	});
 
 	it("refuses an undeclared method on a declared doctype", () => {
-		expect(
-			writeAllowed(manifest, "frappe.client.delete", { doctype: "Task", name: "T-1" }),
-		).toBe(false);
+		expect(writeAllowed(manifest, "frappe.client.delete", { doctype: "Task", name: "T-1" })).toBe(false);
 	});
 
 	it("refuses a denylisted doctype even when the manifest declares it", () => {
-		const bad = {
-			reads: [],
-			writes: [{ method: "set_value", doctype: "User", fields: ["enabled"] }],
-		};
+		const bad = { reads: [], writes: [{ method: "set_value", doctype: "User", fields: ["enabled"] }] };
 		const payload = { doctype: "User", name: "a@example.invalid", fieldname: { enabled: 0 } };
 		expect(writeAllowed(bad, "frappe.client.set_value", payload)).toBe(false);
 	});
@@ -210,21 +172,13 @@ describe("writeAllowed", () => {
 	it("refuses a write to FAC Marketplace Repo even when declared", () => {
 		const bad = {
 			reads: [],
-			writes: [
-				{ method: "set_value", doctype: "FAC Marketplace Repo", fields: ["auto_update"] },
-			],
+			writes: [{ method: "set_value", doctype: "FAC Marketplace Repo", fields: ["auto_update"] }],
 		};
-		const payload = {
-			doctype: "FAC Marketplace Repo",
-			name: "r1",
-			fieldname: { auto_update: 1 },
-		};
+		const payload = { doctype: "FAC Marketplace Repo", name: "r1", fieldname: { auto_update: 1 } };
 		expect(writeAllowed(bad, "frappe.client.set_value", payload)).toBe(false);
 	});
 
 	it("refuses any method outside the record writes", () => {
-		expect(
-			writeAllowed(manifest, "frappe.core.doctype.user.user.reset_password", { user: "x" }),
-		).toBe(false);
+		expect(writeAllowed(manifest, "frappe.core.doctype.user.user.reset_password", { user: "x" })).toBe(false);
 	});
 });

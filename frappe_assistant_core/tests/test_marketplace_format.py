@@ -10,6 +10,8 @@ import json
 import re
 from pathlib import Path
 
+import frappe
+
 from frappe_assistant_core.marketplace import manifest as manifest_helpers
 from frappe_assistant_core.marketplace.hashing import content_hash
 from frappe_assistant_core.marketplace.repo_format import RepoFormatError, parse_repo
@@ -203,13 +205,34 @@ class TestMarketplaceFormat(BaseAssistantTest):
         self.assertEqual(manifest_helpers.denied_in(manifest_with()), [])
 
     def test_app_doctypes_are_denied_by_prefix(self):
-        for doctype in ("FAC Installed Pack", "Assistant Core Settings"):
+        for doctype in (
+            "FAC Installed Pack",
+            "Assistant Core Settings",
+            "Prompt Category",
+            "Prompt Template Argument",
+        ):
             self.assertTrue(manifest_helpers.is_denied(doctype), doctype)
             self.assertEqual(manifest_helpers.denied_in(manifest_with(reads=[doctype])), [doctype])
             written = manifest_with(writes=[{"method": "set_value", "doctype": doctype, "fields": []}])
             self.assertEqual(manifest_helpers.denied_in(written), [doctype])
         self.assertFalse(manifest_helpers.is_denied("ToDo"))
         self.assertFalse(manifest_helpers.is_denied("FACT Sheet"))
+
+    def test_denylist_ignores_case_and_surrounding_spaces(self):
+        for doctype in ("fac installed pack", " User", "USER ", "assistant core settings", "has role"):
+            self.assertTrue(manifest_helpers.is_denied(doctype), doctype)
+        self.assertEqual(manifest_helpers.denied_in(manifest_with(reads=[" User"])), [" User"])
+
+    def test_every_doctype_this_app_ships_is_denied(self):
+        shipped = set()
+        for module in frappe.get_module_list("frappe_assistant_core"):
+            module_path = Path(frappe.get_app_path("frappe_assistant_core", frappe.scrub(module)))
+            for path in module_path.glob("doctype/*/*.json"):
+                record = json.loads(path.read_text())
+                if isinstance(record, dict) and record.get("doctype") == "DocType":
+                    shipped.add(record["name"])
+        self.assertIn("Prompt Template Argument", shipped)
+        self.assertEqual(sorted(name for name in shipped if not manifest_helpers.is_denied(name)), [])
 
     def test_denied_doctypes_match_global_constraints(self):
         self.assertEqual(set(manifest_helpers.DENIED_DOCTYPES), EXPECTED_DENIED)
@@ -234,7 +257,7 @@ class TestMarketplaceFormat(BaseAssistantTest):
         self.assertEqual(set(re.findall(r'"([^"]+)"', block)), set(manifest_helpers.DENIED_DOCTYPES))
         prefixes = re.search(r"DENIED_PREFIXES = \[(.*?)\]", source, re.S).group(1)
         self.assertEqual(re.findall(r'"([^"]+)"', prefixes), list(manifest_helpers.DENIED_PREFIXES))
-        self.assertEqual(manifest_helpers.DENIED_PREFIXES, ("FAC ", "Assistant "))
+        self.assertEqual(manifest_helpers.DENIED_PREFIXES, ("FAC ", "Assistant ", "Prompt "))
 
     def test_hash_matches_a_pinned_digest(self):
         values = {
