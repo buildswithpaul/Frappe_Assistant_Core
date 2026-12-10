@@ -1,7 +1,7 @@
 /**
  * The rows block for FAC Pages' tracker blocks: an expandable list with a stage strip, search
  * and a group filter. Header and rows share one grid so the columns line up; the grid scrolls
- * sideways inside .mk-rows-scroll. Everything is set as text; Nodes are appended as they are.
+ * sideways inside .mk-rows-scroll, and on a narrow block each row stacks instead. Everything is set as text; Nodes are appended as they are.
  */
 import { __ } from "@/utils/i18n";
 import { drawStrip } from "@/utils/pageStages";
