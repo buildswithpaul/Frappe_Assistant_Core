@@ -148,9 +148,9 @@ def preview_install(pack: str) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-def install_pack(pack: str, page_roles: dict | None = None) -> dict:
+def install_pack(pack: str, expected_commit: str, page_roles: dict | None = None) -> dict:
     _admin_only()
-    return install.install_pack(pack, page_roles or {})
+    return install.install_pack(pack, page_roles or {}, expected_commit)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -166,15 +166,15 @@ def preview_rollback(installed: str) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-def update_pack(installed: str, confirm_widening: bool = False) -> dict:
+def update_pack(installed: str, confirmed_commit: str | None = None) -> dict:
     _admin_only()
-    return install.update_pack(installed, confirm_widening=confirm_widening)
+    return install.update_pack(installed, confirmed_commit=confirmed_commit)
 
 
 @frappe.whitelist(methods=["POST"])
-def rollback_pack(installed: str, confirm_widening: bool = False) -> dict:
+def rollback_pack(installed: str, confirmed_commit: str | None = None) -> dict:
     _admin_only()
-    return install.rollback_pack(installed, confirm_widening=confirm_widening)
+    return install.rollback_pack(installed, confirmed_commit=confirmed_commit)
 
 
 @frappe.whitelist(methods=["POST"])
