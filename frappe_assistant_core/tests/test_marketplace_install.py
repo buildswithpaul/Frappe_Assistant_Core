@@ -95,7 +95,7 @@ class MarketplaceInstallCase(MarketplaceSyncCase):
 
     def install(self, roles=None, files=None) -> str:
         pack = self.synced_pack(files)
-        return install.install_pack(pack, {self.slug: roles or []})["installed"]
+        return install.install_pack(pack, {self.slug: roles or []}, "c1")["installed"]
 
     def block(self, *entries) -> None:
         official = ensure_official_repo()
@@ -170,7 +170,7 @@ class TestMarketplaceInstall(MarketplaceInstallCase):
         files[PROMPT_PATH] = json.dumps(prompt).encode()
         files[PAGE_DIR + "style.css"] = b""
         pack = self.synced_pack(files)
-        self.assert_hash_contract(install.install_pack(pack, {})["installed"])
+        self.assert_hash_contract(install.install_pack(pack, {}, "c1")["installed"])
         self.assertEqual(self.skill().skill_type, "Tool Usage")
         prompt = self.prompt()
         self.assertEqual(prompt.rendering_engine, "Jinja2")
@@ -212,22 +212,22 @@ class TestMarketplaceInstall(MarketplaceInstallCase):
         self.assertIn("Tq3c Missing", page_missing[0])
         self.assertIn("tq3c_app", pack_missing[0])
         with self.assertRaises(frappe.ValidationError):
-            install.install_pack(pack, {})
+            install.install_pack(pack, {}, "c1")
         self.assertFalse(frappe.db.exists(INSTALLED, {"repo": self.repo}))
 
     def test_install_refuses_blocked(self):
         pack = self.synced_pack()
         self.block({"repo_url": self.added_url, "pack_id": "ops-basics", "reason": "Pulled"})
         with self.assertRaises(frappe.ValidationError) as caught:
-            install.install_pack(pack, {})
+            install.install_pack(pack, {}, "c1")
         self.assertIn("Pulled", str(caught.exception))
         self.assertFalse(frappe.db.exists("FAC Page", self.slug))
 
     def test_install_refuses_a_second_install(self):
         pack = self.synced_pack()
-        install.install_pack(pack, {})
+        install.install_pack(pack, {}, "c1")
         with self.assertRaises(frappe.ValidationError):
-            install.install_pack(pack, {})
+            install.install_pack(pack, {}, "c1")
 
     def test_skill_clash_skipped_not_overwritten(self):
         local = frappe.get_doc(
@@ -243,8 +243,8 @@ class TestMarketplaceInstall(MarketplaceInstallCase):
         self.assertTrue(
             next(i for i in install.preview_install(pack)["items"] if i["kind"] == "skills")["clash"]
         )
-        result = install.install_pack(pack, {})
-        self.assertIn(self.skill_id, result["skipped"])
+        result = install.install_pack(pack, {}, "c1")
+        self.assertIn({"key": self.skill_id, "reason": "already exists on this site"}, result["skipped"])
         local.reload()
         self.assertEqual((local.content, local.marketplace_pack), ("Local body", None))
         keys = [row.item_key for row in frappe.get_doc(INSTALLED, result["installed"]).items]
@@ -259,6 +259,16 @@ class TestMarketplaceInstall(MarketplaceInstallCase):
         self.assertEqual((row.item_key, row.item_name), (self.slug, f"{self.slug}-2"))
         self.assertEqual(self.page(f"{self.slug}-2").marketplace_pack, installed)
         self.assertFalse(self.page().marketplace_pack)
+
+    def test_install_refuses_a_stale_expected_commit(self):
+        pack = self.synced_pack()
+        self.assertEqual(install.preview_install(pack)["commit"], "c1")
+        self.resync(self.pack_files(version="1.1.0", reads=["ToDo", "Note"]), commit="c2")
+        with self.assertRaises(frappe.ValidationError) as caught:
+            install.install_pack(pack, {}, "c1")
+        self.assertIn("changed since you opened it", str(caught.exception))
+        self.assertFalse(frappe.db.exists(INSTALLED, {"repo": self.repo}))
+        self.assertTrue(install.install_pack(pack, {}, "c2")["installed"])
 
 
 class TestMarketplaceUpdate(MarketplaceInstallCase):
@@ -366,23 +376,55 @@ class TestMarketplaceUpdate(MarketplaceInstallCase):
             }
         ).insert()
         self.resync(self.pack_files(version="1.1.0", script="console.log('v2');"), commit="c2")
-        self.assertTrue(install.preview_update(installed)["widens"])
-        install.update_pack(installed, confirm_widening=True)
+        preview = install.preview_update(installed)
+        self.assertEqual((preview["widens"], preview["opted_out"]), (False, [self.slug]))
+        result = install.update_pack(installed)
+        self.assertIn({"key": self.slug, "reason": "deleted on this site"}, result["skipped"])
         local = self.page()
         self.assertEqual((local.script, local.marketplace_pack), ("mine", None))
-        replacement = self.page(f"{self.slug}-2")
-        self.assertEqual(
-            (replacement.script, replacement.marketplace_pack), ("console.log('v2');", installed)
-        )
+        self.assertFalse(frappe.db.exists("FAC Page", f"{self.slug}-2"))
+
+    def test_deleted_page_is_an_opt_out_that_auto_update_respects(self):
+        installed = self.installed_with_auto_update()
+        # The admin deletes the installed page in Desk.
+        frappe.delete_doc("FAC Page", self.slug)
+        self.resync(self.pack_files(version="1.1.0", skill_body="New body"), commit="c2")
+        result = install.update_pack(installed, by_scheduler=True)
+        self.assertTrue(result["applied"])
+        self.assertIn({"key": self.slug, "reason": "deleted on this site"}, result["skipped"])
+        self.assertEqual(self.skill().content, "New body")
+        self.assertFalse(frappe.db.exists("FAC Page", self.slug))
+        items = [row.item_key for row in frappe.get_doc(INSTALLED, installed).items]
+        self.assertNotIn(self.slug, items)
+
+    def installed_with_auto_update(self) -> str:
+        installed = self.install()
+        # The admin turns auto-update on for an added repo with set_auto_update.
+        frappe.db.set_value("FAC Marketplace Repo", self.repo, "auto_update", 1)
+        return installed
+
+    def test_update_refuses_a_commit_other_than_the_previewed_one(self):
+        installed = self.install()
+        self.resync(self.pack_files(version="1.1.0", script="console.log('v2');"), commit="c2")
+        self.assertEqual(install.preview_update(installed)["to_commit"], "c2")
+        # A sync lands between the admin's preview and their confirmation.
+        self.resync(self.pack_files(version="1.2.0", reads=["ToDo", "Note"]), commit="c3")
+        with self.assertRaises(frappe.ValidationError) as caught:
+            install.update_pack(installed, confirmed_commit="c2")
+        self.assertIn("changed since you previewed", str(caught.exception))
+        self.assertEqual(frappe.db.get_value(INSTALLED, installed, "installed_commit"), "c1")
+        install.update_pack(installed, confirmed_commit="c3")
+        self.assertEqual(frappe.db.get_value(INSTALLED, installed, "installed_commit"), "c3")
 
     def test_widening_update_needs_confirmation(self):
         installed = self.install()
         self.resync(self.pack_files(version="1.1.0", reads=["ToDo", "Note"]), commit="c2")
         with self.assertRaises(frappe.ValidationError) as caught:
             install.update_pack(installed)
-        self.assertIn("Todo board", str(caught.exception))
+        self.assertIn("would read or change more: Todo board", str(caught.exception))
+        self.assertNotIn("new pages", str(caught.exception))
         self.assertEqual(frappe.db.get_value(INSTALLED, installed, "installed_commit"), "c1")
-        install.update_pack(installed, confirm_widening=True)
+        install.update_pack(installed, confirmed_commit="c2")
         self.assertEqual(frappe.parse_json(self.page().manifest)["reads"], ["ToDo", "Note"])
 
     def test_widening_rollback_needs_confirmation(self):
@@ -397,7 +439,9 @@ class TestMarketplaceUpdate(MarketplaceInstallCase):
         with self.assertRaises(frappe.ValidationError):
             install.rollback_pack(installed)
         self.assertEqual(frappe.db.get_value(INSTALLED, installed, "installed_commit"), "c2")
-        install.rollback_pack(installed, confirm_widening=True)
+        with self.assertRaises(frappe.ValidationError):
+            install.rollback_pack(installed, confirmed_commit="c2")
+        install.rollback_pack(installed, confirmed_commit="c1")
         self.assertEqual(frappe.parse_json(self.page().manifest)["reads"], ["ToDo", "Note"])
 
     def test_another_system_manager_can_update_and_uninstall(self):
@@ -459,7 +503,7 @@ class TestMarketplaceInstallEndpoints(MarketplaceInstallCase):
     def test_endpoints_install_and_uninstall(self):
         pack = self.synced_pack()
         self.assertEqual(api.preview_install(pack)["version"], "1.0.0")
-        installed = api.install_pack(pack, {self.slug: ["System Manager"]})["installed"]
+        installed = api.install_pack(pack, "c1", {self.slug: ["System Manager"]})["installed"]
         self.assertEqual(api.preview_update(installed)["added"], [])
         self.assertIn(self.slug, api.uninstall_pack(installed))
 
@@ -468,7 +512,7 @@ class TestMarketplaceInstallEndpoints(MarketplaceInstallCase):
         pack = self.synced_pack()
         calls = (
             lambda: api.preview_install(pack),
-            lambda: api.install_pack(pack, {}),
+            lambda: api.install_pack(pack, "c1", {}),
             lambda: api.preview_update("x"),
             lambda: api.preview_rollback("x"),
             lambda: api.update_pack("x"),

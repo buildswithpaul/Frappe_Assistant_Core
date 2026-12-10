@@ -234,13 +234,30 @@ def _delete_if_ours(installed: str, doctype: str, name: str) -> str | None:
     return name
 
 
-def _apply_items(installed, metadata: dict, page_roles: dict) -> tuple[list[str], list[str]]:
-    """Bring the pack's records to `metadata`; return (skipped keys, deleted record names)."""
+def _opted_out_pages(installed) -> set[str]:
+    """Pack slugs of pages whose record the admin deleted, which opts the site out of them.
+
+    A local page made later under the same name is not the pack's either.
+    """
+    return {
+        row.item_key
+        for row in installed.items
+        if row.item_doctype == PAGE
+        and frappe.db.get_value(PAGE, row.item_name, "marketplace_pack") != installed.name
+    }
+
+
+def _apply_items(installed, metadata: dict, page_roles: dict) -> tuple[list[dict], list[str]]:
+    """Bring the pack's records to `metadata`; return (skipped items, deleted record names)."""
     current = {(row.item_doctype, row.item_key): row.item_name for row in installed.items}
+    opted_out = _opted_out_pages(installed)
     rows, skipped = [], []
     for item in _items(metadata):
         name = current.pop((item.doctype, item.key), None)
-        # The record may have been deleted and a local one made under the same name: never touch it.
+        if item.doctype == PAGE and item.key in opted_out:
+            skipped.append({"key": item.key, "reason": _("deleted on this site")})
+            continue
+        # A record that is no longer linked to the pack is never touched.
         if name and frappe.db.get_value(item.doctype, name, "marketplace_pack") == installed.name:
             doc = frappe.get_doc(item.doctype, name)
             if doc.content_hash != item.hash:
@@ -249,7 +266,7 @@ def _apply_items(installed, metadata: dict, page_roles: dict) -> tuple[list[str]
         else:
             name = _create(installed.name, item, page_roles.get(item.key) or [])
             if not name:
-                skipped.append(item.key)
+                skipped.append({"key": item.key, "reason": _("already exists on this site")})
                 continue
         rows.append({"item_doctype": item.doctype, "item_name": name, "item_key": item.key})
     deleted = [
@@ -289,21 +306,38 @@ def _stored_manifests(installed) -> dict[str, dict]:
     return manifests
 
 
-def _widened_pages(installed, new: dict) -> list[dict]:
-    """Pages of `new` that may read or change more than the installed version or the stored record.
+def _widening(installed, new: dict) -> tuple[list[dict], list[dict]]:
+    """(pages whose manifest grows, pages new in `new`); pages the site opted out of are left out.
 
-    A page with no record of this pack counts as new, so it widens too.
+    A manifest grows when it grants more than the installed version's or the stored record's.
     """
     recorded = {
         page["slug"]: page.get("manifest") for page in _json(installed.installed_metadata).get("pages") or []
     }
     stored = _stored_manifests(installed)
-    return [
-        page
-        for page in new.get("pages") or []
-        if widens(recorded.get(page["slug"]), page.get("manifest") or {})
-        or widens(stored.get(page["slug"]), page.get("manifest") or {})
-    ]
+    opted_out = _opted_out_pages(installed)
+    widened, added = [], []
+    for page in new.get("pages") or []:
+        slug, manifest = page["slug"], page.get("manifest") or {}
+        if slug in opted_out:
+            continue
+        if slug not in recorded and slug not in stored:
+            added.append(page)
+        elif widens(recorded.get(slug), manifest) or (slug in stored and widens(stored[slug], manifest)):
+            widened.append(page)
+    return widened, added
+
+
+def _widening_message(widened: list[dict], added: list[dict]) -> str:
+    parts = []
+    if widened:
+        parts.append(
+            _("These pages would read or change more: {0}.").format(", ".join(p["title"] for p in widened))
+        )
+    if added:
+        parts.append(_("These new pages would be added: {0}.").format(", ".join(p["title"] for p in added)))
+    parts.append(_("Review the changes and confirm to go ahead."))
+    return " ".join(parts)
 
 
 def _move_to(
@@ -311,19 +345,16 @@ def _move_to(
     target: dict,
     commit: str | None,
     reason: str | None,
-    by_scheduler=False,
-    confirm_widening=False,
+    by_scheduler: bool = False,
+    confirmed_commit: str | None = None,
 ) -> dict:
-    widened = [] if reason else _widened_pages(installed, target)
-    if widened and not confirm_widening:
-        reason = (
-            WIDENS
-            if by_scheduler
-            else _(
-                "This version lets these pages read or change more: {0}. Review the changes and confirm "
-                "to go ahead."
-            ).format(", ".join(page["title"] for page in widened))
-        )
+    """Apply `target` at `commit`. `confirmed_commit` is the commit the admin previewed and accepted."""
+    if not reason and confirmed_commit is not None and confirmed_commit != commit:
+        reason = _("This pack changed since you previewed it. Review it again.")
+    if not reason:
+        widened, added = _widening(installed, target)
+        if (widened or added) and confirmed_commit != commit:
+            reason = WIDENS if by_scheduler else _widening_message(widened, added)
     if reason:
         if by_scheduler:
             return {"applied": False, "reason": reason}
@@ -415,9 +446,14 @@ def preview_install(pack: str) -> dict:
     }
 
 
-def install_pack(pack: str, page_roles: dict[str, list[str]] | None = None) -> dict:
-    """Create the pack's records; return the FAC Installed Pack name and the item keys skipped."""
+def install_pack(pack: str, page_roles: dict[str, list[str]] | None, expected_commit: str) -> dict:
+    """Create the pack's records; return the FAC Installed Pack name and the items skipped.
+
+    `expected_commit` is the commit the admin reviewed in preview_install.
+    """
     row = frappe.get_doc(PACK, pack)
+    if row.commit != expected_commit:
+        frappe.throw(_("This pack changed since you opened it. Review it again."))
     if frappe.db.exists(INSTALLED, {"repo": row.repo, "pack_id": row.pack_id}):
         frappe.throw(_("This pack is already installed. Update it instead."))
     metadata = _json(row.metadata)
@@ -449,7 +485,7 @@ def install_pack(pack: str, page_roles: dict[str, list[str]] | None = None) -> d
 def _preview_move(doc, target: dict, version: str | None, commit: str | None, invalid_reason=None) -> dict:
     before = {(item.doctype, item.key): item.hash for item in _items(_json(doc.installed_metadata))}
     after = {(item.doctype, item.key): item.hash for item in _items(target)}
-    widened = _widened_pages(doc, target)
+    widened, added = _widening(doc, target)
     return {
         "from_version": doc.installed_version,
         "to_version": version,
@@ -460,11 +496,17 @@ def _preview_move(doc, target: dict, version: str | None, commit: str | None, in
         "changed": [
             key for (doctype, key), digest in after.items() if before.get((doctype, key), digest) != digest
         ],
-        "widens": bool(widened),
+        "widens": bool(widened or added),
         "widened_pages": [
-            {"slug": page["slug"], "title": page["title"], "describe": describe(page.get("manifest") or {})}
-            for page in widened
+            {
+                "slug": page["slug"],
+                "title": page["title"],
+                "new": page in added,
+                "describe": describe(page.get("manifest") or {}),
+            }
+            for page in widened + added
         ],
+        "opted_out": sorted(_opted_out_pages(doc)),
         "missing": missing_requirements(target),
         "refusal": _refusal(doc.repo, doc.pack_id, commit, target, invalid_reason),
     }
@@ -489,11 +531,11 @@ def preview_rollback(installed: str) -> dict:
     return _preview_move(doc, target, target.get("version"), doc.previous_commit)
 
 
-def update_pack(installed: str, by_scheduler: bool = False, confirm_widening: bool = False) -> dict:
+def update_pack(installed: str, by_scheduler: bool = False, confirmed_commit: str | None = None) -> dict:
     """Move the pack's records to the catalogue version, keeping names, roles and sharing.
 
-    A version that lets a page read or change more needs `confirm_widening`; the scheduler never
-    gives it.
+    A version that lets a page read or change more, or adds a page, runs only when
+    `confirmed_commit` is the catalogue commit the admin previewed; the scheduler never confirms.
     """
     doc = frappe.get_doc(INSTALLED, installed)
     row = _catalogue_row(doc)
@@ -503,15 +545,15 @@ def update_pack(installed: str, by_scheduler: bool = False, confirm_widening: bo
         if row.commit == doc.installed_commit
         else _refusal(doc.repo, doc.pack_id, row.commit, target, row.invalid_reason)
     )
-    return _move_to(doc, target, row.commit, reason, by_scheduler, confirm_widening and not by_scheduler)
+    return _move_to(doc, target, row.commit, reason, by_scheduler, None if by_scheduler else confirmed_commit)
 
 
-def rollback_pack(installed: str, confirm_widening: bool = False) -> dict:
+def rollback_pack(installed: str, confirmed_commit: str | None = None) -> dict:
     """Move the pack's records back to the version installed before the last update."""
     doc = frappe.get_doc(INSTALLED, installed)
     target = _previous(doc)
     reason = _refusal(doc.repo, doc.pack_id, doc.previous_commit, target)
-    return _move_to(doc, target, doc.previous_commit, reason, confirm_widening=confirm_widening)
+    return _move_to(doc, target, doc.previous_commit, reason, confirmed_commit=confirmed_commit)
 
 
 def uninstall_pack(installed: str) -> list[str]:
