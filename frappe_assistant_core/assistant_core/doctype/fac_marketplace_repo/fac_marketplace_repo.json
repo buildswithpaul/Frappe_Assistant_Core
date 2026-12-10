@@ -14,7 +14,8 @@
   "last_synced_on",
   "last_commit",
   "followed_ref",
-  "sync_error"
+  "sync_error",
+  "blocklist"
  ],
  "fields": [
   {
@@ -86,6 +87,14 @@
    "fieldname": "sync_error",
    "fieldtype": "Small Text",
    "label": "Sync Error",
+   "read_only": 1
+  },
+  {
+   "description": "Block list entries read from the official repo at its last sync.",
+   "fieldname": "blocklist",
+   "fieldtype": "JSON",
+   "hidden": 1,
+   "label": "Block List",
    "read_only": 1
   }
  ],

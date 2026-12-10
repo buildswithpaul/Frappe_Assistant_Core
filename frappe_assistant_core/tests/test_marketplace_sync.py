@@ -9,8 +9,9 @@ from unittest.mock import patch
 
 import frappe
 
-from frappe_assistant_core.marketplace import api, fetch
-from frappe_assistant_core.marketplace.fetch import FetchError, ResolvedRef, normalize_url
+from frappe_assistant_core.marketplace import api, fetch, sync
+from frappe_assistant_core.marketplace.fetch import FetchError, ResolvedRef, canonical_url
+from frappe_assistant_core.marketplace.hashing import content_hash
 from frappe_assistant_core.marketplace.seed import ensure_official_repo
 from frappe_assistant_core.marketplace.sync import sync_all, sync_repo
 from frappe_assistant_core.tests.base_test import BaseAssistantTest
@@ -192,13 +193,22 @@ class TestMarketplaceSync(MarketplaceSyncCase):
         sync_repo(added)
         self.assertEqual(frappe.db.get_value("FAC Marketplace Pack", {"repo": added}, "blocked"), 0)
 
-    def test_blocked_installed_pack_is_not_overwritten_by_sync(self):
+    def test_sync_all_continues_after_an_unexpected_error(self):
+        official = ensure_official_repo()
+        added = self.make_repo()
         self.serve(repo_files())
-        repo = self.make_repo()
-        installed = self.install_directly(repo, status="Blocked")
-        self.serve(repo_files(version="2.0.0"), commit="c9")
-        sync_repo(repo)
-        self.assertEqual(self.installed_status(installed), "Blocked")
+        real = sync.sync_repo
+
+        def explode_for_official(repo):
+            if repo == official:
+                raise ValueError("title too long")
+            return real(repo)
+
+        with patch("frappe_assistant_core.marketplace.sync.sync_repo", autospec=True) as synced:
+            synced.side_effect = explode_for_official
+            sync_all()
+        self.assertEqual(frappe.db.get_value("FAC Marketplace Repo", official, "sync_status"), "Error")
+        self.assertEqual(frappe.db.get_value("FAC Marketplace Repo", added, "sync_status"), "Synced")
 
     def test_sync_all_syncs_official_first(self):
         official = ensure_official_repo()
@@ -210,9 +220,131 @@ class TestMarketplaceSync(MarketplaceSyncCase):
         self.assertLess(names.index(official), names.index(added))
 
 
+class TestMarketplaceBlocklist(MarketplaceSyncCase):
+    def block(self, *entries) -> str:
+        """Serve an official repo whose block list is `entries`, sync it, return its name."""
+        official = ensure_official_repo()
+        self.serve(repo_files(blocklist=list(entries)), commit="o1")
+        sync_repo(official)
+        return official
+
+    def entry(self, **extra) -> dict:
+        return {"repo_url": self.added_url, "pack_id": "ops-basics", "reason": "Pulled", **extra}
+
+    def blocked(self, repo: str) -> int:
+        return frappe.db.get_value("FAC Marketplace Pack", {"repo": repo, "pack_id": "ops-basics"}, "blocked")
+
+    def test_invalid_manifest_pack_is_listed_and_blocklist_still_applies(self):
+        added = self.make_repo()
+        self.serve(repo_files())
+        sync_repo(added)
+        files = repo_files(blocklist=[self.entry()])
+        page = json.loads(files[PAGE_PATH])
+        page["manifest"]["writes"] = "ToDo"
+        files[PAGE_PATH] = json.dumps(page).encode()
+        files["packs/other/pack.json"] = json.dumps(
+            {"id": "other", "title": "Other", "version": "1"}
+        ).encode()
+        root = json.loads(files["fac-marketplace.json"])
+        root["packs"].append("other")
+        files["fac-marketplace.json"] = json.dumps(root).encode()
+        official = ensure_official_repo()
+        self.serve(files, commit="o1")
+        result = sync_repo(official)
+        self.assertEqual(result["status"], "Synced")
+        invalid = frappe.db.get_value(
+            "FAC Marketplace Pack", {"repo": official, "pack_id": "ops-basics"}, "invalid_reason"
+        )
+        self.assertIn("page.json", invalid)
+        self.assertEqual(
+            frappe.db.get_value(
+                "FAC Marketplace Pack", {"repo": official, "pack_id": "other"}, "invalid_reason"
+            ),
+            None,
+        )
+        self.assertEqual(self.blocked(added), 1)
+
+    def test_repo_added_after_official_sync_is_blocked_at_once(self):
+        self.block(self.entry())
+        added = self.make_repo()
+        self.serve(repo_files())
+        sync_repo(added)
+        self.assertEqual(self.blocked(added), 1)
+
+    def test_removing_an_entry_unblocks_catalogue_and_installed(self):
+        added = self.make_repo()
+        self.serve(repo_files())
+        sync_repo(added)
+        installed = self.install_directly(added)
+        self.block(self.entry())
+        self.assertEqual((self.blocked(added), self.installed_status(installed)), (1, "Blocked"))
+        self.block()
+        self.assertEqual((self.blocked(added), self.installed_status(installed)), (0, "Installed"))
+
+    def test_commit_pinned_entry_stops_blocking_when_catalogue_moves_on(self):
+        added = self.make_repo()
+        self.serve(repo_files())
+        sync_repo(added)
+        self.block(self.entry(commit="c1"))
+        self.assertEqual(self.blocked(added), 1)
+        self.serve(repo_files(version="1.1.0"), commit="c2")
+        sync_repo(added)
+        self.assertEqual(self.blocked(added), 0)
+
+    def test_hash_only_entry_blocks_a_catalogue_pack_nobody_installed(self):
+        files = repo_files()
+        page = json.loads(files[PAGE_PATH])
+        # Computed from the fixture's own files, as an author of the block list would.
+        page_dir = "packs/ops-basics/pages/todo-board/"
+        digest = content_hash(
+            "FAC Page",
+            {
+                "html": files[page_dir + "index.html"].decode(),
+                "script": files[page_dir + "script.js"].decode(),
+                "style": files[page_dir + "style.css"].decode(),
+                "manifest": page["manifest"],
+            },
+        )
+        added = self.make_repo()
+        self.serve(files)
+        sync_repo(added)
+        self.block(self.entry(content_hash=digest))
+        self.assertEqual(self.blocked(added), 1)
+        self.block(self.entry(content_hash="0" * 64))
+        self.assertEqual(self.blocked(added), 0)
+
+    def test_sync_does_not_overwrite_blocked_installed_pack(self):
+        added = self.make_repo()
+        self.serve(repo_files())
+        sync_repo(added)
+        installed = self.install_directly(added)
+        self.block(self.entry())
+        self.serve(repo_files(version="2.0.0"), commit="c9")
+        sync_repo(added)
+        self.assertEqual(self.installed_status(installed), "Blocked")
+
+    def test_entry_url_spelling_cannot_evade_matching(self):
+        added = self.make_repo()
+        self.serve(repo_files())
+        sync_repo(added)
+        path = self.added_url.removeprefix("https://github.com/")
+        self.block(self.entry(repo_url=f"https://github.com//{path.upper()}.git/"))
+        self.assertEqual(self.blocked(added), 1)
+
+    def test_entry_with_unsupported_url_is_skipped_with_a_notice(self):
+        official = ensure_official_repo()
+        self.serve(repo_files(blocklist=[self.entry(repo_url="https://example.invalid/a/b")]), commit="o1")
+        result = sync_repo(official)
+        self.assertEqual(result["status"], "Synced")
+        self.assertTrue(any("example.invalid" in notice for notice in result["notices"]))
+
+
 class TestMarketplaceRepoEndpoints(MarketplaceSyncCase):
-    def test_normalize_url(self):
-        self.assertEqual(normalize_url("HTTPS://GitHub.com/Owner/Name.git/"), "https://github.com/owner/name")
+    def test_canonical_url_follows_parse_url(self):
+        for spelling in ("HTTPS://GitHub.com/Owner/Name.git/", "https://github.com//Owner//Name"):
+            self.assertEqual(canonical_url(spelling), "https://github.com/owner/name")
+        with self.assertRaises(FetchError):
+            canonical_url("https://github.com:8443/owner/name")
 
     def test_add_repo_normalises_syncs_and_refuses_duplicates(self):
         self.serve(repo_files())
