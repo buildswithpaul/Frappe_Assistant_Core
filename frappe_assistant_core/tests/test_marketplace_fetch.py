@@ -4,6 +4,7 @@
 
 import gzip
 import io
+import os
 import tarfile
 from unittest.mock import MagicMock, patch
 
@@ -76,7 +77,7 @@ class TestMarketplaceFetch(BaseAssistantTest):
         link = tarfile.TarInfo(f"{TOP}/packs/link")
         link.type = tarfile.SYMTYPE
         link.linkname = "/etc/passwd"
-        with self.assertRaises(FetchError):
+        with self.assertRaisesRegex(FetchError, "link or special file"):
             # the link is not wanted, yet it still rejects the whole archive
             self.fetch_from(build_tar({f"{TOP}/a.json": b"x"}, [link]), lambda p: p == "a.json")
 
@@ -84,26 +85,38 @@ class TestMarketplaceFetch(BaseAssistantTest):
         link = tarfile.TarInfo(f"{TOP}/hard")
         link.type = tarfile.LNKTYPE
         link.linkname = f"{TOP}/a.json"
-        with self.assertRaises(FetchError):
+        with self.assertRaisesRegex(FetchError, "link or special file"):
             self.fetch_from(build_tar({f"{TOP}/a.json": b"x"}, [link]))
 
     def test_rejects_dotdot_member(self):
-        with self.assertRaises(FetchError):
+        with self.assertRaisesRegex(FetchError, "unsafe path"):
             self.fetch_from(build_tar({f"{TOP}/../evil.json": b"x"}), lambda p: False)
 
     def test_rejects_absolute_member(self):
-        with self.assertRaises(FetchError):
+        with self.assertRaisesRegex(FetchError, "unsafe path"):
             self.fetch_from(build_tar({"/etc/evil.json": b"x"}), lambda p: False)
 
     def test_rejects_archive_over_20mb(self):
-        with patch.object(fetch, "_get", autospec=True) as get:
-            get.return_value = stream_response(b"\0" * (21 * 1024 * 1024), chunk=1024 * 1024)
-            with self.assertRaises(FetchError):
-                fetch.fetch_files(GITHUB, "abc123", lambda p: True)
+        # a valid, incompressible tar.gz just past the cap: 22 random 1 MB members
+        members = {f"{TOP}/f{i}.bin": os.urandom(1024 * 1024) for i in range(22)}
+        payload = build_tar(members)
+        self.assertGreater(len(payload), 20 * 1024 * 1024)
+        with self.assertRaisesRegex(FetchError, "larger than 20 MB"):
+            self.fetch_from(payload, lambda p: False)
+
+    def test_rejects_huge_pax_header(self):
+        # a PAX header is read whole by tarfile and is not a member, so only the decompressed
+        # cap stops it; the zeros keep the gzip tiny
+        info = tarfile.TarInfo(f"{TOP}/a.json")
+        info.pax_headers = {"comment": "x" * 70_000_000}
+        payload = build_tar({}, [info])
+        self.assertLess(len(payload), 20 * 1024 * 1024)
+        with self.assertRaisesRegex(FetchError, "once unpacked"):
+            self.fetch_from(payload, lambda p: False)
 
     def test_rejects_too_many_files(self):
         members = {f"{TOP}/f{i}.txt": b"" for i in range(2001)}
-        with self.assertRaises(FetchError):
+        with self.assertRaisesRegex(FetchError, "more than 2000 files"):
             self.fetch_from(build_tar(members), lambda p: False)
 
     def test_accepts_exactly_2000_files(self):
@@ -113,11 +126,11 @@ class TestMarketplaceFetch(BaseAssistantTest):
 
     def test_rejects_file_over_1mb(self):
         payload = build_tar({f"{TOP}/big.bin": b"\0" * (1024 * 1024 + 1)})
-        with self.assertRaises(FetchError):
+        with self.assertRaisesRegex(FetchError, "big.bin is larger than 1 MB"):
             self.fetch_from(payload)
 
     def test_rejects_corrupt_archive(self):
-        with self.assertRaises(FetchError):
+        with self.assertRaisesRegex(FetchError, "could not be read"):
             self.fetch_from(gzip.compress(b"not a tar file at all" * 100))
 
     def test_strips_nothing_but_the_top_folder(self):
@@ -135,6 +148,17 @@ class TestMarketplaceFetch(BaseAssistantTest):
             resolved = fetch.resolve_ref(GITHUB, None)
         self.assertEqual((resolved.commit, resolved.ref_name), ("sha110", "v1.10.0"))
         self.assertEqual(get.call_args.args[0], "https://api.github.com/repos/acme/packs/tags?per_page=100")
+
+    def test_resolve_skips_prerelease_tags(self):
+        tags = [
+            {"name": "v1.0.0", "commit": {"sha": "rel"}},
+            {"name": "v1.1.0rc1", "commit": {"sha": "rc"}},
+            {"name": "v1.2.0.dev1", "commit": {"sha": "dev"}},
+        ]
+        with patch.object(fetch, "_get", autospec=True) as get:
+            get.return_value = json_response(tags)
+            resolved = fetch.resolve_ref(GITHUB, None)
+        self.assertEqual(resolved.ref_name, "v1.0.0")
 
     def test_resolve_gitlab_tags_use_commit_id(self):
         tags = [{"name": "1.0.0", "commit": {"id": "gl1"}}]
