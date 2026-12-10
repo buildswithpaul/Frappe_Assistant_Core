@@ -1,0 +1,133 @@
+# Frappe Assistant Core - AI Assistant integration for Frappe Framework
+# Copyright (C) 2025 Paul Clinton
+# AGPL-3.0 License
+
+"""System Manager endpoints for managing marketplace repos and browsing their catalogue."""
+
+import frappe
+from frappe import _
+
+from frappe_assistant_core.marketplace.fetch import FetchError, normalize_url, parse_url
+from frappe_assistant_core.marketplace.sync import INSTALLED, PACK, REPO, sync_repo
+
+KINDS = ("skills", "prompts", "pages")
+REPO_FIELDS = [
+    "name",
+    "url",
+    "title",
+    "is_official",
+    "auto_update",
+    "ref",
+    "sync_status",
+    "last_synced_on",
+    "last_commit",
+    "followed_ref",
+    "sync_error",
+]
+PACK_FIELDS = [
+    "name",
+    "repo",
+    "pack_id",
+    "folder",
+    "title",
+    "description",
+    "version",
+    "author",
+    "homepage",
+    "icon",
+    "commit",
+    "min_fac_version",
+    "requires",
+    "item_counts",
+    "blocked",
+    "block_reason",
+    "invalid_reason",
+]
+
+
+def _admin_only() -> None:
+    frappe.only_for("System Manager")
+
+
+@frappe.whitelist(methods=["GET"])
+def list_repos() -> list[dict]:
+    _admin_only()
+    repos = frappe.get_all(REPO, fields=REPO_FIELDS, order_by="is_official desc, creation asc")
+    for repo in repos:
+        repo["pack_count"] = frappe.db.count(PACK, {"repo": repo.name})
+    return repos
+
+
+@frappe.whitelist(methods=["POST"])
+def add_repo(url: str, ref: str | None = None) -> dict:
+    _admin_only()
+    try:
+        addr = parse_url(url)
+    except FetchError as exc:
+        frappe.throw(str(exc))
+    normalised = normalize_url(url)
+    if any(normalize_url(existing) == normalised for existing in frappe.get_all(REPO, pluck="url")):
+        frappe.throw(_("This repository is already added."))
+    repo = frappe.get_doc(
+        {
+            "doctype": REPO,
+            "url": normalised,
+            "title": f"{addr.owner}/{addr.name}",
+            "ref": (ref or "").strip() or None,
+            "auto_update": 0,
+        }
+    ).insert(ignore_permissions=True)
+    return {"repo": repo.name, **sync_repo(repo.name)}
+
+
+@frappe.whitelist(methods=["POST"])
+def remove_repo(repo: str) -> None:
+    _admin_only()
+    if frappe.db.get_value(REPO, repo, "is_official"):
+        frappe.throw(_("The official repository cannot be removed."))
+    installed = frappe.get_all(INSTALLED, filters={"repo": repo}, pluck="title")
+    if installed:
+        frappe.throw(
+            _("Uninstall these packs first: {0}.").format(", ".join(name or "?" for name in installed))
+        )
+    for name in frappe.get_all(PACK, filters={"repo": repo}, pluck="name"):
+        frappe.delete_doc(PACK, name, ignore_permissions=True, force=True)
+    frappe.delete_doc(REPO, repo, ignore_permissions=True)
+
+
+@frappe.whitelist(methods=["POST"])
+def set_auto_update(repo: str, enabled: bool) -> None:
+    _admin_only()
+    frappe.db.set_value(REPO, repo, "auto_update", int(enabled))
+
+
+@frappe.whitelist(methods=["POST"])
+def sync_now(repo: str) -> dict:
+    _admin_only()
+    return sync_repo(repo)
+
+
+@frappe.whitelist(methods=["GET"])
+def list_packs(repo: str | None = None, kind: str | None = None) -> list[dict]:
+    _admin_only()
+    if kind and kind not in KINDS:
+        frappe.throw(_("kind must be one of {0}.").format(", ".join(KINDS)))
+    packs = frappe.get_all(
+        PACK, filters={"repo": repo} if repo else {}, fields=PACK_FIELDS, order_by="title asc"
+    )
+    result = []
+    for pack in packs:
+        pack["requires"] = frappe.parse_json(pack.requires) if pack.requires else {}
+        pack["item_counts"] = frappe.parse_json(pack.item_counts) if pack.item_counts else {}
+        if kind and not pack["item_counts"].get(kind):
+            continue
+        installed = frappe.db.get_value(
+            INSTALLED,
+            {"repo": pack.repo, "pack_id": pack.pack_id},
+            ["status", "installed_version"],
+            as_dict=True,
+        )
+        pack["installed_status"] = installed.status if installed else None
+        pack["installed_version"] = installed.installed_version if installed else None
+        result.append(pack)
+    return result
