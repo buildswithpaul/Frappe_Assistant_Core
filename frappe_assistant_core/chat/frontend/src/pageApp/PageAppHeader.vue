@@ -3,7 +3,7 @@
 		<div class="page-app-header-row">
 			<h1 class="page-app-title" :title="title">{{ title }}</h1>
 			<div class="page-app-actions">
-				<PageAppInstall />
+				<PageAppInstall part="button" />
 				<button
 					v-if="canAsk"
 					type="button"
@@ -43,6 +43,7 @@
 				</button>
 			</div>
 		</div>
+		<PageAppInstall part="steps" />
 		<slot />
 	</header>
 </template>

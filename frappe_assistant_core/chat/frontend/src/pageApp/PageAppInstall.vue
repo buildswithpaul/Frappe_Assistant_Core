@@ -1,6 +1,6 @@
 <template>
 	<button
-		v-if="canInstall && !needsInstructions"
+		v-if="part === 'button' && canInstall && !needsInstructions"
 		type="button"
 		class="page-app-install"
 		data-test="page-app-install"
@@ -9,7 +9,7 @@
 		{{ __("Install") }}
 	</button>
 	<!-- iPhone and iPad have no install prompt: the page is added from Safari's Share menu. -->
-	<p v-else-if="canInstall" class="page-app-install-steps" role="note">
+	<p v-else-if="part === 'steps' && canInstall && needsInstructions" class="page-app-install-steps" role="note">
 		{{ __("To install, tap Share, then Add to Home Screen.") }}
 	</p>
 </template>
@@ -17,6 +17,10 @@
 <script setup>
 import { usePwaInstall } from "@/composables/usePwaInstall";
 import { __ } from "@/utils/i18n";
+
+// The header shows the button beside the title and the steps on a line of their own, where a
+// phone has the width for them.
+defineProps({ part: { type: String, required: true, validator: (v) => ["button", "steps"].includes(v) } });
 
 const { canInstall, needsInstructions, promptInstall } = usePwaInstall();
 </script>
