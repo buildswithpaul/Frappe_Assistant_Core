@@ -239,6 +239,15 @@ def _first_match(entries: list[BlockEntry], commit: str | None, hashes: set[str]
     return None
 
 
+def matching_block_entry(repo: str, pack_id: str, commit: str | None, metadata: dict) -> BlockEntry | None:
+    """The stored block list entry that would block installing `metadata` at `commit`, if any."""
+    try:
+        url = canonical_url(frappe.db.get_value(REPO, repo, "url"))
+    except FetchError:
+        return None
+    return _first_match(_stored_blocklist().get((url, pack_id), []), commit, _catalogue_hashes(metadata))
+
+
 def apply_stored_blocklist(repo: str | None = None) -> None:
     """Recompute blocked state of `repo`'s catalogue rows and installed packs (all repos if None).
 
@@ -261,10 +270,9 @@ def _recompute_catalogue(repo: str, url: str, index: dict) -> None:
         filters={"repo": repo},
         fields=["name", "pack_id", "commit", "metadata", "blocked", "block_reason"],
     ):
+        # Only this row's own content counts: an entry aimed at an installed older version must
+        # not block the update that replaces it.
         hashes = _catalogue_hashes(frappe.parse_json(pack.metadata) if pack.metadata else {})
-        installed = frappe.db.get_value(INSTALLED, {"repo": repo, "pack_id": pack.pack_id}, "name")
-        if installed:
-            hashes |= _item_hashes(installed)
         entry = _first_match(index.get((url, pack.pack_id), []), pack.commit, hashes)
         blocked = 1 if entry else 0
         reason = (entry.reason or _("Blocked by the marketplace.")) if entry else None
@@ -319,3 +327,8 @@ def sync_all() -> None:
             _record_error(repo, _("Sync failed unexpectedly. See the Error Log."))
         # A scheduler job has no request to commit for it, and each repo's work is kept on its own.
         frappe.db.commit()  # nosemgrep: frappe-manual-commit
+
+    # Imported here: install builds on this module.
+    from frappe_assistant_core.marketplace import install
+
+    install.auto_update_all()

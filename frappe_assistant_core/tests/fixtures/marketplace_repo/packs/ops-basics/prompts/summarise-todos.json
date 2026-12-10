@@ -4,6 +4,6 @@
   "template_content": "Summarise the open todos for {{ user }}.",
   "rendering_engine": "Jinja2",
   "arguments": [
-    {"argument_name": "user", "argument_type": "string", "required": 1, "description": "Whose todos", "default_value": ""}
+    {"argument_name": "user", "argument_type": "string", "is_required": 1, "description": "Whose todos", "default_value": ""}
   ]
 }

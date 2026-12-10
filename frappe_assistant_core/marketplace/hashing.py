@@ -7,6 +7,8 @@
 import hashlib
 import json
 
+from frappe.utils import cint
+
 CONTENT_FIELDS: dict[str, list[str]] = {
     "FAC Page": ["html", "script", "style", "manifest"],
     "FAC Skill": [
@@ -21,13 +23,16 @@ CONTENT_FIELDS: dict[str, list[str]] = {
     "Prompt Template": ["title", "description", "template_content", "rendering_engine", "arguments"],
 }
 
-ARGUMENT_KEYS = ("argument_name", "argument_type", "required", "description", "default_value")
+ARGUMENT_KEYS = ("argument_name", "argument_type", "is_required", "description", "default_value")
 
 
-def _normalise_arguments(arguments: list | None) -> list[dict] | None:
-    if arguments is None:
-        return None
-    return [{key: row.get(key) for key in ARGUMENT_KEYS} for row in arguments]
+def _normalise_arguments(arguments: list | None) -> list[dict]:
+    # A saved record reads back an empty table, never None.
+    rows = [{key: row.get(key) for key in ARGUMENT_KEYS} for row in arguments or []]
+    for row in rows:
+        # A Check column stores 0 for a missing or false value and 1 for true.
+        row["is_required"] = cint(row["is_required"])
+    return rows
 
 
 JSON_FIELDS = ("manifest",)

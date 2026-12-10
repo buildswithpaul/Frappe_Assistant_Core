@@ -167,8 +167,8 @@ class TestMarketplaceFormat(BaseAssistantTest):
         )
 
     def test_prompt_arguments_hash_keeps_order_and_only_known_keys(self):
-        first = {"argument_name": "a", "argument_type": "string", "required": 1}
-        second = {"argument_name": "b", "argument_type": "string", "required": 0}
+        first = {"argument_name": "a", "argument_type": "string", "is_required": 1}
+        second = {"argument_name": "b", "argument_type": "string", "is_required": 0}
         base = {"title": "T", "template_content": "x"}
 
         forward = content_hash("Prompt Template", {**base, "arguments": [first, second]})
@@ -228,12 +228,12 @@ class TestMarketplaceFormat(BaseAssistantTest):
         values = {
             "title": "Café",
             "template_content": "x",
-            "arguments": [{"argument_name": "a", "required": 1, "name": "ignored"}],
+            "arguments": [{"argument_name": "a", "is_required": 1, "name": "ignored"}],
         }
         # Independent serialisation of the documented format, written out by hand.
         literal = (
             '{"arguments":[{"argument_name":"a","argument_type":null,"default_value":null,'
-            '"description":null,"required":1}],"description":null,"rendering_engine":null,'
+            '"description":null,"is_required":1}],"description":null,"rendering_engine":null,'
             '"template_content":"x","title":"Café"}'
         )
 
