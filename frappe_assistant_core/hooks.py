@@ -160,6 +160,8 @@ scheduler_events = {
             "frappe_assistant_core.marketplace.sync.sync_all",
         ],
         "*/30 * * * *": ["frappe_assistant_core.utils.cache.warm_cache"],
+        # a tenant whose AR packs could not be moved to the marketplace yet: try again
+        "0 * * * *": ["frappe_assistant_core.marketplace.migration.run_pending"],
         # a migration plan whose worker died is Running for ever: end it (#34431)
         "*/10 * * * *": ["frappe_assistant_core.utils.import_plan.sweep_dead_plans"],
     },
