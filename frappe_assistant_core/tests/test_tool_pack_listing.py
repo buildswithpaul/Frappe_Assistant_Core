@@ -85,6 +85,20 @@ class TestToolPackListing(BaseAssistantTest):
             self._list("start_import", ar_session="no-such-chat")["_meta"]["fac/wanted_packs"], []
         )
 
+    def test_wanted_browser_when_a_page_is_open_beside_the_chat(self):
+        session_id = f"pack-listing-{frappe.generate_hash(length=8)}"
+        # The chat stores a FAC Page beside the chat in this shape (page_context.storable_context).
+        page = {"type": "Page", "url": "/app/fac-pages/p1", "doctype": "FAC Page", "name": "p1"}
+        FACChatMessage.create_message(
+            session_id=session_id, role="user", content="how many late?", context=page
+        )
+        listed = self._list("browser_take_screenshot", ar_session=session_id)
+        self.assertIn("browser", listed["_meta"]["fac/wanted_packs"])
+
+        FACChatMessage.create_message(session_id=session_id, role="user", content="and now?")
+        listed = self._list("browser_take_screenshot", ar_session=session_id)
+        self.assertNotIn("browser", listed["_meta"]["fac/wanted_packs"])
+
     def test_catalogue_omits_pack_with_no_listed_tools(self):
         result = self._list("list_documents", ar_session="s1")
         self.assertEqual(result["_meta"]["fac/packs"], [])
