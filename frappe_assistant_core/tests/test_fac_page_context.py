@@ -47,6 +47,11 @@ class TestFacPageSection(PageAppTestCase):
         self.assertIn(f'- "Production" ({self.page_a}): Output per line today. Reads: Note.', section)
         self.assertNotIn(f"({self.page_b}):", section)
 
+    def test_the_section_tells_faco_to_look_at_the_page_before_answering(self):
+        section = fac_page_section(self.page_a, self.viewer)
+        self.assertIn("browser_take_screenshot", section)
+        self.assertIn("page_text", section)
+
     def test_a_page_the_user_cannot_open_gives_nothing(self):
         _group([self.page_a, self.page_b])
         outsider = self.desk_user("clerk", roles=(OTHER_ROLE,))
@@ -64,10 +69,14 @@ class TestFacPageSection(PageAppTestCase):
         self.assertLess(section.index("Alpha line"), section.index("Beta line"))
 
     def test_a_page_in_no_group_names_only_itself(self):
-        self.assertEqual(
-            fac_page_section(self.page_a, self.viewer),
-            f'The user has the FAC Page "Production" ({self.page_a}) open beside the chat.',
+        section = fac_page_section(self.page_a, self.viewer)
+        self.assertTrue(
+            section.startswith(
+                f'The user has the FAC Page "Production" ({self.page_a}) open beside the chat.'
+            )
         )
+        self.assertNotIn("tab of", section)
+        self.assertNotIn("other page", section)
 
     def test_more_than_twelve_siblings_are_capped(self):
         others = [_shared_page(roles=(ROLE,), title=f"Line {n}") for n in range(14)]

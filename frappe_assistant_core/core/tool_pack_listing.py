@@ -47,13 +47,33 @@ def catalogue(packs: Iterable[ToolPack], listed_tools: Iterable[str]) -> list[di
     return entries
 
 
+BROWSER_PACK = "browser"
+
+
 def wanted_packs(session_id: str, user: str, packs: Iterable[ToolPack]) -> list[str]:
-    """Ids of packs whose ``file_types`` match a file attached in this conversation."""
+    """Ids of packs this conversation already calls for: those whose ``file_types`` match an
+    attached file, and the browser pack while the latest message asks from a FAC Page."""
     from frappe_assistant_core.chat.api.chat.conversation_files import _conversation_files
 
+    packs = list(packs)
     files = _conversation_files(session_id, user)
     extensions = {PurePath(f.get("file_name") or "").suffix.lstrip(".").lower() for f in files}
     extensions.discard("")
-    if not extensions:
-        return []
-    return [pack.id for pack in packs if extensions.intersection(pack.file_types)]
+    wanted = [pack.id for pack in packs if extensions.intersection(pack.file_types)]
+    if _asked_from_a_page(session_id, user) and any(pack.id == BROWSER_PACK for pack in packs):
+        wanted.append(BROWSER_PACK)
+    return list(dict.fromkeys(wanted))
+
+
+def _asked_from_a_page(session_id: str, user: str) -> bool:
+    """Whether ``user``'s latest message in the session was sent with a FAC Page open beside the chat."""
+    import frappe
+
+    latest = frappe.get_all(
+        "FAC Chat Message",
+        filters={"session_id": session_id, "role": "user", "user": user},
+        fields=["context_doctype", "context_name"],
+        order_by="idx desc",
+        limit=1,
+    )
+    return bool(latest and latest[0].context_doctype == "FAC Page" and latest[0].context_name)
