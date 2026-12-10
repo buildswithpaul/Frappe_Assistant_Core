@@ -237,6 +237,36 @@ class TestMarketplaceInstall(MarketplaceInstallCase):
         installed = self.install(files=self.pack_files(reads=["ToDo", "Address", "Addresses And Contacts"]))
         self.assertTrue(installed)
 
+    def custom_report(self, reference_report: str, columns: str = "[]") -> str:
+        # A user's "Save As" on a report in Desk saves a Custom Report through this endpoint.
+        from frappe.desk.query_report import save_report
+
+        name = f"tq3c-custom-{frappe.generate_hash(length=6).lower()}"
+        return save_report(reference_report, name, columns, "{}")
+
+    def test_install_refuses_a_custom_report_over_a_code_report_whose_doctype_is_not_declared(self):
+        report = self.custom_report("Addresses And Contacts")
+        self.assert_install_refused(["ToDo", report], "must also declare Address")
+
+    def test_install_allows_a_custom_report_over_a_code_report_whose_doctype_is_declared(self):
+        report = self.custom_report("Addresses And Contacts")
+        self.assertTrue(self.install(files=self.pack_files(reads=["ToDo", "Address", report])))
+
+    def test_install_refuses_a_custom_report_over_a_report_on_a_denied_doctype(self):
+        report = self.custom_report("Permitted Documents For User")
+        self.assert_install_refused(["ToDo", report], "reads User, which no page may read")
+
+    def test_install_refuses_a_custom_report_whose_columns_read_an_undeclared_doctype(self):
+        columns = '[{"fieldname": "full_name", "doctype": "User", "link_field": "owner"}]'
+        report = self.custom_report("Addresses And Contacts", columns)
+        self.assert_install_refused(["ToDo", "Address", report], "adds columns from User")
+
+    def test_install_refuses_a_custom_report_whose_reference_is_gone(self):
+        report = self.custom_report("Addresses And Contacts")
+        # No route in Desk clears it: a direct database write or a deleted custom base report does.
+        frappe.db.set_value("Report", report, "reference_report", "Tq3c No Such Report")
+        self.assert_install_refused(["ToDo", "Address", report], "missing or loops back")
+
     def test_install_refuses_a_name_that_is_not_the_records_own(self):
         self.assert_install_refused(["todo"], "todo must be written as ToDo.")
 
