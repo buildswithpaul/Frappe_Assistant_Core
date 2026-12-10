@@ -237,18 +237,22 @@ def _delete_if_ours(installed: str, doctype: str, name: str) -> str | None:
     return name
 
 
-def _opted_out_pages(installed) -> set[str]:
-    """Pack slugs of pages whose record the admin deleted, which opts the site out of them.
+def _opted_out(installed) -> set[tuple[str, str]]:
+    """(doctype, pack key) of every item whose record the admin deleted, which opts the site out.
 
-    A local page made later under the same name is not the pack's either. The opt-out is kept on
+    A local record made later under the same name is not the pack's either. The opt-out is kept on
     the item row, so it outlasts the update that first finds the record gone.
     """
     return {
-        row.item_key
+        (row.item_doctype, row.item_key)
         for row in installed.items
-        if row.item_doctype == PAGE
-        and (row.opted_out or frappe.db.get_value(PAGE, row.item_name, "marketplace_pack") != installed.name)
+        if row.opted_out
+        or frappe.db.get_value(row.item_doctype, row.item_name, "marketplace_pack") != installed.name
     }
+
+
+def _opted_out_pages(installed) -> set[str]:
+    return {key for doctype, key in _opted_out(installed) if doctype == PAGE}
 
 
 def _apply_items(installed, metadata: dict, page_roles: dict) -> tuple[list[dict], list[str]]:
@@ -256,13 +260,15 @@ def _apply_items(installed, metadata: dict, page_roles: dict) -> tuple[list[dict
     current = {(row.item_doctype, row.item_key): row.item_name for row in installed.items}
     # A blocked pack's items keep the status to restore when it is unblocked (sync.suspend_items).
     suspended = {(row.item_doctype, row.item_key): row.suspended_status for row in installed.items}
-    opted_out = _opted_out_pages(installed)
+    opted_out = _opted_out(installed)
     rows, skipped = [], []
     for item in _items(metadata):
         name = current.pop((item.doctype, item.key), None)
-        if item.doctype == PAGE and item.key in opted_out:
+        if (item.doctype, item.key) in opted_out:
             skipped.append({"key": item.key, "reason": _("deleted on this site")})
-            rows.append({"item_doctype": PAGE, "item_name": name, "item_key": item.key, "opted_out": 1})
+            rows.append(
+                {"item_doctype": item.doctype, "item_name": name, "item_key": item.key, "opted_out": 1}
+            )
             continue
         # A record that is no longer linked to the pack is never touched.
         if name and frappe.db.get_value(item.doctype, name, "marketplace_pack") == installed.name:
@@ -592,7 +598,7 @@ def _preview_move(doc, target: dict, version: str | None, commit: str | None, in
             }
             for page in widened + added
         ],
-        "opted_out": sorted(_opted_out_pages(doc)),
+        "opted_out": sorted(key for _doctype, key in _opted_out(doc)),
         "missing": missing_requirements(target),
         "refusal": _refusal(doc.repo, doc.pack_id, commit, target, invalid_reason),
     }
