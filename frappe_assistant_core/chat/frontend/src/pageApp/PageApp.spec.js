@@ -79,6 +79,14 @@ describe("PageApp", () => {
 		expect(w.find("a.page-app-desk").attributes("href")).toBe("/app/fac-pages");
 	});
 
+	it("a refused marketplace page also says why", async () => {
+		const reason = "This page was changed outside its marketplace pack and is not shown.";
+		getPage.mockRejectedValue(Object.assign(new Error(reason), { userMessage: reason, status: 403 }));
+		const w = await mountApp();
+		expect(w.text()).toContain("no longer available");
+		expect(w.find('[data-test="page-refusal"]').text()).toBe(reason);
+	});
+
 	// The allow buttons stay off for 700 ms after a prompt appears (PageWritePrompt).
 	const armed = () => new Promise((resolve) => setTimeout(resolve, 720));
 

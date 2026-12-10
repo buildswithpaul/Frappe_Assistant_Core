@@ -8,6 +8,7 @@
 		<PageWritePrompt v-if="writeAsk" :request="writeAsk.request" :total="writeQueue.length" @decide="decideWrite" />
 		<div v-if="state === 'gone'" class="page-app-message">
 			<p>{{ __("This page is no longer available to you.") }}</p>
+			<p v-if="refusal" data-test="page-refusal">{{ refusal }}</p>
 			<a class="page-app-desk" href="/app/fac-pages">{{ __("See your pages in Desk") }}</a>
 		</div>
 		<p v-else-if="state === 'failed'" class="page-app-message">{{ __("This page could not be shown.") }}</p>
@@ -36,6 +37,7 @@ import PageView from "@/components/chat/pages/PageView.vue";
 import PageWritePrompt from "@/components/chat/pages/PageWritePrompt.vue";
 import { __ } from "@/utils/i18n";
 import { logger } from "@/utils/logger";
+import { refusalReason } from "@/utils/pageRefusal";
 
 // One page of a page app or a group's tab: fetched with get_page and drawn as beside the chat.
 const props = defineProps({
@@ -49,6 +51,8 @@ const REFUSED = new Set([403, 404]);
 
 const page = ref(null);
 const state = ref("loading");
+// The server's reason for refusing the page, such as a blocked marketplace pack.
+const refusal = ref("");
 const scriptFailed = ref(false);
 const unsupported = ref(null);
 const renderKey = ref(0);
@@ -96,6 +100,7 @@ async function load() {
 		if (isSessionError(error?.status, error?.raw) || loggedOut()) return signIn();
 		logger.error("FAC Page app could not load its page", error);
 		page.value = null;
+		refusal.value = refusalReason(error);
 		state.value = REFUSED.has(error?.status) ? "gone" : "failed";
 	}
 }
