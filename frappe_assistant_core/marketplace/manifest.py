@@ -9,23 +9,67 @@ Pure: no database access.
 
 from frappe import _
 
-# Mirrors DENIED_DOCTYPES in chat/frontend/src/utils/pageManifest.js (the bridge side).
+# Mirrors DENIED_DOCTYPES in chat/frontend/src/utils/pageManifest.js (the bridge side). A name that
+# exists in only one Frappe version (the backup settings left the framework in v16) is harmless.
 DENIED_DOCTYPES: frozenset[str] = frozenset(
     {
+        # Who can sign in and what they may do.
         "User",
         "Role",
         "Has Role",
+        "Role Profile",
+        "Module Profile",
         "DocPerm",
         "Custom DocPerm",
         "User Permission",
+        "DocShare",
+        # Code that runs on the server, in Desk or on the website.
         "Server Script",
         "Client Script",
+        "Custom HTML Block",
+        "Web Page",
+        "Web Form",
+        "Web Template",
+        "Website Script",
+        "Website Theme",
+        "Print Format",
+        "Letter Head",
+        "Report",
+        "Page",
+        "Workspace",
+        "Dashboard Chart Source",
+        "Number Card",
+        "Scheduled Job Type",
+        "RQ Job",
+        "Package",
+        "Package Import",
+        # Outbound channels and the data they send.
         "Webhook",
         "Notification",
         "Communication",
         "Email Account",
+        "Email Domain",
+        "Email Queue",
+        "Newsletter",
+        "Auto Email Report",
+        "Data Import",
+        "Data Export",
+        "Integration Request",
+        # Credentials, sign-in providers and backups that copy the site elsewhere.
+        "Social Login Key",
+        "OAuth Client",
+        "Connected App",
+        "Token Cache",
+        "S3 Backup Settings",
+        "Dropbox Settings",
+        "Google Drive",
+        # Site-wide settings and schema.
+        "System Settings",
+        "Website Settings",
+        "Portal Settings",
         "Custom Field",
         "Property Setter",
+        # This app's own records.
         "FAC Page",
         "FAC Skill",
         "Prompt Template",

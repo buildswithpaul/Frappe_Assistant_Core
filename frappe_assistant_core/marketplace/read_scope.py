@@ -8,6 +8,10 @@ The bridge checks a read by the name it declares. A report's name says nothing o
 reads, and a Script or Query Report runs its own code, so a declared report is judged here by its
 ``ref_doctype`` and type. Frappe finds a doctype or report whatever the case of its name, so a name
 must be the record's own.
+
+A child table is refused outright: Frappe's ``set_value`` and ``delete`` on a child row load and
+save its parent (frappe/client.py), so a write to ``User Role Profile`` changes a User. The bridge
+cannot see doctype meta, so this server check is the control.
 """
 
 import frappe
@@ -78,6 +82,11 @@ def _chain_problems(declared: str, report, reads: list[str]) -> list[str]:
 
 
 def _name_problems(name: str, reads: list[str]) -> list[str]:
+    if is_denied(name):
+        return [_("{0} is a doctype no page may read or change.").format(name)]
+    if frappe.db.get_value("DocType", name, "istable"):
+        message = _("{0} is a child table. A page may not read or change one directly.")
+        return [message.format(name)]
     problems = []
     doctype = _canonical("DocType", name)
     if doctype and doctype != name:
@@ -91,7 +100,11 @@ def _name_problems(name: str, reads: list[str]) -> list[str]:
 
 
 def read_scope_problems(manifest: dict) -> list[str]:
-    """Plain sentences for each declared read or write that reaches more than it names here."""
+    """Plain sentences for each declared read or write that reaches more than it names here.
+
+    Run at install, update, rollback and on every serve, so a page installed before a rule was
+    added is refused too.
+    """
     reads = [name for name in manifest.get("reads") or [] if isinstance(name, str)]
     names = reads + [
         rule.get("doctype")

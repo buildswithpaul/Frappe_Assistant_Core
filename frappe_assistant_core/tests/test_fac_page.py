@@ -1473,6 +1473,41 @@ class TestMarketplacePageServing(MarketplaceInstallCase):
         report.save()
         self.assert_refused(page.name, "reads User, which no page may read")
 
+    def test_page_whose_stored_manifest_names_a_child_table_refuses(self):
+        name = self.published()
+        # Install refuses a child table now; a page installed before that rule, or a direct database
+        # write of both the manifest and a matching content_hash, still holds one.
+        page = self.page()
+        manifest = frappe.parse_json(page.manifest)
+        manifest["writes"].append({"method": "set_value", "doctype": "Block Module", "fields": ["module"]})
+        content = {field: page.get(field) for field in ("html", "script", "style")}
+        frappe.db.set_value(
+            "FAC Page",
+            name,
+            {
+                "manifest": json.dumps(manifest),
+                "content_hash": content_hash("FAC Page", {**content, "manifest": manifest}),
+            },
+        )
+        self.assert_refused(name, "Block Module is a child table")
+
+    def test_page_whose_stored_manifest_names_a_now_denied_doctype_refuses(self):
+        name = self.published()
+        # A page installed before the denylist grew: the stored manifest still names Web Page.
+        page = self.page()
+        manifest = frappe.parse_json(page.manifest)
+        manifest["writes"].append({"method": "set_value", "doctype": "Web Page", "fields": ["javascript"]})
+        content = {field: page.get(field) for field in ("html", "script", "style")}
+        frappe.db.set_value(
+            "FAC Page",
+            name,
+            {
+                "manifest": json.dumps(manifest),
+                "content_hash": content_hash("FAC Page", {**content, "manifest": manifest}),
+            },
+        )
+        self.assert_refused(name, "Web Page")
+
     def test_list_pages_drops_refused_marketplace_pages(self):
         name = self.published()
         self.assertIn(name, [page["name"] for page in list_pages()])
