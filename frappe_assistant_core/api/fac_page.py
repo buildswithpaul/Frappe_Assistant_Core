@@ -172,10 +172,15 @@ def _pack_refusal(page) -> str | None:
     the document, not a direct database write), when its manifest is not one, when its pack is gone
     or blocked, or when a declared name now reaches data no page may read.
     """
+    try:
+        manifest = frappe.parse_json(page.manifest) if page.manifest else None
+    except ValueError:
+        # MariaDB's JSON column refuses invalid JSON; another database may not, and one bad row
+        # must not break the Pages list.
+        return _("This page's manifest is not valid, so the page is not shown.")
     shipped = {field: page.get(field) for field in CONTENT_FIELDS["FAC Page"]}
-    if content_hash("FAC Page", shipped) != page.content_hash:
+    if content_hash("FAC Page", {**shipped, "manifest": manifest}) != page.content_hash:
         return _("This page was changed outside its marketplace pack and is not shown.")
-    manifest = frappe.parse_json(page.manifest) if page.manifest else None
     # The frame enforces a manifest only when it is one; anything else would run the page unchecked.
     if not isinstance(manifest, dict):
         return _("This page's manifest is not valid, so the page is not shown.")
