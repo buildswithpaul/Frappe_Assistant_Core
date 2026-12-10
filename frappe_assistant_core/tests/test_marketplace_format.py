@@ -121,21 +121,36 @@ class TestMarketplaceFormat(BaseAssistantTest):
         with self.assertRaises(RepoFormatError):
             parse_repo(files)
 
-    def test_rejects_listed_pack_without_pack_json(self):
+    def assert_pack_problem(self, files: dict[str, bytes], text: str):
+        """One malformed item makes its pack uninstallable; the repo itself still parses."""
+        pack = parse_repo(files).packs[0]
+        self.assertTrue(any(text in problem for problem in pack.problems), pack.problems)
+        return pack
+
+    def test_listed_pack_without_pack_json_is_a_pack_problem(self):
         files = load_fixture()
         del files["packs/ops-basics/pack.json"]
 
-        with self.assertRaises(RepoFormatError):
-            parse_repo(files)
+        pack = self.assert_pack_problem(files, "has no pack.json")
+        self.assertEqual(pack.id, "ops-basics")
 
-    def test_rejects_pack_missing_required_key(self):
+    def test_pack_missing_required_key_is_a_pack_problem(self):
         for key in ("id", "title", "version"):
-            files = load_fixture()
-            pack = json.loads(files["packs/ops-basics/pack.json"])
-            del pack[key]
-            files["packs/ops-basics/pack.json"] = json.dumps(pack).encode()
-            with self.assertRaises(RepoFormatError, msg=key):
-                parse_repo(files)
+            with self.subTest(key=key):
+                files = load_fixture()
+                pack = json.loads(files["packs/ops-basics/pack.json"])
+                del pack[key]
+                files["packs/ops-basics/pack.json"] = json.dumps(pack).encode()
+                self.assert_pack_problem(files, f"is missing {key}")
+
+    def test_unparsable_or_mistyped_pack_json_is_a_pack_problem(self):
+        files = load_fixture()
+        files["packs/ops-basics/pack.json"] = b"{not json"
+        self.assertEqual(self.assert_pack_problem(files, "not valid JSON").id, "ops-basics")
+
+        pack = json.loads(load_fixture()["packs/ops-basics/pack.json"])
+        files["packs/ops-basics/pack.json"] = json.dumps({**pack, "id": {"x": 1}}).encode()
+        self.assertEqual(self.assert_pack_problem(files, "id must be text").id, "ops-basics")
 
     def test_unknown_item_folder_is_a_notice(self):
         files = load_fixture()
@@ -308,23 +323,32 @@ class TestMarketplaceFormat(BaseAssistantTest):
             content_hash("FAC Page", {"html": "x", "manifest": json.dumps(manifest)}),
         )
 
-    def test_rejects_non_text_skill_front_matter(self):
+    def test_non_text_skill_front_matter_is_a_pack_problem(self):
         files = load_fixture()
         path = "packs/ops-basics/skills/daily-review.md"
         files[path] = files[path].replace(
             b"description: Walk", b"description: 2026-12-10\ndescription2: Walk"
         )
 
-        with self.assertRaises(RepoFormatError):
-            parse_repo(files)
+        pack = self.assert_pack_problem(files, "description must be text")
+        self.assertEqual((pack.skills, len(pack.prompts), len(pack.pages)), ([], 1, 1))
 
-    def test_rejects_malformed_prompt(self):
+    def test_malformed_prompt_is_a_pack_problem(self):
         path = "packs/ops-basics/prompts/summarise-todos.json"
         for change in ({"arguments": "user"}, {"arguments": ["user"]}, {"title": 5}):
-            files = load_fixture()
-            files[path] = json.dumps({**json.loads(files[path]), **change}).encode()
-            with self.assertRaises(RepoFormatError, msg=str(change)):
-                parse_repo(files)
+            with self.subTest(change=change):
+                files = load_fixture()
+                files[path] = json.dumps({**json.loads(files[path]), **change}).encode()
+                pack = self.assert_pack_problem(files, "summarise-todos.json")
+                self.assertEqual(pack.prompts, [])
+
+    def test_unparsable_prompt_or_page_json_is_a_pack_problem(self):
+        files = load_fixture()
+        files["packs/ops-basics/prompts/summarise-todos.json"] = b"\xef\xbb\xbf{"
+        self.assert_pack_problem(files, "summarise-todos.json is not valid JSON")
+        files = load_fixture()
+        files["packs/ops-basics/pages/todo-board/page.json"] = b"[1]"
+        self.assertEqual(self.assert_pack_problem(files, "page.json must contain").pages, [])
 
     def test_stray_entries_under_pages_are_notices(self):
         files = load_fixture()

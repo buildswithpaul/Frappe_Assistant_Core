@@ -264,6 +264,58 @@ class TestMarketplaceBlocklist(MarketplaceSyncCase):
         )
         self.assertEqual(self.blocked(added), 1)
 
+    def official_with_a_broken_item(self, path: str, content: bytes) -> tuple[str, str]:
+        """An official repo whose ops-basics pack has one malformed file, next to a sound pack.
+
+        The block list names the added repo's pack; return (official, added).
+        """
+        added = self.make_repo()
+        self.serve(repo_files())
+        sync_repo(added)
+        files = repo_files(blocklist=[self.entry()])
+        files[path] = content
+        files["packs/other/pack.json"] = json.dumps(
+            {"id": "other", "title": "Other", "version": "1"}
+        ).encode()
+        root = json.loads(files["fac-marketplace.json"])
+        root["packs"].append("other")
+        files["fac-marketplace.json"] = json.dumps(root).encode()
+        official = ensure_official_repo()
+        self.serve(files, commit="o1")
+        self.assertEqual(sync_repo(official)["status"], "Synced")
+        return official, added
+
+    def assert_only_ops_basics_invalid(self, official: str, text: str) -> None:
+        reasons = dict(
+            frappe.get_all(
+                "FAC Marketplace Pack",
+                filters={"repo": official},
+                fields=["pack_id", "invalid_reason"],
+                as_list=True,
+            )
+        )
+        self.assertIn(text, reasons["ops-basics"] or "")
+        self.assertIsNone(reasons["other"])
+
+    def test_malformed_skill_marks_its_pack_invalid_and_blocklist_still_applies(self):
+        official, added = self.official_with_a_broken_item(
+            "packs/ops-basics/skills/daily-review.md", b"no front matter here"
+        )
+        self.assert_only_ops_basics_invalid(official, "daily-review.md needs YAML front matter")
+        self.assertEqual(self.blocked(added), 1)
+
+    def test_malformed_prompt_marks_its_pack_invalid_and_blocklist_still_applies(self):
+        official, added = self.official_with_a_broken_item(
+            "packs/ops-basics/prompts/summarise-todos.json", b"{not json"
+        )
+        self.assert_only_ops_basics_invalid(official, "summarise-todos.json is not valid JSON")
+        self.assertEqual(self.blocked(added), 1)
+
+    def test_malformed_pack_json_marks_its_pack_invalid_and_blocklist_still_applies(self):
+        official, added = self.official_with_a_broken_item(PACK_PATH, b'{"id": {"x": 1}}')
+        self.assert_only_ops_basics_invalid(official, "id must be text")
+        self.assertEqual(self.blocked(added), 1)
+
     def test_repo_added_after_official_sync_is_blocked_at_once(self):
         self.block(self.entry())
         added = self.make_repo()

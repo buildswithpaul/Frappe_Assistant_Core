@@ -190,6 +190,10 @@ def _parse_prompt(files: dict[str, bytes], path: str) -> PromptSpec:
 def _parse_page(files: dict[str, bytes], folder: str, problems: list[str]) -> PageSpec:
     path = f"{folder}/page.json"
     page = _object(_load_json(files, path), path)
+    _require_strings(page, ("slug", "title", "description"), path)
+    roles = page.get("suggested_roles") or []
+    if not isinstance(roles, list) or not all(isinstance(role, str) for role in roles):
+        raise RepoFormatError(_("{0}: suggested_roles must be a list of names").format(path))
     manifest = page.get("manifest")
     problem = validation_error(manifest)
     if problem:
@@ -199,7 +203,7 @@ def _parse_page(files: dict[str, bytes], folder: str, problems: list[str]) -> Pa
         slug=page.get("slug") or basename(folder),
         title=page.get("title") or basename(folder),
         description=page.get("description"),
-        suggested_roles=list(page.get("suggested_roles") or []),
+        suggested_roles=list(roles),
         manifest=manifest,
         html=_text(files, f"{folder}/index.html"),
         script=_text(files, f"{folder}/script.js"),
@@ -216,15 +220,68 @@ def _children(files: dict[str, bytes], prefix: str) -> list[str]:
     return sorted({path[start:].split("/", 1)[0] for path in files if path.startswith(prefix + "/")})
 
 
-def _parse_pack(files: dict[str, bytes], folder: str, notices: list[str]) -> PackSpec:
-    root = f"packs/{folder}"
-    pack_path = f"{root}/pack.json"
+def _pack_meta(files: dict[str, bytes], folder: str) -> dict:
+    pack_path = f"packs/{folder}/pack.json"
     if pack_path not in files:
         raise RepoFormatError(_("Pack folder {0} has no pack.json").format(folder))
     meta = _object(_load_json(files, pack_path), pack_path)
+    _require_strings(meta, ("id", "title", "description", "author", "homepage", "icon"), pack_path)
     for key in ("id", "title", "version"):
         if not meta.get(key):
             raise RepoFormatError(_("{0} is missing {1}").format(pack_path, key))
+    if not isinstance(meta["version"], str | int | float) or isinstance(meta["version"], bool):
+        raise RepoFormatError(_("{0}: version must be text").format(pack_path))
+    if not isinstance(meta.get("requires") or {}, dict):
+        raise RepoFormatError(_("{0}: requires must be an object").format(pack_path))
+    return meta
+
+
+def _unreadable_pack(files: dict[str, bytes], folder: str, problem: str) -> PackSpec:
+    """A listed pack whose pack.json cannot be read: listed with the problem, never installable.
+
+    It keeps its declared id when that is text, so a block list entry or an installed copy still
+    finds it; otherwise the folder name stands in.
+    """
+    try:
+        declared = json.loads(files[f"packs/{folder}/pack.json"].decode("utf-8")).get("id")
+    except (KeyError, UnicodeDecodeError, ValueError, AttributeError):
+        declared = None
+    return PackSpec(
+        folder=folder,
+        id=declared if isinstance(declared, str) and declared else folder,
+        title=folder,
+        description=None,
+        version="",
+        author=None,
+        homepage=None,
+        icon=None,
+        min_fac_version=None,
+        requires={},
+        problems=[problem],
+    )
+
+
+def _parse_items(files: dict[str, bytes], base: str, suffix: str, parse, problems: list[str]) -> list:
+    """Parse each item file; a malformed one becomes a pack problem instead of failing the repo."""
+    items = []
+    for name in _children(files, base):
+        if not name.endswith(suffix):
+            continue
+        try:
+            items.append(parse(files, f"{base}/{name}"))
+        except RepoFormatError as exc:
+            problems.append(str(exc))
+    return items
+
+
+def _parse_pack(files: dict[str, bytes], folder: str, notices: list[str]) -> PackSpec:
+    """One listed pack. A malformed file in it is one of its problems, so the rest of the repo and
+    its block list still sync."""
+    root = f"packs/{folder}"
+    try:
+        meta = _pack_meta(files, folder)
+    except RepoFormatError as exc:
+        return _unreadable_pack(files, folder, str(exc))
 
     pack = PackSpec(
         folder=folder,
@@ -243,23 +300,18 @@ def _parse_pack(files: dict[str, bytes], folder: str, notices: list[str]) -> Pac
             continue
         base = f"{root}/{child}"
         if child == "skills":
-            pack.skills = [
-                _parse_skill(files, f"{base}/{name}")
-                for name in _children(files, base)
-                if name.endswith(".md")
-            ]
+            pack.skills = _parse_items(files, base, ".md", _parse_skill, pack.problems)
         elif child == "prompts":
-            pack.prompts = [
-                _parse_prompt(files, f"{base}/{name}")
-                for name in _children(files, base)
-                if name.endswith(".json")
-            ]
+            pack.prompts = _parse_items(files, base, ".json", _parse_prompt, pack.problems)
         elif child == "pages":
             for name in _children(files, base):
-                if f"{base}/{name}/page.json" in files:
-                    pack.pages.append(_parse_page(files, f"{base}/{name}", pack.problems))
-                else:
+                if f"{base}/{name}/page.json" not in files:
                     notices.append(_("Pack {0}: ignored {1} in pages").format(folder, name))
+                    continue
+                try:
+                    pack.pages.append(_parse_page(files, f"{base}/{name}", pack.problems))
+                except RepoFormatError as exc:
+                    pack.problems.append(str(exc))
         else:
             notices.append(_("Pack {0}: ignored unknown folder {1}").format(folder, child))
     return pack
