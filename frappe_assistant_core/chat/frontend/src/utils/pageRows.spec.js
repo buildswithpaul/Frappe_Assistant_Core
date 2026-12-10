@@ -96,6 +96,19 @@ describe("rows", () => {
 		expect(plain.querySelector(".mk-rows-scroll > *").style.getPropertyValue("--mk-stages")).toBe("");
 	});
 
+	it("marks the strip cell of every row and of the header, so a phone can give it its own line", () => {
+		const { el } = make();
+		const rowsDrawn = [...el.querySelectorAll(".mk-rows-scroll .mk-row")];
+		expect(rowsDrawn.length).toBe(3);
+		for (const row of rowsDrawn) {
+			const strips = row.querySelectorAll(":scope > .mk-row-strip");
+			expect(strips.length).toBe(1);
+			expect(strips[0].querySelector(".mk-stage, .mk-strip-label")).not.toBeNull();
+		}
+		const { el: plain } = make({ stages: [] });
+		expect(plain.querySelector(".mk-row-strip")).toBeNull();
+	});
+
 	it("draws a row's title, sub, meta, strip and trailing values; a tone value is a badge", () => {
 		const { el } = make();
 		const [first, second] = el.querySelectorAll(".mk-row-group");

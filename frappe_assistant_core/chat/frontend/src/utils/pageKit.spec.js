@@ -105,6 +105,16 @@ describe("the mockup kit", () => {
 		);
 	});
 
+	it("on a narrow block, puts the lead and the strip on lines of their own and drops the 960px minimum", () => {
+		expect(KIT).toMatch(/\n\.mk-rows\s*\{[^}]*container-type:\s*inline-size/);
+		const screen = KIT.slice(0, KIT.indexOf("@media print"));
+		const narrow = screen.slice(screen.indexOf("@container (max-width: 640px)"));
+		expect(screen).toContain("@container (max-width: 640px)");
+		expect(narrow).toMatch(/\.mk-rows-scroll\s*>\s*\*\s*\{[^}]*min-width:\s*0/);
+		expect(narrow).toMatch(/\.mk-row\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fit,\s*minmax\(60px,\s*1fr\)\)/);
+		expect(narrow).toMatch(/\.mk-row-lead,\s*\.mk-row-strip\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/);
+	});
+
 	it("cuts a long stage header short instead of widening its column", () => {
 		const label = KIT.match(/\n\.mk-strip-label\s*\{([^}]*)\}/)[1];
 		expect(label).toMatch(/overflow:\s*hidden/);
