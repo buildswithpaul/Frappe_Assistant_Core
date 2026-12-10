@@ -53,6 +53,18 @@ describe("fac-pages Desk page, for whoever is told who cannot see it", () => {
 		expect(notice().compareDocumentPosition(shadowHost()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 	});
 
+	it("folds the warnings under one line, so the page leads the screen", async () => {
+		// A tracker shared with four roles carried a notice taller than the page above the fold.
+		vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, text: async () => "" })));
+		const warnings = ["Sales User can't read Job Card or Work Order.", "Stock User can't read Job Card."];
+		loadDeskPage({ ...shared, access_warnings: warnings });
+		await vi.waitFor(() => expect(shadowHost()).not.toBeNull());
+		expect(notice().tagName).toBe("DETAILS");
+		expect(notice().open).toBe(false);
+		expect(notice().querySelector("summary").textContent).toBe("Some roles this page is shared with can't see all of it.");
+		expect(notice().querySelectorAll("li")).toHaveLength(2);
+	});
+
 	it("shows nothing when the page has no warnings", async () => {
 		vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, text: async () => "" })));
 		loadDeskPage(shared);

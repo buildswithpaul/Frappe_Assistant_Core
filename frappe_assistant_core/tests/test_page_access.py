@@ -25,6 +25,7 @@ from frappe_assistant_core.plugins.core.tools.update_document import DocumentUpd
 from frappe_assistant_core.tests.base_test import BaseAssistantTest
 from frappe_assistant_core.utils.page_access import (
     access_gaps,
+    access_notice_lines,
     access_sentences,
     page_access_gaps,
     page_calls,
@@ -254,6 +255,36 @@ class TestAccessSentences(BaseAssistantTest):
 
     def test_no_gaps_no_sentences(self):
         self.assertEqual(access_sentences({"everyone": [], "by_role": [], "unchecked": []}), [])
+
+
+class TestAccessNoticeLines(BaseAssistantTest):
+    # A tracker shared with four roles read seven doctypes and the Desk notice grew to fifteen
+    # sentences, one per role and doctype; the page owner reads one line per role instead.
+    def test_one_line_per_role_and_kind_of_gap(self):
+        gaps = {
+            "everyone": [{"doctype": "Work Order Item", "reason": "child_table"}],
+            "by_role": [
+                {"role": "Sales User", "doctype": "Job Card", "ptype": "read"},
+                {"role": "Stock User", "doctype": "Job Card", "ptype": "read"},
+                {"role": "Sales User", "doctype": "Work Order", "ptype": "read"},
+                {"role": "Sales User", "doctype": "Purchase Order", "ptype": "read"},
+                {"role": "Sales User", "doctype": "ToDo", "ptype": "create"},
+            ],
+            "unchecked": ["my_app.api.board"],
+        }
+        self.assertEqual(
+            access_notice_lines(gaps),
+            [
+                CHILD_TABLE_SENTENCE,
+                "Sales User can't read Job Card, Purchase Order or Work Order.",
+                "Sales User can't create ToDo records.",
+                "Stock User can't read Job Card.",
+                "Not checked: my_app.api.board.",
+            ],
+        )
+
+    def test_no_gaps_no_lines(self):
+        self.assertEqual(access_notice_lines({"everyone": [], "by_role": [], "unchecked": []}), [])
 
 
 class TestPublishResult(BaseAssistantTest):

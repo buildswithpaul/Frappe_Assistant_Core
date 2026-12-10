@@ -210,14 +210,16 @@
 	}
 
 	// Who the page's roles cannot show all of it to; get_page sends it only to a System Manager.
+	// Folded to one line, so a page shared with many roles still leads the screen.
 	function access_notice(data) {
 		const warnings = Array.isArray(data.access_warnings) ? data.access_warnings : [];
 		if (!warnings.length) return [];
-		const box = document.createElement("div");
+		const box = document.createElement("details");
 		box.className = "alert alert-warning fac-page-access-notice";
-		const lead = document.createElement("p");
-		lead.textContent = __("Not everyone this page is shared with can see all of it:");
+		const lead = document.createElement("summary");
+		lead.textContent = __("Some roles this page is shared with can't see all of it.");
 		const list = document.createElement("ul");
+		list.style.cssText = "margin: 8px 0 0;";
 		for (const warning of warnings) {
 			const item = document.createElement("li");
 			item.textContent = warning;

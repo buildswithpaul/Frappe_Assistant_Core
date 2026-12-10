@@ -115,6 +115,18 @@ class TestFACPage(BaseAssistantTest):
 
         self.assertIn("No one can list Has Role directly", get_page(slug)["access_warnings"][0])
 
+    def test_the_notice_names_each_role_once(self):
+        # Two refused doctypes for one role: the Desk notice reads one line for the role.
+        slug = self._make_page(
+            roles=("Report Manager",),
+            script="fac.list('Job Card', {}); fac.list('Work Order', {})",
+        )
+        self._act_as("fac-page-admin", roles=("System Manager",))
+
+        self.assertEqual(
+            get_page(slug)["access_warnings"], ["Report Manager can't read Job Card or Work Order."]
+        )
+
     def test_a_viewer_is_never_told_who_cannot_see_the_page(self):
         slug = self._make_page(roles=("Report Manager",), script="frappe.db.get_list('Has Role', {})")
         self._act_as("fac-page-reader", roles=("Report Manager",))

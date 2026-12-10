@@ -256,3 +256,28 @@ def access_sentences(gaps: Dict[str, Any]) -> List[str]:
     if gaps["unchecked"]:
         sentences.append(_("Not checked: {0}.").format(", ".join(gaps["unchecked"])))
     return sentences
+
+
+_NOTICE_LINES = {
+    "read": "{role} can't read {doctypes}.",
+    "create": "{role} can't create {doctypes} records.",
+    "write": "{role} can't change {doctypes} records.",
+    "delete": "{role} can't delete {doctypes} records.",
+}
+
+
+def access_notice_lines(gaps: Dict[str, Any]) -> List[str]:
+    """The page's Desk notice: one line per role and kind of gap, so many doctypes stay readable."""
+    lines = [_(_EVERYONE_SENTENCES[g["reason"]]).format(doctype=g["doctype"]) for g in gaps["everyone"]]
+    grouped: Dict[tuple, List[str]] = {}
+    for gap in gaps["by_role"]:
+        grouped.setdefault((gap["role"], gap["ptype"]), []).append(gap["doctype"])
+    for (role, ptype), doctypes in sorted(
+        grouped.items(), key=lambda item: (item[0][0], list(_NOTICE_LINES).index(item[0][1]))
+    ):
+        names = sorted(doctypes)
+        listed = names[0] if len(names) == 1 else _("{0} or {1}").format(", ".join(names[:-1]), names[-1])
+        lines.append(_(_NOTICE_LINES[ptype]).format(role=role, doctypes=listed))
+    if gaps["unchecked"]:
+        lines.append(_("Not checked: {0}.").format(", ".join(gaps["unchecked"])))
+    return lines
