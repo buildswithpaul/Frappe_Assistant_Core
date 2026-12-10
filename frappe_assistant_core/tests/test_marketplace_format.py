@@ -1,0 +1,214 @@
+# Frappe Assistant Core - AI Assistant integration for Frappe Framework
+# Copyright (C) 2025 Paul Clinton
+# AGPL-3.0 License
+
+"""Tests for the marketplace repo parser, content hash and page manifest helpers."""
+
+import copy
+import json
+from pathlib import Path
+
+from frappe_assistant_core.marketplace import manifest as manifest_helpers
+from frappe_assistant_core.marketplace.hashing import content_hash
+from frappe_assistant_core.marketplace.repo_format import RepoFormatError, parse_repo
+from frappe_assistant_core.tests.base_test import BaseAssistantTest
+
+FIXTURE = Path(__file__).parent / "fixtures" / "marketplace_repo"
+
+# Hard-coded on purpose: it is the Global Constraints list, not a copy of the code under test.
+EXPECTED_DENIED = {
+    "User",
+    "Role",
+    "Has Role",
+    "DocPerm",
+    "Custom DocPerm",
+    "User Permission",
+    "Server Script",
+    "Client Script",
+    "Webhook",
+    "Notification",
+    "Communication",
+    "Email Account",
+    "Custom Field",
+    "Property Setter",
+    "FAC Page",
+    "FAC Skill",
+    "Prompt Template",
+    "FAC Marketplace Repo",
+}
+
+
+def load_fixture() -> dict[str, bytes]:
+    # Task 3's fetch yields this same shape: repo-relative POSIX paths, archive folder stripped.
+    return {
+        path.relative_to(FIXTURE).as_posix(): path.read_bytes()
+        for path in FIXTURE.rglob("*")
+        if path.is_file()
+    }
+
+
+def manifest_with(**overrides) -> dict:
+    base = {
+        "reads": ["ToDo"],
+        "writes": [{"method": "set_value", "doctype": "ToDo", "fields": ["description"]}],
+        "requires": {"doctypes": ["ToDo"]},
+    }
+    return {**base, **overrides}
+
+
+class TestMarketplaceFormat(BaseAssistantTest):
+    def test_parses_fixture_repo(self):
+        repo = parse_repo(load_fixture())
+
+        self.assertEqual(repo.name, "Fixture Marketplace")
+        self.assertEqual(len(repo.packs), 1)
+        pack = repo.packs[0]
+        self.assertEqual((pack.folder, pack.id, pack.version), ("ops-basics", "ops-basics", "1.0.0"))
+        self.assertEqual(pack.requires, {"apps": ["erpnext"]})
+        self.assertEqual(pack.pages[0].manifest["writes"][0]["fields"], ["description"])
+        self.assertEqual(pack.pages[0].slug, "todo-board")
+        self.assertTrue(pack.pages[0].preview.startswith(b"\x89PNG"))
+        self.assertEqual(pack.skills[0].skill_id, "daily-review")
+        self.assertEqual(pack.skills[0].fields["linked_tool"], "list_documents")
+        self.assertIn("overdue", pack.skills[0].fields["content"])
+        self.assertEqual(pack.prompts[0].prompt_id, "summarise-todos")
+        self.assertEqual(pack.prompts[0].fields["arguments"][0]["argument_name"], "user")
+        self.assertEqual(repo.notices, [])
+
+    def test_parses_blocklist_with_optional_keys(self):
+        entries = parse_repo(load_fixture()).blocklist
+
+        self.assertEqual([e.pack_id for e in entries], ["bad-pack", "worse-pack"])
+        self.assertEqual((entries[0].commit, entries[0].content_hash), ("abc123", None))
+        self.assertEqual((entries[1].commit, entries[1].content_hash), (None, "deadbeef"))
+
+    def test_rejects_wrong_format_version(self):
+        files = load_fixture()
+        files["fac-marketplace.json"] = json.dumps({"format": 2, "name": "x", "packs": []}).encode()
+
+        with self.assertRaises(RepoFormatError):
+            parse_repo(files)
+
+    def test_rejects_missing_or_unparsable_root_file(self):
+        files = load_fixture()
+        files["fac-marketplace.json"] = b"{not json"
+        with self.assertRaises(RepoFormatError):
+            parse_repo(files)
+
+        del files["fac-marketplace.json"]
+        with self.assertRaises(RepoFormatError):
+            parse_repo(files)
+
+    def test_rejects_listed_pack_without_pack_json(self):
+        files = load_fixture()
+        del files["packs/ops-basics/pack.json"]
+
+        with self.assertRaises(RepoFormatError):
+            parse_repo(files)
+
+    def test_rejects_pack_missing_required_key(self):
+        for key in ("id", "title", "version"):
+            files = load_fixture()
+            pack = json.loads(files["packs/ops-basics/pack.json"])
+            del pack[key]
+            files["packs/ops-basics/pack.json"] = json.dumps(pack).encode()
+            with self.assertRaises(RepoFormatError, msg=key):
+                parse_repo(files)
+
+    def test_unknown_item_folder_is_a_notice(self):
+        files = load_fixture()
+        files["packs/ops-basics/builder/x.json"] = b"{}"
+        files["packs/ops-basics/builder/y.json"] = b"{}"
+
+        repo = parse_repo(files)
+
+        self.assertEqual(len(repo.notices), 1)
+        self.assertIn("builder", repo.notices[0])
+
+    def test_rejects_malformed_manifest(self):
+        files = load_fixture()
+        path = "packs/ops-basics/pages/todo-board/page.json"
+        page = json.loads(files[path])
+        page["manifest"]["writes"] = "ToDo"
+        files[path] = json.dumps(page).encode()
+
+        with self.assertRaises(RepoFormatError):
+            parse_repo(files)
+
+    def test_hash_is_stable_and_order_free(self):
+        values = {
+            "html": "<p>a</p>",
+            "script": "x()",
+            "style": "",
+            "manifest": {"reads": ["A"], "writes": []},
+        }
+        reordered = {
+            "manifest": {"writes": [], "reads": ["A"]},
+            "style": "",
+            "script": "x()",
+            "html": "<p>a</p>",
+        }
+
+        self.assertEqual(content_hash("FAC Page", values), content_hash("FAC Page", reordered))
+        changed = {**values, "script": "y()"}
+        self.assertNotEqual(content_hash("FAC Page", values), content_hash("FAC Page", changed))
+
+    def test_hash_ignores_fields_outside_the_content_set_and_counts_missing_as_none(self):
+        base = {"title": "T", "description": "D", "template_content": "x", "rendering_engine": "Jinja2"}
+
+        self.assertEqual(
+            content_hash("Prompt Template", {**base, "name": "other", "arguments": None}),
+            content_hash("Prompt Template", base),
+        )
+
+    def test_prompt_arguments_hash_keeps_order_and_only_known_keys(self):
+        first = {"argument_name": "a", "argument_type": "string", "required": 1}
+        second = {"argument_name": "b", "argument_type": "string", "required": 0}
+        base = {"title": "T", "template_content": "x"}
+
+        forward = content_hash("Prompt Template", {**base, "arguments": [first, second]})
+        backward = content_hash("Prompt Template", {**base, "arguments": [second, first]})
+        with_noise = content_hash(
+            "Prompt Template", {**base, "arguments": [{**first, "name": "row1", "idx": 1}, second]}
+        )
+
+        self.assertNotEqual(forward, backward)
+        self.assertEqual(forward, with_noise)
+
+    def test_widens(self):
+        old = manifest_with()
+        added_field = copy.deepcopy(old)
+        added_field["writes"][0]["fields"].append("priority")
+        removed_field = manifest_with(writes=[{"method": "set_value", "doctype": "ToDo", "fields": []}])
+        new_method = manifest_with(
+            writes=old["writes"] + [{"method": "delete", "doctype": "ToDo", "fields": []}]
+        )
+
+        self.assertTrue(manifest_helpers.widens(old, added_field))
+        self.assertFalse(manifest_helpers.widens(old, removed_field))
+        self.assertTrue(manifest_helpers.widens(old, new_method))
+        self.assertTrue(manifest_helpers.widens(old, manifest_with(reads=["ToDo", "Task"])))
+        self.assertFalse(manifest_helpers.widens(old, old))
+        self.assertTrue(manifest_helpers.widens(None, old))
+
+    def test_denied_in(self):
+        self.assertEqual(manifest_helpers.denied_in(manifest_with(reads=["User"])), ["User"])
+        written = manifest_with(writes=[{"method": "set_value", "doctype": "Role", "fields": []}])
+        self.assertEqual(manifest_helpers.denied_in(written), ["Role"])
+        self.assertEqual(manifest_helpers.denied_in(manifest_with()), [])
+
+    def test_denied_doctypes_match_global_constraints(self):
+        self.assertEqual(set(manifest_helpers.DENIED_DOCTYPES), EXPECTED_DENIED)
+        self.assertEqual(len(manifest_helpers.DENIED_DOCTYPES), 18)
+
+    def test_describe(self):
+        lines = manifest_helpers.describe(
+            manifest_with(
+                writes=[
+                    {"method": "set_value", "doctype": "ToDo", "fields": ["description"]},
+                    {"method": "submit", "doctype": "Sales Order", "fields": []},
+                ]
+            )
+        )
+
+        self.assertEqual(lines, ["Reads ToDo", "Changes ToDo: description", "Submits Sales Order"])

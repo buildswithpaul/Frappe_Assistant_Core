@@ -1,0 +1,6 @@
+{
+  "entries": [
+    {"repo_url": "https://github.com/example/fixture", "pack_id": "bad-pack", "commit": "abc123", "reason": "Pulled by the author"},
+    {"repo_url": "https://github.com/example/fixture", "pack_id": "worse-pack", "content_hash": "deadbeef", "reason": "Unsafe write scope"}
+  ]
+}

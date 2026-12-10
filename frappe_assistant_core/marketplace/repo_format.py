@@ -1,0 +1,243 @@
+# Frappe Assistant Core - AI Assistant integration for Frappe Framework
+# Copyright (C) 2025 Paul Clinton
+# AGPL-3.0 License
+
+"""Parser for the v1 marketplace repo format. Pure: no database access.
+
+Takes the repo as {repo-relative POSIX path: bytes} and returns plain dataclasses.
+"""
+
+import json
+from dataclasses import dataclass, field
+from posixpath import basename, splitext
+
+import yaml
+from frappe import _
+
+from frappe_assistant_core.marketplace.manifest import validation_error
+
+FORMAT_VERSION = 1
+ROOT_FILE = "fac-marketplace.json"
+BLOCKLIST_FILE = "blocklist.json"
+KNOWN_ITEM_FOLDERS = ("skills", "prompts", "pages")
+SKILL_FRONT_MATTER_KEYS = ("title", "description", "category", "skill_type", "linked_tool", "requires_app")
+
+
+class RepoFormatError(Exception):
+    pass
+
+
+@dataclass
+class SkillSpec:
+    skill_id: str
+    fields: dict
+
+
+@dataclass
+class PromptSpec:
+    prompt_id: str
+    fields: dict
+
+
+@dataclass
+class PageSpec:
+    slug: str
+    title: str
+    description: str | None
+    suggested_roles: list[str]
+    manifest: dict
+    html: str
+    script: str
+    style: str
+    preview: bytes | None
+
+
+@dataclass
+class BlockEntry:
+    repo_url: str
+    pack_id: str
+    commit: str | None
+    content_hash: str | None
+    reason: str | None
+
+
+@dataclass
+class PackSpec:
+    folder: str
+    id: str
+    title: str
+    description: str | None
+    version: str
+    author: str | None
+    homepage: str | None
+    icon: str | None
+    min_fac_version: str | None
+    requires: dict
+    skills: list[SkillSpec] = field(default_factory=list)
+    prompts: list[PromptSpec] = field(default_factory=list)
+    pages: list[PageSpec] = field(default_factory=list)
+
+
+@dataclass
+class RepoContents:
+    name: str
+    description: str | None
+    packs: list[PackSpec]
+    blocklist: list[BlockEntry]
+    notices: list[str]
+
+
+def _load_json(files: dict[str, bytes], path: str):
+    if path not in files:
+        raise RepoFormatError(_("Missing file {0}").format(path))
+    try:
+        return json.loads(files[path].decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise RepoFormatError(_("{0} is not valid JSON").format(path)) from exc
+
+
+def _text(files: dict[str, bytes], path: str) -> str:
+    try:
+        return files.get(path, b"").decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise RepoFormatError(_("{0} is not valid UTF-8").format(path)) from exc
+
+
+def _object(value, path: str) -> dict:
+    if not isinstance(value, dict):
+        raise RepoFormatError(_("{0} must contain a JSON object").format(path))
+    return value
+
+
+def _parse_blocklist(files: dict[str, bytes]) -> list[BlockEntry]:
+    if BLOCKLIST_FILE not in files:
+        return []
+    entries = _object(_load_json(files, BLOCKLIST_FILE), BLOCKLIST_FILE).get("entries", [])
+    if not isinstance(entries, list):
+        raise RepoFormatError(_("{0} entries must be a list").format(BLOCKLIST_FILE))
+    blocked = []
+    for entry in entries:
+        entry = _object(entry, BLOCKLIST_FILE)
+        if not entry.get("repo_url") or not entry.get("pack_id"):
+            raise RepoFormatError(_("Each {0} entry needs repo_url and pack_id").format(BLOCKLIST_FILE))
+        blocked.append(
+            BlockEntry(
+                repo_url=entry["repo_url"],
+                pack_id=entry["pack_id"],
+                commit=entry.get("commit"),
+                content_hash=entry.get("content_hash"),
+                reason=entry.get("reason"),
+            )
+        )
+    return blocked
+
+
+def _parse_skill(files: dict[str, bytes], path: str) -> SkillSpec:
+    text = _text(files, path)
+    parts = text.split("---", 2)
+    if not text.startswith("---") or len(parts) < 3:
+        raise RepoFormatError(_("{0} needs YAML front matter").format(path))
+    try:
+        meta = yaml.safe_load(parts[1]) or {}
+    except yaml.YAMLError as exc:
+        raise RepoFormatError(_("{0} has invalid front matter").format(path)) from exc
+    meta = _object(meta, path)
+    skill_id = meta.get("skill_id") or splitext(basename(path))[0]
+    fields = {key: meta.get(key) for key in SKILL_FRONT_MATTER_KEYS}
+    fields["content"] = parts[2].strip("\n")
+    return SkillSpec(skill_id=skill_id, fields=fields)
+
+
+def _parse_prompt(files: dict[str, bytes], path: str) -> PromptSpec:
+    fields = _object(_load_json(files, path), path)
+    prompt_id = fields.pop("prompt_id", None) or splitext(basename(path))[0]
+    return PromptSpec(prompt_id=prompt_id, fields=fields)
+
+
+def _parse_page(files: dict[str, bytes], folder: str) -> PageSpec:
+    path = f"{folder}/page.json"
+    page = _object(_load_json(files, path), path)
+    manifest = page.get("manifest")
+    problem = validation_error(manifest)
+    if problem:
+        raise RepoFormatError(f"{path}: {problem}")
+    return PageSpec(
+        slug=page.get("slug") or basename(folder),
+        title=page.get("title") or basename(folder),
+        description=page.get("description"),
+        suggested_roles=list(page.get("suggested_roles") or []),
+        manifest=manifest,
+        html=_text(files, f"{folder}/index.html"),
+        script=_text(files, f"{folder}/script.js"),
+        style=_text(files, f"{folder}/style.css"),
+        preview=files.get(f"{folder}/preview.png"),
+    )
+
+
+def _children(files: dict[str, bytes], prefix: str) -> list[str]:
+    """Immediate sub-entries (files or folders) under `prefix/`, sorted."""
+    start = len(prefix) + 1
+    return sorted({path[start:].split("/", 1)[0] for path in files if path.startswith(prefix + "/")})
+
+
+def _parse_pack(files: dict[str, bytes], folder: str, notices: list[str]) -> PackSpec:
+    root = f"packs/{folder}"
+    pack_path = f"{root}/pack.json"
+    if pack_path not in files:
+        raise RepoFormatError(_("Pack folder {0} has no pack.json").format(folder))
+    meta = _object(_load_json(files, pack_path), pack_path)
+    for key in ("id", "title", "version"):
+        if not meta.get(key):
+            raise RepoFormatError(_("{0} is missing {1}").format(pack_path, key))
+
+    pack = PackSpec(
+        folder=folder,
+        id=meta["id"],
+        title=meta["title"],
+        description=meta.get("description"),
+        version=str(meta["version"]),
+        author=meta.get("author"),
+        homepage=meta.get("homepage"),
+        icon=meta.get("icon"),
+        min_fac_version=meta.get("min_fac_version"),
+        requires=meta.get("requires") or {},
+    )
+    for child in _children(files, root):
+        if child == "pack.json":
+            continue
+        base = f"{root}/{child}"
+        if child == "skills":
+            pack.skills = [
+                _parse_skill(files, f"{base}/{name}")
+                for name in _children(files, base)
+                if name.endswith(".md")
+            ]
+        elif child == "prompts":
+            pack.prompts = [
+                _parse_prompt(files, f"{base}/{name}")
+                for name in _children(files, base)
+                if name.endswith(".json")
+            ]
+        elif child == "pages":
+            pack.pages = [_parse_page(files, f"{base}/{name}") for name in _children(files, base)]
+        else:
+            notices.append(_("Pack {0}: ignored unknown folder {1}").format(folder, child))
+    return pack
+
+
+def parse_repo(files: dict[str, bytes]) -> RepoContents:
+    root = _object(_load_json(files, ROOT_FILE), ROOT_FILE)
+    if root.get("format") != FORMAT_VERSION:
+        raise RepoFormatError(_("Unsupported repo format {0}").format(root.get("format")))
+    folders = root.get("packs") or []
+    if not isinstance(folders, list):
+        raise RepoFormatError(_("{0} packs must be a list").format(ROOT_FILE))
+
+    notices: list[str] = []
+    return RepoContents(
+        name=root.get("name") or "",
+        description=root.get("description"),
+        packs=[_parse_pack(files, folder, notices) for folder in folders],
+        blocklist=_parse_blocklist(files),
+        notices=notices,
+    )

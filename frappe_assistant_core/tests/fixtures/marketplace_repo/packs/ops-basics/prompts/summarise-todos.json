@@ -1,0 +1,9 @@
+{
+  "title": "Summarise todos",
+  "description": "Summarise open todos for a user.",
+  "template_content": "Summarise the open todos for {{ user }}.",
+  "rendering_engine": "Jinja2",
+  "arguments": [
+    {"argument_name": "user", "argument_type": "string", "required": 1, "description": "Whose todos", "default_value": ""}
+  ]
+}
