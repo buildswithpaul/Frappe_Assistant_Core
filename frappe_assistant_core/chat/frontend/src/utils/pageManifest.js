@@ -3,23 +3,66 @@
  * sent. A page with a manifest is never asked about: a call it declared runs, any other is refused.
  */
 
-// Doctypes no page may read or write, whatever its manifest declares: who can sign in and what
-// they may do, code that runs on the server, and outbound channels.
+// Doctypes no page may read or write, whatever its manifest declares. Mirrors DENIED_DOCTYPES in
+// marketplace/manifest.py. The server also refuses every child table, which this side cannot see.
 export const DENIED_DOCTYPES = new Set([
+	// Who can sign in and what they may do.
 	"User",
 	"Role",
 	"Has Role",
+	"Role Profile",
+	"Module Profile",
 	"DocPerm",
 	"Custom DocPerm",
 	"User Permission",
+	"DocShare",
+	// Code that runs on the server, in Desk or on the website.
 	"Server Script",
 	"Client Script",
+	"Custom HTML Block",
+	"Web Page",
+	"Web Form",
+	"Web Template",
+	"Website Script",
+	"Website Theme",
+	"Print Format",
+	"Letter Head",
+	"Report",
+	"Page",
+	"Workspace",
+	"Dashboard Chart Source",
+	"Number Card",
+	"Scheduled Job Type",
+	"RQ Job",
+	"Package",
+	"Package Import",
+	// Outbound channels and the data they send.
 	"Webhook",
 	"Notification",
 	"Communication",
 	"Email Account",
+	"Email Domain",
+	"Email Queue",
+	"Newsletter",
+	"Auto Email Report",
+	"Data Import",
+	"Data Export",
+	"Integration Request",
+	// Credentials, sign-in providers and backups that copy the site elsewhere.
+	"Social Login Key",
+	"OAuth Client",
+	"Connected App",
+	"Token Cache",
+	"S3 Backup Settings",
+	"Dropbox Settings",
+	"Google Drive",
+	// Site-wide settings and schema.
+	"System Settings",
+	"Website Settings",
+	"Portal Settings",
 	"Custom Field",
 	"Property Setter",
+	// This app's own records.
 	"FAC Page",
 	"FAC Skill",
 	"Prompt Template",

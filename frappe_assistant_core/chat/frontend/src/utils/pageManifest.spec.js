@@ -131,6 +131,13 @@ describe("isDenied", () => {
 		expect(isDenied(doctype)).toBe(true);
 	});
 
+	it.each(["Custom HTML Block", "Web Page", "Role Profile", "DocShare", "Auto Email Report", "Report"])(
+		"denies %j, which runs code or changes access",
+		(doctype) => {
+			expect(isDenied(doctype)).toBe(true);
+		},
+	);
+
 	it("allows an ordinary doctype, including one that only contains FAC", () => {
 		expect(isDenied("ToDo")).toBe(false);
 		expect(isDenied("FACT Sheet")).toBe(false);

@@ -37,6 +37,7 @@ class MarketplaceInstallCase(MarketplaceSyncCase):
         version="1.0.0",
         script=None,
         reads=None,
+        writes=None,
         requires=None,
         page_requires=None,
         extra_skill=None,
@@ -56,6 +57,8 @@ class MarketplaceInstallCase(MarketplaceSyncCase):
         page["slug"] = self.slug
         if reads:
             page["manifest"]["reads"] = reads
+        if writes is not None:
+            page["manifest"]["writes"] = writes
         if page_requires:
             page["manifest"]["requires"] = page_requires
         files[PAGE_DIR + "page.json"] = json.dumps(page).encode()
@@ -266,6 +269,34 @@ class TestMarketplaceInstall(MarketplaceInstallCase):
         # No route in Desk clears it: a direct database write or a deleted custom base report does.
         frappe.db.set_value("Report", report, "reference_report", "Tq3c No Such Report")
         self.assert_install_refused(["ToDo", "Address", report], "missing or loops back")
+
+    def assert_write_refused(self, doctype: str, message: str) -> None:
+        writes = [{"method": "set_value", "doctype": doctype, "fields": ["role_profile"]}]
+        pack = self.synced_pack(self.pack_files(writes=writes))
+        preview = install.preview_install(pack)
+        self.assertTrue(
+            any(
+                message in line for line in preview["read_scope_problems"] + [preview["invalid_reason"] or ""]
+            ),
+            preview,
+        )
+        with self.assertRaises(frappe.ValidationError) as caught:
+            install.install_pack(pack, {}, "c1")
+        self.assertIn(message, str(caught.exception))
+        self.assertFalse(frappe.db.exists(INSTALLED, {"repo": self.repo}))
+
+    def test_install_refuses_a_write_to_a_child_table(self):
+        # Frappe's set_value and delete on a child row save its parent (frappe/client.py), so a write
+        # to User Role Profile re-derives a User's roles. User Role Profile is new in v16.
+        if frappe.db.exists("DocType", "User Role Profile"):
+            self.assert_write_refused("User Role Profile", "User Role Profile is a child table")
+        self.assert_write_refused("Block Module", "Block Module is a child table")
+
+    def test_install_refuses_a_write_to_has_role(self):
+        self.assert_write_refused("Has Role", "Has Role")
+
+    def test_install_refuses_a_read_of_a_child_table(self):
+        self.assert_install_refused(["ToDo", "Block Module"], "Block Module is a child table")
 
     def test_install_refuses_a_name_that_is_not_the_records_own(self):
         self.assert_install_refused(["todo"], "todo must be written as ToDo.")

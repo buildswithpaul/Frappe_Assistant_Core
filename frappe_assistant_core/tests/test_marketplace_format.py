@@ -41,6 +41,24 @@ EXPECTED_DENIED = {
     "FAC Marketplace Repo",
 }
 
+# Doctypes that run code in Desk or on a website, change who may do what, or send data out.
+CODE_AND_EXFILTRATION_SAMPLE = (
+    "Custom HTML Block",
+    "Web Page",
+    "Web Form",
+    "Print Format",
+    "Role Profile",
+    "Module Profile",
+    "DocShare",
+    "Auto Email Report",
+    "Report",
+    "System Settings",
+    "S3 Backup Settings",
+    "Data Export",
+    "OAuth Client",
+    "Scheduled Job Type",
+)
+
 
 def load_fixture() -> dict[str, bytes]:
     # Task 3's fetch yields this same shape: repo-relative POSIX paths, archive folder stripped.
@@ -234,9 +252,15 @@ class TestMarketplaceFormat(BaseAssistantTest):
         self.assertIn("Prompt Template Argument", shipped)
         self.assertEqual(sorted(name for name in shipped if not manifest_helpers.is_denied(name)), [])
 
-    def test_denied_doctypes_match_global_constraints(self):
-        self.assertEqual(set(manifest_helpers.DENIED_DOCTYPES), EXPECTED_DENIED)
-        self.assertEqual(len(manifest_helpers.DENIED_DOCTYPES), 18)
+    def test_denied_doctypes_keep_the_global_constraints(self):
+        self.assertLessEqual(EXPECTED_DENIED, set(manifest_helpers.DENIED_DOCTYPES))
+
+    def test_doctypes_that_run_code_or_send_data_out_are_denied(self):
+        for doctype in CODE_AND_EXFILTRATION_SAMPLE:
+            with self.subTest(doctype=doctype):
+                self.assertTrue(manifest_helpers.is_denied(doctype))
+                written = manifest_with(writes=[{"method": "insert", "doctype": doctype, "fields": []}])
+                self.assertEqual(manifest_helpers.denied_in(written), [doctype])
 
     def test_describe(self):
         lines = manifest_helpers.describe(
