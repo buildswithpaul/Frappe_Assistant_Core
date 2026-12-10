@@ -20,6 +20,7 @@ from frappe import _
 from frappe.utils import get_system_timezone
 
 from frappe_assistant_core.chat.cloud_url import PRODUCTION_FAC_CLOUD_URL, get_fac_cloud_url
+from frappe_assistant_core.marketplace import migration
 from frappe_assistant_core.utils.cache import get_cached_server_settings
 
 if TYPE_CHECKING:
@@ -47,6 +48,7 @@ def initialize_spa() -> dict:
                     "system_timezone": str (IANA zone of every naive server datetime)
             }
     """
+    migration.nudge()
     settings = frappe.get_single("FAC Chat Settings")
     user = frappe.session.user
     user_roles = frappe.get_roles(user)

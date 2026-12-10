@@ -112,3 +112,6 @@ frappe_assistant_core.patches.v3_5.switch_on_billing_push_alerts
 
 # Version 3.5.0 - seed the official marketplace repo on sites that predate it
 frappe_assistant_core.patches.v3_5.seed_official_marketplace_repo
+
+# Version 3.5.0 - FAC Cloud tenants get the AR packs they had enabled from the official marketplace repo
+frappe_assistant_core.patches.v3_5.migrate_ar_packs_to_marketplace

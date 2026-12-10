@@ -24,6 +24,7 @@ from frappe_assistant_core.chat.doctype.fac_chat_project.fac_chat_project import
     project_addendum,
 )
 from frappe_assistant_core.chat.embed.page_context import FAC_PAGE, render_page_context, storable_context
+from frappe_assistant_core.marketplace import migration
 
 from .._rate_limits import (
     rate_limit,
@@ -676,6 +677,8 @@ def send_message(
         and not frappe.db.exists("FAC Chat Conversation", {"name": session_id, "user": frappe.session.user})
     ):
         frappe.throw(_("Project not found"), frappe.DoesNotExistError)
+
+    migration.nudge()
 
     try:
         # Parse context if provided as string (for backwards compatibility)
