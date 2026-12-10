@@ -1,0 +1,90 @@
+<template>
+	<FullPageShell>
+		<div class="marketplace-view">
+			<PackDetail v-if="pack" :key="pack" :class="FUI_SCOPE" :pack="pack" />
+			<template v-else>
+				<header :class="['marketplace-view__head', FUI_SCOPE]">
+					<h1 class="marketplace-view__title">{{ __("Marketplace") }}</h1>
+					<p class="marketplace-view__lead">
+						{{ __("Packs of skills, prompts and pages from the repos you trust.") }}
+					</p>
+					<TabButtons
+						v-if="tabs.length > 1"
+						:model-value="tab"
+						:options="tabs"
+						:aria-label="__('Marketplace view')"
+						data-test="marketplace-tabs"
+						@update:model-value="setTab"
+					/>
+				</header>
+				<WorkflowMarketplace v-if="tab === 'workflows'" @workflow-created="openWorkflow" />
+				<PacksTab v-else :class="FUI_SCOPE" @open="openPack" />
+			</template>
+		</div>
+	</FullPageShell>
+</template>
+
+<script setup>
+// frappe-ui renders the packs, their dialogs and the tabs; the workflow marketplace keeps its own
+// styles, so it sits outside the scope.
+import "@/styles/fui.js";
+import { computed } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { storeToRefs } from "pinia";
+import { TabButtons } from "frappe-ui";
+import { useUserStore } from "@/stores/userStore";
+import { FUI_SCOPE } from "@/constants/frappeUiScope";
+import { __ } from "@/utils/i18n";
+import FullPageShell from "@/components/layout/FullPageShell.vue";
+import PackDetail from "@/components/marketplace/PackDetail.vue";
+import PacksTab from "@/components/marketplace/PacksTab.vue";
+import WorkflowMarketplace from "@/components/workflows/MarketplaceView.vue";
+
+defineProps({
+	// Set on /marketplace/packs/:pack.
+	pack: { type: String, default: "" },
+});
+
+const route = useRoute();
+const router = useRouter();
+const { marketplaceEnabled } = storeToRefs(useUserStore());
+
+const tabs = computed(() => [
+	{ label: __("Packs"), value: "packs" },
+	...(marketplaceEnabled.value ? [{ label: __("Workflows"), value: "workflows" }] : []),
+]);
+const tab = computed(() => (route.query.tab === "workflows" && marketplaceEnabled.value ? "workflows" : "packs"));
+
+const setTab = (value) => router.replace({ query: value === "packs" ? {} : { tab: value } });
+const openPack = (name) => router.push({ name: "marketplace-pack", params: { pack: name } });
+const openWorkflow = (name) => name && router.push({ name: "agent-builder", params: { id: name } });
+</script>
+
+<style scoped>
+.marketplace-view {
+	max-width: 1100px;
+	margin: 0 auto;
+	padding: 24px 20px 48px;
+}
+.marketplace-view__head {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-bottom: 16px;
+}
+.marketplace-view__title {
+	margin: 0;
+	font-family: var(--ql-font-display, Georgia, serif);
+	font-size: 26px;
+	color: var(--ql-text);
+}
+.marketplace-view__lead {
+	margin: 0;
+	color: var(--ql-text-secondary);
+}
+@media (max-width: 480px) {
+	.marketplace-view {
+		padding: 16px 12px 32px;
+	}
+}
+</style>

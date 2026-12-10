@@ -27,52 +27,24 @@
 					<p>The agents module is not installed on this server.</p>
 				</div>
 
-				<template v-else>
-					<!-- View Mode Toggle -->
-					<div class="view-tabs">
-						<button
-							class="view-tab"
-							:class="{ active: viewMode === 'workflows' }"
-							@click="viewMode = 'workflows'"
-						>
-							My Agents
-						</button>
-						<button
-							class="view-tab"
-							:class="{ active: viewMode === 'marketplace' }"
-							@click="switchToMarketplace"
-						>
-							Template Marketplace
-						</button>
-					</div>
-
-					<!-- Marketplace View -->
-					<MarketplaceView
-						v-if="viewMode === 'marketplace'"
-						@workflow-created="onWorkflowCreated"
-					/>
-
-					<!-- Workflows View -->
-					<template v-else>
-						<MyAgentsSection
-							:workflows="workflows"
-							:is-loading="isLoading"
-							:error="listError"
-							:total="total"
-							:status-filter="statusFilter"
-							:current-page="currentPage"
-							:page-size="pageSize"
-							:is-admin="isAdmin"
-							@open="openWorkflow"
-							@delete="confirmDelete"
-							@duplicate="handleDuplicate"
-							@create="showCreateModal = true"
-							@filter="(s) => workflowStore.loadWorkflows(s, 0)"
-							@page="(p) => workflowStore.loadWorkflows(statusFilter, p)"
-							@retry="workflowStore.loadWorkflows(statusFilter, currentPage)"
-						/>
-					</template>
-				</template>
+				<MyAgentsSection
+					v-else
+					:workflows="workflows"
+					:is-loading="isLoading"
+					:error="listError"
+					:total="total"
+					:status-filter="statusFilter"
+					:current-page="currentPage"
+					:page-size="pageSize"
+					:is-admin="isAdmin"
+					@open="openWorkflow"
+					@delete="confirmDelete"
+					@duplicate="handleDuplicate"
+					@create="showCreateModal = true"
+					@filter="(s) => workflowStore.loadWorkflows(s, 0)"
+					@page="(p) => workflowStore.loadWorkflows(statusFilter, p)"
+					@retry="workflowStore.loadWorkflows(statusFilter, currentPage)"
+				/>
 			</div>
 		</main>
 
@@ -91,14 +63,13 @@
 		<UploadTemplateModal
 			v-if="userPublishingEnabled"
 			v-model="showUploadModal"
-			@uploaded="onTemplateUploaded"
 		/>
 	</div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { useRouter } from "vue-router";
 import { storeToRefs } from "pinia";
 import { useUserStore } from "@/stores/userStore";
 import { useWorkflowStore } from "@/stores/workflowStore";
@@ -109,7 +80,6 @@ import NavigationSidebar from "@/components/layout/NavigationSidebar.vue";
 import WorkflowListTopBar from "@/components/workflows/WorkflowListTopBar.vue";
 import MyAgentsSection from "@/components/workflows/list/MyAgentsSection.vue";
 import BlankWorkflowModal from "@/components/workflows/BlankWorkflowModal.vue";
-import MarketplaceView from "@/components/workflows/MarketplaceView.vue";
 import UploadTemplateModal from "@/components/workflows/UploadTemplateModal.vue";
 import WorkflowDeleteModal from "@/components/workflows/WorkflowDeleteModal.vue";
 
@@ -123,10 +93,6 @@ const isAdmin = computed(() => userStore.isAdmin);
 const userPublishingEnabled = computed(() => userStore.userPublishingEnabled);
 const { workflows, isLoading, listError, total, statusFilter, currentPage, pageSize } =
 	storeToRefs(workflowStore);
-
-// `?tab=marketplace` opens the templates: Home's Agents card sends people here to start from one.
-const route = useRoute();
-const viewMode = ref(route.query.tab === "marketplace" ? "marketplace" : "workflows");
 
 // Create modal
 const showCreateModal = ref(false);
@@ -175,17 +141,6 @@ function confirmDelete(wf) {
 	showDeleteModal.value = true;
 }
 
-function switchToMarketplace() {
-	viewMode.value = "marketplace";
-}
-
-function onTemplateUploaded() {
-	// If in marketplace view, reload templates
-	if (viewMode.value === "marketplace") {
-		workflowStore.loadTemplates();
-	}
-}
-
 async function handleDelete() {
 	if (!workflowToDelete.value || isDeleting.value) return;
 	isDeleting.value = true;
@@ -224,36 +179,6 @@ async function handleDelete() {
 	flex: 1;
 	overflow-y: auto;
 	padding: 1.5rem;
-}
-
-/* View Mode Toggle */
-.view-tabs {
-	display: flex;
-	gap: 0;
-	margin-bottom: 1.25rem;
-	border-bottom: 1px solid var(--ql-border);
-}
-
-.view-tab {
-	padding: 0.625rem 1rem;
-	font-size: 0.875rem;
-	font-weight: 500;
-	color: var(--ql-text-muted);
-	background: transparent;
-	border: none;
-	border-bottom: 2px solid transparent;
-	cursor: pointer;
-	transition: all 0.15s ease;
-	margin-bottom: -1px;
-}
-
-.view-tab:hover {
-	color: var(--ql-text);
-}
-
-.view-tab.active {
-	color: var(--ql-accent);
-	border-bottom-color: var(--ql-accent);
 }
 
 /* States */

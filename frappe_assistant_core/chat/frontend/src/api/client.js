@@ -23,10 +23,10 @@ import { documents } from "./domains/documents";
 import { facPage } from "./domains/facPage";
 import { files } from "./domains/files";
 import { init } from "./domains/init";
+import { marketplace } from "./domains/marketplace";
 import { memories } from "./domains/memories";
 import { models } from "./domains/models";
 import { notifications } from "./domains/notifications";
-import { packs } from "./domains/packs";
 import { privacy } from "./domains/privacy";
 import { push } from "./domains/push";
 import { profile } from "./domains/profile";
@@ -79,7 +79,7 @@ export const api = {
 	users,
 	analytics,
 	notifications,
-	packs,
+	marketplace,
 	privacy,
 	push,
 	tools,

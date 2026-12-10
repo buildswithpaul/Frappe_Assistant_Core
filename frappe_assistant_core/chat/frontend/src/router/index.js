@@ -17,6 +17,15 @@ export async function requireAdmin(to, from, next) {
 	}
 }
 
+// The template marketplace moved from Agents to the Marketplace's Workflows tab, which is for
+// admins; anyone else following an old link (Home's Agents card) stays on Agents.
+export async function leaveTemplateMarketplace(to) {
+	if (to.query.tab !== "marketplace") return true;
+	const userStore = useUserStore();
+	await userStore.ensureLoaded();
+	return userStore.isAdmin ? { path: "/marketplace", query: { tab: "workflows" } } : { path: "/agents" };
+}
+
 const routes = [
 	{
 		path: "/",
@@ -48,6 +57,7 @@ const routes = [
 		path: "/agents",
 		name: "agents",
 		component: () => import("@/views/WorkflowList.vue"),
+		beforeEnter: leaveTemplateMarketplace,
 	},
 	{
 		path: "/agents/:id",
@@ -72,6 +82,19 @@ const routes = [
 		name: "page",
 		component: () => import("@/views/PagesView.vue"),
 		props: true,
+	},
+	{
+		path: "/marketplace",
+		name: "marketplace",
+		component: () => import("@/views/MarketplaceView.vue"),
+		beforeEnter: requireAdmin,
+	},
+	{
+		path: "/marketplace/packs/:pack",
+		name: "marketplace-pack",
+		component: () => import("@/views/MarketplaceView.vue"),
+		props: true,
+		beforeEnter: requireAdmin,
 	},
 	{
 		path: "/connections",
@@ -157,18 +180,6 @@ const routes = [
 				beforeEnter: requireAdmin,
 			},
 			{
-				path: "packs",
-				name: "settings-packs",
-				component: () => import("@/views/IndustryPacksSettings.vue"),
-				beforeEnter: requireAdmin,
-			},
-			{
-				path: "my-packs",
-				name: "settings-my-packs",
-				component: () => import("@/views/MyPacksView.vue"),
-				beforeEnter: requireAdmin,
-			},
-			{
 				path: "billing",
 				name: "settings-billing",
 				component: () => import("@/components/settings/BillingSettings.vue"),
@@ -184,6 +195,9 @@ const routes = [
 			{ path: "general", redirect: "/settings/profile" },
 			{ path: "preferences", redirect: "/settings/profile" },
 			{ path: "account", redirect: "/settings/workspace" },
+			// The pack pages became the Marketplace.
+			{ path: "packs", redirect: "/marketplace" },
+			{ path: "my-packs", redirect: "/marketplace" },
 		],
 	},
 	// Legacy billing routes now land on the new settings route.
