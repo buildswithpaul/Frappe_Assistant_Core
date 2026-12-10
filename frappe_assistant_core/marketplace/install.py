@@ -14,6 +14,7 @@ import frappe
 from frappe import _
 from frappe.utils import cint
 
+from frappe_assistant_core.marketplace import skipped as skipped_packs
 from frappe_assistant_core.marketplace import sync
 from frappe_assistant_core.marketplace.fetch import parse_url
 from frappe_assistant_core.marketplace.flags import installing
@@ -569,9 +570,11 @@ def install_pack(pack: str, page_roles: dict[str, list[str]] | None, expected_co
         }
     ).insert()
     with installing():
-        skipped, _deleted = _apply_items(installed, metadata, page_roles or {})
+        left_out, _deleted = _apply_items(installed, metadata, page_roles or {})
     installed.save()
-    return {"installed": installed.name, "skipped": skipped}
+    if frappe.db.get_value(REPO, row.repo, "is_official"):
+        skipped_packs.forget(row.pack_id)
+    return {"installed": installed.name, "skipped": left_out}
 
 
 def _preview_move(doc, target: dict, version: str | None, commit: str | None, invalid_reason=None) -> dict:

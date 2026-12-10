@@ -12,9 +12,10 @@ from frappe.cache_manager import clear_defaults_cache
 
 from frappe_assistant_core.chat.api import init as chat_init
 from frappe_assistant_core.chat.api.chat import messages
-from frappe_assistant_core.marketplace import migration
+from frappe_assistant_core.marketplace import api, migration
 from frappe_assistant_core.marketplace.install import uninstall_pack
 from frappe_assistant_core.marketplace.seed import ensure_official_repo
+from frappe_assistant_core.marketplace.sync import sync_repo
 from frappe_assistant_core.patches.v3_5 import migrate_ar_packs_to_marketplace
 from frappe_assistant_core.tests.test_marketplace_install import INSTALLED, MarketplaceInstallCase
 
@@ -105,6 +106,37 @@ class TestMarketplaceMigration(ClearsMigrationCaches, MarketplaceInstallCase):
         self.assertEqual(migration.migrate(), migration.DONE)
 
         self.assertEqual(self.installed(), [])
+
+    def test_a_skipped_pack_is_shown_to_the_admin_until_it_is_installed(self):
+        self.serve(self.pack_files(requires={"apps": ["tq3c-no-such-app"]}), commit="c2")
+        self.client.list_packs.return_value = ar_packs(("ops-basics", True))
+        migration.migrate()
+
+        pack = frappe.db.get_value("FAC Marketplace Pack", {"repo": self.official, "pack_id": "ops-basics"})
+        notices = api.skipped_ar_packs()
+        self.assertEqual(
+            [(n["pack_id"], n["pack"], n["title"]) for n in notices], [("ops-basics", pack, "Ops Basics")]
+        )
+        self.assertTrue(any("tq3c-no-such-app" in line for line in notices[0]["missing"]))
+
+        # The admin installs the missing app; the next sync sees the pack without the requirement.
+        self.serve(self.pack_files(), commit="c3")
+        sync_repo(self.official)
+        api.install_pack(pack, "c3", {})
+        self.assertEqual(api.skipped_ar_packs(), [])
+        self.assertEqual(frappe.parse_json(frappe.db.get_default(migration.SKIPPED_KEY)), [])
+
+    def test_a_pack_whose_install_fails_leaves_the_site_pending(self):
+        self.client.list_packs.return_value = ar_packs(("ops-basics", True))
+        # A transient failure: the database or a lock raised during the install itself.
+        with (
+            patch.object(migration, "install_pack", autospec=True, side_effect=frappe.QueryTimeoutError),
+            patch("frappe.log_error", autospec=True),
+        ):
+            self.assertEqual(migration.migrate(), migration.PENDING)
+        self.assertEqual(self.installed(), [])
+        self.assertEqual(migration.migrate(), migration.DONE)
+        self.assertEqual(len(self.installed()), 1)
 
     def test_the_session_user_is_restored(self):
         self.client.list_packs.return_value = ar_packs(("ops-basics", True))

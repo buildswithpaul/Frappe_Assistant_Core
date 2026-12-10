@@ -8,6 +8,8 @@ import { logger } from "@/utils/logger";
 export const useMarketplaceStore = defineStore("marketplace", () => {
 	const repos = ref([]);
 	const packs = ref([]);
+	// Packs from FAC Cloud the upgrade could not install for want of a requirement.
+	const skipped = ref([]);
 	const loading = ref(false);
 	const error = ref(null);
 	const filters = ref({ repo: null, kind: null });
@@ -37,6 +39,14 @@ export const useMarketplaceStore = defineStore("marketplace", () => {
 			error.value = message(err);
 		} finally {
 			loading.value = false;
+		}
+	}
+
+	async function loadSkipped() {
+		try {
+			skipped.value = (await api.marketplace.skippedArPacks()) || [];
+		} catch (err) {
+			logger.error("Failed to load the packs FAC Cloud could not install", err);
 		}
 	}
 
@@ -74,7 +84,7 @@ export const useMarketplaceStore = defineStore("marketplace", () => {
 		const preview = installPreviews[pack];
 		if (!preview) throw new Error(__("Review the pack before you install it."));
 		const result = await api.marketplace.installPack(pack, preview.commit, pageRoles || {});
-		await loadPacks();
+		await Promise.all([loadPacks(), loadSkipped()]);
 		return result;
 	}
 
@@ -116,11 +126,13 @@ export const useMarketplaceStore = defineStore("marketplace", () => {
 	return {
 		repos,
 		packs,
+		skipped,
 		loading,
 		error,
 		filters,
 		loadRepos,
 		loadPacks,
+		loadSkipped,
 		addRepo,
 		removeRepo,
 		setAutoUpdate,

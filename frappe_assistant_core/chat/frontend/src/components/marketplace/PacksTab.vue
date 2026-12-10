@@ -32,6 +32,12 @@
 			@auto-update="setAutoUpdate"
 		/>
 
+		<SkippedPacksNotice
+			v-if="store.skipped.length"
+			:notices="store.skipped"
+			@open="(name) => emit('open', name)"
+		/>
+
 		<p v-if="store.error" class="packs-tab__error" role="alert">{{ store.error }}</p>
 		<div v-if="store.loading && !store.packs.length" class="packs-tab__empty">{{ __("Loading…") }}</div>
 		<div v-else-if="!store.packs.length" class="packs-tab__empty">
@@ -70,6 +76,7 @@ import ConfirmDialog from "@/components/settings/connections/ConfirmDialog.vue";
 import AddRepoDialog from "./AddRepoDialog.vue";
 import PackCard from "./PackCard.vue";
 import ReposPanel from "./ReposPanel.vue";
+import SkippedPacksNotice from "./SkippedPacksNotice.vue";
 
 const emit = defineEmits(["open"]);
 
@@ -93,6 +100,7 @@ const syncing = ref("");
 onMounted(() => {
 	store.loadRepos();
 	store.loadPacks({ repo: repo.value, kind: kind.value });
+	store.loadSkipped();
 });
 watch([repo, kind], ([r, k]) => store.loadPacks({ repo: r, kind: k }));
 

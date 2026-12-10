@@ -7,7 +7,7 @@
 import frappe
 from frappe import _
 
-from frappe_assistant_core.marketplace import install
+from frappe_assistant_core.marketplace import install, skipped
 from frappe_assistant_core.marketplace.fetch import FetchError, canonical_url, parse_url
 from frappe_assistant_core.marketplace.hashing import ARGUMENT_KEYS, CONTENT_FIELDS
 from frappe_assistant_core.marketplace.sync import INSTALLED, PACK, REPO, sync_repo
@@ -150,6 +150,27 @@ def list_packs(repo: str | None = None, kind: str | None = None) -> list[dict]:
 def installed_pack(installed: str) -> dict:
     _admin_only()
     return install.installed_contents(installed)
+
+
+@frappe.whitelist(methods=["GET"])
+def skipped_ar_packs() -> list[dict]:
+    """Packs from FAC Cloud the upgrade could not install yet, with the catalogue row to open."""
+    _admin_only()
+    official = frappe.db.get_value(REPO, {"is_official": 1})
+    notices = []
+    for entry in skipped.skipped():
+        if official and frappe.db.exists(INSTALLED, {"repo": official, "pack_id": entry.get("pack_id")}):
+            continue
+        pack = official and frappe.db.get_value(PACK, {"repo": official, "pack_id": entry.get("pack_id")})
+        notices.append(
+            {
+                "pack_id": entry.get("pack_id"),
+                "title": entry.get("title") or entry.get("pack_id"),
+                "missing": entry.get("missing") or [],
+                "pack": pack or None,
+            }
+        )
+    return notices
 
 
 @frappe.whitelist(methods=["POST"])
