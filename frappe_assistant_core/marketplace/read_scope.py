@@ -11,7 +11,12 @@ must be the record's own.
 
 A child table is refused outright: Frappe's ``set_value`` and ``delete`` on a child row load and
 save its parent (frappe/client.py), so a write to ``User Role Profile`` changes a User. The bridge
-cannot see doctype meta, so this server check is the control.
+cannot see doctype meta, so this server check is the control. For the same reason a declared
+write may not name a Table field whose rows are denied, and a write that declares no fields (a
+whole record) may not reach a doctype that has one.
+
+A named denylist always misses something, so every doctype of Frappe's own system modules is
+denied as well, apart from the few ordinary records on ``MODULE_ALLOWLIST``.
 """
 
 import frappe
@@ -25,6 +30,31 @@ CODE_REPORT_TYPES = ("Script Report", "Query Report")
 # (frappe/desk/query_report.py get_reference_report).
 CUSTOM_REPORT = "Custom Report"
 REPORT_FIELDS = ["name", "ref_doctype", "report_type", "reference_report", "json"]
+# Frappe modules (v15 and v16) whose doctypes run code, hold settings or credentials, decide access,
+# or send data out. Contacts and Geo are ordinary business data and stay readable.
+DENIED_MODULES = frozenset(
+    {
+        "Core",
+        "Custom",
+        "Desk",
+        "Email",
+        "Integrations",
+        "Website",
+        "Automation",
+        "Workflow",
+        "Printing",
+        "Social",
+        "System",
+        "Build",
+        "Data",
+        "Users",
+        "Studio",
+        "Flow",
+    }
+)
+# Keep this tiny: each name is an everyday record in a denied module that pages are built around.
+MODULE_ALLOWLIST = frozenset({"ToDo", "Note", "Event"})
+TABLE_FIELDTYPES = ("Table", "Table MultiSelect")
 
 
 def _canonical(doctype: str, name: str) -> str | None:
@@ -53,14 +83,14 @@ def _chain_problems(declared: str, report, reads: list[str]) -> list[str]:
     """Problems with ``report`` and every report it runs, following Custom Reports to the end."""
     seen: set[str] = set()
     while True:
-        if is_denied(report.ref_doctype):
+        if denied_here(report.ref_doctype):
             return [
                 _("The report {0} reads {1}, which no page may read.").format(declared, report.ref_doctype)
             ]
         if report.report_type != CUSTOM_REPORT:
             break
         for doctype in _custom_column_doctypes(report):
-            if is_denied(doctype) or doctype not in reads:
+            if denied_here(doctype) or doctype not in reads:
                 return [
                     _(
                         "The report {0} adds columns from {1}, which the page must declare in its reads."
@@ -81,22 +111,60 @@ def _chain_problems(declared: str, report, reads: list[str]) -> list[str]:
     return []
 
 
+def _module_denied(doctype: str | None) -> str | None:
+    """The system module that denies ``doctype``, or None."""
+    if not doctype or doctype in MODULE_ALLOWLIST:
+        return None
+    module = frappe.db.get_value("DocType", doctype, "module")
+    return module if module in DENIED_MODULES else None
+
+
+def denied_here(doctype: str | None) -> bool:
+    """is_denied, widened by this site's meta: a doctype of a denied system module."""
+    return is_denied(doctype) or bool(_module_denied(doctype))
+
+
 def _name_problems(name: str, reads: list[str]) -> list[str]:
     if is_denied(name):
         return [_("{0} is a doctype no page may read or change.").format(name)]
-    if frappe.db.get_value("DocType", name, "istable"):
-        message = _("{0} is a child table. A page may not read or change one directly.")
-        return [message.format(name)]
-    problems = []
     doctype = _canonical("DocType", name)
     if doctype and doctype != name:
-        problems.append(_("{0} must be written as {1}.").format(name, doctype))
+        return [_("{0} must be written as {1}.").format(name, doctype)]
+    if doctype and frappe.db.get_value("DocType", doctype, "istable"):
+        message = _("{0} is a child table. A page may not read or change one directly.")
+        return [message.format(name)]
+    module = _module_denied(doctype)
+    if module:
+        return [_("{0} belongs to the {1} module, which no page may read or change.").format(name, module)]
     report = _report(name)
     if not report:
-        return problems
+        return []
     if report.name != name:
-        return [*problems, _("{0} must be written as {1}.").format(name, report.name)]
-    return problems + _chain_problems(name, report, reads)
+        return [_("{0} must be written as {1}.").format(name, report.name)]
+    return _chain_problems(name, report, reads)
+
+
+def _denied_tables(doctype: str) -> dict[str, str]:
+    """{fieldname: row doctype} of the doctype's Table fields whose rows no page may write."""
+    if not frappe.db.exists("DocType", doctype):
+        return {}
+    return {
+        df.fieldname: df.options
+        for df in frappe.get_meta(doctype).fields
+        if df.fieldtype in TABLE_FIELDTYPES and denied_here(df.options)
+    }
+
+
+def _write_problems(rule: dict) -> list[str]:
+    """A write that sets a list on a Table field rewrites those child rows through the parent."""
+    doctype = rule["doctype"]
+    fields = [field for field in rule.get("fields") or [] if isinstance(field, str)]
+    tables = _denied_tables(doctype)
+    named = [field for field in fields if field in tables] if fields else list(tables)
+    return [
+        _("{0}.{1} holds {2} rows, which no page may change.").format(doctype, field, tables[field])
+        for field in named
+    ]
 
 
 def read_scope_problems(manifest: dict) -> list[str]:
@@ -114,6 +182,9 @@ def read_scope_problems(manifest: dict) -> list[str]:
     problems: list[str] = []
     for name in dict.fromkeys(names):
         problems += _name_problems(name, reads)
+    for rule in manifest.get("writes") or []:
+        if isinstance(rule, dict) and isinstance(rule.get("doctype"), str):
+            problems += _write_problems(rule)
     return list(dict.fromkeys(problems))
 
 
