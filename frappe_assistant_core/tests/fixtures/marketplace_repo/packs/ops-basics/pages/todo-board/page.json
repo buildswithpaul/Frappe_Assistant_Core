@@ -1,0 +1,11 @@
+{
+  "title": "Todo board",
+  "description": "Edit todo descriptions in place.",
+  "slug": "todo-board",
+  "suggested_roles": ["System Manager"],
+  "manifest": {
+    "reads": ["ToDo"],
+    "writes": [{"method": "set_value", "doctype": "ToDo", "fields": ["description"]}],
+    "requires": {"doctypes": ["ToDo"]}
+  }
+}

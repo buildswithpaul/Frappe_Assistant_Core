@@ -1,0 +1,6 @@
+{
+  "format": 1,
+  "name": "Fixture Marketplace",
+  "description": "A small repo used by the format tests.",
+  "packs": ["ops-basics"]
+}

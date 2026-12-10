@@ -1,0 +1,11 @@
+{
+  "id": "ops-basics",
+  "title": "Ops Basics",
+  "description": "Daily operations helpers.",
+  "version": "1.0.0",
+  "author": "Fixture Author",
+  "homepage": "https://example.invalid/ops-basics",
+  "icon": "wrench",
+  "min_fac_version": "3.5.0",
+  "requires": {"apps": ["erpnext"]}
+}
