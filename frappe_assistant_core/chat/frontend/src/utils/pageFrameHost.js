@@ -342,7 +342,13 @@ export function createPageFrame({
 		if (!normalised) throw refusal();
 		const resolved = await resolveCall(method, normalised);
 		if (resolved.done) return resolved.done;
-		const { call } = resolved;
+		const { call, current } = resolved;
+		// A submit sends the whole record, so it may change no field on the way: the manifest scopes
+		// fields only through set_value and insert.
+		if (call.method === "frappe.client.submit") {
+			const changes = asFieldUpdate(call.payload, current);
+			if (!changes || Object.keys(changes.fieldname).length) throw refusal();
+		}
 		if (!writeAllowed(manifest, call.method, call.payload)) throw refusal();
 		return transport.post(call.method, call.payload);
 	}

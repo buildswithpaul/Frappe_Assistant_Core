@@ -992,4 +992,19 @@ describe("createPageFrame with a marketplace manifest", () => {
 			fieldname: { status: "Completed" },
 		});
 	});
+
+	it("refuses a declared submit that also changes a field", async () => {
+		transport.get.mockImplementation(async (method) =>
+			method === "frappe.client.get" ? { doctype: "Task", name: "T-1", status: "Open", docstatus: 0 } : [],
+		);
+		mountFrame({
+			page: { ...PAGE, manifest: { reads: [], writes: [{ method: "submit", doctype: "Task", fields: [] }] } },
+		});
+		const args = { doc: { doctype: "Task", name: "T-1", status: "Cancelled", docstatus: 0 } };
+		fromPage({ op: "call", id: 1, method: "frappe.client.submit", args, type: "POST" });
+		await settle();
+		expect(askUser).not.toHaveBeenCalled();
+		expect(transport.post).not.toHaveBeenCalled();
+		expect(reply(1).ok).toBe(false);
+	});
 });
