@@ -307,6 +307,15 @@ def parse_offset(value: Any) -> Optional[int]:
     return None
 
 
+def unquote_order_by(order_by: Any) -> Any:
+    """Drop one pair of quotes around the whole clause, which models add and Frappe rejects."""
+    if isinstance(order_by, str):
+        order_by = order_by.strip()
+        if len(order_by) >= 2 and order_by[0] == order_by[-1] and order_by[0] in "\"'":
+            return order_by[1:-1].strip()
+    return order_by
+
+
 def default_order_by(doctype: str) -> str:
     """The DocType's own sort, table-qualified. get_meta applies Customize Form changes."""
     meta = frappe.get_meta(doctype)
@@ -607,7 +616,7 @@ class DocumentList(BaseTool):
         fields = arguments.get("fields", ["name", "creation", "modified"])
         limit = arguments.get("limit", 20)
         # Guard against empty string from API clients.
-        order_by = arguments.get("order_by") or "KEEP_DEFAULT_ORDERING"
+        order_by = unquote_order_by(arguments.get("order_by")) or "KEEP_DEFAULT_ORDERING"
         offset = parse_offset(arguments.get("offset"))
         if offset is None or offset < 0:
             return {

@@ -297,3 +297,16 @@ class TestOrderByBehaviour(BaseAssistantTest):
             actual = gl.call_args_list[0][1].get("order_by", "")
             self.assertNotEqual(actual, "KEEP_DEFAULT_ORDERING")
             self.assertTrue(actual.endswith("`tabCustomer`.`name` asc"), f"got: {actual!r}")
+
+
+class TestListDocumentsQuotedOrderBy(BaseAssistantTest):
+    """Against the real query: Frappe rejects a quoted field, and the error never says why."""
+
+    def test_order_by_wrapped_in_quotes_is_read_as_the_sort(self):
+        # Claude Haiku sent order_by '"delivery_date asc"' and retried it three times.
+        frappe.set_user("Administrator")
+        for quoted in ('"creation desc"', "'creation desc'"):
+            result = DocumentList().execute(
+                {"doctype": "User", "fields": ["name"], "order_by": quoted, "limit": 2}
+            )
+            self.assertTrue(result["success"], result.get("error"))
