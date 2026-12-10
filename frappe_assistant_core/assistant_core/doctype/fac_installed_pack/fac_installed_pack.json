@@ -1,0 +1,125 @@
+{
+ "actions": [],
+ "creation": "2026-12-10 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "repo",
+  "pack_id",
+  "title",
+  "status",
+  "installed_by",
+  "installed_on",
+  "version_section",
+  "installed_commit",
+  "installed_version",
+  "installed_metadata",
+  "previous_commit",
+  "previous_metadata",
+  "items_section",
+  "items"
+ ],
+ "fields": [
+  {
+   "fieldname": "repo",
+   "fieldtype": "Link",
+   "label": "Repo",
+   "options": "FAC Marketplace Repo",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "pack_id",
+   "fieldtype": "Data",
+   "label": "Pack ID",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "label": "Title"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Installed\nUpdate available\nBlocked\nIncompatible",
+   "default": "Installed",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "installed_by",
+   "fieldtype": "Link",
+   "label": "Installed By",
+   "options": "User"
+  },
+  {
+   "fieldname": "installed_on",
+   "fieldtype": "Datetime",
+   "label": "Installed On"
+  },
+  {
+   "fieldname": "version_section",
+   "fieldtype": "Section Break",
+   "label": "Versions"
+  },
+  {
+   "fieldname": "installed_commit",
+   "fieldtype": "Data",
+   "label": "Installed Commit"
+  },
+  {
+   "fieldname": "installed_version",
+   "fieldtype": "Data",
+   "label": "Installed Version"
+  },
+  {
+   "fieldname": "installed_metadata",
+   "fieldtype": "JSON",
+   "label": "Installed Metadata"
+  },
+  {
+   "fieldname": "previous_commit",
+   "fieldtype": "Data",
+   "label": "Previous Commit"
+  },
+  {
+   "fieldname": "previous_metadata",
+   "fieldtype": "JSON",
+   "label": "Previous Metadata"
+  },
+  {
+   "fieldname": "items_section",
+   "fieldtype": "Section Break",
+   "label": "Items"
+  },
+  {
+   "fieldname": "items",
+   "fieldtype": "Table",
+   "label": "Items",
+   "options": "FAC Installed Pack Item"
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-10 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Assistant Core",
+ "name": "FAC Installed Pack",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "autoname": "hash",
+ "naming_rule": "Random",
+ "title_field": "title"
+}

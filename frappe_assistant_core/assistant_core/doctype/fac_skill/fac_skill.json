@@ -30,7 +30,10 @@
   "visibility",
   "owner_user",
   "column_break_sharing",
-  "shared_with_roles"
+  "shared_with_roles",
+  "marketplace_section",
+  "marketplace_pack",
+  "content_hash"
  ],
  "fields": [
   {
@@ -200,10 +203,30 @@
    "fieldtype": "Table MultiSelect",
    "label": "Shared With Roles",
    "options": "Has Role"
+  },
+  {
+   "fieldname": "marketplace_section",
+   "fieldtype": "Section Break",
+   "label": "Marketplace",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "marketplace_pack",
+   "fieldtype": "Link",
+   "label": "Marketplace Pack",
+   "options": "FAC Installed Pack",
+   "read_only": 1
+  },
+  {
+   "fieldname": "content_hash",
+   "fieldtype": "Data",
+   "label": "Content Hash",
+   "read_only": 1,
+   "hidden": 1
   }
  ],
  "links": [],
- "modified": "2025-01-01 00:00:00.000000",
+ "modified": "2026-12-10 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "Assistant Core",
  "name": "FAC Skill",

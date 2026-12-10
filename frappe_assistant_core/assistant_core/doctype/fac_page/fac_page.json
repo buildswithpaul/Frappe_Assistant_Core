@@ -20,7 +20,12 @@
   "content_section",
   "html",
   "script",
-  "style"
+  "style",
+  "marketplace_section",
+  "origin",
+  "marketplace_pack",
+  "content_hash",
+  "manifest"
  ],
  "fields": [
   {
@@ -115,11 +120,45 @@
    "fieldtype": "Code",
    "label": "Style",
    "options": "CSS"
+  },
+  {
+   "fieldname": "marketplace_section",
+   "fieldtype": "Section Break",
+   "label": "Marketplace",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "origin",
+   "fieldtype": "Select",
+   "label": "Origin",
+   "options": "Local\nMarketplace",
+   "default": "Local",
+   "read_only": 1
+  },
+  {
+   "fieldname": "marketplace_pack",
+   "fieldtype": "Link",
+   "label": "Marketplace Pack",
+   "options": "FAC Installed Pack",
+   "read_only": 1
+  },
+  {
+   "fieldname": "content_hash",
+   "fieldtype": "Data",
+   "label": "Content Hash",
+   "read_only": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "manifest",
+   "fieldtype": "JSON",
+   "label": "Manifest",
+   "read_only": 1
   }
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-10-25 00:00:00.000000",
+ "modified": "2026-12-10 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "Assistant Core",
  "name": "FAC Page",

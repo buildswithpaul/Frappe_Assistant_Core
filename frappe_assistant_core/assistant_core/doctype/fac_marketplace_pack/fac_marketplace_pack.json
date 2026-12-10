@@ -1,0 +1,145 @@
+{
+ "actions": [],
+ "creation": "2026-12-10 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "repo",
+  "pack_id",
+  "folder",
+  "title",
+  "description",
+  "version",
+  "author",
+  "homepage",
+  "icon",
+  "commit",
+  "min_fac_version",
+  "requires",
+  "item_counts",
+  "metadata",
+  "status_section",
+  "blocked",
+  "block_reason",
+  "invalid_reason"
+ ],
+ "fields": [
+  {
+   "fieldname": "repo",
+   "fieldtype": "Link",
+   "label": "Repo",
+   "options": "FAC Marketplace Repo",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "pack_id",
+   "fieldtype": "Data",
+   "label": "Pack ID",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "folder",
+   "fieldtype": "Data",
+   "label": "Folder"
+  },
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "label": "Title",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "Description"
+  },
+  {
+   "fieldname": "version",
+   "fieldtype": "Data",
+   "label": "Version"
+  },
+  {
+   "fieldname": "author",
+   "fieldtype": "Data",
+   "label": "Author"
+  },
+  {
+   "fieldname": "homepage",
+   "fieldtype": "Data",
+   "label": "Homepage"
+  },
+  {
+   "fieldname": "icon",
+   "fieldtype": "Data",
+   "label": "Icon"
+  },
+  {
+   "fieldname": "commit",
+   "fieldtype": "Data",
+   "label": "Commit"
+  },
+  {
+   "fieldname": "min_fac_version",
+   "fieldtype": "Data",
+   "label": "Min FAC Version"
+  },
+  {
+   "fieldname": "requires",
+   "fieldtype": "JSON",
+   "label": "Requires"
+  },
+  {
+   "fieldname": "item_counts",
+   "fieldtype": "JSON",
+   "label": "Item Counts"
+  },
+  {
+   "fieldname": "metadata",
+   "fieldtype": "JSON",
+   "label": "Metadata"
+  },
+  {
+   "fieldname": "status_section",
+   "fieldtype": "Section Break",
+   "label": "Status"
+  },
+  {
+   "fieldname": "blocked",
+   "fieldtype": "Check",
+   "label": "Blocked"
+  },
+  {
+   "fieldname": "block_reason",
+   "fieldtype": "Small Text",
+   "label": "Block Reason"
+  },
+  {
+   "fieldname": "invalid_reason",
+   "fieldtype": "Small Text",
+   "label": "Invalid Reason"
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-10 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Assistant Core",
+ "name": "FAC Marketplace Pack",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "autoname": "hash",
+ "naming_rule": "Random",
+ "title_field": "title"
+}
