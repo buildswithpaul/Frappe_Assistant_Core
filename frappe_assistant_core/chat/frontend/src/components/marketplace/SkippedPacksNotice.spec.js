@@ -10,7 +10,7 @@ const notices = [
 describe("SkippedPacksNotice", () => {
 	it("names each pack FAC Cloud could not install yet, with what it needs", () => {
 		const w = mount(SkippedPacksNotice, { props: { notices } });
-		expect(w.text()).toContain("These packs from FAC Cloud could not be installed yet");
+		expect(w.text()).toContain("Each one says why; install it here once that no longer applies");
 		const items = w.findAll('[data-test="skipped-pack"]');
 		expect(items).toHaveLength(2);
 		expect(items[0].text()).toContain("Ops Basics");
