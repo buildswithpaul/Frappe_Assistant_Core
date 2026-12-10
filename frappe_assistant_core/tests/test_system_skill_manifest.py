@@ -611,6 +611,14 @@ class TestSystemSkillManifest(BaseAssistantTest):
         self.assertIn("Measure each stage the way the page counts its days", text)
         self.assertIn("never a Job Card's working time", text)
 
+    def test_tracker_norms_read_completed_job_cards_before_claiming_no_history(self):
+        # In two live runs FACO saw same-day Job Card times, said the site had no history and
+        # proposed placeholder norms, though 50 completed Job Cards carried start and end dates.
+        text = _one_line(self._read_skill("page_trackers.md"))
+        self.assertIn("Completed Job Cards carry `actual_start_date` and `actual_end_date`", text)
+        self.assertIn("A card that starts and ends on the same day is history", text)
+        self.assertIn("Say the site has too little history only when that read finds", text)
+
     def test_a_read_the_role_is_not_meant_to_have_does_not_block_publishing(self):
         # A tracker shared with Sales, Manufacturing and Stock meets refused reads under standard
         # ERPNext roles; a rule that every refusal blocks left it a draft forever in a live run.
