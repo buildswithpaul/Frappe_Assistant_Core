@@ -129,6 +129,8 @@ def get_page(slug: str) -> dict:
 def serve_page(page, draft: bool) -> dict:
     """What the session user's browser gets to render ``page``; a draft comes without its script."""
     user = frappe.session.user
+    # SPIKE: a marketplace page's approved manifest, hard-coded per page in site_config.
+    manifest = (frappe.conf.get("fac_spike_manifests") or {}).get(page.name)
     served = {
         "title": page.title,
         "html": _served_html(page.html, draft, page.visibility),
@@ -136,11 +138,15 @@ def serve_page(page, draft: bool) -> dict:
         "style": _personal_style(page.style) if page.visibility != SHARED else page.style,
         "draft": draft,
         "visibility": page.visibility,
+        # Only a local Shared page runs in Desk's own window; every other page runs in the frame.
+        "runs_in": "frame" if manifest or page.visibility != SHARED else "realm",
         "owner_is_me": page.owner == user,
         "format_settings": page_format_settings(),
         # FACO's screenshot of the page asks first only when the page has shown one of these.
         "withheld": withheld_from_assistant(get_user_primary_role(user)),
     }
+    if manifest:
+        served["manifest"] = manifest
     # Only a System Manager can share or publish a page, so only they are told who cannot see it.
     if "System Manager" in frappe.get_roles(user):
         warnings = page_access_warnings(page)

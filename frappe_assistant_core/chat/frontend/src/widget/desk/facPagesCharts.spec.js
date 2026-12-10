@@ -15,7 +15,7 @@ const published = {
 	html: '<div class="chart"></div>',
 	style: "",
 	draft: false,
-	visibility: "Shared",
+	visibility: "Shared", runs_in: "realm",
 	script: "fac.chart(root_element.querySelector('.chart'), {series: [{type: 'bar', data: [1]}]});",
 };
 

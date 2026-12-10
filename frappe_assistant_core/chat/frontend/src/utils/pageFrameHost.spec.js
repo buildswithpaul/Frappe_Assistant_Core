@@ -925,3 +925,71 @@ describe("opening a record from the page", () => {
 		expect(open).not.toHaveBeenCalled();
 	});
 });
+
+describe("createPageFrame with a marketplace manifest", () => {
+	// A marketplace page is served with the manifest its admin approved at install.
+	const MANIFEST = {
+		reads: ["Task"],
+		writes: [{ method: "set_value", doctype: "Task", fields: ["status"] }],
+	};
+	const mountDeclared = () => mountFrame({ page: { ...PAGE, manifest: MANIFEST } });
+
+	it("runs a declared write with no prompt", async () => {
+		mountDeclared();
+		const args = { doctype: "Task", name: "T-1", fieldname: "status", value: "Completed" };
+		fromPage({ op: "call", id: 1, method: "frappe.client.set_value", args, type: "POST" });
+		await settle();
+		expect(askUser).not.toHaveBeenCalled();
+		expect(transport.post).toHaveBeenCalledWith("frappe.client.set_value", {
+			doctype: "Task",
+			name: "T-1",
+			fieldname: { status: "Completed" },
+		});
+		expect(reply(1).ok).toBe(true);
+	});
+
+	it("refuses an undeclared write without asking or sending it", async () => {
+		mountDeclared();
+		const args = { doc: { doctype: "Task", name: "T-1", owner: "x@example.invalid" } };
+		fromPage({ op: "call", id: 1, method: "frappe.client.insert", args, type: "POST" });
+		await settle();
+		expect(askUser).not.toHaveBeenCalled();
+		expect(transport.post).not.toHaveBeenCalled();
+		expect(reply(1).ok).toBe(false);
+	});
+
+	it("refuses an undeclared method without asking", async () => {
+		mountDeclared();
+		fromPage({ op: "call", id: 1, method: "sales_feed", args: { months: 6 }, type: "GET" });
+		await settle();
+		expect(askUser).not.toHaveBeenCalled();
+		expect(sentGets()).toEqual([]);
+		expect(reply(1).ok).toBe(false);
+	});
+
+	it("refuses a read of an undeclared doctype and serves a declared one", async () => {
+		mountDeclared();
+		fromPage({ op: "call", id: 1, method: "frappe.client.get_list", args: { doctype: "Customer" }, type: "GET" });
+		fromPage({ op: "call", id: 2, method: "frappe.client.get_list", args: { doctype: "Task" }, type: "GET" });
+		await settle();
+		expect(reply(1).ok).toBe(false);
+		expect(reply(2).ok).toBe(true);
+		expect(sentGets()).toEqual([["frappe.client.get_list", { doctype: "Task" }]]);
+	});
+
+	it("turns a declared save of one field into a set_value of that field", async () => {
+		transport.get.mockImplementation(async (method) =>
+			method === "frappe.client.get" ? { doctype: "Task", name: "T-1", status: "Open", subject: "A" } : [],
+		);
+		mountDeclared();
+		const args = { doc: { doctype: "Task", name: "T-1", status: "Completed", subject: "A" } };
+		fromPage({ op: "call", id: 1, method: "frappe.client.save", args, type: "POST" });
+		await settle();
+		expect(askUser).not.toHaveBeenCalled();
+		expect(transport.post).toHaveBeenCalledWith("frappe.client.set_value", {
+			doctype: "Task",
+			name: "T-1",
+			fieldname: { status: "Completed" },
+		});
+	});
+});

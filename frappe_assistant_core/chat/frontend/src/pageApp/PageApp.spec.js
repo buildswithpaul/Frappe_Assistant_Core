@@ -31,7 +31,7 @@ const page = (extra = {}) => ({
 	script: "",
 	style: "",
 	draft: false,
-	visibility: "Shared",
+	visibility: "Shared", runs_in: "realm",
 	owner_is_me: false,
 	...extra,
 });
@@ -83,7 +83,7 @@ describe("PageApp", () => {
 	const armed = () => new Promise((resolve) => setTimeout(resolve, 720));
 
 	it("a personal page's ask shows the write prompt and resolves with the answer", async () => {
-		getPage.mockResolvedValue(page({ visibility: "Only me", owner_is_me: true }));
+		getPage.mockResolvedValue(page({ visibility: "Only me", runs_in: "frame", owner_is_me: true }));
 		const w = await mountApp();
 		const answer = w.findComponent(PageView).props("askUser")({
 			message: "This page wants to update ToDo TD-1.",
@@ -180,7 +180,7 @@ describe("PageApp", () => {
 	});
 
 	it("a personal page app presents through its frame, and the frame's keys move it", async () => {
-		getPage.mockResolvedValue(page({ visibility: "Only me", owner_is_me: true }));
+		getPage.mockResolvedValue(page({ visibility: "Only me", runs_in: "frame", owner_is_me: true }));
 		// The frame presents its own sections (pageFrame/runtime.js); this stands in for its answers.
 		let index = 0;
 		const present = vi.fn(async (command, i) => {

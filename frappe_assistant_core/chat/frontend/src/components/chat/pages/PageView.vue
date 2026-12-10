@@ -73,7 +73,8 @@ const charts = [];
 // What went wrong while this version ran, for FACO's screenshot to report.
 const errors = [];
 const published = computed(() => props.page.draft === false);
-const personal = computed(() => published.value && props.page.visibility !== "Shared");
+// Only a page the server says runs in Desk's window does; a missing flag runs in the frame.
+const personal = computed(() => published.value && props.page.runs_in !== "realm");
 
 // The page's theme: Desk's, unless the page sets its own colours. A shared page's shadow host
 // carries it, a draft is redrawn in it, a personal page's frame is told of it. A print is drawn

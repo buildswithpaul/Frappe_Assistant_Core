@@ -54,7 +54,7 @@ const cells = (root) => [...root.querySelectorAll("#rows tr")].map((tr) => [...t
 async function renderInDesk() {
 	const main = { el: document.createElement("div") };
 	Object.assign(main, { empty: () => main, append: (el) => main.el.append(el) });
-	const page = { main, data: { title: "Outstanding", html: EXAMPLE_HTML, style: "", script: EXAMPLE, draft: false, visibility: "Shared" } };
+	const page = { main, data: { title: "Outstanding", html: EXAMPLE_HTML, style: "", script: EXAMPLE, draft: false, visibility: "Shared", runs_in: "realm" } };
 	const frappe = deskLikeFrappe(page);
 	new Function("frappe", "__", "$", facPagesSource())(frappe, (s) => s, vi.fn());
 	const wrapper = {};

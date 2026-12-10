@@ -5,7 +5,7 @@ import { facPagesSource } from "./facPagesSource";
 // The fac-pages Desk page script, run as Desk runs it, in Desk's light or dark theme.
 const SOURCE = facPagesSource();
 
-const shared = { title: "Review", html: "<p>Review</p>", style: "", script: "", draft: false, visibility: "Shared" };
+const shared = { title: "Review", html: "<p>Review</p>", style: "", script: "", draft: false, visibility: "Shared", runs_in: "realm" };
 
 let frappe;
 let wrapper;
@@ -102,7 +102,7 @@ describe("fac-pages Desk page in Desk's theme", () => {
 
 	it("starts a personal page's frame in Desk's theme and tells it of a change", async () => {
 		setTheme("dark");
-		loadDeskPage({ ...shared, visibility: "Only me", owner_is_me: true });
+		loadDeskPage({ ...shared, visibility: "Only me", runs_in: "frame", owner_is_me: true });
 		document.head.querySelectorAll("script").forEach((s) => s.dispatchEvent(new Event("load")));
 		await vi.waitFor(() => expect(frames).toHaveLength(1));
 		expect(frames[0].options.theme).toBe("dark");
@@ -133,7 +133,7 @@ describe("fac-pages Desk page in Desk's theme", () => {
 
 	it("starts a personal page that sets its own colours light", async () => {
 		setTheme("dark");
-		loadDeskPage({ ...shared, visibility: "Only me", owner_is_me: true, style: ".card { color: rgb(0, 0, 0); }" });
+		loadDeskPage({ ...shared, visibility: "Only me", runs_in: "frame", owner_is_me: true, style: ".card { color: rgb(0, 0, 0); }" });
 		document.head.querySelectorAll("script").forEach((s) => s.dispatchEvent(new Event("load")));
 		await vi.waitFor(() => expect(frames).toHaveLength(1));
 		expect(frames[0].options.theme).toBe("light");
