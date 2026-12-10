@@ -77,7 +77,7 @@
 			</router-link>
 
 			<router-link
-				v-if="isAdmin"
+				v-if="isAdmin || marketplaceEnabled"
 				to="/marketplace"
 				class="rail-item"
 				:class="{ active: route.path.startsWith('/marketplace') }"
@@ -174,7 +174,7 @@ const props = defineProps({
 const emit = defineEmits(["return-to-desk", "open-settings", "toggle-sidebar"]);
 
 const route = useRoute();
-const { memoryEnabled, workflowsEnabled, isAdmin } = storeToRefs(useUserStore());
+const { memoryEnabled, workflowsEnabled, isAdmin, marketplaceEnabled } = storeToRefs(useUserStore());
 const pagesStore = usePagesStore();
 // A quiet dot on features this user has never opened; it goes once they open it.
 const discovery = useDiscoveryStore();

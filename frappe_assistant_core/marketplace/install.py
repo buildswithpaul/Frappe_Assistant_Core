@@ -210,7 +210,7 @@ def _create(installed: str, item: Item, roles: list[str]) -> str | None:
             "visibility": "Shared",
             "published": 0,
             "origin": "Marketplace",
-            "roles": [{"role": role} for role in roles if frappe.db.exists("Role", role)],
+            "roles": [{"role": role} for role in roles],
         }
     elif _clashes(item):
         return None
@@ -227,8 +227,22 @@ def _create(installed: str, item: Item, roles: list[str]) -> str | None:
     return doc.name
 
 
+def _ours(installed: str, doctype: str, name: str | None) -> bool:
+    """Whether the record is still the pack's: not deleted on the site nor unlinked from the pack."""
+    return bool(name) and frappe.db.get_value(doctype, name, "marketplace_pack") == installed
+
+
+def _deletable(installed) -> list:
+    """The item rows whose records uninstall deletes."""
+    return [
+        row
+        for row in installed.items
+        if not row.opted_out and _ours(installed.name, row.item_doctype, row.item_name)
+    ]
+
+
 def _delete_if_ours(installed: str, doctype: str, name: str) -> str | None:
-    if frappe.db.get_value(doctype, name, "marketplace_pack") != installed:
+    if not _ours(installed, doctype, name):
         return None
     frappe.delete_doc(doctype, name)
     return name
@@ -449,6 +463,56 @@ def preview_install(pack: str) -> dict:
     }
 
 
+def installed_contents(installed: str) -> dict:
+    """What the site runs from an installed pack: its version, its pages' stored access, its records.
+
+    Links point at the installed commit, so they show the code on the site rather than the catalogue's.
+    """
+    doc = frappe.get_doc(INSTALLED, installed)
+    metadata = _json(doc.installed_metadata)
+    repo_url = frappe.db.get_value(REPO, doc.repo, "url")
+    commit = doc.installed_commit
+    stored = _stored_manifests(doc)
+    titles = {(item.doctype, item.key): item.title for item in _items(metadata)}
+    deletable = {row.name for row in _deletable(doc)}
+    return {
+        "version": doc.installed_version,
+        "commit": commit,
+        "repo_url": repo_url,
+        "items": [
+            {
+                "kind": KIND[item.doctype],
+                "key": item.key,
+                "title": item.title,
+                "source_url": _source_url(repo_url, commit, item),
+            }
+            for item in _items(metadata)
+            if item.doctype != PAGE
+        ],
+        "pages": [
+            {
+                "slug": page["slug"],
+                "title": page["title"],
+                "describe": describe(stored[page["slug"]]),
+                "preview_url": _host_url(repo_url, commit, page.get("preview_path"), "raw"),
+                "source_url": _host_url(repo_url, commit, page.get("source_path"), "tree"),
+            }
+            for page in metadata.get("pages") or []
+            if page["slug"] in stored
+        ],
+        "records": [
+            {
+                "doctype": row.item_doctype,
+                "name": row.item_name,
+                "key": row.item_key,
+                "title": titles.get((row.item_doctype, row.item_key)) or row.item_key,
+                "deletable": row.name in deletable,
+            }
+            for row in doc.items
+        ],
+    }
+
+
 def install_pack(pack: str, page_roles: dict[str, list[str]] | None, expected_commit: str) -> dict:
     """Create the pack's records; return the FAC Installed Pack name and the items skipped.
 
@@ -462,6 +526,16 @@ def install_pack(pack: str, page_roles: dict[str, list[str]] | None, expected_co
     metadata = _json(row.metadata)
     if row.blocked:
         frappe.throw(row.block_reason or _("Blocked by the marketplace."))
+    unknown = sorted(
+        {
+            role
+            for roles in (page_roles or {}).values()
+            for role in roles or []
+            if not frappe.db.exists("Role", role)
+        }
+    )
+    if unknown:
+        frappe.throw(_("These roles do not exist on this site: {0}.").format(", ".join(unknown)))
     reason = _refusal(row.repo, row.pack_id, row.commit, metadata, row.invalid_reason)
     if reason:
         frappe.throw(reason)
@@ -565,8 +639,8 @@ def uninstall_pack(installed: str) -> list[str]:
     with _installing():
         deleted = [
             name
-            for row in doc.items
-            if not row.opted_out and (name := _delete_if_ours(doc.name, row.item_doctype, row.item_name))
+            for row in _deletable(doc)
+            if (name := _delete_if_ours(doc.name, row.item_doctype, row.item_name))
         ]
     frappe.delete_doc(INSTALLED, doc.name)
     return deleted

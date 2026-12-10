@@ -36,8 +36,11 @@
 				</ul>
 			</div>
 
-			<PackRecords v-if="record.installed" :items="record.installed_items" :copying="copying" @copy="makeLocalCopy" />
-			<PackContents v-if="preview" :preview="preview" />
+			<template v-if="record.installed">
+				<PackRecords v-if="installedContents" :items="installedContents.records" :copying="copying" @copy="makeLocalCopy" />
+				<PackContents v-if="installedContents" :preview="installedContents" :heading="installedHeading" />
+			</template>
+			<PackContents v-else-if="preview" :preview="preview" />
 		</template>
 
 		<InstallDialog :open="showInstall" :preview="preview" :busy="busy" @install="install" @cancel="showInstall = false" />
@@ -76,6 +79,8 @@ const store = useMarketplaceStore();
 const { showError, showSuccess } = useToast();
 
 const preview = ref(null);
+// What the site runs from this pack once it is installed; the catalogue can be at a newer commit.
+const installedContents = ref(null);
 const loadFailed = ref(false);
 const showInstall = ref(false);
 const showUninstall = ref(false);
@@ -90,8 +95,11 @@ const statusLine = computed(() =>
 		? __("{0} · installed v{1}", [record.value.installed_status, record.value.installed_version])
 		: record.value.installed_status
 );
+const installedHeading = computed(() =>
+	__("Installed version {0} at commit {1}", [installedContents.value.version || "—", (installedContents.value.commit || "").slice(0, 12)])
+);
 const uninstallMessage = computed(() =>
-	record.value ? __("Uninstall {0}? This deletes: {1}.", [record.value.title, recordsLine(record.value.installed_items)]) : ""
+	record.value ? __("Uninstall {0}? This deletes: {1}.", [record.value.title, recordsLine(installedContents.value?.records)]) : ""
 );
 const errorText = (err) => err?.userMessage || err?.message || __("Something went wrong. Please try again.");
 
@@ -102,12 +110,22 @@ onMounted(async () => {
 		loadFailed.value = true;
 		return;
 	}
+	await refresh();
+});
+
+// An installed pack shows what the site runs; one not installed shows the catalogue, to install from.
+async function refresh() {
 	try {
-		preview.value = await store.previewInstall(props.pack);
+		if (record.value?.installed) {
+			installedContents.value = await store.installedContents(record.value.installed);
+		} else {
+			installedContents.value = null;
+			preview.value = await store.previewInstall(props.pack);
+		}
 	} catch (err) {
 		showError(errorText(err));
 	}
-});
+}
 
 async function run(action) {
 	busy.value = true;
@@ -126,6 +144,7 @@ const install = (pageRoles) =>
 		skipped.value = result?.skipped || [];
 		showInstall.value = false;
 		showSuccess(__("Pack installed"));
+		await refresh();
 	});
 
 const openMove = (mode) =>
@@ -141,7 +160,7 @@ const applyMove = () =>
 		const result = move.value.mode === "rollback" ? await store.rollback(installed) : await store.update(installed);
 		skipped.value = result?.skipped || [];
 		move.value = null;
-		preview.value = await store.previewInstall(props.pack);
+		await refresh();
 	});
 
 const uninstall = () =>
@@ -150,6 +169,7 @@ const uninstall = () =>
 		await store.uninstall(record.value.installed);
 		skipped.value = [];
 		showSuccess(__("Pack uninstalled"));
+		await refresh();
 	});
 
 async function makeLocalCopy(item) {

@@ -138,8 +138,13 @@ describe("NavRail", () => {
 		expect(item(w, "connections").classes()).toContain("active");
 	});
 
-	it("shows Marketplace to admins only, right after Pages", async () => {
+	it("shows Marketplace to members only when AR offers workflow templates", async () => {
+		const templates = { capabilities: { marketplace: { marketplace_enabled: true } } };
 		expect(item(await mountRail({ user: { isAdmin: false } }), "marketplace").exists()).toBe(false);
+		expect(item(await mountRail({ user: { isAdmin: false, ...templates } }), "marketplace").exists()).toBe(true);
+	});
+
+	it("shows Marketplace to admins always, right after Pages", async () => {
 		const w = await mountRail({ pages: [{ name: "x" }] });
 		expect(item(w, "marketplace").attributes("href")).toBe("/marketplace");
 		const order = w.findAll(".rail-item").map((i) => i.attributes("data-test"));

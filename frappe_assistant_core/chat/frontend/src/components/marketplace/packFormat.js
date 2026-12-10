@@ -13,11 +13,11 @@ export function countsLine(counts = {}) {
 		.join(" · ");
 }
 
-/** "FAC Page board, FAC Skill SK-1": the records an uninstall deletes. */
-export function recordsLine(items = []) {
-	return items
-		.filter((item) => !item.opted_out)
-		.map((item) => `${item.doctype} ${item.name}`)
+/** "FAC Page ToDo board, FAC Skill Daily review": exactly the records an uninstall deletes. */
+export function recordsLine(records = []) {
+	return records
+		.filter((record) => record.deletable)
+		.map((record) => `${record.doctype} ${record.title}`)
 		.join(", ");
 }
 

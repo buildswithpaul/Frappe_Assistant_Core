@@ -1,19 +1,27 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 
-vi.mock("@/api/client", () => ({ api: { user: { getCurrent: vi.fn() } } }));
+vi.mock("@/api/client", () => ({ api: { user: { getCurrent: vi.fn() }, capabilities: { get: vi.fn() } } }));
 
 import { api } from "@/api/client";
 import router from "@/router";
 
-const signIn = (is_admin) =>
-	api.user.getCurrent.mockResolvedValue({ user: "u@example.invalid", is_admin, status: "ready" });
+// The guards read who this is and what AR offers; a cold deep link has neither loaded yet.
+function signIn({ admin, templates = true }) {
+	api.user.getCurrent.mockResolvedValue({ user: "u@example.invalid", is_admin: admin, status: "ready" });
+	api.capabilities.get.mockResolvedValue({ features: {}, marketplace: { marketplace_enabled: templates } });
+}
+const landOn = async (path) => {
+	await router.push(path);
+	return router.currentRoute.value.fullPath;
+};
 
 describe("marketplace routes", () => {
 	beforeEach(async () => {
 		setActivePinia(createPinia());
 		api.user.getCurrent.mockReset();
-		signIn(true);
+		api.capabilities.get.mockReset();
+		signIn({ admin: true });
 		await router.push("/chat");
 	});
 
@@ -25,24 +33,38 @@ describe("marketplace routes", () => {
 	});
 
 	it.each(["/settings/packs", "/settings/my-packs"])("sends the retired %s to the marketplace", async (path) => {
-		await router.push(path);
-		expect(router.currentRoute.value.fullPath).toBe("/marketplace");
+		expect(await landOn(path)).toBe("/marketplace");
 	});
 
 	it("sends the old template marketplace to the marketplace's Workflows tab", async () => {
-		await router.push("/agents?tab=marketplace");
-		expect(router.currentRoute.value.fullPath).toBe("/marketplace?tab=workflows");
+		expect(await landOn("/agents?tab=marketplace")).toBe("/marketplace?tab=workflows");
 	});
 
-	it("keeps a member who is not an admin on Agents rather than bouncing them to Profile", async () => {
-		signIn(false);
-		await router.push("/agents?tab=marketplace");
-		expect(router.currentRoute.value.fullPath).toBe("/agents");
+	it("lets an admin open a pack's page", async () => {
+		expect(await landOn("/marketplace/packs/p1")).toBe("/marketplace/packs/p1");
 	});
 
-	it("turns a member who is not an admin away from the marketplace", async () => {
-		signIn(false);
-		await router.push("/marketplace");
-		expect(router.currentRoute.value.fullPath).toBe("/settings/profile");
+	describe("for a member who is not an admin", () => {
+		it("follows Home's template link to the Workflows tab", async () => {
+			signIn({ admin: false });
+			expect(await landOn("/agents?tab=marketplace")).toBe("/marketplace?tab=workflows");
+		});
+
+		it("opens the marketplace on Workflows, never Packs", async () => {
+			signIn({ admin: false });
+			expect(await landOn("/marketplace")).toBe("/marketplace?tab=workflows");
+		});
+
+		it("cannot reach a pack's page", async () => {
+			signIn({ admin: false });
+			expect(await landOn("/marketplace/packs/p1")).toBe("/marketplace?tab=workflows");
+		});
+
+		it("stays on Agents and is kept out of the marketplace when AR offers no templates", async () => {
+			signIn({ admin: false, templates: false });
+			expect(await landOn("/agents?tab=marketplace")).toBe("/agents");
+			expect(await landOn("/marketplace")).toBe("/chat");
+			expect(await landOn("/marketplace/packs/p1")).toBe("/chat");
+		});
 	});
 });

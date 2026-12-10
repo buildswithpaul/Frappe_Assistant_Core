@@ -5,9 +5,7 @@
 			<template v-else>
 				<header :class="['marketplace-view__head', FUI_SCOPE]">
 					<h1 class="marketplace-view__title">{{ __("Marketplace") }}</h1>
-					<p class="marketplace-view__lead">
-						{{ __("Packs of skills, prompts and pages from the repos you trust.") }}
-					</p>
+					<p class="marketplace-view__lead">{{ lead }}</p>
 					<TabButtons
 						v-if="tabs.length > 1"
 						:model-value="tab"
@@ -47,13 +45,22 @@ defineProps({
 
 const route = useRoute();
 const router = useRouter();
-const { marketplaceEnabled } = storeToRefs(useUserStore());
+const { isAdmin, marketplaceEnabled } = storeToRefs(useUserStore());
 
+// Packs are for admins; the router sends anyone else here only when Workflows is offered.
 const tabs = computed(() => [
-	{ label: __("Packs"), value: "packs" },
+	...(isAdmin.value ? [{ label: __("Packs"), value: "packs" }] : []),
 	...(marketplaceEnabled.value ? [{ label: __("Workflows"), value: "workflows" }] : []),
 ]);
-const tab = computed(() => (route.query.tab === "workflows" && marketplaceEnabled.value ? "workflows" : "packs"));
+const tab = computed(() => {
+	if (!isAdmin.value) return "workflows";
+	return route.query.tab === "workflows" && marketplaceEnabled.value ? "workflows" : "packs";
+});
+const lead = computed(() =>
+	isAdmin.value
+		? __("Packs of skills, prompts and pages from the repos you trust.")
+		: __("Ready-made agents you can start from.")
+);
 
 const setTab = (value) => router.replace({ query: value === "packs" ? {} : { tab: value } });
 const openPack = (name) => router.push({ name: "marketplace-pack", params: { pack: name } });

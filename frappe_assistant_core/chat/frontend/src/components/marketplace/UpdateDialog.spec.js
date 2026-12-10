@@ -45,6 +45,18 @@ describe("UpdateDialog", () => {
 		expect(lines).toEqual(["Reads ToDo", "Reads Note"]);
 	});
 
+	it("says rollback, not update, when a rollback widens", async () => {
+		await open({
+			mode: "rollback",
+			preview: preview({
+				widens: true,
+				widened_pages: [{ slug: "board", title: "ToDo board", new: false, describe: ["Reads Note"] }],
+			}),
+		});
+		expect(document.body.textContent).toContain("This rollback lets a page do more than before:");
+		expect(document.body.textContent).not.toContain(WIDENING);
+	});
+
 	it("will not confirm a move the server refuses", async () => {
 		const w = await open({ preview: preview({ refusal: "Blocked by the marketplace." }) });
 		expect(document.body.textContent).toContain("Blocked by the marketplace.");

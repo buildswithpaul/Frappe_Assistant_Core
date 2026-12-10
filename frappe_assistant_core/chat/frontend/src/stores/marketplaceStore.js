@@ -108,6 +108,9 @@ export const useMarketplaceStore = defineStore("marketplace", () => {
 		return deleted;
 	}
 
+	// What the site runs from an installed pack, which can differ from the catalogue's version.
+	const installedContents = (installed) => api.marketplace.installedPack(installed);
+
 	const makeLocalCopy = (doctype, name) => api.marketplace.makeLocalCopy(doctype, name);
 
 	return {
@@ -129,6 +132,7 @@ export const useMarketplaceStore = defineStore("marketplace", () => {
 		update,
 		rollback,
 		uninstall,
+		installedContents,
 		makeLocalCopy,
 	};
 });

@@ -6,9 +6,9 @@
 		</p>
 		<ul class="pack-records__list">
 			<li v-for="item in items" :key="`${item.doctype}-${item.key}`" class="pack-records__row" data-test="installed-item">
-				<span class="pack-records__name">{{ item.key }}</span>
+				<span class="pack-records__name">{{ item.title }}</span>
 				<span class="pack-records__kind">{{ item.doctype }}</span>
-				<span v-if="item.opted_out" class="pack-records__kind">{{ __("deleted on this site") }}</span>
+				<span v-if="!item.deletable" class="pack-records__kind">{{ __("no longer on this site") }}</span>
 				<Button
 					v-else
 					size="sm"
@@ -28,6 +28,7 @@ import { Button } from "frappe-ui";
 import { __ } from "@/utils/i18n";
 
 defineProps({
+	// installed_pack's records; `deletable` marks those still the pack's.
 	items: { type: Array, default: () => [] },
 	// The record name being copied.
 	copying: { type: String, default: "" },
