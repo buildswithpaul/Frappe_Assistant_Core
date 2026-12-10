@@ -7,7 +7,8 @@
   "item_doctype",
   "item_name",
   "item_key",
-  "opted_out"
+  "opted_out",
+  "suspended_status"
  ],
  "fields": [
   {
@@ -35,10 +36,17 @@
    "label": "Opted Out",
    "default": "0",
    "description": "A pack page whose record was deleted on this site; updates and rollbacks leave it out"
+  },
+  {
+   "fieldname": "suspended_status",
+   "fieldtype": "Data",
+   "label": "Suspended Status",
+   "read_only": 1,
+   "description": "The skill's or prompt's status before its pack was blocked, restored when it is unblocked"
   }
  ],
  "links": [],
- "modified": "2026-12-10 12:00:00.000000",
+ "modified": "2026-12-11 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Assistant Core",
  "name": "FAC Installed Pack Item",

@@ -9,6 +9,8 @@ from unittest.mock import patch
 
 import frappe
 
+from frappe_assistant_core.api.handlers.prompts import PromptTemplateManager, _get_prompt_from_database
+from frappe_assistant_core.api.handlers.resources import SkillManager
 from frappe_assistant_core.marketplace import api, install, sync
 from frappe_assistant_core.marketplace.hashing import content_hash
 from frappe_assistant_core.marketplace.seed import ensure_official_repo
@@ -602,6 +604,116 @@ class TestMarketplaceAutoUpdate(MarketplaceInstallCase):
         ):
             sync.sync_all()
         auto.assert_called_once_with()
+
+
+class TestMarketplaceRollbackHold(MarketplaceInstallCase):
+    def rolled_back_on_auto_update(self) -> str:
+        installed = self.install()
+        # The admin turns auto-update on for an added repo with set_auto_update; the official repo
+        # is seeded with it on.
+        frappe.db.set_value("FAC Marketplace Repo", self.repo, "auto_update", 1)
+        self.resync(self.pack_files(version="1.1.0", skill_body="Bad release"), commit="c2")
+        install.auto_update_all()
+        self.assertEqual(self.skill().content, "Bad release")
+        install.rollback_pack(installed)
+        return installed
+
+    def test_auto_update_does_not_reapply_the_commit_rolled_back_from(self):
+        installed = self.rolled_back_on_auto_update()
+        record = frappe.get_doc(INSTALLED, installed)
+        self.assertEqual((record.installed_commit, record.held_commit), ("c1", "c2"))
+        self.assertEqual(record.status, "Update available")
+        install.auto_update_all()
+        self.assertEqual(frappe.db.get_value(INSTALLED, installed, "installed_commit"), "c1")
+        self.assertNotEqual(self.skill().content, "Bad release")
+
+    def test_auto_update_resumes_when_a_newer_commit_appears(self):
+        installed = self.rolled_back_on_auto_update()
+        self.resync(self.pack_files(version="1.2.0", skill_body="Fixed release"), commit="c3")
+        install.auto_update_all()
+        record = frappe.get_doc(INSTALLED, installed)
+        self.assertEqual((record.installed_commit, record.held_commit), ("c3", None))
+        self.assertEqual(self.skill().content, "Fixed release")
+
+    def test_admin_can_still_update_to_the_held_commit_by_hand(self):
+        installed = self.rolled_back_on_auto_update()
+        install.update_pack(installed, confirmed_commit="c2")
+        record = frappe.get_doc(INSTALLED, installed)
+        self.assertEqual((record.installed_commit, record.held_commit), ("c2", None))
+
+    def test_roll_back_is_not_offered_after_a_rollback(self):
+        installed = self.rolled_back_on_auto_update()
+        listed = next(p for p in api.list_packs(repo=self.repo) if p.installed == installed)
+        self.assertFalse(listed.can_roll_back)
+        with self.assertRaises(frappe.ValidationError):
+            install.preview_rollback(installed)
+        with self.assertRaises(frappe.ValidationError):
+            install.rollback_pack(installed)
+        self.assertEqual(frappe.db.get_value(INSTALLED, installed, "installed_commit"), "c1")
+
+
+class TestMarketplaceBlockedItems(MarketplaceInstallCase):
+    """A blocked pack's skills and prompts stop reaching FACO and MCP clients until it is unblocked."""
+
+    def served_to(self, user: str) -> tuple[set[str], set[str]]:
+        """Skill and prompt ids the MCP listing paths give ``user``."""
+        self.addCleanup(frappe.set_user, "Administrator")
+        frappe.set_user(user)
+        skills = {s.skill_id for s in SkillManager().get_user_accessible_skills() if s.status == "Published"}
+        prompts = {p.prompt_id for p in PromptTemplateManager().get_user_accessible_prompts()}
+        frappe.set_user("Administrator")
+        return skills, prompts
+
+    def assert_served(self, served: bool) -> None:
+        reader = self.make_desk_user("tq3c-reader")
+        skills, prompts = self.served_to(reader)
+        self.assertEqual(self.skill_id in skills, served)
+        self.assertEqual(self.prompt_id in prompts, served)
+        # The installing admin owns both records; owners see their own drafts, not suspended items.
+        own_prompts = {p.prompt_id for p in PromptTemplateManager().get_user_accessible_prompts()}
+        self.assertEqual(self.prompt_id in own_prompts, served)
+        self.assertEqual(bool(SkillManager().get_accessible_skill(self.skill_id)), served)
+        self.assertEqual(
+            bool(_get_prompt_from_database(self.prompt_id, {"user": "x"}, PromptTemplateManager())), served
+        )
+
+    def entry(self, **extra) -> dict:
+        return {"repo_url": self.added_url, "pack_id": "ops-basics", "reason": "Tq3c leak", **extra}
+
+    def test_blocking_stops_serving_skills_and_prompts_and_unblocking_restores_them(self):
+        installed = self.install()
+        self.assert_served(True)
+        self.block(self.entry(commit="c1"))
+        self.assertEqual(self.status(installed), "Blocked")
+        self.assertEqual((self.skill().status, self.prompt().status), ("Deprecated", "Archived"))
+        self.assert_served(False)
+        self.block()
+        self.assertEqual(self.status(installed), "Installed")
+        self.assertEqual((self.skill().status, self.prompt().status), ("Published", "Published"))
+        self.assert_served(True)
+
+    def test_unblocking_restores_the_status_the_admin_had_set(self):
+        self.install()
+        # The admin set the prompt back to Draft from Desk before the block arrived.
+        prompt = self.prompt()
+        prompt.status = "Draft"
+        prompt.save()
+        self.block(self.entry(commit="c1"))
+        self.assertEqual(self.prompt().status, "Archived")
+        self.block()
+        self.assertEqual((self.skill().status, self.prompt().status), ("Published", "Draft"))
+
+    def test_the_update_that_fixes_a_blocked_pack_restores_its_items(self):
+        installed = self.install()
+        v1_skill = frappe.db.get_value("FAC Skill", self.skill().name, "content_hash")
+        self.resync(self.pack_files(version="1.1.0", skill_body="Fixed body"), commit="c2")
+        self.block(self.entry(content_hash=v1_skill))
+        self.assertEqual(self.status(installed), "Blocked")
+        self.assert_served(False)
+        install.update_pack(installed)
+        self.assertEqual(self.status(installed), "Installed")
+        self.assertEqual((self.skill().status, self.skill().content), ("Published", "Fixed body"))
+        self.assert_served(True)
 
 
 class TestMarketplaceInstallEndpoints(MarketplaceInstallCase):

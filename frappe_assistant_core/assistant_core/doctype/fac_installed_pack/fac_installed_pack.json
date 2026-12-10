@@ -16,6 +16,7 @@
   "installed_metadata",
   "previous_commit",
   "previous_metadata",
+  "held_commit",
   "items_section",
   "items"
  ],
@@ -90,6 +91,13 @@
    "label": "Previous Metadata"
   },
   {
+   "fieldname": "held_commit",
+   "fieldtype": "Data",
+   "label": "Held Commit",
+   "read_only": 1,
+   "description": "The commit a rollback left; auto-update skips it until a newer commit appears"
+  },
+  {
    "fieldname": "items_section",
    "fieldtype": "Section Break",
    "label": "Items"
@@ -102,7 +110,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-10 00:00:00.000000",
+ "modified": "2026-12-11 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Assistant Core",
  "name": "FAC Installed Pack",
