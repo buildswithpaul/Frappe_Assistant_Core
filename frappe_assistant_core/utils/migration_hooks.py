@@ -153,6 +153,8 @@ def after_install():
     # Set default values for Assistant Core Settings
     _set_settings_defaults()
 
+    _seed_official_marketplace_repo()
+
 
 def after_uninstall():
     """
@@ -1093,6 +1095,16 @@ def _get_external_tools_for_sync() -> dict:
         frappe.logger("migration_hooks").warning(f"Failed to get external tools: {e}")
 
     return external_tools
+
+
+def _seed_official_marketplace_repo():
+    """Add the official marketplace repo; a failure is logged and never aborts the install."""
+    try:
+        from frappe_assistant_core.marketplace.seed import ensure_official_repo
+
+        ensure_official_repo()
+    except Exception:
+        frappe.log_error(title="FAC Marketplace: seeding the official repo failed")
 
 
 # Export functions for hooks registration

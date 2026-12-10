@@ -1,0 +1,44 @@
+{
+ "actions": [],
+ "creation": "2026-12-10 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "item_doctype",
+  "item_name",
+  "item_key"
+ ],
+ "fields": [
+  {
+   "fieldname": "item_doctype",
+   "fieldtype": "Data",
+   "label": "Item DocType",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "item_name",
+   "fieldtype": "Data",
+   "label": "Item Name",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "item_key",
+   "fieldtype": "Data",
+   "label": "Item Key",
+   "in_list_view": 1,
+   "description": "skill_id, prompt_id or page slug in the pack"
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-10 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Assistant Core",
+ "name": "FAC Installed Pack Item",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "istable": 1,
+ "editable_grid": 1
+}
