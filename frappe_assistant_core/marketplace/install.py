@@ -237,13 +237,14 @@ def _delete_if_ours(installed: str, doctype: str, name: str) -> str | None:
 def _opted_out_pages(installed) -> set[str]:
     """Pack slugs of pages whose record the admin deleted, which opts the site out of them.
 
-    A local page made later under the same name is not the pack's either.
+    A local page made later under the same name is not the pack's either. The opt-out is kept on
+    the item row, so it outlasts the update that first finds the record gone.
     """
     return {
         row.item_key
         for row in installed.items
         if row.item_doctype == PAGE
-        and frappe.db.get_value(PAGE, row.item_name, "marketplace_pack") != installed.name
+        and (row.opted_out or frappe.db.get_value(PAGE, row.item_name, "marketplace_pack") != installed.name)
     }
 
 
@@ -256,6 +257,7 @@ def _apply_items(installed, metadata: dict, page_roles: dict) -> tuple[list[dict
         name = current.pop((item.doctype, item.key), None)
         if item.doctype == PAGE and item.key in opted_out:
             skipped.append({"key": item.key, "reason": _("deleted on this site")})
+            rows.append({"item_doctype": PAGE, "item_name": name, "item_key": item.key, "opted_out": 1})
             continue
         # A record that is no longer linked to the pack is never touched.
         if name and frappe.db.get_value(item.doctype, name, "marketplace_pack") == installed.name:
@@ -298,7 +300,7 @@ def _stored_manifests(installed) -> dict[str, dict]:
     """Manifest of each page record still linked to the pack, by the pack's slug."""
     manifests = {}
     for row in installed.items:
-        if row.item_doctype != PAGE:
+        if row.item_doctype != PAGE or row.opted_out:
             continue
         stored = frappe.db.get_value(PAGE, row.item_name, ["manifest", "marketplace_pack"], as_dict=True)
         if stored and stored.marketplace_pack == installed.name:
@@ -561,7 +563,9 @@ def uninstall_pack(installed: str) -> list[str]:
     doc = frappe.get_doc(INSTALLED, installed)
     with _installing():
         deleted = [
-            name for row in doc.items if (name := _delete_if_ours(doc.name, row.item_doctype, row.item_name))
+            name
+            for row in doc.items
+            if not row.opted_out and (name := _delete_if_ours(doc.name, row.item_doctype, row.item_name))
         ]
     frappe.delete_doc(INSTALLED, doc.name)
     return deleted
