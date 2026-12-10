@@ -10,7 +10,6 @@ is unreachable the site stays `pending`, and the hourly job, `initialize_spa` an
 `send_message` keep trying, at most once per `RETRY_SECONDS`.
 """
 
-import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 
@@ -23,6 +22,8 @@ from frappe_assistant_core.marketplace.sync import sync_repo
 
 MIGRATION_KEY = "fac_marketplace_ar_migration"
 THROTTLE_KEY = "fac_marketplace_ar_migration_last_try"
+LOCK_KEY = "fac_marketplace_ar_migration_lock"
+LOCK_SECONDS = 1800
 PENDING = "pending"
 DONE = "done"
 NOT_APPLICABLE = "not_applicable"
@@ -30,6 +31,14 @@ RETRY_SECONDS = 600
 PACK = "FAC Marketplace Pack"
 INSTALLED = "FAC Installed Pack"
 SAVEPOINT = "marketplace_ar_migration_pack"
+
+
+def _acquire(key: str, seconds: int) -> bool:
+    """Take `key` for `seconds` unless someone holds it; one atomic Redis SET NX, shared by all workers."""
+    # make_key adds the site prefix; set_value has no NX, which is why the raw set is used.
+    site_key = frappe.cache.make_key(key)
+    taken = frappe.cache.set(site_key, 1, nx=True, ex=seconds)  # nosemgrep: frappe-cache-breaks-multitenancy
+    return bool(taken)
 
 
 def state() -> str | None:
@@ -45,16 +54,15 @@ def mark(value: str) -> str:
 def _as_administrator() -> Iterator[None]:
     """Installed packs are owned by, and recorded as installed by, the site's administrator."""
     previous = frappe.session.user
-    frappe.set_user("Administrator")  # nosemgrep
+    frappe.set_user("Administrator")  # nosemgrep: frappe-setuser
     try:
         yield
     finally:
-        frappe.set_user(previous)  # nosemgrep
+        frappe.set_user(previous)  # nosemgrep: frappe-setuser
 
 
-def _enabled_pack_ids() -> set[str] | None:
+def _enabled_pack_ids(client) -> set[str] | None:
     """The packs the tenant had on in AR, or None when AR cannot say."""
-    client = get_fac_cloud_client()
     try:
         response = client.list_packs()
     except Exception:
@@ -86,9 +94,10 @@ def _install(repo: str, pack_id: str) -> None:
 
 def migrate() -> str:
     """Install the tenant's enabled AR packs that the official repo also offers; return the state."""
-    if get_fac_cloud_client() is None:
+    client = get_fac_cloud_client()
+    if client is None:
         return mark(NOT_APPLICABLE)
-    enabled = _enabled_pack_ids()
+    enabled = _enabled_pack_ids(client)
     if enabled is None:
         return mark(PENDING)
     if enabled:
@@ -102,11 +111,20 @@ def migrate() -> str:
 
 
 def run_pending() -> None:
-    """Scheduler and background-job entry; a background job commits its own work."""
-    if state() == PENDING:
-        migrate()
-        # A background job owns its transaction; nothing else commits it.
-        frappe.db.commit()  # nosemgrep
+    """Scheduler and background-job entry; a background job commits its own work.
+
+    One run at a time: the hourly job and a queued retry can overlap, and two runs that both
+    see `pending` would install a pack twice (FAC Installed Pack has no unique key).
+    """
+    if not _acquire(LOCK_KEY, LOCK_SECONDS):
+        return
+    try:
+        if state() == PENDING:
+            migrate()
+            # A background job owns its transaction; nothing else commits it.
+            frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    finally:
+        frappe.cache.delete_value(LOCK_KEY)
 
 
 def run_pending_if_due() -> None:
@@ -114,14 +132,15 @@ def run_pending_if_due() -> None:
 
     A settled site costs one cached default read.
     """
-    if state() != PENDING:
+    if state() != PENDING or not _acquire(THROTTLE_KEY, RETRY_SECONDS):
         return
-    now = time.time()
-    last = frappe.cache.get_value(THROTTLE_KEY)
-    if last and now - last < RETRY_SECONDS:
-        return
-    frappe.cache.set_value(THROTTLE_KEY, now)
-    frappe.enqueue(f"{__name__}.run_pending", queue="long", enqueue_after_commit=True)
+    frappe.enqueue(
+        f"{__name__}.run_pending",
+        queue="long",
+        job_id=MIGRATION_KEY,
+        deduplicate=True,
+        enqueue_after_commit=True,
+    )
 
 
 def nudge() -> None:
