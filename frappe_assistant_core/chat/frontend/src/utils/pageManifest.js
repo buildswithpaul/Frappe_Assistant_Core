@@ -16,8 +16,15 @@ export const DENIED_DOCTYPES = new Set([
 	"Custom DocPerm",
 	"User Permission",
 	"DocShare",
+	"Custom Role",
+	"User Type",
 	// Code that runs on the server, in Desk or on the website.
 	"Server Script",
+	"DocType",
+	"Customize Form",
+	"Workflow",
+	"Assignment Rule",
+	"Address Template",
 	"Client Script",
 	"Custom HTML Block",
 	"Web Page",
@@ -48,11 +55,14 @@ export const DENIED_DOCTYPES = new Set([
 	"Data Import",
 	"Data Export",
 	"Integration Request",
+	"SMS Settings",
 	// Credentials, sign-in providers and backups that copy the site elsewhere.
 	"Social Login Key",
 	"OAuth Client",
 	"Connected App",
 	"Token Cache",
+	"OAuth Bearer Token",
+	"OAuth Authorization Code",
 	"S3 Backup Settings",
 	"Dropbox Settings",
 	"Google Drive",
@@ -234,25 +244,30 @@ export function readAllowed(manifest, method, payload) {
 	return argsSafe(manifest, method, payload, target);
 }
 
+// The values a write sets: set_value's fieldname map and insert's doc. submit, cancel and delete set
+// none (a submit that would change a field is refused before this).
 function writeTarget(method, payload) {
 	if (method === "frappe.client.set_value") {
-		return { doctype: payload.doctype, fields: Object.keys(payload.fieldname || {}) };
+		const values = isObject(payload.fieldname) ? payload.fieldname : {};
+		return { doctype: payload.doctype, fields: Object.keys(values), values };
 	}
 	if (method === "frappe.client.insert") {
-		const doc = payload.doc || {};
-		return {
-			doctype: doc.doctype,
-			fields: Object.keys(doc).filter((key) => key !== "doctype"),
-		};
+		const { doctype, ...values } = isObject(payload.doc) ? payload.doc : {};
+		return { doctype, fields: Object.keys(values), values };
 	}
-	return { doctype: payload.doctype || payload.doc?.doctype, fields: [] };
+	return { doctype: payload.doctype || payload.doc?.doctype, fields: [], values: {} };
 }
+
+// A list or object value would rewrite a Table field's child rows through the parent, which the
+// manifest's field list does not scope, so a page may set plain values only.
+const plainValue = (value) => value === null || typeof value !== "object";
 
 export function writeAllowed(manifest, method, payload) {
 	const short = SHORT_METHOD[method];
 	if (!short || !payload) return false;
-	const { doctype, fields } = writeTarget(method, payload);
+	const { doctype, fields, values } = writeTarget(method, payload);
 	if (typeof doctype !== "string" || isDenied(doctype)) return false;
+	if (!Object.values(values).every(plainValue)) return false;
 	return declared(manifest?.writes).some(
 		(rule) =>
 			rule?.method === short &&

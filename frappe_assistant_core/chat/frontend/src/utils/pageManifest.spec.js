@@ -131,7 +131,16 @@ describe("isDenied", () => {
 		expect(isDenied(doctype)).toBe(true);
 	});
 
-	it.each(["Custom HTML Block", "Web Page", "Role Profile", "DocShare", "Auto Email Report", "Report"])(
+	it.each([
+		"Custom HTML Block",
+		"Web Page",
+		"Role Profile",
+		"DocShare",
+		"Auto Email Report",
+		"Report",
+		"DocType",
+		"Workflow",
+	])(
 		"denies %j, which runs code or changes access",
 		(doctype) => {
 			expect(isDenied(doctype)).toBe(true);
@@ -183,6 +192,24 @@ describe("writeAllowed", () => {
 		};
 		const payload = { doctype: "FAC Marketplace Repo", name: "r1", fieldname: { auto_update: 1 } };
 		expect(writeAllowed(bad, "frappe.client.set_value", payload)).toBe(false);
+	});
+
+	it.each([
+		["a list", [{ link_doctype: "User", link_name: "a@example.invalid" }]],
+		["an object", { role: "System Manager" }],
+	])("refuses a set_value whose value is %s, which would rewrite child rows", (_label, value) => {
+		const table = { reads: [], writes: [{ method: "set_value", doctype: "Task", fields: ["depends_on"] }] };
+		const payload = { doctype: "Task", name: "T-1", fieldname: { depends_on: value } };
+		expect(writeAllowed(table, "frappe.client.set_value", payload)).toBe(false);
+	});
+
+	it("refuses an insert that carries child rows and allows one of plain values", () => {
+		const fields = ["subject", "depends_on"];
+		const insert = { reads: [], writes: [{ method: "insert", doctype: "Task", fields }] };
+		const rows = { doc: { doctype: "Task", subject: "x", depends_on: [{ task: "T-2" }] } };
+		expect(writeAllowed(insert, "frappe.client.insert", rows)).toBe(false);
+		const plain = { doc: { doctype: "Task", subject: "x", depends_on: null } };
+		expect(writeAllowed(insert, "frappe.client.insert", plain)).toBe(true);
 	});
 
 	it("refuses any method outside the record writes", () => {

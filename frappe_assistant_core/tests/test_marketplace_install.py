@@ -300,6 +300,38 @@ class TestMarketplaceInstall(MarketplaceInstallCase):
     def test_install_refuses_a_read_of_a_child_table(self):
         self.assert_install_refused(["ToDo", "Block Module"], "Block Module is a child table")
 
+    def assert_writes_refused(self, writes: list[dict], message: str) -> None:
+        pack = self.synced_pack(self.pack_files(writes=writes))
+        self.assertTrue(any(message in line for line in install.preview_install(pack)["read_scope_problems"]))
+        with self.assertRaises(frappe.ValidationError) as caught:
+            install.install_pack(pack, {}, "c1")
+        self.assertIn(message, str(caught.exception))
+        self.assertFalse(frappe.db.exists(INSTALLED, {"repo": self.repo}))
+
+    def test_install_refuses_a_declared_table_field_whose_rows_are_denied(self):
+        # Address.links is a Table of Dynamic Link (Core): set_value with a list rewrites those rows.
+        self.assert_writes_refused(
+            [{"method": "set_value", "doctype": "Address", "fields": ["address_line1", "links"]}],
+            "Address.links",
+        )
+
+    def test_install_refuses_a_whole_record_write_whose_tables_are_denied(self):
+        self.assert_writes_refused(
+            [{"method": "insert", "doctype": "Address", "fields": []}], "Address.links"
+        )
+
+    def test_install_allows_a_write_that_leaves_denied_tables_alone(self):
+        writes = [{"method": "set_value", "doctype": "Address", "fields": ["address_line1"]}]
+        self.assertTrue(self.install(files=self.pack_files(reads=["ToDo", "Address"], writes=writes)))
+
+    def test_install_refuses_a_doctype_of_a_system_module_not_on_the_named_list(self):
+        for doctype in ("Session Default Settings", "Kanban Board"):
+            with self.subTest(doctype=doctype):
+                self.assert_install_refused(["ToDo", doctype], f"{doctype} belongs to the")
+
+    def test_install_allows_the_desk_doctypes_on_the_module_allowlist(self):
+        self.assertTrue(self.install(files=self.pack_files(reads=["ToDo", "Note", "Event"])))
+
     def test_install_refuses_a_name_that_is_not_the_records_own(self):
         self.assert_install_refused(["todo"], "todo must be written as ToDo.")
 
