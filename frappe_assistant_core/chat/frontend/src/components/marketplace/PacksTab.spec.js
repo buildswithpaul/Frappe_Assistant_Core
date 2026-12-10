@@ -11,18 +11,39 @@ const repos = [
 	{ name: "r-acme", title: "acme/packs", is_official: 0 },
 ];
 const packs = [{ name: "p1", repo: "r-off", title: "Ops Basics", item_counts: { pages: 1 } }];
+let skipped = [];
 
 function mountTab() {
 	setActivePinia(createPinia());
 	const store = useMarketplaceStore();
 	store.loadRepos = vi.fn(async () => (store.repos = repos));
 	store.loadPacks = vi.fn(async () => (store.packs = packs));
+	store.loadSkipped = vi.fn(async () => (store.skipped = skipped));
 	const w = mount(PacksTab, { global: { stubs: { ReposPanel: true } } });
 	return { w, store };
 }
 
 describe("PacksTab", () => {
-	beforeEach(() => vi.clearAllMocks());
+	beforeEach(() => {
+		vi.clearAllMocks();
+		skipped = [];
+	});
+
+	it("shows the packs FAC Cloud could not install yet, and opens one from the notice", async () => {
+		skipped = [{ pack_id: "ops-basics", pack: "p1", title: "Ops Basics", missing: ["Needs the crm app."] }];
+		const { w, store } = mountTab();
+		await flushPromises();
+		expect(store.loadSkipped).toHaveBeenCalled();
+		expect(w.find('[data-test="skipped-packs"]').exists()).toBe(true);
+		await w.find('[data-test="skipped-pack-open"]').trigger("click");
+		expect(w.emitted("open")).toEqual([["p1"]]);
+	});
+
+	it("shows no notice when every pack from FAC Cloud was installed", async () => {
+		const { w } = mountTab();
+		await flushPromises();
+		expect(w.find('[data-test="skipped-packs"]').exists()).toBe(false);
+	});
 
 	it("loads every pack at first, then the repo and kind the admin picks", async () => {
 		const { w, store } = mountTab();

@@ -10,6 +10,7 @@ export const marketplace = {
 	syncNow: (repo) => baseCall(`${BASE}.sync_now`, { repo }),
 
 	listPacks: ({ repo = null, kind = null } = {}) => getCall(`${BASE}.list_packs`, { repo, kind }),
+	skippedArPacks: () => getCall(`${BASE}.skipped_ar_packs`),
 	previewInstall: (pack) => baseCall(`${BASE}.preview_install`, { pack }),
 	installPack: (pack, expected_commit, page_roles) =>
 		baseCall(`${BASE}.install_pack`, { pack, expected_commit, page_roles }),

@@ -861,6 +861,7 @@ class TestMarketplaceInstallEndpoints(MarketplaceInstallCase):
             lambda: api.rollback_pack("x"),
             lambda: api.uninstall_pack("x"),
             lambda: api.installed_pack("x"),
+            lambda: api.skipped_ar_packs(),
         )
         self.addCleanup(frappe.set_user, "Administrator")
         frappe.set_user(outsider)

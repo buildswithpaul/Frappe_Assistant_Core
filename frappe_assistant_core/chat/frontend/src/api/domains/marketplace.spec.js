@@ -27,6 +27,11 @@ describe("marketplace api", () => {
 		expect(baseCall).toHaveBeenCalledWith(`${BASE}.rollback_pack`, { installed: "IP-1", confirmed_commit: "c1" });
 	});
 
+	it("reads the packs FAC Cloud could not install over GET", () => {
+		marketplace.skippedArPacks();
+		expect(getCall).toHaveBeenCalledWith(`${BASE}.skipped_ar_packs`);
+	});
+
 	it("reads the catalogue and an installed pack over GET", () => {
 		marketplace.listPacks({ repo: "r1", kind: "pages" });
 		marketplace.installedPack("IP-1");

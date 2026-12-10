@@ -17,6 +17,7 @@ import frappe
 
 from frappe_assistant_core.chat.fac_cloud_client import get_fac_cloud_client
 from frappe_assistant_core.marketplace.install import install_pack, preview_install
+from frappe_assistant_core.marketplace import skipped
 from frappe_assistant_core.marketplace.seed import ensure_official_repo
 from frappe_assistant_core.marketplace.sync import sync_repo
 
@@ -31,6 +32,7 @@ RETRY_SECONDS = 600
 PACK = "FAC Marketplace Pack"
 INSTALLED = "FAC Installed Pack"
 SAVEPOINT = "marketplace_ar_migration_pack"
+SKIPPED_KEY = skipped.SKIPPED_KEY
 
 
 def _acquire(key: str, seconds: int) -> bool:
@@ -73,16 +75,15 @@ def _enabled_pack_ids(client) -> set[str] | None:
     return {pack["pack_id"] for pack in response.get("packs") or [] if pack.get("enabled")}
 
 
-def _install(repo: str, pack_id: str) -> None:
+def _install(repo: str, pack_id: str) -> dict | bool:
+    """Install one pack. Return a skipped entry when the site lacks something it needs, False when
+    the install failed and should be tried again, and True otherwise."""
     pack = frappe.db.get_value(PACK, {"repo": repo, "pack_id": pack_id})
     if not pack or frappe.db.exists(INSTALLED, {"repo": repo, "pack_id": pack_id}):
-        return
+        return True
     preview = preview_install(pack)
     if preview["missing"]:
-        frappe.logger("fac_marketplace").info(
-            "AR pack %s not installed, this site lacks: %s", pack_id, ", ".join(preview["missing"])
-        )
-        return
+        return {"pack_id": pack_id, "title": preview["title"], "missing": preview["missing"]}
     page_roles = {page["slug"]: page["suggested_roles_here"] for page in preview["pages"]}
     frappe.db.savepoint(SAVEPOINT)
     try:
@@ -90,24 +91,31 @@ def _install(repo: str, pack_id: str) -> None:
     except Exception:
         frappe.db.rollback(save_point=SAVEPOINT)
         frappe.log_error(title=f"Marketplace migration: could not install {pack_id}")
+        return False
+    return True
 
 
 def migrate() -> str:
-    """Install the tenant's enabled AR packs that the official repo also offers; return the state."""
+    """Install the tenant's enabled AR packs that the official repo also offers; return the state.
+
+    Packs the site lacks a requirement for are recorded for the Marketplace's notice. A pack whose
+    install failed keeps the site pending, so a later run tries it again.
+    """
     client = get_fac_cloud_client()
     if client is None:
         return mark(NOT_APPLICABLE)
     enabled = _enabled_pack_ids(client)
     if enabled is None:
         return mark(PENDING)
-    if enabled:
-        official = ensure_official_repo()
-        if sync_repo(official)["status"] != "Synced":
-            return mark(PENDING)
-        with _as_administrator():
-            for pack_id in sorted(enabled):
-                _install(official, pack_id)
-    return mark(DONE)
+    if not enabled:
+        return mark(DONE)
+    official = ensure_official_repo()
+    if sync_repo(official)["status"] != "Synced":
+        return mark(PENDING)
+    with _as_administrator():
+        outcomes = [_install(official, pack_id) for pack_id in sorted(enabled)]
+    skipped.record([outcome for outcome in outcomes if isinstance(outcome, dict)])
+    return mark(DONE if False not in outcomes else PENDING)
 
 
 def run_pending() -> None:

@@ -14,6 +14,7 @@ vi.mock("@/api/client", () => ({
 			updatePack: vi.fn(),
 			rollbackPack: vi.fn(),
 			uninstallPack: vi.fn(),
+			skippedArPacks: vi.fn(),
 		},
 	},
 }));
@@ -29,6 +30,19 @@ describe("marketplaceStore", () => {
 		Object.values(mp).forEach((fn) => fn.mockReset());
 		mp.listPacks.mockResolvedValue([]);
 		mp.listRepos.mockResolvedValue([]);
+	});
+
+	it("loads the packs FAC Cloud could not install, and reloads them after an install", async () => {
+		mp.skippedArPacks.mockResolvedValue([{ pack_id: "ops-basics", pack: "p1" }]);
+		mp.previewInstall.mockResolvedValue({ commit: "c1" });
+		mp.installPack.mockResolvedValue({ installed: "IP-1" });
+		const store = useMarketplaceStore();
+		await store.loadSkipped();
+		expect(store.skipped).toEqual([{ pack_id: "ops-basics", pack: "p1" }]);
+		mp.skippedArPacks.mockResolvedValue([]);
+		await store.previewInstall("p1");
+		await store.install("p1", {});
+		expect(store.skipped).toEqual([]);
 	});
 
 	it("loads packs for the repo and kind asked for", async () => {
