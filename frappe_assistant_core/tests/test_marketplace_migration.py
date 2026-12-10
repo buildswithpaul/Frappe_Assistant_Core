@@ -8,6 +8,7 @@ from unittest.mock import create_autospec, patch
 
 import frappe
 from assistant_runtime_sdk.client import AssistantRuntimeClient
+from frappe.cache_manager import clear_defaults_cache
 
 from frappe_assistant_core.chat.api import init as chat_init
 from frappe_assistant_core.chat.api.chat import messages
@@ -44,7 +45,8 @@ class ClearsMigrationCaches:
 
     @staticmethod
     def clear_caches() -> None:
-        frappe.client_cache.delete_value("defaults::__default")
+        # The same call on v15 (a Redis hash) and v16 (client_cache), unlike either cache's own API.
+        clear_defaults_cache("__default")
         frappe.cache.delete_value([migration.THROTTLE_KEY, migration.LOCK_KEY])
 
 

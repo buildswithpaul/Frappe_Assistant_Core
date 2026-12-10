@@ -48,7 +48,9 @@ PACK_FIELDS = [
 
 
 def _admin_only() -> None:
-    frappe.only_for("System Manager")
+    # Not frappe.only_for: on v15 it returns early under test, so a test could not prove the check.
+    if "System Manager" not in frappe.get_roles():
+        frappe.throw(_("Only a System Manager can manage the marketplace."), frappe.PermissionError)
 
 
 def _safe_canonical(url: str) -> str | None:
