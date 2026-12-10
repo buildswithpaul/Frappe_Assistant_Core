@@ -125,6 +125,8 @@ describe("PageApp", () => {
 		const w = await mountApp();
 		expect(w.find("[data-test=page-app-install]").exists()).toBe(false);
 		expect(w.text()).toContain("Add to Home Screen");
+		// In the row the steps took the title's room: a phone showed only its first letter.
+		expect(w.find(".page-app-header-row").text()).not.toContain("Add to Home Screen");
 	});
 
 	it("a page that needs Desk says so, with a link to the page in Desk", async () => {
