@@ -33,7 +33,10 @@ DENIED_DOCTYPES: frozenset[str] = frozenset(
     }
 )
 # Mirrors DENIED_PREFIXES in pageManifest.js: every doctype of this app and its runtime companions.
-DENIED_PREFIXES: tuple[str, ...] = ("FAC ", "Assistant ")
+DENIED_PREFIXES: tuple[str, ...] = ("FAC ", "Assistant ", "Prompt ")
+
+_DENIED_FOLDED = frozenset(name.casefold() for name in DENIED_DOCTYPES)
+_PREFIXES_FOLDED = tuple(prefix.casefold() for prefix in DENIED_PREFIXES)
 
 _WRITE_VERBS = {
     "set_value": "Changes {0}",
@@ -69,8 +72,14 @@ def validation_error(manifest) -> str | None:
 
 
 def is_denied(doctype: str) -> bool:
-    """Whether no page may read or write `doctype`, whatever its manifest declares."""
-    return doctype in DENIED_DOCTYPES or doctype.startswith(DENIED_PREFIXES)
+    """Whether no page may read or write `doctype`, whatever its manifest declares.
+
+    Frappe finds a doctype whatever its case, so "user" or " User" is User.
+    """
+    if not isinstance(doctype, str):
+        return True
+    name = doctype.strip().casefold()
+    return name in _DENIED_FOLDED or name.startswith(_PREFIXES_FOLDED)
 
 
 def denied_in(manifest: dict) -> list[str]:

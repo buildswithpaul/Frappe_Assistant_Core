@@ -21,6 +21,7 @@ from frappe_assistant_core.marketplace.fetch import parse_url
 from frappe_assistant_core.marketplace.flags import INSTALLING_FLAG
 from frappe_assistant_core.marketplace.hashing import ARGUMENT_KEYS, CONTENT_FIELDS, content_hash
 from frappe_assistant_core.marketplace.manifest import describe, widens
+from frappe_assistant_core.marketplace.read_scope import metadata_read_scope_problems
 from frappe_assistant_core.marketplace.sync import INSTALLED, PACK, REPO
 
 PAGE = "FAC Page"
@@ -156,8 +157,8 @@ def _refusal(repo: str, pack_id: str, commit: str | None, metadata: dict, invali
         return entry.reason or _("Blocked by the marketplace.")
     if invalid_reason:
         return invalid_reason
-    missing = missing_requirements(metadata)
-    return " ".join(missing) if missing else None
+    lines = metadata_read_scope_problems(metadata) or missing_requirements(metadata)
+    return " ".join(lines) if lines else None
 
 
 # --- records -----------------------------------------------------------------------------
@@ -419,6 +420,7 @@ def preview_install(pack: str) -> dict:
         "block_reason": row.block_reason,
         "invalid_reason": row.invalid_reason,
         "missing": missing_requirements(metadata),
+        "read_scope_problems": metadata_read_scope_problems(metadata),
         "pack_missing": _pack_missing(metadata),
         "items": [
             {

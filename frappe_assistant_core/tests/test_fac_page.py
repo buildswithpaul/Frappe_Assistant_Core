@@ -40,6 +40,7 @@ from frappe_assistant_core.api.fac_page import (
     page_format_settings,
     report_access,
 )
+from frappe_assistant_core.marketplace.hashing import content_hash
 from frappe_assistant_core.plugins.core.tools.create_document import DocumentCreate
 from frappe_assistant_core.plugins.core.tools.get_document import DocumentGet
 from frappe_assistant_core.plugins.core.tools.list_documents import DocumentList
@@ -1400,7 +1401,8 @@ class TestMarketplacePageServing(MarketplaceInstallCase):
 
     def test_page_whose_installed_pack_is_gone_refuses(self):
         name = self.published()
-        # A forced delete of the installed pack from Desk, which ignores the page's link, reaches this.
+        # No route in the app leaves this: uninstall deletes the pack's pages first. A console
+        # frappe.delete_doc(..., force=True) of the installed pack, which skips the link check, does.
         frappe.db.delete("FAC Installed Pack", self.page().marketplace_pack)
         self.assert_refused(name, "This page's marketplace pack is no longer installed")
 
@@ -1421,6 +1423,69 @@ class TestMarketplacePageServing(MarketplaceInstallCase):
         self.assertEqual(listed["origin"], "Marketplace")
         self.assertIn("padding", listed["preview_style"])
         self.assertNotIn("example.invalid", listed["preview_style"])
+
+    def test_marketplace_draft_with_a_hash_mismatch_refuses(self):
+        self.install(roles=["System Manager"])
+        # An admin's database edit or a direct SQL write reaches this: both skip the marketplace lock.
+        frappe.db.set_value("FAC Page", self.slug, "html", "<p>changed</p>")
+        self.assert_refused(self.slug, "This page was changed outside its marketplace pack and is not shown.")
+
+    def test_manifest_that_is_not_an_object_refuses(self):
+        name = self.published()
+        # No production route: install always stores an object and the hash covers it. Only a direct
+        # database write of both the manifest and a matching content_hash reaches this.
+        page = self.page()
+        content = {field: page.get(field) for field in ("html", "script", "style")}
+        frappe.db.set_value(
+            "FAC Page",
+            name,
+            {"manifest": "[]", "content_hash": content_hash("FAC Page", {**content, "manifest": []})},
+        )
+        self.assert_refused(name, "This page's manifest is not valid, so the page is not shown.")
+
+    def test_blocked_pack_page_without_a_reason_refuses(self):
+        name = self.published()
+        v1_page = frappe.db.get_value("FAC Page", name, "content_hash")
+        # The block names the installed version's hash, so the catalogue's newer commit stays unblocked
+        # and holds no reason.
+        self.resync(self.pack_files(version="1.1.0", script="console.log('fixed');"), commit="c2")
+        self.block({"repo_url": self.added_url, "pack_id": "ops-basics", "content_hash": v1_page})
+        self.assert_refused(name, "This page's pack was blocked.")
+
+    def test_page_whose_report_now_reads_a_denied_doctype_refuses(self):
+        report = frappe.get_doc(
+            {
+                "doctype": "Report",
+                "report_name": f"tq3c-todo-report-{frappe.generate_hash(length=6).lower()}",
+                "ref_doctype": "ToDo",
+                "report_type": "Report Builder",
+                "is_standard": "No",
+            }
+        ).insert()
+        files = self.pack_files(reads=["ToDo", report.name])
+        self.install(roles=["System Manager"], files=files)
+        page = self.page()
+        page.published = 1
+        page.save()
+        self.assertEqual(get_page(page.name)["runs_in"], "frame")
+        # An admin later points the custom report at another doctype from its Desk form.
+        report.ref_doctype = "User"
+        report.save()
+        self.assert_refused(page.name, "reads User, which no page may read")
+
+    def test_list_pages_drops_refused_marketplace_pages(self):
+        name = self.published()
+        self.assertIn(name, [page["name"] for page in list_pages()])
+        # An admin's database edit or a direct SQL write reaches this: both skip the marketplace lock.
+        frappe.db.set_value("FAC Page", name, "script", "alert('changed')")
+        self.assertNotIn(name, [page["name"] for page in list_pages()])
+
+    def test_list_pages_drops_a_blocked_packs_pages(self):
+        name = self.published()
+        self.block(
+            {"repo_url": self.added_url, "pack_id": "ops-basics", "commit": "c1", "reason": "Tq3c leak"}
+        )
+        self.assertNotIn(name, [page["name"] for page in list_pages()])
 
     def test_list_pages_carries_origin(self):
         local = _insert_shared_page()

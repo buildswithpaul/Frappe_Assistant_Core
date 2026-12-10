@@ -215,6 +215,31 @@ class TestMarketplaceInstall(MarketplaceInstallCase):
             install.install_pack(pack, {}, "c1")
         self.assertFalse(frappe.db.exists(INSTALLED, {"repo": self.repo}))
 
+    def assert_install_refused(self, reads, message):
+        pack = self.synced_pack(self.pack_files(reads=reads))
+        self.assertTrue(any(message in line for line in install.preview_install(pack)["read_scope_problems"]))
+        with self.assertRaises(frappe.ValidationError) as caught:
+            install.install_pack(pack, {}, "c1")
+        self.assertIn(message, str(caught.exception))
+        self.assertFalse(frappe.db.exists(INSTALLED, {"repo": self.repo}))
+
+    def test_install_refuses_a_report_that_reads_a_denied_doctype(self):
+        # A standard Frappe Script Report whose ref_doctype is User.
+        self.assert_install_refused(
+            ["ToDo", "Permitted Documents For User"], "reads User, which no page may read"
+        )
+
+    def test_install_refuses_a_code_report_whose_doctype_is_not_declared(self):
+        # A standard Frappe Script Report on Address.
+        self.assert_install_refused(["ToDo", "Addresses And Contacts"], "must also declare Address")
+
+    def test_install_allows_a_code_report_whose_doctype_is_declared(self):
+        installed = self.install(files=self.pack_files(reads=["ToDo", "Address", "Addresses And Contacts"]))
+        self.assertTrue(installed)
+
+    def test_install_refuses_a_name_that_is_not_the_records_own(self):
+        self.assert_install_refused(["todo"], "todo must be written as ToDo.")
+
     def test_install_refuses_blocked(self):
         pack = self.synced_pack()
         self.block({"repo_url": self.added_url, "pack_id": "ops-basics", "reason": "Pulled"})

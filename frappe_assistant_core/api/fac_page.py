@@ -34,6 +34,7 @@ from frappe_assistant_core.assistant_core.doctype.fac_page.fac_page import (
 from frappe_assistant_core.core.field_access import withheld_from_assistant
 from frappe_assistant_core.core.security_config import get_user_primary_role
 from frappe_assistant_core.marketplace.hashing import CONTENT_FIELDS, content_hash
+from frappe_assistant_core.marketplace.read_scope import read_scope_problems
 from frappe_assistant_core.utils.page_access import access_notice_lines, page_access_gaps
 
 _OPEN, _NOT_FOUND, _NOT_ALLOWED = "open", "not found", "not allowed"
@@ -137,8 +138,9 @@ def serve_page(page, draft: bool) -> dict:
     """
     user = frappe.session.user
     marketplace = page.origin == MARKETPLACE
-    if marketplace:
-        _assert_pack_intact(page)
+    refusal = _pack_refusal(page) if marketplace else None
+    if refusal:
+        frappe.throw(refusal, frappe.PermissionError)
     served = {
         "title": page.title,
         "html": _served_html(page.html, draft, page.visibility, page.origin),
@@ -163,29 +165,40 @@ def serve_page(page, draft: bool) -> dict:
     return served
 
 
-def _assert_pack_intact(page) -> None:
-    """Refuse a marketplace page changed since its pack installed it, or whose pack is gone or blocked.
+def _pack_refusal(page) -> str | None:
+    """Why a marketplace page may not be served, or None.
 
-    The marketplace lock stops edits through the document, not a direct database write.
+    It is refused when changed since its pack installed it (the marketplace lock stops edits through
+    the document, not a direct database write), when its manifest is not one, when its pack is gone
+    or blocked, or when a declared name now reaches data no page may read.
     """
     shipped = {field: page.get(field) for field in CONTENT_FIELDS["FAC Page"]}
     if content_hash("FAC Page", shipped) != page.content_hash:
-        frappe.throw(
-            _("This page was changed outside its marketplace pack and is not shown."), frappe.PermissionError
-        )
+        return _("This page was changed outside its marketplace pack and is not shown.")
+    manifest = frappe.parse_json(page.manifest) if page.manifest else None
+    # The frame enforces a manifest only when it is one; anything else would run the page unchecked.
+    if not isinstance(manifest, dict):
+        return _("This page's manifest is not valid, so the page is not shown.")
     installed = page.marketplace_pack and frappe.db.get_value(
         "FAC Installed Pack", page.marketplace_pack, ["status", "repo", "pack_id"], as_dict=True
     )
     if not installed:
-        frappe.throw(
-            _("This page's marketplace pack is no longer installed, so the page is not shown."),
-            frappe.PermissionError,
-        )
+        return _("This page's marketplace pack is no longer installed, so the page is not shown.")
     if installed.status == "Blocked":
         reason = frappe.db.get_value(
             "FAC Marketplace Pack", {"repo": installed.repo, "pack_id": installed.pack_id}, "block_reason"
         )
-        frappe.throw(_("This page's pack was blocked: {0}").format(reason or ""), frappe.PermissionError)
+        return (
+            _("This page's pack was blocked: {0}").format(reason)
+            if reason
+            else _("This page's pack was blocked.")
+        )
+    problems = read_scope_problems(manifest)
+    if problems:
+        return _("This page's reads reach data no page may read, so it is not shown: {0}").format(
+            " ".join(problems)
+        )
+    return None
 
 
 def page_access_warnings(page) -> list[str]:
@@ -253,9 +266,10 @@ def list_pages() -> list[dict]:
     """The FAC Pages the session user may open, for the Pages menu.
 
     The user's own personal pages come first, then shared pages, each newest first. Every page is
-    kept only if ``_page_access`` opens it, the rule ``get_page`` applies, so the menu never lists
-    a page that would then refuse to open. A shared draft is listed for System Managers only. A
-    shared page also carries the ``roles`` it is shared with, sorted; a personal page has none.
+    kept only if ``_page_access`` opens it and, for a marketplace page, ``_pack_refusal`` finds
+    nothing: the rules ``get_page`` applies, so the menu never lists a page that would then refuse
+    to open. A shared draft is listed for System Managers only. A shared page also carries the
+    ``roles`` it is shared with, sorted; a personal page has none.
     """
     user = frappe.session.user
     if user == "Guest":
@@ -278,18 +292,22 @@ def list_pages() -> list[dict]:
         order_by="modified desc",
     )
     opened = [record for record in records if _page_access(record.name, user) == _OPEN]
-    roles_by_page = _roles_by_page([record.name for record in opened if record.visibility == SHARED])
-    manager = is_system_manager(user)
     # Only the pages the user may open have their markup read.
     names = [record.name for record in opened]
+    fields = ["name", *CONTENT_FIELDS["FAC Page"], "content_hash", "marketplace_pack"]
     markup = {
         row.name: row
         for row in (
-            frappe.get_all("FAC Page", filters={"name": ["in", names]}, fields=["name", "html", "style"])
-            if names
-            else []
+            frappe.get_all("FAC Page", filters={"name": ["in", names]}, fields=fields) if names else []
         )
     }
+    opened = [
+        record
+        for record in opened
+        if record.origin != MARKETPLACE or not _pack_refusal(markup.get(record.name) or frappe._dict())
+    ]
+    roles_by_page = _roles_by_page([record.name for record in opened if record.visibility == SHARED])
+    manager = is_system_manager(user)
     pages = []
     for record in opened:
         shared = record.visibility == SHARED
