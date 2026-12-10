@@ -8,7 +8,7 @@ const listPages = vi.fn();
 vi.mock("@/api/domains/facPage", () => ({
 	facPage: { getPage: (...a) => getPage(...a), listPages: (...a) => listPages(...a) },
 }));
-vi.mock("@/api/_core", () => ({ baseCall: vi.fn(), getCall: vi.fn() }));
+vi.mock("@/api/_core", async (actual) => ({ ...(await actual()), baseCall: vi.fn(), getCall: vi.fn() }));
 const printPage = vi.fn();
 vi.mock("@/utils/pagePrint", async (importOriginal) => ({
 	...(await importOriginal()),
@@ -186,6 +186,14 @@ describe("PagePanel", () => {
 	it("says so when the page can't be shown", async () => {
 		getPage.mockRejectedValue(new Error("This page does not exist."));
 		expect((await mountPanel()).text()).toContain("This page could not be shown.");
+	});
+
+	it("shows the server's reason when it refuses a marketplace page", async () => {
+		const reason = "This page's pack was blocked: pulled by the marketplace";
+		getPage.mockRejectedValue(Object.assign(new Error(reason), { userMessage: reason, status: 403 }));
+		const text = (await mountPanel()).text();
+		expect(text).toContain(reason);
+		expect(text).not.toContain("This page could not be shown.");
 	});
 
 	it("offers Open in Desk when the script throws", async () => {

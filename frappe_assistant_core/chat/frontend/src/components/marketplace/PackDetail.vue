@@ -24,7 +24,7 @@
 							{{ __("Update") }}
 						</Button>
 						<Button v-if="record.can_roll_back" data-test="rollback" @click="openMove('rollback')">{{ __("Roll back") }}</Button>
-						<Button theme="red" data-test="uninstall" @click="showUninstall = true">{{ __("Uninstall") }}</Button>
+						<Button theme="red" :disabled="!installedContents" data-test="uninstall" @click="showUninstall = true">{{ __("Uninstall") }}</Button>
 					</template>
 				</div>
 			</header>

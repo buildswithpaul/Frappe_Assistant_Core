@@ -101,6 +101,25 @@ describe("PackDetail", () => {
 		w.unmount();
 	});
 
+	it("keeps Uninstall disabled until it can name what uninstall deletes", async () => {
+		setActivePinia(createPinia());
+		const store = useMarketplaceStore();
+		store.packs = [installedPack];
+		store.loadPacks = vi.fn();
+		store.installedContents = vi.fn().mockRejectedValue(new Error("offline"));
+		const w = mount(PackDetail, {
+			props: { pack: "p1" },
+			global: { plugins: [testRouter([{ path: "/marketplace", name: "marketplace", component: { render: () => null } }])] },
+		});
+		await flushPromises();
+		expect(w.find('[data-test="uninstall"]').attributes("disabled")).toBeDefined();
+		w.unmount();
+
+		const loaded = await mountDetail(installedPack);
+		expect(loaded.w.find('[data-test="uninstall"]').attributes("disabled")).toBeUndefined();
+		loaded.w.unmount();
+	});
+
 	it("offers a local copy only of records still the pack's", async () => {
 		const { w } = await mountDetail(installedPack);
 		expect(w.findAll('[data-test="make-local-copy"]')).toHaveLength(2);

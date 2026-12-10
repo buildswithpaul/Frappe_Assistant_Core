@@ -23,7 +23,7 @@
 					<li v-if="preview.changed?.length">{{ __("Changes: {0}", [preview.changed.join(", ")]) }}</li>
 					<li v-if="preview.removed?.length">{{ __("Removes: {0}", [preview.removed.join(", ")]) }}</li>
 					<li v-if="preview.opted_out?.length">
-						{{ __("Leaves out pages deleted on this site: {0}", [preview.opted_out.join(", ")]) }}
+						{{ __("Leaves out items deleted on this site: {0}", [preview.opted_out.join(", ")]) }}
 					</li>
 				</ul>
 			</div>

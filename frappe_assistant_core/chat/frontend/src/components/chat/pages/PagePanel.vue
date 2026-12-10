@@ -33,7 +33,7 @@
 				:total="writeQueue.length"
 				@decide="decideWrite"
 			/>
-			<p v-if="loadFailed" class="page-panel-message">{{ __("This page could not be shown.") }}</p>
+			<p v-if="loadFailed" class="page-panel-message">{{ refusal || __("This page could not be shown.") }}</p>
 			<p v-else-if="!page" class="page-panel-message">{{ __("Loading…") }}</p>
 			<PageView
 				v-else
@@ -56,6 +56,7 @@ import { computed, ref, watch } from "vue";
 import { facPage } from "@/api/domains/facPage";
 import { __ } from "@/utils/i18n";
 import { logger } from "@/utils/logger";
+import { refusalReason } from "@/utils/pageRefusal";
 import { printPage } from "@/utils/pagePrint";
 
 import PagePanelHeader from "./PagePanelHeader.vue";
@@ -79,6 +80,8 @@ const emit = defineEmits(["share", "close"]);
 
 const page = ref(null);
 const loadFailed = ref(false);
+// The server's reason for refusing the page, such as a blocked marketplace pack.
+const refusal = ref("");
 const unsupported = ref(null);
 const scriptFailed = ref(false);
 const shareNote = ref("");
@@ -107,6 +110,7 @@ function refuseWrites() {
 async function load() {
 	const current = ++request;
 	loadFailed.value = false;
+	refusal.value = "";
 	unsupported.value = null;
 	scriptFailed.value = false;
 	try {
@@ -121,6 +125,7 @@ async function load() {
 		logger.error("FAC Page could not be loaded", error);
 		refuseWrites();
 		page.value = null;
+		refusal.value = refusalReason(error);
 		loadFailed.value = true;
 	}
 }
