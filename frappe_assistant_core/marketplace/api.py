@@ -160,15 +160,21 @@ def preview_update(installed: str) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-def update_pack(installed: str) -> dict:
+def preview_rollback(installed: str) -> dict:
     _admin_only()
-    return install.update_pack(installed)
+    return install.preview_rollback(installed)
 
 
 @frappe.whitelist(methods=["POST"])
-def rollback_pack(installed: str) -> dict:
+def update_pack(installed: str, confirm_widening: bool = False) -> dict:
     _admin_only()
-    return install.rollback_pack(installed)
+    return install.update_pack(installed, confirm_widening=confirm_widening)
+
+
+@frappe.whitelist(methods=["POST"])
+def rollback_pack(installed: str, confirm_widening: bool = False) -> dict:
+    _admin_only()
+    return install.rollback_pack(installed, confirm_widening=confirm_widening)
 
 
 @frappe.whitelist(methods=["POST"])

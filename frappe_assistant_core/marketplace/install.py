@@ -40,6 +40,7 @@ class Item:
     title: str
     # The values the record's content fields are set from.
     spec: dict
+    source_path: str | None = None
 
     @property
     def hash(self) -> str:
@@ -48,14 +49,25 @@ class Item:
 
 def _items(metadata: dict) -> list[Item]:
     items = [
-        Item(SKILL, s["skill_id"], s["fields"].get("title") or s["skill_id"], s["fields"])
+        Item(
+            SKILL, s["skill_id"], s["fields"].get("title") or s["skill_id"], s["fields"], s.get("source_path")
+        )
         for s in metadata.get("skills") or []
     ]
     items += [
-        Item(PROMPT, p["prompt_id"], p["fields"].get("title") or p["prompt_id"], p["fields"])
+        Item(
+            PROMPT,
+            p["prompt_id"],
+            p["fields"].get("title") or p["prompt_id"],
+            p["fields"],
+            p.get("source_path"),
+        )
         for p in metadata.get("prompts") or []
     ]
-    items += [Item(PAGE, page["slug"], page["title"], page) for page in metadata.get("pages") or []]
+    items += [
+        Item(PAGE, page["slug"], page["title"], page, page.get("source_path"))
+        for page in metadata.get("pages") or []
+    ]
     return items
 
 
@@ -90,35 +102,52 @@ def _has_field(spec: str) -> bool:
     )
 
 
-def missing_requirements(metadata: dict) -> list[str]:
-    """Plain sentences for what the pack or its pages need that this site lacks."""
-    sources = [metadata.get("requires") or {}]
-    sources += [(page.get("manifest") or {}).get("requires") or {} for page in metadata.get("pages") or []]
+def _missing_in(requires: dict) -> list[str]:
+    """Plain sentences for what one `requires` block names that this site lacks."""
     apps = set(frappe.get_installed_apps())
-    missing: list[str] = []
+    missing = [
+        _("Needs the {0} app, which is not installed.").format(app)
+        for app in _names(requires, "apps")
+        if app not in apps
+    ]
+    missing += [
+        _("Needs the {0} doctype, which this site does not have.").format(doctype)
+        for doctype in _names(requires, "doctypes")
+        if not frappe.db.exists("DocType", doctype)
+    ]
+    missing += [
+        _("Needs the {0} report, which this site does not have.").format(report)
+        for report in _names(requires, "reports")
+        if not frappe.db.exists("Report", report)
+    ]
+    missing += [
+        _("Needs the field {0}, which this site does not have.").format(spec)
+        for spec in _names(requires, "custom_fields")
+        if not _has_field(spec)
+    ]
+    return missing
 
-    def add(line: str) -> None:
-        if line not in missing:
-            missing.append(line)
 
-    for requires in sources:
-        for app in _names(requires, "apps"):
-            if app not in apps:
-                add(_("Needs the {0} app, which is not installed.").format(app))
-        for doctype in _names(requires, "doctypes"):
-            if not frappe.db.exists("DocType", doctype):
-                add(_("Needs the {0} doctype, which this site does not have.").format(doctype))
-        for report in _names(requires, "reports"):
-            if not frappe.db.exists("Report", report):
-                add(_("Needs the {0} report, which this site does not have.").format(report))
-        for spec in _names(requires, "custom_fields"):
-            if not _has_field(spec):
-                add(_("Needs the field {0}, which this site does not have.").format(spec))
+def _pack_missing(metadata: dict) -> list[str]:
+    """What the pack itself, rather than one of its pages, needs and this site lacks."""
+    missing = _missing_in(metadata.get("requires") or {})
     for skill in metadata.get("skills") or []:
         category = skill["fields"].get("category")
         if category and not frappe.db.exists("Prompt Category", category):
-            add(_("Needs the skill category {0}, which this site does not have.").format(category))
+            missing.append(_("Needs the skill category {0}, which this site does not have.").format(category))
     return missing
+
+
+def _page_missing(page: dict) -> list[str]:
+    return _missing_in((page.get("manifest") or {}).get("requires") or {})
+
+
+def missing_requirements(metadata: dict) -> list[str]:
+    """Everything the pack or any of its pages needs that this site lacks, each said once."""
+    lines = _pack_missing(metadata)
+    for page in metadata.get("pages") or []:
+        lines += _page_missing(page)
+    return list(dict.fromkeys(lines))
 
 
 def _refusal(repo: str, pack_id: str, commit: str | None, metadata: dict, invalid_reason=None) -> str | None:
@@ -211,7 +240,8 @@ def _apply_items(installed, metadata: dict, page_roles: dict) -> tuple[list[str]
     rows, skipped = [], []
     for item in _items(metadata):
         name = current.pop((item.doctype, item.key), None)
-        if name and frappe.db.exists(item.doctype, name):
+        # The record may have been deleted and a local one made under the same name: never touch it.
+        if name and frappe.db.get_value(item.doctype, name, "marketplace_pack") == installed.name:
             doc = frappe.get_doc(item.doctype, name)
             if doc.content_hash != item.hash:
                 _set_content(doc, item)
@@ -247,19 +277,53 @@ def _status(installed) -> str:
     )
 
 
-def _widened_pages(old: dict, new: dict) -> list[dict]:
-    """Pages of `new` that may read or change more than the same page in `old`; new pages count."""
-    before = {page["slug"]: page.get("manifest") for page in old.get("pages") or []}
+def _stored_manifests(installed) -> dict[str, dict]:
+    """Manifest of each page record still linked to the pack, by the pack's slug."""
+    manifests = {}
+    for row in installed.items:
+        if row.item_doctype != PAGE:
+            continue
+        stored = frappe.db.get_value(PAGE, row.item_name, ["manifest", "marketplace_pack"], as_dict=True)
+        if stored and stored.marketplace_pack == installed.name:
+            manifests[row.item_key] = _json(stored.manifest)
+    return manifests
+
+
+def _widened_pages(installed, new: dict) -> list[dict]:
+    """Pages of `new` that may read or change more than the installed version or the stored record.
+
+    A page with no record of this pack counts as new, so it widens too.
+    """
+    recorded = {
+        page["slug"]: page.get("manifest") for page in _json(installed.installed_metadata).get("pages") or []
+    }
+    stored = _stored_manifests(installed)
     return [
         page
         for page in new.get("pages") or []
-        if widens(before.get(page["slug"]), page.get("manifest") or {})
+        if widens(recorded.get(page["slug"]), page.get("manifest") or {})
+        or widens(stored.get(page["slug"]), page.get("manifest") or {})
     ]
 
 
-def _move_to(installed, target: dict, commit: str | None, by_scheduler: bool, reason: str | None) -> dict:
-    if not reason and by_scheduler and _widened_pages(_json(installed.installed_metadata), target):
-        reason = WIDENS
+def _move_to(
+    installed,
+    target: dict,
+    commit: str | None,
+    reason: str | None,
+    by_scheduler=False,
+    confirm_widening=False,
+) -> dict:
+    widened = [] if reason else _widened_pages(installed, target)
+    if widened and not confirm_widening:
+        reason = (
+            WIDENS
+            if by_scheduler
+            else _(
+                "This version lets these pages read or change more: {0}. Review the changes and confirm "
+                "to go ahead."
+            ).format(", ".join(page["title"] for page in widened))
+        )
     if reason:
         if by_scheduler:
             return {"applied": False, "reason": reason}
@@ -292,13 +356,20 @@ def _catalogue_row(installed) -> dict:
 # --- public API --------------------------------------------------------------------------
 
 
-def _preview_url(repo_url: str, commit: str, path: str | None) -> str | None:
+def _host_url(repo_url: str, commit: str, path: str | None, view: str) -> str | None:
+    """Link to `path` at `commit` on the repo's host; `view` is raw, blob or tree."""
     if not path:
         return None
     addr = parse_url(repo_url)
     if addr.host == "github":
-        return f"https://raw.githubusercontent.com/{addr.owner}/{addr.name}/{commit}/{path}"
-    return f"https://gitlab.com/{addr.owner}/{addr.name}/-/raw/{commit}/{path}"
+        if view == "raw":
+            return f"https://raw.githubusercontent.com/{addr.owner}/{addr.name}/{commit}/{path}"
+        return f"https://github.com/{addr.owner}/{addr.name}/{view}/{commit}/{path}"
+    return f"https://gitlab.com/{addr.owner}/{addr.name}/-/{view}/{commit}/{path}"
+
+
+def _source_url(repo_url: str, commit: str, item: Item) -> str | None:
+    return _host_url(repo_url, commit, item.source_path, "tree" if item.doctype == PAGE else "blob")
 
 
 def preview_install(pack: str) -> dict:
@@ -316,8 +387,15 @@ def preview_install(pack: str) -> dict:
         "block_reason": row.block_reason,
         "invalid_reason": row.invalid_reason,
         "missing": missing_requirements(metadata),
+        "pack_missing": _pack_missing(metadata),
         "items": [
-            {"kind": KIND[item.doctype], "key": item.key, "title": item.title, "clash": _clashes(item)}
+            {
+                "kind": KIND[item.doctype],
+                "key": item.key,
+                "title": item.title,
+                "clash": _clashes(item),
+                "source_url": _source_url(repo_url, row.commit, item),
+            }
             for item in _items(metadata)
         ],
         "pages": [
@@ -328,7 +406,9 @@ def preview_install(pack: str) -> dict:
                 "suggested_roles_here": [
                     role for role in page.get("suggested_roles") or [] if frappe.db.exists("Role", role)
                 ],
-                "preview_url": _preview_url(repo_url, row.commit, page.get("preview_path")),
+                "missing": _page_missing(page),
+                "preview_url": _host_url(repo_url, row.commit, page.get("preview_path"), "raw"),
+                "source_url": _host_url(repo_url, row.commit, page.get("source_path"), "tree"),
             }
             for page in metadata.get("pages") or []
         ],
@@ -366,18 +446,15 @@ def install_pack(pack: str, page_roles: dict[str, list[str]] | None = None) -> d
     return {"installed": installed.name, "skipped": skipped}
 
 
-def preview_update(installed: str) -> dict:
-    doc = frappe.get_doc(INSTALLED, installed)
-    row = _catalogue_row(doc)
-    old, new = _json(doc.installed_metadata), _json(row.metadata)
-    before = {(item.doctype, item.key): item.hash for item in _items(old)}
-    after = {(item.doctype, item.key): item.hash for item in _items(new)}
-    widened = _widened_pages(old, new)
+def _preview_move(doc, target: dict, version: str | None, commit: str | None, invalid_reason=None) -> dict:
+    before = {(item.doctype, item.key): item.hash for item in _items(_json(doc.installed_metadata))}
+    after = {(item.doctype, item.key): item.hash for item in _items(target)}
+    widened = _widened_pages(doc, target)
     return {
         "from_version": doc.installed_version,
-        "to_version": row.version,
+        "to_version": version,
         "from_commit": doc.installed_commit,
-        "to_commit": row.commit,
+        "to_commit": commit,
         "added": [key for (doctype, key) in after if (doctype, key) not in before],
         "removed": [key for (doctype, key) in before if (doctype, key) not in after],
         "changed": [
@@ -388,31 +465,53 @@ def preview_update(installed: str) -> dict:
             {"slug": page["slug"], "title": page["title"], "describe": describe(page.get("manifest") or {})}
             for page in widened
         ],
-        "missing": missing_requirements(new),
-        "refusal": _refusal(doc.repo, doc.pack_id, row.commit, new, row.invalid_reason),
+        "missing": missing_requirements(target),
+        "refusal": _refusal(doc.repo, doc.pack_id, commit, target, invalid_reason),
     }
 
 
-def update_pack(installed: str, by_scheduler: bool = False) -> dict:
-    """Move the pack's records to the catalogue version, keeping names, roles and sharing."""
-    doc = frappe.get_doc(INSTALLED, installed)
-    row = _catalogue_row(doc)
-    reason = (
-        _("This pack is already up to date.")
-        if row.commit == doc.installed_commit
-        else _refusal(doc.repo, doc.pack_id, row.commit, _json(row.metadata), row.invalid_reason)
-    )
-    return _move_to(doc, _json(row.metadata), row.commit, by_scheduler, reason)
-
-
-def rollback_pack(installed: str) -> dict:
-    """Move the pack's records back to the version installed before the last update."""
-    doc = frappe.get_doc(INSTALLED, installed)
+def _previous(doc) -> dict:
     target = _json(doc.previous_metadata)
     if not target:
         frappe.throw(_("There is no earlier version to roll back to."))
+    return target
+
+
+def preview_update(installed: str) -> dict:
+    doc = frappe.get_doc(INSTALLED, installed)
+    row = _catalogue_row(doc)
+    return _preview_move(doc, _json(row.metadata), row.version, row.commit, row.invalid_reason)
+
+
+def preview_rollback(installed: str) -> dict:
+    doc = frappe.get_doc(INSTALLED, installed)
+    target = _previous(doc)
+    return _preview_move(doc, target, target.get("version"), doc.previous_commit)
+
+
+def update_pack(installed: str, by_scheduler: bool = False, confirm_widening: bool = False) -> dict:
+    """Move the pack's records to the catalogue version, keeping names, roles and sharing.
+
+    A version that lets a page read or change more needs `confirm_widening`; the scheduler never
+    gives it.
+    """
+    doc = frappe.get_doc(INSTALLED, installed)
+    row = _catalogue_row(doc)
+    target = _json(row.metadata)
+    reason = (
+        _("This pack is already up to date.")
+        if row.commit == doc.installed_commit
+        else _refusal(doc.repo, doc.pack_id, row.commit, target, row.invalid_reason)
+    )
+    return _move_to(doc, target, row.commit, reason, by_scheduler, confirm_widening and not by_scheduler)
+
+
+def rollback_pack(installed: str, confirm_widening: bool = False) -> dict:
+    """Move the pack's records back to the version installed before the last update."""
+    doc = frappe.get_doc(INSTALLED, installed)
+    target = _previous(doc)
     reason = _refusal(doc.repo, doc.pack_id, doc.previous_commit, target)
-    return _move_to(doc, target, doc.previous_commit, False, reason)
+    return _move_to(doc, target, doc.previous_commit, reason, confirm_widening=confirm_widening)
 
 
 def uninstall_pack(installed: str) -> list[str]:

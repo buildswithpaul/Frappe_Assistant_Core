@@ -42,6 +42,8 @@ class MarketplaceInstallCase(MarketplaceSyncCase):
         extra_skill=None,
         drop_prompt=False,
         blocklist=None,
+        skill_body=None,
+        template=None,
     ) -> dict[str, bytes]:
         """The fixture repo with this test's ids and the given changes, as a host would serve it."""
         files = load_fixture()
@@ -61,6 +63,8 @@ class MarketplaceInstallCase(MarketplaceSyncCase):
             files[PAGE_DIR + "script.js"] = script.encode()
 
         skill = files[SKILL_PATH].decode().replace("skill_id: daily-review", f"skill_id: {self.skill_id}")
+        if skill_body:
+            skill = skill.replace("Review every open ToDo and summarise what is overdue.", skill_body)
         files[SKILL_PATH] = skill.encode()
         if extra_skill:
             files["packs/ops-basics/skills/extra.md"] = (
@@ -72,6 +76,8 @@ class MarketplaceInstallCase(MarketplaceSyncCase):
         else:
             prompt = json.loads(files[PROMPT_PATH])
             prompt["prompt_id"] = self.prompt_id
+            if template:
+                prompt["template_content"] = template
             files[PROMPT_PATH] = json.dumps(prompt).encode()
         if blocklist is not None:
             files["blocklist.json"] = json.dumps({"entries": blocklist}).encode()
@@ -87,8 +93,8 @@ class MarketplaceInstallCase(MarketplaceSyncCase):
         self.serve(files, commit=commit)
         sync_repo(self.repo)
 
-    def install(self, roles=None) -> str:
-        pack = self.synced_pack()
+    def install(self, roles=None, files=None) -> str:
+        pack = self.synced_pack(files)
         return install.install_pack(pack, {self.slug: roles or []})["installed"]
 
     def block(self, *entries) -> None:
@@ -154,17 +160,21 @@ class TestMarketplaceInstall(MarketplaceInstallCase):
 
     def test_hash_contract_holds_when_a_pack_leaves_fields_out(self):
         files = self.pack_files()
-        # A pack author may omit optional fields; Frappe must not fill them with its defaults.
+        # A pack author may omit optional fields; they get the defaults Desk would give them.
         files[SKILL_PATH] = (
             f"---\nskill_id: {self.skill_id}\ntitle: T\ndescription: D\n---\nBody\n"
         ).encode()
         prompt = json.loads(files[PROMPT_PATH])
         prompt.pop("rendering_engine")
-        prompt["arguments"] = [{"argument_name": "user", "argument_type": "string"}]
+        prompt["arguments"] = [{"argument_name": "user"}]
         files[PROMPT_PATH] = json.dumps(prompt).encode()
         files[PAGE_DIR + "style.css"] = b""
         pack = self.synced_pack(files)
         self.assert_hash_contract(install.install_pack(pack, {})["installed"])
+        self.assertEqual(self.skill().skill_type, "Tool Usage")
+        prompt = self.prompt()
+        self.assertEqual(prompt.rendering_engine, "Jinja2")
+        self.assertEqual((prompt.arguments[0].argument_type, prompt.arguments[0].is_required), ("string", 0))
 
     def test_preview_install_describes_pack(self):
         pack = self.synced_pack()
@@ -181,15 +191,26 @@ class TestMarketplaceInstall(MarketplaceInstallCase):
             page["preview_url"],
             f"https://raw.githubusercontent.com/{owner_and_name}/c1/{PAGE_DIR}preview.png",
         )
+        blob = f"https://github.com/{owner_and_name}/blob/c1/"
+        sources = {item["kind"]: item["source_url"] for item in preview["items"]}
+        self.assertEqual(sources["skills"], blob + SKILL_PATH)
+        self.assertEqual(sources["prompts"], blob + PROMPT_PATH)
+        tree = f"https://github.com/{owner_and_name}/tree/c1/{PAGE_DIR.rstrip('/')}"
+        self.assertEqual((sources["pages"], page["source_url"]), (tree, tree))
 
     def test_install_refuses_missing_requirement(self):
         pack = self.synced_pack(
             self.pack_files(page_requires={"doctypes": ["Tq3c Missing"]}, requires={"apps": ["tq3c_app"]})
         )
-        missing = install.preview_install(pack)["missing"]
+        preview = install.preview_install(pack)
+        missing = preview["missing"]
         self.assertEqual(len(missing), 2)
         self.assertTrue(any("Tq3c Missing" in line for line in missing))
         self.assertTrue(any("tq3c_app" in line for line in missing))
+        page_missing, pack_missing = preview["pages"][0]["missing"], preview["pack_missing"]
+        self.assertEqual((len(page_missing), len(pack_missing)), (1, 1))
+        self.assertIn("Tq3c Missing", page_missing[0])
+        self.assertIn("tq3c_app", pack_missing[0])
         with self.assertRaises(frappe.ValidationError):
             install.install_pack(pack, {})
         self.assertFalse(frappe.db.exists(INSTALLED, {"repo": self.repo}))
@@ -331,6 +352,71 @@ class TestMarketplaceUpdate(MarketplaceInstallCase):
         install.update_pack(installed)
         self.assertEqual(self.status(installed), "Installed")
 
+    def test_update_leaves_a_local_record_under_the_same_name_alone(self):
+        installed = self.install()
+        # The admin deletes the installed page and builds a local Shared page with the same slug.
+        frappe.delete_doc("FAC Page", self.slug)
+        frappe.get_doc(
+            {
+                "doctype": "FAC Page",
+                "title": "Mine",
+                "slug": self.slug,
+                "visibility": "Shared",
+                "script": "mine",
+            }
+        ).insert()
+        self.resync(self.pack_files(version="1.1.0", script="console.log('v2');"), commit="c2")
+        self.assertTrue(install.preview_update(installed)["widens"])
+        install.update_pack(installed, confirm_widening=True)
+        local = self.page()
+        self.assertEqual((local.script, local.marketplace_pack), ("mine", None))
+        replacement = self.page(f"{self.slug}-2")
+        self.assertEqual(
+            (replacement.script, replacement.marketplace_pack), ("console.log('v2');", installed)
+        )
+
+    def test_widening_update_needs_confirmation(self):
+        installed = self.install()
+        self.resync(self.pack_files(version="1.1.0", reads=["ToDo", "Note"]), commit="c2")
+        with self.assertRaises(frappe.ValidationError) as caught:
+            install.update_pack(installed)
+        self.assertIn("Todo board", str(caught.exception))
+        self.assertEqual(frappe.db.get_value(INSTALLED, installed, "installed_commit"), "c1")
+        install.update_pack(installed, confirm_widening=True)
+        self.assertEqual(frappe.parse_json(self.page().manifest)["reads"], ["ToDo", "Note"])
+
+    def test_widening_rollback_needs_confirmation(self):
+        installed = self.install(files=self.pack_files(reads=["ToDo", "Note"]))
+        self.resync(self.pack_files(version="1.1.0", reads=["ToDo"]), commit="c2")
+        install.update_pack(installed)
+        preview = install.preview_rollback(installed)
+        self.assertEqual(
+            (preview["to_commit"], preview["to_version"], preview["widens"]), ("c1", "1.0.0", True)
+        )
+        self.assertIn("Reads Note", preview["widened_pages"][0]["describe"])
+        with self.assertRaises(frappe.ValidationError):
+            install.rollback_pack(installed)
+        self.assertEqual(frappe.db.get_value(INSTALLED, installed, "installed_commit"), "c2")
+        install.rollback_pack(installed, confirm_widening=True)
+        self.assertEqual(frappe.parse_json(self.page().manifest)["reads"], ["ToDo", "Note"])
+
+    def test_another_system_manager_can_update_and_uninstall(self):
+        installed = self.install()
+        other = self.make_throwaway_user("tq3c-admin2", roles=("System Manager",))
+        self.resync(
+            self.pack_files(version="1.1.0", skill_body="New body", template="Summarise for {{ user }} now."),
+            commit="c2",
+        )
+        self.addCleanup(frappe.set_user, "Administrator")
+        frappe.set_user(other)
+        install.update_pack(installed)
+        self.assertEqual(self.skill().content, "New body")
+        self.assertEqual(self.prompt().template_content, "Summarise for {{ user }} now.")
+        self.assertEqual(self.skill().owner_user, "Administrator")
+        prompt_name, skill_name = self.prompt().name, self.skill().name
+        deleted = install.uninstall_pack(installed)
+        self.assertEqual(sorted(deleted), sorted([self.slug, prompt_name, skill_name]))
+
 
 class TestMarketplaceAutoUpdate(MarketplaceInstallCase):
     def installed_with_update(self, auto_update: int, **changes) -> str:
@@ -384,6 +470,7 @@ class TestMarketplaceInstallEndpoints(MarketplaceInstallCase):
             lambda: api.preview_install(pack),
             lambda: api.install_pack(pack, {}),
             lambda: api.preview_update("x"),
+            lambda: api.preview_rollback("x"),
             lambda: api.update_pack("x"),
             lambda: api.rollback_pack("x"),
             lambda: api.uninstall_pack("x"),
