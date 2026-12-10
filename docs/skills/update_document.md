@@ -4,6 +4,8 @@
 
 The `update_document` tool modifies field values on an existing Frappe document. Only include fields that need to change. Supports both top-level scalar fields and child-table rows.
 
+Records installed from a marketplace pack (a `FAC Page`, `FAC Skill` or `Prompt Template` with a `marketplace_pack`) are read-only: their content can't be changed. Make a local copy and edit that instead.
+
 ## Parameters
 
 | Parameter | Type | Required | Description |
