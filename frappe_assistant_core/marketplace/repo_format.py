@@ -22,6 +22,11 @@ BLOCKLIST_FILE = "blocklist.json"
 KNOWN_ITEM_FOLDERS = ("skills", "prompts", "pages")
 SKILL_FRONT_MATTER_KEYS = ("title", "description", "category", "skill_type", "linked_tool", "requires_app")
 PROMPT_TEXT_KEYS = ("title", "description", "template_content", "rendering_engine")
+# The DocType defaults Desk would fill in. Applied at parse time so the catalogue, its hashes and
+# the installed records agree, and a record is one Desk could have produced.
+SKILL_DEFAULTS = {"skill_type": "Tool Usage"}
+PROMPT_DEFAULTS = {"rendering_engine": "Jinja2"}
+ARGUMENT_DEFAULTS = {"argument_type": "string", "is_required": 0}
 
 
 class RepoFormatError(Exception):
@@ -32,12 +37,15 @@ class RepoFormatError(Exception):
 class SkillSpec:
     skill_id: str
     fields: dict
+    # Repo-relative path of the item's file, for linking to its source.
+    source_path: str | None = None
 
 
 @dataclass
 class PromptSpec:
     prompt_id: str
     fields: dict
+    source_path: str | None = None
 
 
 @dataclass
@@ -53,6 +61,7 @@ class PageSpec:
     preview: bytes | None
     # Repo-relative path of preview.png, so a client can load it from the host at the commit.
     preview_path: str | None = None
+    source_path: str | None = None
 
 
 @dataclass
@@ -137,6 +146,10 @@ def _parse_blocklist(files: dict[str, bytes]) -> list[BlockEntry]:
     return blocked
 
 
+def _with_defaults(values: dict, defaults: dict) -> dict:
+    return {**values, **{key: value for key, value in defaults.items() if not values.get(key)}}
+
+
 def _require_strings(values: dict, keys, path: str) -> None:
     for key in keys:
         if values.get(key) is not None and not isinstance(values[key], str):
@@ -157,7 +170,7 @@ def _parse_skill(files: dict[str, bytes], path: str) -> SkillSpec:
     skill_id = meta.get("skill_id") or splitext(basename(path))[0]
     fields = {key: meta.get(key) for key in SKILL_FRONT_MATTER_KEYS}
     fields["content"] = parts[2].strip("\n")
-    return SkillSpec(skill_id=skill_id, fields=fields)
+    return SkillSpec(skill_id=skill_id, fields=_with_defaults(fields, SKILL_DEFAULTS), source_path=path)
 
 
 def _parse_prompt(files: dict[str, bytes], path: str) -> PromptSpec:
@@ -169,8 +182,9 @@ def _parse_prompt(files: dict[str, bytes], path: str) -> PromptSpec:
             raise RepoFormatError(_("{0}: arguments must be a list of objects").format(path))
         for row in arguments:
             _require_strings(row, ("argument_name", "argument_type", "description"), path)
+        fields["arguments"] = [_with_defaults(row, ARGUMENT_DEFAULTS) for row in arguments]
     prompt_id = fields.pop("prompt_id", None) or splitext(basename(path))[0]
-    return PromptSpec(prompt_id=prompt_id, fields=fields)
+    return PromptSpec(prompt_id=prompt_id, fields=_with_defaults(fields, PROMPT_DEFAULTS), source_path=path)
 
 
 def _parse_page(files: dict[str, bytes], folder: str, problems: list[str]) -> PageSpec:
@@ -192,6 +206,7 @@ def _parse_page(files: dict[str, bytes], folder: str, problems: list[str]) -> Pa
         style=_text(files, f"{folder}/style.css"),
         preview=files.get(f"{folder}/preview.png"),
         preview_path=f"{folder}/preview.png" if f"{folder}/preview.png" in files else None,
+        source_path=folder,
     )
 
 
