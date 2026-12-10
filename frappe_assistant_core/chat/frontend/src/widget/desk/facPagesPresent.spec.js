@@ -68,7 +68,7 @@ afterEach(() => {
 
 describe("fac-pages Desk page and Present", () => {
 	it("presents a shared page's sections from the header's Present button", async () => {
-		loadDeskPage({ title: "Review", html: SECTIONS, style: "", script: "", draft: false, visibility: "Shared" });
+		loadDeskPage({ title: "Review", html: SECTIONS, style: "", script: "", draft: false, visibility: "Shared", runs_in: "realm" });
 		await vi.waitFor(() => expect(frappe.create_shadow_element).toHaveBeenCalled());
 		const [label, present] = deskPage.set_secondary_action.mock.calls.at(-1);
 		expect(label).toBe("Present");
@@ -82,7 +82,7 @@ describe("fac-pages Desk page and Present", () => {
 		expect(frappe.show_alert).not.toHaveBeenCalled();
 	});
 
-	const shared = { title: "Review", html: SECTIONS, style: "", script: "", draft: false, visibility: "Shared" };
+	const shared = { title: "Review", html: SECTIONS, style: "", script: "", draft: false, visibility: "Shared", runs_in: "realm" };
 	const pressPresent = () => {
 		deskPage.set_secondary_action.mock.calls.at(-1)[1]();
 		document.head.querySelectorAll("script").forEach((s) => s.dispatchEvent(new Event("load")));
@@ -108,7 +108,7 @@ describe("fac-pages Desk page and Present", () => {
 	});
 
 	it("offers no Present for a draft", () => {
-		loadDeskPage({ title: "Review", html: SECTIONS, style: "", script: "", draft: true, visibility: "Shared" });
+		loadDeskPage({ title: "Review", html: SECTIONS, style: "", script: "", draft: true, visibility: "Shared", runs_in: "realm" });
 		expect(deskPage.set_secondary_action).not.toHaveBeenCalled();
 	});
 

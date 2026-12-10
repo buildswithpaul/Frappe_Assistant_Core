@@ -5,7 +5,7 @@ import { facPagesSource } from "./facPagesSource";
 // The fac-pages Desk page script, run as Desk runs it, telling a System Manager who cannot see a page.
 const SOURCE = facPagesSource();
 
-const shared = { title: "Review", html: "<p>Review</p>", style: "", script: "", draft: false, visibility: "Shared" };
+const shared = { title: "Review", html: "<p>Review</p>", style: "", script: "", draft: false, visibility: "Shared", runs_in: "realm" };
 
 let main;
 

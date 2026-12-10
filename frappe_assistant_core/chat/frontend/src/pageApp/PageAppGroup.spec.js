@@ -29,7 +29,7 @@ const GROUP = {
 };
 
 // One mk-section per page: each is one slide when presented (utils/pagePresent.js).
-const page = (title) => ({ title, html: `<section class="mk-section" data-title="${title}">${title}</section>`, script: "", style: "", draft: false, visibility: "Shared", owner_is_me: false });
+const page = (title) => ({ title, html: `<section class="mk-section" data-title="${title}">${title}</section>`, script: "", style: "", draft: false, visibility: "Shared", runs_in: "realm", owner_is_me: false });
 
 let wrapper;
 async function mountApp(boot = GROUP) {

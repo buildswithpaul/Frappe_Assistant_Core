@@ -101,7 +101,7 @@ describe("fac-pages Desk page and a personal page", () => {
 	});
 
 	it("runs a Shared page in Desk, as before", async () => {
-		loadDeskPage(personal({ visibility: "Shared", script: "" }));
+		loadDeskPage(personal({ visibility: "Shared", runs_in: "realm", script: "" }));
 		show();
 		await vi.waitFor(() => expect(frappe.create_shadow_element).toHaveBeenCalledOnce());
 		expect(window.fac_page_frame_host.createPageFrame).not.toHaveBeenCalled();

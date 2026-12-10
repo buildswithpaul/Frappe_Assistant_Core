@@ -166,8 +166,8 @@
 			page.add_menu_item(__("Install as app"), () => window.open(fac_page_app_url(name), "_blank", "noopener"));
 			offer_ask(page, name, data, is_latest);
 		}
-		// Only a page that says it is Shared runs in Desk itself; any other runs in the frame.
-		if (data.visibility === "Shared") render_shared(page, data, is_latest);
+		// Only a page the server says runs in Desk's window does; a missing flag runs in the frame.
+		if (data.runs_in === "realm") render_shared(page, data, is_latest);
 		else render_personal(page, name, data, is_latest);
 	}
 
@@ -412,9 +412,9 @@
 			// create_shadow_element puts the shadow root on a custom element inside the box.
 			const shadow_host = box && [...box.querySelectorAll("*")].find((el) => el.shadowRoot);
 			if (presenting !== token || !is_latest() || !bundle || !box) return give_up();
-			if (data.visibility === "Shared" && !shadow_host) return give_up();
+			if (data.runs_in === "realm" && !shadow_host) return give_up();
 			const deck =
-				data.visibility === "Shared" ? bundle.makePresenter(shadow_host.shadowRoot) : bundle.remoteDeck(shown_frame);
+				data.runs_in === "realm" ? bundle.makePresenter(shadow_host.shadowRoot) : bundle.remoteDeck(shown_frame);
 			let handle = null;
 			bundle
 				.mountPresentControls({

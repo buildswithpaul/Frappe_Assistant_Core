@@ -27,11 +27,11 @@ const published = {
 	style: ".mk-card { color: teal; }",
 	draft: false,
 	// Published through the go-live card, so it runs in the chat as in Desk.
-	visibility: "Shared",
+	visibility: "Shared", runs_in: "realm",
 };
 
 // A personal page, as get_page sends an "Only me" page to its owner.
-const personal = { ...published, visibility: "Only me", owner_is_me: true };
+const personal = { ...published, visibility: "Only me", runs_in: "frame", owner_is_me: true };
 
 function mountView(page) {
 	wrapper = mount(PageView, { props: { page, user: "avery@example.com" }, attachTo: document.body });
@@ -253,8 +253,8 @@ describe("PageView", () => {
 		expect(window.__personalRan).toBeUndefined();
 	});
 
-	it("treats a published page that does not say it is Shared as personal", () => {
-		const { visibility, ...unmarked } = published;
+	it("runs a published page in the frame unless the server says it runs in Desk's window", () => {
+		const { runs_in, ...unmarked } = published;
 		expect(mountView(unmarked).find("iframe.fac-page-sandbox").exists()).toBe(true);
 	});
 

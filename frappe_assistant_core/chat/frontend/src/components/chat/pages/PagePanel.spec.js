@@ -89,7 +89,7 @@ describe("PagePanel", () => {
 	it("offers Open in Desk when the script needs Desk features the chat can't run", async () => {
 		// A Shared page's script runs in the chat itself, where the panel sees what it reached for.
 		const script = "frappe.ui.form.on('Sales Invoice', {});";
-		getPage.mockResolvedValue(page({ script, visibility: "Shared" }));
+		getPage.mockResolvedValue(page({ script, visibility: "Shared", runs_in: "realm" }));
 		const w = await mountPanel();
 		await until(() => expect(w.text()).toContain("This page uses parts of Desk the chat can't run."));
 		const link = w.find("a.page-panel-open-desk");
@@ -190,7 +190,7 @@ describe("PagePanel", () => {
 
 	it("offers Open in Desk when the script throws", async () => {
 		const script = "throw new Error('x');";
-		getPage.mockResolvedValue(page({ script, visibility: "Shared" }));
+		getPage.mockResolvedValue(page({ script, visibility: "Shared", runs_in: "realm" }));
 		const w = await mountPanel();
 		await until(() => expect(w.text()).toContain("Part of this page didn't load."));
 		expect(w.find("a.page-panel-open-desk").attributes("href")).toBe("/app/fac-pages/sales-a1b2c3");
@@ -204,7 +204,7 @@ describe("PagePanel", () => {
 	});
 
 	it("hides Share… for a page that is already Shared", async () => {
-		getPage.mockResolvedValue(page({ visibility: "Shared", owner_is_me: true }));
+		getPage.mockResolvedValue(page({ visibility: "Shared", runs_in: "realm", owner_is_me: true }));
 		expect((await mountPanel({ canShare: true })).find("button.page-panel-share").exists()).toBe(false);
 	});
 
@@ -222,7 +222,7 @@ describe("PagePanel", () => {
 	});
 
 	it("prints the rendered page under its title from Download PDF", async () => {
-		getPage.mockResolvedValue(page({ visibility: "Shared" }));
+		getPage.mockResolvedValue(page({ visibility: "Shared", runs_in: "realm" }));
 		const w = await mountPanel();
 		const button = w.find("button.page-panel-pdf");
 		expect(button.attributes("disabled")).toBeUndefined();
@@ -239,7 +239,7 @@ describe("PagePanel", () => {
 	it("offers Present for a published page and presents its sections", async () => {
 		getPage.mockResolvedValue(
 			page({
-				visibility: "Shared",
+				visibility: "Shared", runs_in: "realm",
 				html: '<section class="mk-section" data-title="Company">A</section><section class="mk-section" data-title="Finance">B</section>',
 			}),
 		);
@@ -253,7 +253,7 @@ describe("PagePanel", () => {
 	});
 
 	it("offers no Present for a draft, which cannot run", async () => {
-		getPage.mockResolvedValue(page({ visibility: "Shared", draft: true }));
+		getPage.mockResolvedValue(page({ visibility: "Shared", runs_in: "realm", draft: true }));
 		expect((await mountPanel()).find("button.page-panel-present").exists()).toBe(false);
 	});
 

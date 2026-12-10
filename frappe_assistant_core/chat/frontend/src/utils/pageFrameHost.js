@@ -15,6 +15,7 @@ import { __ } from "@/utils/i18n";
 import { isRefusal } from "./pageFetchTransport";
 import { PAGE_FRAME_SANDBOX, makeNonce, pageFrameSrcdoc } from "./pageFrameDoc";
 import { isRecordTarget, recordRoute } from "./pageRecordLink";
+import { readAllowed, writeAllowed } from "./pageManifest";
 import { failedCallText } from "./pageRuntime";
 import {
 	DOC_REPLACING_WRITES,
@@ -287,6 +288,8 @@ export function createPageFrame({
 	}
 
 	const state = pageState(pageName, JSON.stringify([page.html || "", page.style || "", page.script || ""]));
+	// The manifest an admin approved at install; a page without one is asked about as before.
+	const manifest = isPlainObject(page.manifest) ? page.manifest : null;
 	let waitingAsks = 0;
 
 	// One question per method at a time, so a second call waits for the first answer.
@@ -316,6 +319,34 @@ export function createPageFrame({
 		}
 	}
 
+	// The exact call a write becomes: a save or submit is merged with the record as it stands, and a
+	// save of top-level fields becomes a set_value of exactly those fields. {done} when nothing changes.
+	async function resolveCall(method, payload) {
+		if (!DOC_REPLACING_WRITES.has(method)) return { call: { method, payload }, current: null };
+		const current = await currentDoc(payload.doc);
+		if (!fitsCurrentDoc(method, payload.doc, current)) throw refusal();
+		const merged = mergeWithCurrent(payload, current);
+		const update = method === "frappe.client.save" ? asFieldUpdate(merged, current) : null;
+		if (update && !Object.keys(update.fieldname).length) return { done: current };
+		const call = update ? { method: "frappe.client.set_value", payload: update } : { method, payload: merged };
+		return { call, current };
+	}
+
+	// A page with a manifest is never asked about: what it declared runs, anything else is refused.
+	async function serveDeclared(method, copy) {
+		if (PAGE_READ_METHODS.has(method)) {
+			if (!readAllowed(manifest, method, copy)) throw refusal();
+			return read(method, copy);
+		}
+		const normalised = normalisePayload(method, copy);
+		if (!normalised) throw refusal();
+		const resolved = await resolveCall(method, normalised);
+		if (resolved.done) return resolved.done;
+		const { call } = resolved;
+		if (!writeAllowed(manifest, call.method, call.payload)) throw refusal();
+		return transport.post(call.method, call.payload);
+	}
+
 	// Resolves with the exact call to send once the user allows it: {method, payload}, or {done}
 	// when there is nothing to send.
 	async function approve(method, payload) {
@@ -328,17 +359,9 @@ export function createPageFrame({
 		const turn = (async () => {
 			await earlier?.catch(() => {});
 			if (state.denied.has(method) || state.denials >= MAX_DENIALS) throw denied();
-			let current = null;
-			let call = { method, payload };
-			if (DOC_REPLACING_WRITES.has(method)) {
-				current = await currentDoc(payload.doc);
-				if (!fitsCurrentDoc(method, payload.doc, current)) throw refusal();
-				const merged = mergeWithCurrent(payload, current);
-				// A save of top-level fields only writes exactly those fields, nothing else on the record.
-				const update = method === "frappe.client.save" ? asFieldUpdate(merged, current) : null;
-				if (update && !Object.keys(update.fieldname).length) return { done: current };
-				call = update ? { method: "frappe.client.set_value", payload: update } : { method, payload: merged };
-			}
+			const resolved = await resolveCall(method, payload);
+			if (resolved.done) return resolved;
+			const { call, current } = resolved;
 			if (state.trusted.has(method)) return call;
 			const request = describePageRequest(call.method, call.payload, current, await siteAllowsTrust(method));
 			const answer = await askUser(request);
@@ -381,6 +404,7 @@ export function createPageFrame({
 		// A private copy, read the way Frappe will read it: the payload the user is shown is the
 		// payload sent, whatever the page does next.
 		const copy = JSON.parse(JSON.stringify(args));
+		if (manifest) return serveDeclared(method, copy);
 		if (PAGE_READ_METHODS.has(method)) return read(method, copy);
 		const normalised = normalisePayload(method, copy);
 		if (!normalised) throw refusal();
