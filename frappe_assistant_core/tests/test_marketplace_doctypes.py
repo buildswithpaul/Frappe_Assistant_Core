@@ -4,14 +4,28 @@
 
 """Marketplace records: the official repo seed, the pack key and the provenance defaults."""
 
+import inspect
+
 import frappe
 
 from frappe_assistant_core.marketplace.seed import OFFICIAL_REPO_URL, ensure_official_repo
+from frappe_assistant_core.patches.v3_5 import seed_official_marketplace_repo
 from frappe_assistant_core.tests.base_test import BaseAssistantTest
+from frappe_assistant_core.utils import migration_hooks
 
 
 class TestMarketplaceDoctypes(BaseAssistantTest):
+    def _remove_official_repo(self):
+        # Production has no row on a fresh install, or on a site the patch has not reached yet;
+        # the dev site was migrated, so the row is removed (the test transaction rolls back).
+        for name in frappe.get_all("FAC Marketplace Repo", filters={"url": OFFICIAL_REPO_URL}, pluck="name"):
+            frappe.delete_doc("FAC Marketplace Repo", name, force=True)
+
+    def _official_count(self):
+        return frappe.db.count("FAC Marketplace Repo", {"url": OFFICIAL_REPO_URL, "is_official": 1})
+
     def test_seed_creates_official_repo_once(self):
+        self._remove_official_repo()
         first = ensure_official_repo()
         second = ensure_official_repo()
 
@@ -50,3 +64,21 @@ class TestMarketplaceDoctypes(BaseAssistantTest):
 
         self.assertEqual(page.origin, "Local")
         self.assertFalse(page.marketplace_pack)
+
+    def test_patch_seeds_official_repo(self):
+        self._remove_official_repo()
+
+        seed_official_marketplace_repo.execute()
+
+        self.assertEqual(self._official_count(), 1)
+
+    def test_after_install_seeding_creates_official_repo(self):
+        self._remove_official_repo()
+
+        migration_hooks._seed_official_marketplace_repo()
+
+        self.assertEqual(self._official_count(), 1)
+
+    def test_after_install_calls_the_seeding_wrapper(self):
+        # after_install does too much to run in a test, so assert the call is wired in
+        self.assertIn("_seed_official_marketplace_repo()", inspect.getsource(migration_hooks.after_install))
