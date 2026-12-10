@@ -28,6 +28,14 @@ def keyed_path(name: str, key: str, file: str, kind: str = "page") -> str:
     return f"{app_path(name, kind)}{key}/{file}"
 
 
+def short_name(title: str) -> str:
+    """The title's leading whole words that fit a home screen; a first word too long is cut."""
+    if len(title) <= SHORT_NAME_LENGTH:
+        return title
+    words = title[: SHORT_NAME_LENGTH + 1].rsplit(" ", 1)
+    return words[0].rstrip() if len(words) > 1 else title[:SHORT_NAME_LENGTH]
+
+
 def page_manifest(name: str, theme: str) -> dict:
     title, description = frappe.db.get_value("FAC Page", name, ["title", "description"])
     return {**_manifest(name, "page", title, page_key(name), theme), "description": description or ""}
@@ -45,7 +53,7 @@ def _manifest(name: str, kind: str, title: str, key: str, theme: str) -> dict:
     return {
         "id": address,
         "name": title,
-        "short_name": title[:SHORT_NAME_LENGTH].rstrip(),
+        "short_name": short_name(title),
         "start_url": address,
         "scope": address,
         "display": "standalone",

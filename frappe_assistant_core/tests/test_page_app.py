@@ -167,6 +167,13 @@ class TestPageAppManifest(BaseAssistantTest):
         self.assertEqual(manifest["display"], "standalone")
         self.assertEqual(page_manifest(_shared_page(), "light")["description"], "")
 
+    def test_the_home_screen_name_stops_at_a_whole_word(self):
+        # The 12-character cut left "Open Sales O" under the icon on an iPhone.
+        name = _shared_page(title="Open Sales Orders by Production Stage")
+        self.assertEqual(page_manifest(name, "light")["short_name"], "Open Sales")
+        name = _shared_page(title="Manufacturing overview")
+        self.assertEqual(page_manifest(name, "light")["short_name"], "Manufacturin")
+
     def test_lists_keyed_icons(self):
         name = _shared_page()
         icons = page_manifest(name, "light")["icons"]
