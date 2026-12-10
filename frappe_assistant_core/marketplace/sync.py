@@ -27,6 +27,7 @@ from frappe_assistant_core.marketplace.repo_format import (
 )
 
 SAVEPOINT = "marketplace_sync_repo"
+SUSPEND_SAVEPOINT = "marketplace_suspend_item"
 REPO = "FAC Marketplace Repo"
 PACK = "FAC Marketplace Pack"
 INSTALLED = "FAC Installed Pack"
@@ -294,39 +295,60 @@ def _recompute_installed(repo: str, url: str, index: dict) -> None:
         entry = _first_match(
             index.get((url, installed.pack_id), []), installed.installed_commit, _item_hashes(installed.name)
         )
-        suspend_items(installed.name, blocked=bool(entry))
-        if entry:
-            status = "Blocked"
-        elif installed.status == "Blocked":
-            catalogue = frappe.db.get_value(
-                PACK,
-                {"repo": repo, "pack_id": installed.pack_id},
-                ["commit", "version", "min_fac_version"],
-                as_dict=True,
-            )
-            status = (
-                _installed_status(
-                    installed.installed_commit,
-                    installed.installed_version,
-                    catalogue.commit,
-                    catalogue.version,
-                    catalogue.min_fac_version,
-                )
-                if catalogue
-                else "Installed"
-            )
-        else:
-            continue
-        if status != installed.status:
+        status = "Blocked" if entry else _unblocked_status(repo, installed)
+        if status and status != installed.status:
             frappe.db.set_value(INSTALLED, installed.name, "status", status)
+        # After the status: a suspension that fails must not take the block down with it.
+        suspend_items(installed.name, blocked=bool(entry))
+
+
+def _unblocked_status(repo: str, installed) -> str | None:
+    """The status a pack that is no longer blocked returns to; None when it was not blocked."""
+    if installed.status != "Blocked":
+        return None
+    catalogue = frappe.db.get_value(
+        PACK,
+        {"repo": repo, "pack_id": installed.pack_id},
+        ["commit", "version", "min_fac_version"],
+        as_dict=True,
+    )
+    if not catalogue:
+        return "Installed"
+    return _installed_status(
+        installed.installed_commit,
+        installed.installed_version,
+        catalogue.commit,
+        catalogue.version,
+        catalogue.min_fac_version,
+    )
 
 
 def _set_status(doctype: str, name: str, status: str) -> None:
-    # Saved as a document so the record's own cache clearing runs; the lock allows the installer.
+    """Move one skill or prompt to ``status``; one record's failure never stops the others.
+
+    Saved as a document so the record's own cache clearing runs (the lock allows the installer).
+    A record that will not save, such as a legacy one today's validation refuses, gets the status
+    written directly. Status is not a content field, so the content hash still holds.
+    """
+    frappe.db.savepoint(SUSPEND_SAVEPOINT)
+    try:
+        doc = frappe.get_doc(doctype, name)
+        doc.status = status
+        with installing():
+            doc.save(ignore_permissions=True)
+    except Exception:
+        frappe.db.rollback(save_point=SUSPEND_SAVEPOINT)
+        frappe.log_error(title=f"Marketplace: could not save {doctype} {name}; status set directly")
+        frappe.db.set_value(doctype, name, "status", status)
+        frappe.clear_document_cache(doctype, name)
+        _clear_item_cache(doctype, name)
+
+
+def _clear_item_cache(doctype: str, name: str) -> None:
+    """The cache clearing the record's own save would have run (FAC Skill / Prompt Template)."""
     doc = frappe.get_doc(doctype, name)
-    doc.status = status
-    with installing():
-        doc.save(ignore_permissions=True)
+    clear = getattr(doc, "clear_skill_cache", None) or doc.clear_prompt_cache
+    clear()
 
 
 def suspend_items(installed: str, blocked: bool) -> None:
