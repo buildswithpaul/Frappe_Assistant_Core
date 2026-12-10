@@ -29,7 +29,26 @@ def ar_packs(*packs: tuple[str, bool]) -> dict:
     }
 
 
-class TestMarketplaceMigration(MarketplaceInstallCase):
+class ClearsMigrationCaches:
+    """Leave no migration state in the site's caches once the class's transaction is rolled back.
+
+    `set_default` fills the shared defaults cache from inside the transaction, and a rollback does
+    not touch that cache, so a later real request would read `pending` and run a real migration.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        # Registered before the parent's rollback cleanup so it runs after it (cleanups run LIFO).
+        cls.addClassCleanup(cls.clear_caches)
+        super().setUpClass()
+
+    @staticmethod
+    def clear_caches() -> None:
+        frappe.client_cache.delete_value("defaults::__default")
+        frappe.cache.delete_value([migration.THROTTLE_KEY, migration.LOCK_KEY])
+
+
+class TestMarketplaceMigration(ClearsMigrationCaches, MarketplaceInstallCase):
     def setUp(self):
         super().setUp()
         self.official = ensure_official_repo()
@@ -134,13 +153,13 @@ class TestMarketplaceMigration(MarketplaceInstallCase):
         self.assertEqual(migration.state(), migration.PENDING)
 
 
-class TestMarketplaceMigrationThrottle(MarketplaceInstallCase):
+class TestMarketplaceMigrationThrottle(ClearsMigrationCaches, MarketplaceInstallCase):
     def setUp(self):
         super().setUp()
         # The upgrade patch sets pending before its first attempt.
         frappe.db.set_default(migration.MIGRATION_KEY, migration.PENDING)
-        frappe.cache.delete_value(migration.THROTTLE_KEY)
-        self.addCleanup(frappe.cache.delete_value, migration.THROTTLE_KEY)
+        self.clear_caches()
+        self.addCleanup(self.clear_caches)
 
     def test_run_pending_if_due_throttles(self):
         with patch.object(frappe, "enqueue", autospec=True) as enqueue:
@@ -149,6 +168,8 @@ class TestMarketplaceMigrationThrottle(MarketplaceInstallCase):
 
         enqueue.assert_called_once()
         self.assertEqual(enqueue.call_args.args[0], "frappe_assistant_core.marketplace.migration.run_pending")
+        self.assertEqual(enqueue.call_args.kwargs["job_id"], migration.MIGRATION_KEY)
+        self.assertTrue(enqueue.call_args.kwargs["deduplicate"])
 
     def test_a_settled_state_never_queues_work(self):
         for settled in (migration.DONE, migration.NOT_APPLICABLE):
@@ -168,7 +189,23 @@ class TestMarketplaceMigrationThrottle(MarketplaceInstallCase):
         run.assert_called_once_with()
         commit.assert_called_once_with()
 
+    def test_a_second_run_while_one_is_running_does_nothing(self):
+        # Production holds this lock from the first run_pending's start until it has committed.
+        self.assertTrue(migration._acquire(migration.LOCK_KEY, 60))
+        with patch.object(migration, "migrate", autospec=True) as run:
+            migration.run_pending()
+
+        run.assert_not_called()
+
+    def test_the_lock_is_released_when_a_run_fails(self):
+        with patch.object(migration, "migrate", autospec=True, side_effect=RuntimeError("boom")):
+            with self.assertRaises(RuntimeError):
+                migration.run_pending()
+
+        self.assertTrue(migration._acquire(migration.LOCK_KEY, 60))
+
     def test_run_pending_leaves_a_settled_site_alone(self):
+        # migrate() writes this once it has finished.
         frappe.db.set_default(migration.MIGRATION_KEY, migration.DONE)
         with patch.object(migration, "migrate", autospec=True) as run:
             migration.run_pending()
