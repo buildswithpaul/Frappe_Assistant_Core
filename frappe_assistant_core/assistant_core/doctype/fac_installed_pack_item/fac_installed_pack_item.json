@@ -35,7 +35,7 @@
    "fieldtype": "Check",
    "label": "Opted Out",
    "default": "0",
-   "description": "A pack page whose record was deleted on this site; updates and rollbacks leave it out"
+   "description": "A pack item whose record was deleted on this site; updates and rollbacks leave it out"
   },
   {
    "fieldname": "suspended_status",

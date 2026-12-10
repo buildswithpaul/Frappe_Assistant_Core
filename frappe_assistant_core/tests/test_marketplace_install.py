@@ -484,6 +484,28 @@ class TestMarketplaceUpdate(MarketplaceInstallCase):
         self.assertFalse(frappe.db.exists("FAC Page", self.slug))
         self.assertEqual(self.opted_out_rows(installed), [self.slug])
 
+    def test_deleted_skill_and_prompt_are_opt_outs_that_updates_respect(self):
+        installed = self.installed_with_auto_update()
+        # The admin deletes the installed skill and prompt in Desk.
+        frappe.delete_doc("FAC Skill", self.skill().name)
+        frappe.delete_doc("Prompt Template", self.prompt().name)
+        self.resync(
+            self.pack_files(version="1.1.0", skill_body="New body", template="Summarise for {{ user }} now."),
+            commit="c2",
+        )
+        self.assertEqual(
+            sorted(install.preview_update(installed)["opted_out"]), sorted([self.skill_id, self.prompt_id])
+        )
+        result = install.update_pack(installed, by_scheduler=True)
+        self.assertTrue(result["applied"])
+        for key in (self.skill_id, self.prompt_id):
+            self.assertIn({"key": key, "reason": "deleted on this site"}, result["skipped"])
+        self.assertFalse(frappe.db.exists("FAC Skill", {"skill_id": self.skill_id}))
+        self.assertFalse(frappe.db.exists("Prompt Template", {"prompt_id": self.prompt_id}))
+        self.assertEqual(sorted(self.opted_out_rows(installed)), sorted([self.skill_id, self.prompt_id]))
+        install.rollback_pack(installed)
+        self.assertFalse(frappe.db.exists("FAC Skill", {"skill_id": self.skill_id}))
+
     def opted_out_rows(self, installed: str) -> list[str]:
         return [row.item_key for row in frappe.get_doc(INSTALLED, installed).items if row.opted_out]
 
