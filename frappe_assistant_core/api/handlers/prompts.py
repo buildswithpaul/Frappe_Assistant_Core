@@ -71,10 +71,10 @@ class PromptTemplateManager:
         prompts = []
         seen_ids = set()
 
-        # 1. User's own prompts (any status)
+        # 1. User's own prompts (any status but Archived, which prompts/get refuses too)
         own_prompts = frappe.get_all(
             "Prompt Template",
-            filters={"owner_user": user},
+            filters={"owner_user": user, "status": ["!=", "Archived"]},
             fields=["name", "prompt_id", "title", "description", "status", "category"],
         )
         for p in own_prompts:

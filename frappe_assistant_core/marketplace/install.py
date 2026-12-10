@@ -8,8 +8,6 @@ Content comes from the catalogue row's stored metadata, so none of this touches 
 rollback installs from the metadata kept at the previous update.
 """
 
-from collections.abc import Iterator
-from contextlib import contextmanager
 from dataclasses import dataclass
 
 import frappe
@@ -18,7 +16,7 @@ from frappe.utils import cint
 
 from frappe_assistant_core.marketplace import sync
 from frappe_assistant_core.marketplace.fetch import parse_url
-from frappe_assistant_core.marketplace.flags import INSTALLING_FLAG
+from frappe_assistant_core.marketplace.flags import installing
 from frappe_assistant_core.marketplace.hashing import ARGUMENT_KEYS, CONTENT_FIELDS, content_hash
 from frappe_assistant_core.marketplace.manifest import describe, widens
 from frappe_assistant_core.marketplace.read_scope import metadata_read_scope_problems
@@ -30,6 +28,7 @@ PROMPT = "Prompt Template"
 KIND = {SKILL: "skills", PROMPT: "prompts", PAGE: "pages"}
 ID_FIELD = {SKILL: "skill_id", PROMPT: "prompt_id"}
 WIDENS = "manifest widens"
+HELD = "rolled back from this commit"
 SAVEPOINT = "marketplace_auto_update"
 
 
@@ -73,16 +72,6 @@ def _items(metadata: dict) -> list[Item]:
 
 def _json(value) -> dict:
     return frappe.parse_json(value) if value else {}
-
-
-@contextmanager
-def _installing() -> Iterator[None]:
-    previous = frappe.flags.get(INSTALLING_FLAG)
-    frappe.flags[INSTALLING_FLAG] = True
-    try:
-        yield
-    finally:
-        frappe.flags[INSTALLING_FLAG] = previous
 
 
 # --- requirements and refusals ---------------------------------------------------------
@@ -265,6 +254,8 @@ def _opted_out_pages(installed) -> set[str]:
 def _apply_items(installed, metadata: dict, page_roles: dict) -> tuple[list[dict], list[str]]:
     """Bring the pack's records to `metadata`; return (skipped items, deleted record names)."""
     current = {(row.item_doctype, row.item_key): row.item_name for row in installed.items}
+    # A blocked pack's items keep the status to restore when it is unblocked (sync.suspend_items).
+    suspended = {(row.item_doctype, row.item_key): row.suspended_status for row in installed.items}
     opted_out = _opted_out_pages(installed)
     rows, skipped = [], []
     for item in _items(metadata):
@@ -284,7 +275,14 @@ def _apply_items(installed, metadata: dict, page_roles: dict) -> tuple[list[dict
             if not name:
                 skipped.append({"key": item.key, "reason": _("already exists on this site")})
                 continue
-        rows.append({"item_doctype": item.doctype, "item_name": name, "item_key": item.key})
+        rows.append(
+            {
+                "item_doctype": item.doctype,
+                "item_name": name,
+                "item_key": item.key,
+                "suspended_status": suspended.get((item.doctype, item.key)),
+            }
+        )
     deleted = [
         name for (doctype, _key), name in current.items() if _delete_if_ours(installed.name, doctype, name)
     ]
@@ -363,8 +361,13 @@ def _move_to(
     reason: str | None,
     by_scheduler: bool = False,
     confirmed_commit: str | None = None,
+    rollback: bool = False,
 ) -> dict:
-    """Apply `target` at `commit`. `confirmed_commit` is the commit the admin previewed and accepted."""
+    """Apply `target` at `commit`. `confirmed_commit` is the commit the admin previewed and accepted.
+
+    A rollback holds the commit it leaves, so auto-update does not bring it back, and keeps no
+    earlier version: rolling back again would move forward.
+    """
     if not reason and confirmed_commit is not None and confirmed_commit != commit:
         reason = _("This pack changed since you previewed it. Review it again.")
     if not reason:
@@ -375,10 +378,16 @@ def _move_to(
         if by_scheduler:
             return {"applied": False, "reason": reason}
         frappe.throw(reason)
-    with _installing():
+    with installing():
         skipped, deleted = _apply_items(installed, target, {})
-    installed.previous_commit = installed.installed_commit
-    installed.previous_metadata = _json(installed.installed_metadata)
+    if rollback:
+        installed.held_commit = installed.installed_commit
+        installed.previous_commit = None
+        installed.previous_metadata = None
+    else:
+        installed.held_commit = None
+        installed.previous_commit = installed.installed_commit
+        installed.previous_metadata = _json(installed.installed_metadata)
     installed.installed_commit = commit
     installed.installed_version = target.get("version")
     installed.installed_metadata = target
@@ -553,7 +562,7 @@ def install_pack(pack: str, page_roles: dict[str, list[str]] | None, expected_co
             "installed_metadata": metadata,
         }
     ).insert()
-    with _installing():
+    with installing():
         skipped, _deleted = _apply_items(installed, metadata, page_roles or {})
     installed.save()
     return {"installed": installed.name, "skipped": skipped}
@@ -613,9 +622,12 @@ def update_pack(installed: str, by_scheduler: bool = False, confirmed_commit: st
 
     A version that lets a page read or change more, or adds a page, runs only when
     `confirmed_commit` is the catalogue commit the admin previewed; the scheduler never confirms.
+    The scheduler also skips the commit the admin last rolled back from.
     """
     doc = frappe.get_doc(INSTALLED, installed)
     row = _catalogue_row(doc)
+    if by_scheduler and doc.held_commit and row.commit == doc.held_commit:
+        return {"applied": False, "reason": HELD}
     target = _json(row.metadata)
     reason = (
         _("This pack is already up to date.")
@@ -630,13 +642,15 @@ def rollback_pack(installed: str, confirmed_commit: str | None = None) -> dict:
     doc = frappe.get_doc(INSTALLED, installed)
     target = _previous(doc)
     reason = _refusal(doc.repo, doc.pack_id, doc.previous_commit, target)
-    return _move_to(doc, target, doc.previous_commit, reason, confirmed_commit=confirmed_commit)
+    return _move_to(
+        doc, target, doc.previous_commit, reason, confirmed_commit=confirmed_commit, rollback=True
+    )
 
 
 def uninstall_pack(installed: str) -> list[str]:
     """Delete the records still linked to the pack, then the pack; return the deleted names."""
     doc = frappe.get_doc(INSTALLED, installed)
-    with _installing():
+    with installing():
         deleted = [
             name
             for row in _deletable(doc)

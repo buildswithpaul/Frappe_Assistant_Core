@@ -14,6 +14,7 @@ from packaging.version import InvalidVersion, Version
 from frappe_assistant_core import __version__
 from frappe_assistant_core.marketplace import fetch
 from frappe_assistant_core.marketplace.fetch import FetchError, canonical_url, parse_url
+from frappe_assistant_core.marketplace.flags import installing
 from frappe_assistant_core.marketplace.hashing import content_hash
 from frappe_assistant_core.marketplace.manifest import denied_in
 from frappe_assistant_core.marketplace.repo_format import (
@@ -29,6 +30,10 @@ SAVEPOINT = "marketplace_sync_repo"
 REPO = "FAC Marketplace Repo"
 PACK = "FAC Marketplace Pack"
 INSTALLED = "FAC Installed Pack"
+INSTALLED_ITEM = "FAC Installed Pack Item"
+# The status a blocked pack's skills and prompts are moved to; every path that serves them to
+# FACO or an MCP client (api/handlers/resources.py, prompts.py, mcp/skills.py) needs Published.
+SUSPENDED_STATUS = {"FAC Skill": "Deprecated", "Prompt Template": "Archived"}
 PACKS_PREFIX = "packs/"
 CATALOGUE_FIELDS = (
     "folder",
@@ -289,6 +294,7 @@ def _recompute_installed(repo: str, url: str, index: dict) -> None:
         entry = _first_match(
             index.get((url, installed.pack_id), []), installed.installed_commit, _item_hashes(installed.name)
         )
+        suspend_items(installed.name, blocked=bool(entry))
         if entry:
             status = "Blocked"
         elif installed.status == "Blocked":
@@ -313,6 +319,48 @@ def _recompute_installed(repo: str, url: str, index: dict) -> None:
             continue
         if status != installed.status:
             frappe.db.set_value(INSTALLED, installed.name, "status", status)
+
+
+def _set_status(doctype: str, name: str, status: str) -> None:
+    # Saved as a document so the record's own cache clearing runs; the lock allows the installer.
+    doc = frappe.get_doc(doctype, name)
+    doc.status = status
+    with installing():
+        doc.save(ignore_permissions=True)
+
+
+def suspend_items(installed: str, blocked: bool) -> None:
+    """Take a blocked pack's skills and prompts out of service, or put them back once unblocked.
+
+    Each item row keeps the status its record had, so unblocking restores what the admin had set.
+    A record deleted on the site or no longer linked to the pack is left alone.
+    """
+    rows = frappe.get_all(
+        INSTALLED_ITEM,
+        filters={
+            "parent": installed,
+            "parenttype": INSTALLED,
+            "item_doctype": ("in", list(SUSPENDED_STATUS)),
+        },
+        fields=["name", "item_doctype", "item_name", "suspended_status"],
+    )
+    for row in rows:
+        if not blocked and not row.suspended_status:
+            continue
+        record = frappe.db.get_value(
+            row.item_doctype, row.item_name, ["status", "marketplace_pack"], as_dict=True
+        )
+        if not record or record.marketplace_pack != installed:
+            continue
+        held = SUSPENDED_STATUS[row.item_doctype]
+        if blocked and record.status != held:
+            if not row.suspended_status:
+                frappe.db.set_value(INSTALLED_ITEM, row.name, "suspended_status", record.status)
+            _set_status(row.item_doctype, row.item_name, held)
+        elif not blocked:
+            if record.status == held:
+                _set_status(row.item_doctype, row.item_name, row.suspended_status)
+            frappe.db.set_value(INSTALLED_ITEM, row.name, "suspended_status", None)
 
 
 def sync_all() -> None:
