@@ -33,7 +33,7 @@ from frappe_assistant_core.assistant_core.doctype.fac_page.fac_page import (
 )
 from frappe_assistant_core.core.field_access import withheld_from_assistant
 from frappe_assistant_core.core.security_config import get_user_primary_role
-from frappe_assistant_core.utils.page_access import access_sentences, page_access_gaps
+from frappe_assistant_core.utils.page_access import access_notice_lines, page_access_gaps
 
 _OPEN, _NOT_FOUND, _NOT_ALLOWED = "open", "not found", "not allowed"
 
@@ -150,9 +150,9 @@ def serve_page(page, draft: bool) -> dict:
 
 
 def page_access_warnings(page) -> list[str]:
-    """Who a live shared page's roles cannot show all of it to, in plain sentences."""
+    """Who a live shared page's roles cannot show all of it to, one line per role."""
     gaps = page_access_gaps(page)
-    return access_sentences(gaps) if gaps else []
+    return access_notice_lines(gaps) if gaps else []
 
 
 # The site defaults Desk's frappe.format reads from frappe.boot.sysdefaults to show a number, an
