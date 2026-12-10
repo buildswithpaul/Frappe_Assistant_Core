@@ -13,7 +13,8 @@ from packaging.version import InvalidVersion, Version
 
 from frappe_assistant_core import __version__
 from frappe_assistant_core.marketplace import fetch
-from frappe_assistant_core.marketplace.fetch import FetchError, normalize_url, parse_url
+from frappe_assistant_core.marketplace.fetch import FetchError, canonical_url, parse_url
+from frappe_assistant_core.marketplace.hashing import content_hash
 from frappe_assistant_core.marketplace.manifest import denied_in
 from frappe_assistant_core.marketplace.repo_format import (
     BLOCKLIST_FILE,
@@ -24,6 +25,7 @@ from frappe_assistant_core.marketplace.repo_format import (
     parse_repo,
 )
 
+SAVEPOINT = "marketplace_sync_repo"
 REPO = "FAC Marketplace Repo"
 PACK = "FAC Marketplace Pack"
 INSTALLED = "FAC Installed Pack"
@@ -74,6 +76,8 @@ def _incompatibility(min_fac_version: str | None) -> str | None:
 
 
 def _invalid_reason(pack: PackSpec) -> str | None:
+    if pack.problems:
+        return "; ".join(pack.problems)
     denied = sorted({name for page in pack.pages for name in denied_in(page.manifest)})
     if denied:
         return _("A page asks for doctypes that no pack may touch: {0}.").format(", ".join(denied))
@@ -106,8 +110,22 @@ def _upsert_pack(repo: str, commit: str, pack: PackSpec) -> None:
     doc.save(ignore_permissions=True)
 
 
+def _installed_status(
+    installed_commit: str | None,
+    installed_version: str | None,
+    commit: str | None,
+    version: str | None,
+    min_fac_version: str | None,
+) -> str:
+    if _incompatibility(min_fac_version):
+        return "Incompatible"
+    if commit != installed_commit and version != installed_version:
+        return "Update available"
+    return "Installed"
+
+
 def _refresh_installed(repo: str, pack: PackSpec, commit: str) -> None:
-    """Re-derive Update available / Incompatible; a Blocked pack stays blocked."""
+    """Re-derive Update available / Incompatible; a Blocked pack is left to the block list."""
     installed = frappe.db.get_value(
         INSTALLED,
         {"repo": repo, "pack_id": pack.id},
@@ -116,12 +134,9 @@ def _refresh_installed(repo: str, pack: PackSpec, commit: str) -> None:
     )
     if not installed or installed.status == "Blocked":
         return
-    if _incompatibility(pack.min_fac_version):
-        status = "Incompatible"
-    elif commit != installed.installed_commit and pack.version != installed.installed_version:
-        status = "Update available"
-    else:
-        status = "Installed"
+    status = _installed_status(
+        installed.installed_commit, installed.installed_version, commit, pack.version, pack.min_fac_version
+    )
     if status != installed.status:
         frappe.db.set_value(INSTALLED, installed.name, "status", status)
 
@@ -163,9 +178,37 @@ def sync_repo(repo: str) -> dict:
             "title": doc.title or contents.name or None,
         },
     )
+    notices = list(contents.notices)
     if doc.is_official:
-        apply_blocklist(contents.blocklist)
-    return {"status": "Synced", "packs": len(contents.packs), "notices": contents.notices}
+        notices += _store_blocklist(repo, contents.blocklist)
+    apply_stored_blocklist(None if doc.is_official else repo)
+    return {"status": "Synced", "packs": len(contents.packs), "notices": notices}
+
+
+def _store_blocklist(official: str, entries: list[BlockEntry]) -> list[str]:
+    """Keep the official repo's entries so every later sync can apply them; return notices."""
+    notices = []
+    kept = []
+    for entry in entries:
+        try:
+            canonical_url(entry.repo_url)
+        except FetchError:
+            notices.append(
+                _("Ignored a block list entry with an unsupported URL: {0}").format(entry.repo_url)
+            )
+            continue
+        kept.append(dataclasses.asdict(entry))
+    frappe.db.set_value(REPO, official, "blocklist", json.dumps(kept))
+    return notices
+
+
+def _stored_blocklist() -> dict[tuple[str, str], list[BlockEntry]]:
+    raw = frappe.db.get_value(REPO, {"is_official": 1}, "blocklist")
+    index: dict[tuple[str, str], list[BlockEntry]] = {}
+    for item in frappe.parse_json(raw) if raw else []:
+        entry = BlockEntry(**item)
+        index.setdefault((canonical_url(entry.repo_url), entry.pack_id), []).append(entry)
+    return index
 
 
 def _item_hashes(installed_pack: str) -> set[str]:
@@ -179,46 +222,100 @@ def _item_hashes(installed_pack: str) -> set[str]:
     return hashes
 
 
-def _matches(entry: BlockEntry, commit: str | None, hashes: set[str]) -> bool:
-    if not entry.commit and not entry.content_hash:
-        return True
-    return bool(
-        (entry.commit and entry.commit == commit) or (entry.content_hash and entry.content_hash in hashes)
-    )
+def _catalogue_hashes(metadata: dict) -> set[str]:
+    """Content hashes of the items a catalogue row would install."""
+    hashes = {content_hash("FAC Skill", skill["fields"]) for skill in metadata.get("skills", [])}
+    hashes |= {content_hash("Prompt Template", prompt["fields"]) for prompt in metadata.get("prompts", [])}
+    hashes |= {content_hash("FAC Page", page) for page in metadata.get("pages", [])}
+    return hashes
 
 
-def apply_blocklist(entries: list[BlockEntry]) -> int:
-    """Mark catalogue rows and installed packs the entries name; return how many rows changed."""
-    repos_by_url: dict[str, list[str]] = {}
-    for row in frappe.get_all(REPO, fields=["name", "url"]):
-        repos_by_url.setdefault(normalize_url(row.url), []).append(row.name)
-
-    changed = 0
+def _first_match(entries: list[BlockEntry], commit: str | None, hashes: set[str]) -> BlockEntry | None:
     for entry in entries:
-        for repo in repos_by_url.get(normalize_url(entry.repo_url), []):
-            installed = frappe.db.get_value(
-                INSTALLED,
-                {"repo": repo, "pack_id": entry.pack_id},
-                ["name", "installed_commit"],
+        if not entry.commit and not entry.content_hash:
+            return entry
+        if (entry.commit and entry.commit == commit) or (entry.content_hash in hashes):
+            return entry
+    return None
+
+
+def apply_stored_blocklist(repo: str | None = None) -> None:
+    """Recompute blocked state of `repo`'s catalogue rows and installed packs (all repos if None).
+
+    Reads the entries stored at the last official sync, so a removed or re-pinned entry unblocks.
+    """
+    index = _stored_blocklist()
+    filters = {"name": repo} if repo else {}
+    for row in frappe.get_all(REPO, filters=filters, fields=["name", "url"]):
+        try:
+            url = canonical_url(row.url)
+        except FetchError:
+            continue
+        _recompute_catalogue(row.name, url, index)
+        _recompute_installed(row.name, url, index)
+
+
+def _recompute_catalogue(repo: str, url: str, index: dict) -> None:
+    for pack in frappe.get_all(
+        PACK,
+        filters={"repo": repo},
+        fields=["name", "pack_id", "commit", "metadata", "blocked", "block_reason"],
+    ):
+        hashes = _catalogue_hashes(frappe.parse_json(pack.metadata) if pack.metadata else {})
+        installed = frappe.db.get_value(INSTALLED, {"repo": repo, "pack_id": pack.pack_id}, "name")
+        if installed:
+            hashes |= _item_hashes(installed)
+        entry = _first_match(index.get((url, pack.pack_id), []), pack.commit, hashes)
+        blocked = 1 if entry else 0
+        reason = (entry.reason or _("Blocked by the marketplace.")) if entry else None
+        if (pack.blocked or 0, pack.block_reason or None) != (blocked, reason):
+            frappe.db.set_value(PACK, pack.name, {"blocked": blocked, "block_reason": reason})
+
+
+def _recompute_installed(repo: str, url: str, index: dict) -> None:
+    for installed in frappe.get_all(
+        INSTALLED,
+        filters={"repo": repo},
+        fields=["name", "pack_id", "status", "installed_commit", "installed_version"],
+    ):
+        entry = _first_match(
+            index.get((url, installed.pack_id), []), installed.installed_commit, _item_hashes(installed.name)
+        )
+        if entry:
+            status = "Blocked"
+        elif installed.status == "Blocked":
+            catalogue = frappe.db.get_value(
+                PACK,
+                {"repo": repo, "pack_id": installed.pack_id},
+                ["commit", "version", "min_fac_version"],
                 as_dict=True,
             )
-            hashes = _item_hashes(installed.name) if installed else set()
-            reason = entry.reason or _("Blocked by the marketplace.")
-            if installed and _matches(entry, installed.installed_commit, hashes):
-                frappe.db.set_value(INSTALLED, installed.name, "status", "Blocked")
-                changed += 1
-            catalogue = frappe.db.get_value(
-                PACK, {"repo": repo, "pack_id": entry.pack_id}, ["name", "commit"], as_dict=True
+            status = (
+                _installed_status(
+                    installed.installed_commit,
+                    installed.installed_version,
+                    catalogue.commit,
+                    catalogue.version,
+                    catalogue.min_fac_version,
+                )
+                if catalogue
+                else "Installed"
             )
-            if catalogue and _matches(entry, catalogue.commit, hashes):
-                frappe.db.set_value(PACK, catalogue.name, {"blocked": 1, "block_reason": reason})
-                changed += 1
-    return changed
+        else:
+            continue
+        if status != installed.status:
+            frappe.db.set_value(INSTALLED, installed.name, "status", status)
 
 
 def sync_all() -> None:
-    """Scheduler job: official repo first, one commit per repo so a failure keeps earlier work."""
+    """Scheduler job: official repo first; one repo's failure must not stop the others."""
     for repo in frappe.get_all(REPO, order_by="is_official desc, creation asc", pluck="name"):
-        sync_repo(repo)
-        # A scheduler job has no request to commit for it, and one repo's failure must not undo another's.
+        frappe.db.savepoint(SAVEPOINT)
+        try:
+            sync_repo(repo)
+        except Exception:
+            frappe.db.rollback(save_point=SAVEPOINT)
+            frappe.log_error(title=f"Marketplace sync failed: {repo}")
+            _record_error(repo, _("Sync failed unexpectedly. See the Error Log."))
+        # A scheduler job has no request to commit for it, and each repo's work is kept on its own.
         frappe.db.commit()  # nosemgrep: frappe-manual-commit

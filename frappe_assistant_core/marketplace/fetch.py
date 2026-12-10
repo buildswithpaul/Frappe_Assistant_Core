@@ -65,11 +65,11 @@ def parse_url(url: str) -> RepoAddress:
     return RepoAddress(host, owner, name)
 
 
-def normalize_url(url: str) -> str:
-    """Canonical form for comparing repo URLs: lower case, no trailing slash, no `.git`."""
-    parsed = urlparse((url or "").strip())
-    path = parsed.path.rstrip("/").removesuffix(".git").rstrip("/")
-    return f"{parsed.scheme}://{parsed.netloc}{path}".lower()
+def canonical_url(url: str) -> str:
+    """The one spelling of a repo URL, built from what parse_url accepts."""
+    addr = parse_url(url)
+    domain = {host: domain for domain, host in HOST_DOMAINS.items()}[addr.host]
+    return f"https://{domain}/{addr.owner}/{addr.name}".lower()
 
 
 def _get(url: str, stream: bool = False) -> requests.Response:

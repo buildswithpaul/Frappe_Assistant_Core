@@ -77,6 +77,8 @@ class PackSpec:
     skills: list[SkillSpec] = field(default_factory=list)
     prompts: list[PromptSpec] = field(default_factory=list)
     pages: list[PageSpec] = field(default_factory=list)
+    # Why the pack cannot be installed although it is listed.
+    problems: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -169,13 +171,14 @@ def _parse_prompt(files: dict[str, bytes], path: str) -> PromptSpec:
     return PromptSpec(prompt_id=prompt_id, fields=fields)
 
 
-def _parse_page(files: dict[str, bytes], folder: str) -> PageSpec:
+def _parse_page(files: dict[str, bytes], folder: str, problems: list[str]) -> PageSpec:
     path = f"{folder}/page.json"
     page = _object(_load_json(files, path), path)
     manifest = page.get("manifest")
     problem = validation_error(manifest)
     if problem:
-        raise RepoFormatError(f"{path}: {problem}")
+        problems.append(f"{path}: {problem}")
+        manifest = {"reads": [], "writes": [], "requires": {}}
     return PageSpec(
         slug=page.get("slug") or basename(folder),
         title=page.get("title") or basename(folder),
@@ -236,7 +239,7 @@ def _parse_pack(files: dict[str, bytes], folder: str, notices: list[str]) -> Pac
         elif child == "pages":
             for name in _children(files, base):
                 if f"{base}/{name}/page.json" in files:
-                    pack.pages.append(_parse_page(files, f"{base}/{name}"))
+                    pack.pages.append(_parse_page(files, f"{base}/{name}", pack.problems))
                 else:
                     notices.append(_("Pack {0}: ignored {1} in pages").format(folder, name))
         else:

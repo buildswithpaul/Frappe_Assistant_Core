@@ -127,15 +127,18 @@ class TestMarketplaceFormat(BaseAssistantTest):
         self.assertEqual(len(repo.notices), 1)
         self.assertIn("builder", repo.notices[0])
 
-    def test_rejects_malformed_manifest(self):
+    def test_malformed_manifest_is_a_pack_problem(self):
         files = load_fixture()
         path = "packs/ops-basics/pages/todo-board/page.json"
         page = json.loads(files[path])
         page["manifest"]["writes"] = "ToDo"
         files[path] = json.dumps(page).encode()
 
-        with self.assertRaises(RepoFormatError):
-            parse_repo(files)
+        pack = parse_repo(files).packs[0]
+
+        self.assertEqual(len(pack.problems), 1)
+        self.assertIn("page.json", pack.problems[0])
+        self.assertEqual(len(pack.pages), 1)
 
     def test_hash_is_stable_and_order_free(self):
         values = {

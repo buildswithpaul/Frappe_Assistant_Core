@@ -7,7 +7,7 @@
 import frappe
 from frappe import _
 
-from frappe_assistant_core.marketplace.fetch import FetchError, normalize_url, parse_url
+from frappe_assistant_core.marketplace.fetch import FetchError, canonical_url, parse_url
 from frappe_assistant_core.marketplace.sync import INSTALLED, PACK, REPO, sync_repo
 
 KINDS = ("skills", "prompts", "pages")
@@ -49,6 +49,13 @@ def _admin_only() -> None:
     frappe.only_for("System Manager")
 
 
+def _safe_canonical(url: str) -> str | None:
+    try:
+        return canonical_url(url)
+    except FetchError:
+        return None
+
+
 @frappe.whitelist(methods=["GET"])
 def list_repos() -> list[dict]:
     _admin_only()
@@ -65,8 +72,8 @@ def add_repo(url: str, ref: str | None = None) -> dict:
         addr = parse_url(url)
     except FetchError as exc:
         frappe.throw(str(exc))
-    normalised = normalize_url(url)
-    if any(normalize_url(existing) == normalised for existing in frappe.get_all(REPO, pluck="url")):
+    normalised = canonical_url(url)
+    if normalised in {_safe_canonical(existing) for existing in frappe.get_all(REPO, pluck="url")}:
         frappe.throw(_("This repository is already added."))
     repo = frappe.get_doc(
         {
