@@ -8,6 +8,7 @@ Archives are untrusted: they are read in memory, never extracted to disk, and an
 absolute path or `..` segment rejects the whole archive.
 """
 
+import gzip
 import io
 import tarfile
 import zlib
@@ -24,6 +25,7 @@ REQUEST_TIMEOUT = 20
 MAX_ARCHIVE_BYTES = 20 * 1024 * 1024
 MAX_FILES = 2000
 MAX_FILE_BYTES = 1024 * 1024
+MAX_TOTAL_BYTES = 64 * 1024 * 1024
 CHUNK_BYTES = 64 * 1024
 
 HOSTS = ("github", "gitlab")
@@ -120,6 +122,8 @@ def resolve_ref(addr: RepoAddress, ref: str | None) -> ResolvedRef:
     for tag in _get_json(tags_url):
         try:
             version = Version(tag["name"].removeprefix("v"))
+            if version.is_prerelease or version.is_devrelease:
+                continue
             resolved = ResolvedRef(_commit_sha(addr, tag["commit"]), tag["name"])
         except (InvalidVersion, KeyError, TypeError):
             continue
@@ -152,11 +156,36 @@ def _download(url: str) -> bytes:
     return buffer.getvalue()
 
 
+class _CappedReader:
+    """Read-only wrapper that fails once more than MAX_TOTAL_BYTES have been decompressed.
+
+    tarfile reads PAX and GNU long-name headers fully into memory before any member limit
+    applies, so the cap has to sit on the decompressed stream itself.
+    """
+
+    def __init__(self, raw):
+        self._raw = raw
+        self._total = 0
+
+    def read(self, size: int = -1) -> bytes:
+        data = self._raw.read(size)
+        self._total += len(data)
+        if self._total > MAX_TOTAL_BYTES:
+            raise FetchError(
+                _("The repository is larger than {0} MB once unpacked.").format(
+                    MAX_TOTAL_BYTES // 1024 // 1024
+                )
+            )
+        return data
+
+
 def _relative_path(name: str) -> str | None:
     """Path below the archive's top folder; None for the top folder entry itself."""
     segments = name.replace("\\", "/").split("/")
     if name.startswith(("/", "\\")) or ".." in segments:
-        raise FetchError(_("The repository archive contains an unsafe path and was rejected."))
+        raise FetchError(
+            _("The repository archive contains an unsafe path ({0}) and was rejected.").format(name)
+        )
     parts = [s for s in segments[1:] if s not in ("", ".")]
     return "/".join(parts) or None
 
@@ -166,20 +195,29 @@ def fetch_files(addr: RepoAddress, commit: str, wanted: Callable[[str], bool]) -
     payload = _download(_archive_url(addr, commit))
     files: dict[str, bytes] = {}
     regular_members = 0
+    kept_bytes = 0
     try:
-        with tarfile.open(fileobj=io.BytesIO(payload), mode="r:gz") as tar:
+        stream = _CappedReader(gzip.GzipFile(fileobj=io.BytesIO(payload)))
+        with tarfile.open(fileobj=stream, mode="r|") as tar:
             for member in tar:
                 path = _relative_path(member.name)
                 if member.isdir():
                     continue
                 if not member.isreg():
-                    raise FetchError(_("The repository archive contains links and was rejected."))
+                    raise FetchError(
+                        _(
+                            "The repository archive contains a link or special file ({0}) and was rejected."
+                        ).format(member.name)
+                    )
                 regular_members += 1
                 if regular_members > MAX_FILES:
                     raise FetchError(_("The repository has more than {0} files.").format(MAX_FILES))
                 if member.size > MAX_FILE_BYTES:
-                    raise FetchError(_("A file in the repository is larger than 1 MB."))
+                    raise FetchError(_("The file {0} is larger than 1 MB.").format(path or member.name))
                 if path and wanted(path):
+                    kept_bytes += member.size
+                    if kept_bytes > MAX_TOTAL_BYTES:
+                        raise FetchError(_("The selected files are larger than 64 MB in total."))
                     files[path] = tar.extractfile(member).read()
     except (tarfile.TarError, EOFError, OSError, zlib.error):
         raise FetchError(_("The repository archive could not be read.")) from None
