@@ -451,6 +451,8 @@ class TestMarketplaceRepoEndpoints(MarketplaceSyncCase):
         self.assertEqual(frappe.db.get_value("FAC Marketplace Repo", repo, "auto_update"), 1)
 
     def test_endpoints_refuse_non_admin(self):
+        # add_repo and sync_now would reach the host if the check let them through.
+        self.serve(repo_files())
         outsider = self.make_desk_user("tq3c-outsider")
         repo = self.make_repo()
         calls = (
@@ -464,5 +466,6 @@ class TestMarketplaceRepoEndpoints(MarketplaceSyncCase):
         self.addCleanup(frappe.set_user, "Administrator")
         frappe.set_user(outsider)
         for call in calls:
-            with self.assertRaises(frappe.PermissionError):
+            with self.subTest(call=call), self.assertRaises(frappe.PermissionError):
                 call()
+        self.assertFalse(fetch.resolve_ref.called)
