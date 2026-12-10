@@ -11,6 +11,7 @@ import frappe
 
 from frappe_assistant_core.api.handlers.prompts import PromptTemplateManager, _get_prompt_from_database
 from frappe_assistant_core.api.handlers.resources import SkillManager
+from frappe_assistant_core.assistant_core.doctype.prompt_template.prompt_template import PromptTemplate
 from frappe_assistant_core.marketplace import api, install, sync
 from frappe_assistant_core.marketplace.hashing import content_hash
 from frappe_assistant_core.marketplace.seed import ensure_official_repo
@@ -756,6 +757,22 @@ class TestMarketplaceBlockedItems(MarketplaceInstallCase):
         self.assertEqual(self.prompt().status, "Archived")
         self.block()
         self.assertEqual((self.skill().status, self.prompt().status), ("Published", "Draft"))
+
+    def test_an_item_that_will_not_save_is_suspended_anyway_and_the_pack_stays_blocked(self):
+        installed = self.install()
+        # A legacy prompt that today's validation refuses: its save raises however it is reached.
+        refusal = frappe.ValidationError("tq3c legacy prompt")
+        with (
+            patch.object(PromptTemplate, "validate", autospec=True, side_effect=refusal),
+            patch("frappe.log_error", autospec=True) as logged,
+        ):
+            self.block(self.entry(commit="c1"))
+            self.assertEqual(self.status(installed), "Blocked")
+            self.assertEqual((self.skill().status, self.prompt().status), ("Deprecated", "Archived"))
+            self.assertTrue(logged.called)
+            self.block()
+            self.assertEqual((self.skill().status, self.prompt().status), ("Published", "Published"))
+        self.assertEqual(self.status(installed), "Installed")
 
     def test_the_update_that_fixes_a_blocked_pack_restores_its_items(self):
         installed = self.install()
