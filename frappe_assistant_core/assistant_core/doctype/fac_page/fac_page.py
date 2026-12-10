@@ -29,6 +29,8 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import cint
 
+from frappe_assistant_core.marketplace.lock import assert_unlocked
+
 SLUG_PATTERN = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 SLUG_MAX_LENGTH = 80
 PERSONAL = "Only me"
@@ -60,6 +62,7 @@ class FACPage(Document):
             self.name = f"{self.slug}-{owner_tag(self.owner)}"
 
     def validate(self):
+        assert_unlocked(self)
         stored = (
             None
             if self.is_new()

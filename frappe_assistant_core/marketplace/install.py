@@ -18,12 +18,11 @@ from frappe.utils import cint
 
 from frappe_assistant_core.marketplace import sync
 from frappe_assistant_core.marketplace.fetch import parse_url
+from frappe_assistant_core.marketplace.flags import INSTALLING_FLAG
 from frappe_assistant_core.marketplace.hashing import ARGUMENT_KEYS, CONTENT_FIELDS, content_hash
 from frappe_assistant_core.marketplace.manifest import describe, widens
 from frappe_assistant_core.marketplace.sync import INSTALLED, PACK, REPO
 
-# Read by the content lock on FAC Page / FAC Skill / Prompt Template.
-INSTALLING_FLAG = "fac_marketplace_installing"
 PAGE = "FAC Page"
 SKILL = "FAC Skill"
 PROMPT = "Prompt Template"
