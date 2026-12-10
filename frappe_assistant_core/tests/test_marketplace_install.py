@@ -394,8 +394,27 @@ class TestMarketplaceUpdate(MarketplaceInstallCase):
         self.assertIn({"key": self.slug, "reason": "deleted on this site"}, result["skipped"])
         self.assertEqual(self.skill().content, "New body")
         self.assertFalse(frappe.db.exists("FAC Page", self.slug))
-        items = [row.item_key for row in frappe.get_doc(INSTALLED, installed).items]
-        self.assertNotIn(self.slug, items)
+        self.assertEqual(self.opted_out_rows(installed), [self.slug])
+
+    def opted_out_rows(self, installed: str) -> list[str]:
+        return [row.item_key for row in frappe.get_doc(INSTALLED, installed).items if row.opted_out]
+
+    def test_deleted_page_stays_deleted_through_later_updates_and_rollback(self):
+        installed = self.installed_with_auto_update()
+        # The admin deletes the installed page in Desk.
+        frappe.delete_doc("FAC Page", self.slug)
+        for version, commit in (("1.1.0", "c2"), ("1.2.0", "c3")):
+            self.resync(self.pack_files(version=version, skill_body=f"Body {version}"), commit=commit)
+            result = install.update_pack(installed, by_scheduler=True)
+            self.assertTrue(result["applied"], commit)
+            self.assertIn({"key": self.slug, "reason": "deleted on this site"}, result["skipped"])
+            self.assertFalse(frappe.db.exists("FAC Page", self.slug), commit)
+            self.assertEqual(self.opted_out_rows(installed), [self.slug])
+        install.rollback_pack(installed)
+        self.assertEqual(self.skill().content, "Body 1.1.0")
+        self.assertFalse(frappe.db.exists("FAC Page", self.slug))
+        self.assertEqual(self.opted_out_rows(installed), [self.slug])
+        self.assertNotIn(self.slug, install.uninstall_pack(installed))
 
     def installed_with_auto_update(self) -> str:
         installed = self.install()
