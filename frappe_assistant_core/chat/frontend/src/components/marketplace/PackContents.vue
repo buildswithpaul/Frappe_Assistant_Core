@@ -1,5 +1,6 @@
 <template>
 	<div class="pack-contents">
+		<p v-if="heading" class="pack-contents__version" data-test="contents-version">{{ heading }}</p>
 		<section v-if="pages.length" class="pack-contents__section">
 			<h2 class="pack-contents__title">{{ __("Pages") }}</h2>
 			<article v-for="page in pages" :key="page.slug" class="pack-page">
@@ -50,8 +51,10 @@ import { computed } from "vue";
 import { __ } from "@/utils/i18n";
 
 const props = defineProps({
-	// preview_install's answer: every item and page, with links at the pack's commit.
+	// preview_install's or installed_pack's answer: items and pages, with links at one commit.
 	preview: { type: Object, required: true },
+	// Which version the contents describe.
+	heading: { type: String, default: "" },
 });
 
 const pages = computed(() => props.preview.pages || []);
@@ -63,6 +66,11 @@ const otherItems = computed(() => (props.preview.items || []).filter((item) => i
 	display: flex;
 	flex-direction: column;
 	gap: 20px;
+}
+.pack-contents__version {
+	margin: 0;
+	font-size: 12px;
+	color: var(--ql-text-muted);
 }
 .pack-contents__section {
 	display: flex;

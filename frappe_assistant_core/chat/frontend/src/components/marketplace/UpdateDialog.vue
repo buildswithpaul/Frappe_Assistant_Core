@@ -7,7 +7,8 @@
 				<p v-if="preview.refusal" class="move__refusal" role="alert">{{ preview.refusal }}</p>
 
 				<div v-if="preview.widens" class="move__widens" data-test="widening">
-					<p>{{ __("This update lets a page do more than before:") }}</p>
+					<p v-if="mode === 'rollback'">{{ __("This rollback lets a page do more than before:") }}</p>
+					<p v-else>{{ __("This update lets a page do more than before:") }}</p>
 					<div v-for="page in preview.widened_pages" :key="page.slug" class="move__page">
 						<strong>{{ page.title }}</strong>
 						<span v-if="page.new" class="move__new">{{ __("new page") }}</span>

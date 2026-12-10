@@ -19,6 +19,7 @@ export const marketplace = {
 		baseCall(`${BASE}.update_pack`, { installed, confirmed_commit }),
 	rollbackPack: (installed, confirmed_commit) =>
 		baseCall(`${BASE}.rollback_pack`, { installed, confirmed_commit }),
+	installedPack: (installed) => getCall(`${BASE}.installed_pack`, { installed }),
 	uninstallPack: (installed) => baseCall(`${BASE}.uninstall_pack`, { installed }),
 	makeLocalCopy: (doctype, name) => baseCall(`${BASE}.make_local_copy`, { doctype, name }),
 };

@@ -117,7 +117,7 @@ class MarketplaceInstallCase(MarketplaceSyncCase):
 
 class TestMarketplaceInstall(MarketplaceInstallCase):
     def test_install_creates_records_with_provenance(self):
-        installed = self.install(roles=["System Manager", "Tq3c No Such Role"])
+        installed = self.install(roles=["System Manager"])
         page = self.page()
         self.assertEqual((page.visibility, page.published, page.origin), ("Shared", 0, "Marketplace"))
         self.assertEqual(page.marketplace_pack, installed)
@@ -581,28 +581,59 @@ class TestMarketplaceInstallEndpoints(MarketplaceInstallCase):
         self.assertEqual(api.preview_update(installed)["added"], [])
         self.assertIn(self.slug, api.uninstall_pack(installed))
 
-    def test_list_packs_names_the_installed_record_and_what_it_holds(self):
+    def test_list_packs_names_the_installed_record(self):
         pack = self.synced_pack()
         listed = next(p for p in api.list_packs(repo=self.repo) if p.name == pack)
-        self.assertEqual((listed.installed, listed.installed_items, listed.can_roll_back), (None, [], False))
+        self.assertEqual((listed.installed, listed.can_roll_back), (None, False))
 
         installed = api.install_pack(pack, "c1", {self.slug: []})["installed"]
         listed = next(p for p in api.list_packs(repo=self.repo) if p.name == pack)
-        self.assertEqual(listed.installed, installed)
-        self.assertEqual(
-            sorted((i["doctype"], i["key"]) for i in listed.installed_items),
-            sorted(
-                [("FAC Page", self.slug), ("FAC Skill", self.skill_id), ("Prompt Template", self.prompt_id)]
-            ),
-        )
-        page = next(i for i in listed.installed_items if i["doctype"] == "FAC Page")
-        self.assertEqual((page["name"], page["opted_out"]), (self.page().name, 0))
-        self.assertFalse(listed.can_roll_back)
+        self.assertEqual((listed.installed, listed.can_roll_back), (installed, False))
 
         self.resync(self.pack_files(version="1.1.0", script="console.log('v2');"), commit="c2")
         api.update_pack(installed)
         listed = next(p for p in api.list_packs(repo=self.repo) if p.name == pack)
         self.assertTrue(listed.can_roll_back)
+
+    def test_installed_pack_describes_the_installed_version_not_the_catalogue(self):
+        installed = self.install()
+        self.resync(self.pack_files(version="1.1.0", reads=["ToDo", "Note"]), commit="c2")
+        self.assertIn("Reads Note", api.preview_install(self.synced_pack_name())["pages"][0]["describe"])
+
+        contents = api.installed_pack(installed)
+        self.assertEqual((contents["version"], contents["commit"]), ("1.0.0", "c1"))
+        page = contents["pages"][0]
+        self.assertEqual(page["slug"], self.slug)
+        self.assertIn("Reads ToDo", page["describe"])
+        self.assertNotIn("Reads Note", page["describe"])
+        links = [page["source_url"]] + [item["source_url"] for item in contents["items"]]
+        self.assertTrue(links and all("/c1/" in url for url in links), links)
+        self.assertEqual(
+            sorted(item["key"] for item in contents["items"]), sorted([self.skill_id, self.prompt_id])
+        )
+
+    def synced_pack_name(self) -> str:
+        return frappe.db.get_value("FAC Marketplace Pack", {"repo": self.repo, "pack_id": "ops-basics"})
+
+    def test_installed_pack_names_exactly_what_uninstall_deletes(self):
+        installed = self.install()
+        # A local copy is the admin's own record and leaves the pack's source in place.
+        api.make_local_copy("FAC Skill", self.skill().name)
+        # The admin deletes the installed page in Desk; its row is not marked opted out until an update.
+        frappe.delete_doc("FAC Page", self.slug)
+
+        records = api.installed_pack(installed)["records"]
+        deletable = sorted(r["name"] for r in records if r["deletable"])
+        page = next(r for r in records if r["doctype"] == "FAC Page")
+        self.assertFalse(page["deletable"])
+        self.assertEqual(deletable, sorted([self.skill().name, self.prompt().name]))
+        self.assertEqual(sorted(api.uninstall_pack(installed)), deletable)
+
+    def test_install_refuses_a_role_this_site_does_not_have(self):
+        pack = self.synced_pack()
+        with self.assertRaisesRegex(frappe.ValidationError, "tq3c-no-such-role"):
+            api.install_pack(pack, "c1", {self.slug: ["System Manager", "tq3c-no-such-role"]})
+        self.assertFalse(frappe.db.exists(INSTALLED, {"repo": self.repo, "pack_id": "ops-basics"}))
 
     def test_endpoints_refuse_non_admin(self):
         outsider = self.make_desk_user("tq3c-outsider")
@@ -615,6 +646,7 @@ class TestMarketplaceInstallEndpoints(MarketplaceInstallCase):
             lambda: api.update_pack("x"),
             lambda: api.rollback_pack("x"),
             lambda: api.uninstall_pack("x"),
+            lambda: api.installed_pack("x"),
         )
         self.addCleanup(frappe.set_user, "Administrator")
         frappe.set_user(outsider)

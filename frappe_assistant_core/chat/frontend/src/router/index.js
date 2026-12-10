@@ -17,13 +17,31 @@ export async function requireAdmin(to, from, next) {
 	}
 }
 
-// The template marketplace moved from Agents to the Marketplace's Workflows tab, which is for
-// admins; anyone else following an old link (Home's Agents card) stays on Agents.
-export async function leaveTemplateMarketplace(to) {
-	if (to.query.tab !== "marketplace") return true;
+// Admins open the whole Marketplace; other members only its Workflows tab (AR's agent templates),
+// and only when AR offers it.
+async function marketplaceAccess() {
 	const userStore = useUserStore();
 	await userStore.ensureLoaded();
-	return userStore.isAdmin ? { path: "/marketplace", query: { tab: "workflows" } } : { path: "/agents" };
+	if (userStore.isAdmin) return "all";
+	// Boot loads capabilities after the router's first guards run, so a deep link asks for them.
+	if (userStore.capabilities === null) await userStore.loadCapabilities();
+	return userStore.marketplaceEnabled ? "workflows" : "none";
+}
+
+const WORKFLOWS_TAB = { path: "/marketplace", query: { tab: "workflows" } };
+
+export async function guardMarketplace(to) {
+	const access = await marketplaceAccess();
+	if (access === "all") return true;
+	if (access === "none") return "/chat";
+	return to.name === "marketplace" && to.query.tab === "workflows" ? true : WORKFLOWS_TAB;
+}
+
+// The template marketplace moved from Agents to the Marketplace's Workflows tab. Home's Agents card
+// still links the old way; a member to whom AR offers no templates stays on Agents.
+export async function leaveTemplateMarketplace(to) {
+	if (to.query.tab !== "marketplace") return true;
+	return (await marketplaceAccess()) === "none" ? { path: "/agents" } : WORKFLOWS_TAB;
 }
 
 const routes = [
@@ -87,14 +105,14 @@ const routes = [
 		path: "/marketplace",
 		name: "marketplace",
 		component: () => import("@/views/MarketplaceView.vue"),
-		beforeEnter: requireAdmin,
+		beforeEnter: guardMarketplace,
 	},
 	{
 		path: "/marketplace/packs/:pack",
 		name: "marketplace-pack",
 		component: () => import("@/views/MarketplaceView.vue"),
 		props: true,
-		beforeEnter: requireAdmin,
+		beforeEnter: guardMarketplace,
 	},
 	{
 		path: "/connections",
