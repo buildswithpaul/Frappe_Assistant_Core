@@ -174,6 +174,27 @@ describe("makeFrappeStandIn", () => {
 		expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: "denied" }), "frappe.client.insert");
 	});
 
+	it("leaves no unhandled rejection for a failed call the script neither awaits nor calls back from", async () => {
+		// Desk's frappe.call never raises one: a page script often fires a call and moves on.
+		api.baseCall.mockRejectedValue(new Error("denied"));
+		const unhandled = vi.fn();
+		process.on("unhandledRejection", unhandled);
+		try {
+			const onError = vi.fn();
+			makeFrappeStandIn(api, { onError }).call({ method: "team.get_board" });
+			await new Promise((resolve) => setTimeout(resolve, 0));
+			expect(onError).toHaveBeenCalledOnce();
+			expect(unhandled).not.toHaveBeenCalled();
+		} finally {
+			process.off("unhandledRejection", unhandled);
+		}
+	});
+
+	it("still rejects a failed call for a script that awaits it", async () => {
+		api.baseCall.mockRejectedValue(new Error("denied"));
+		await expect(makeFrappeStandIn(api, { onError: vi.fn() }).call({ method: "x.y.z" })).rejects.toThrow("denied");
+	});
+
 	it("words a failed call with its method, its HTTP status and the server's message", () => {
 		const error = Object.assign(new Error("Server Script failed"), { status: 500 });
 		expect(failedCallText("team.get_board", error)).toBe("team.get_board failed (HTTP 500): Server Script failed");

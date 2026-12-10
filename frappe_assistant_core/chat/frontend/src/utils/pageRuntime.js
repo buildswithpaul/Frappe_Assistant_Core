@@ -98,8 +98,9 @@ export function makeFrappeStandIn(api, { onUnsupported, onError, formatSettings 
 				throw error;
 			},
 		);
-		// A script that handles the outcome through callbacks must not leave an unhandled rejection.
-		if (o.callback || o.error) promise.catch(() => {});
+		// The failure already went to the script's error callback or to onError, so it is never an
+		// unhandled rejection, as with Desk's frappe.call; a script that awaits the call still sees it.
+		promise.catch(() => {});
 		return promise;
 	}
 
