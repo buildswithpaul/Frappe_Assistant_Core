@@ -33,9 +33,12 @@ from frappe_assistant_core.assistant_core.doctype.fac_page.fac_page import (
 )
 from frappe_assistant_core.core.field_access import withheld_from_assistant
 from frappe_assistant_core.core.security_config import get_user_primary_role
+from frappe_assistant_core.marketplace.hashing import CONTENT_FIELDS, content_hash
 from frappe_assistant_core.utils.page_access import access_notice_lines, page_access_gaps
 
 _OPEN, _NOT_FOUND, _NOT_ALLOWED = "open", "not found", "not allowed"
+# A page installed from a marketplace pack; any other origin is a page written on this site.
+MARKETPLACE = "Marketplace"
 
 # Tags that act on the whole document (a refresh, a stylesheet), or that could draw a fake
 # prompt posting to another server, rather than showing the page.
@@ -127,32 +130,62 @@ def get_page(slug: str) -> dict:
 
 
 def serve_page(page, draft: bool) -> dict:
-    """What the session user's browser gets to render ``page``; a draft comes without its script."""
+    """What the session user's browser gets to render ``page``; a draft comes without its script.
+
+    A marketplace page is served only as its pack shipped it, while the pack is installed and not
+    blocked, and with the manifest its admin approved at install, which its frame enforces.
+    """
     user = frappe.session.user
-    # SPIKE: a marketplace page's approved manifest, hard-coded per page in site_config.
-    manifest = (frappe.conf.get("fac_spike_manifests") or {}).get(page.name)
+    marketplace = page.origin == MARKETPLACE
+    if marketplace:
+        _assert_pack_intact(page)
     served = {
         "title": page.title,
-        "html": _served_html(page.html, draft, page.visibility),
+        "html": _served_html(page.html, draft, page.visibility, page.origin),
         "script": "" if draft else page.script,
-        "style": _personal_style(page.style) if page.visibility != SHARED else page.style,
+        "style": _served_style(page.style, page.visibility, page.origin),
         "draft": draft,
         "visibility": page.visibility,
         # Only a local Shared page runs in Desk's own window; every other page runs in the frame.
-        "runs_in": "frame" if manifest or page.visibility != SHARED else "realm",
+        "runs_in": "realm" if page.visibility == SHARED and not marketplace else "frame",
         "owner_is_me": page.owner == user,
         "format_settings": page_format_settings(),
         # FACO's screenshot of the page asks first only when the page has shown one of these.
         "withheld": withheld_from_assistant(get_user_primary_role(user)),
     }
-    if manifest:
-        served["manifest"] = manifest
+    if marketplace:
+        served["manifest"] = frappe.parse_json(page.manifest)
     # Only a System Manager can share or publish a page, so only they are told who cannot see it.
     if "System Manager" in frappe.get_roles(user):
         warnings = page_access_warnings(page)
         if warnings:
             served["access_warnings"] = warnings
     return served
+
+
+def _assert_pack_intact(page) -> None:
+    """Refuse a marketplace page changed since its pack installed it, or whose pack is gone or blocked.
+
+    The marketplace lock stops edits through the document, not a direct database write.
+    """
+    shipped = {field: page.get(field) for field in CONTENT_FIELDS["FAC Page"]}
+    if content_hash("FAC Page", shipped) != page.content_hash:
+        frappe.throw(
+            _("This page was changed outside its marketplace pack and is not shown."), frappe.PermissionError
+        )
+    installed = page.marketplace_pack and frappe.db.get_value(
+        "FAC Installed Pack", page.marketplace_pack, ["status", "repo", "pack_id"], as_dict=True
+    )
+    if not installed:
+        frappe.throw(
+            _("This page's marketplace pack is no longer installed, so the page is not shown."),
+            frappe.PermissionError,
+        )
+    if installed.status == "Blocked":
+        reason = frappe.db.get_value(
+            "FAC Marketplace Pack", {"repo": installed.repo, "pack_id": installed.pack_id}, "block_reason"
+        )
+        frappe.throw(_("This page's pack was blocked: {0}").format(reason or ""), frappe.PermissionError)
 
 
 def page_access_warnings(page) -> list[str]:
@@ -240,6 +273,7 @@ def list_pages() -> list[dict]:
             "published",
             "owner",
             "modified",
+            "origin",
         ],
         order_by="modified desc",
     )
@@ -260,13 +294,16 @@ def list_pages() -> list[dict]:
     for record in opened:
         shared = record.visibility == SHARED
         page_markup = markup.get(record.name) or frappe._dict()
-        preview_html, preview_style = _preview(page_markup.html, page_markup.style, record.visibility)
+        preview_html, preview_style = _preview(
+            page_markup.html, page_markup.style, record.visibility, record.origin
+        )
         pages.append(
             {
                 "name": record.name,
                 "title": record.title,
                 "description": record.description,
                 "visibility": record.visibility,
+                "origin": record.origin,
                 "draft": shared and not record.published,
                 "owner_is_me": record.owner == user,
                 "modified": str(record.modified),
@@ -383,7 +420,9 @@ def _listed_roles(name: str) -> list[str]:
     return frappe.get_all("FAC Page Role", filters={"parenttype": "FAC Page", "parent": name}, pluck="role")
 
 
-def _preview(html: str | None, style: str | None, visibility: str) -> tuple[str | None, str | None]:
+def _preview(
+    html: str | None, style: str | None, visibility: str, origin: str | None
+) -> tuple[str | None, str | None]:
     """A page's static html, cleaned as a draft's, and its style, for the Pages list's preview.
 
     The list renders it in an empty-sandbox frame, so no script runs and nothing is fetched: it
@@ -393,7 +432,7 @@ def _preview(html: str | None, style: str | None, visibility: str) -> tuple[str 
     if not html or len(html) > MAX_PREVIEW_HTML or len(style or "") > MAX_PREVIEW_STYLE:
         return None, None
     # Cleaned as get_page serves the page, then as a draft, which also drops link targets.
-    cleaned = _draft_html(_served_html(html, False, visibility))
+    cleaned = _draft_html(_served_html(html, False, visibility, origin))
     if not cleaned or len(cleaned) > MAX_PREVIEW_HTML:
         return None, None
     soup = BeautifulSoup(cleaned, "html.parser")
@@ -401,17 +440,24 @@ def _preview(html: str | None, style: str | None, visibility: str) -> tuple[str 
     visible = soup.get_text(strip=True) or soup.find(["img", "svg"])
     if not visible or len(soup.find_all(True)) < PREVIEW_MIN_ELEMENTS:
         return None, None
-    return cleaned, _personal_style(style) if visibility != SHARED else style
+    return cleaned, _served_style(style, visibility, origin)
 
 
-def _served_html(html: str | None, draft: bool, visibility: str) -> str | None:
-    """The html a host page may render: a shared published page's as approved on its publish
-    card; a draft's and a personal page's cleaned of inline code."""
+def _served_html(html: str | None, draft: bool, visibility: str, origin: str | None) -> str | None:
+    """The html a host page may render: a local shared published page's as approved on its publish
+    card; a draft's, a personal page's and a marketplace page's cleaned of inline code."""
     if draft:
         return _draft_html(html)
-    if visibility != SHARED:
+    if visibility != SHARED or origin == MARKETPLACE:
         return _personal_html(html)
     return html
+
+
+def _served_style(style: str | None, visibility: str, origin: str | None) -> str | None:
+    """A local shared page's stylesheet as approved; a personal or marketplace page's cleaned."""
+    if visibility != SHARED or origin == MARKETPLACE:
+        return _personal_style(style)
+    return style
 
 
 def _personal_html(html: str | None) -> str | None:

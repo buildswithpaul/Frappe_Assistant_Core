@@ -44,6 +44,7 @@ from frappe_assistant_core.plugins.core.tools.create_document import DocumentCre
 from frappe_assistant_core.plugins.core.tools.get_document import DocumentGet
 from frappe_assistant_core.plugins.core.tools.list_documents import DocumentList
 from frappe_assistant_core.tests.base_test import BaseAssistantTest
+from frappe_assistant_core.tests.test_marketplace_install import PAGE_DIR, MarketplaceInstallCase
 
 HOST_PAGE = "fac-pages"
 
@@ -1339,3 +1340,90 @@ class TestUnitEditorTemplate(BaseAssistantTest):
 
     def test_a_system_manager_may_save(self):
         self._run("Administrator")
+
+
+class TestMarketplacePageServing(MarketplaceInstallCase):
+    """A marketplace page runs framed within its stored manifest, and only as its pack shipped it."""
+
+    def published(self, html=None, style=None) -> str:
+        files = self.pack_files()
+        if html is not None:
+            files[PAGE_DIR + "index.html"] = html.encode()
+        if style is not None:
+            files[PAGE_DIR + "style.css"] = style.encode()
+        self.install(roles=["System Manager"], files=files)
+        # An admin publishes the installed page from Desk, which the marketplace lock allows.
+        page = self.page()
+        page.published = 1
+        page.save()
+        return page.name
+
+    def assert_refused(self, name: str, message: str) -> None:
+        with self.assertRaises(frappe.PermissionError) as caught:
+            get_page(name)
+        self.assertIn(message, str(caught.exception))
+
+    def test_marketplace_page_runs_in_frame_with_manifest(self):
+        name = self.published()
+        served = get_page(name)
+        self.assertEqual(served["runs_in"], "frame")
+        self.assertEqual(served["manifest"], frappe.parse_json(self.page().manifest))
+        self.assertEqual(served["manifest"]["reads"], ["ToDo"])
+        self.assertEqual(served["script"], self.page().script)
+
+    def test_local_shared_page_runs_in_realm(self):
+        served = get_page(_insert_shared_page())
+        self.assertEqual(served["runs_in"], "realm")
+        self.assertNotIn("manifest", served)
+
+    def test_no_site_config_manifest(self):
+        name = _insert_shared_page()
+        spike = {name: {"reads": ["ToDo"], "writes": [], "requires": {}}}
+        with patch.dict(frappe.conf, {"fac_spike_manifests": spike}):
+            served = get_page(name)
+        self.assertEqual(served["runs_in"], "realm")
+        self.assertNotIn("manifest", served)
+
+    def test_hash_mismatch_refuses(self):
+        name = self.published()
+        # An admin's database edit or a direct SQL write reaches this: both skip the marketplace lock.
+        frappe.db.set_value("FAC Page", name, "script", "alert('changed')")
+        self.assert_refused(name, "This page was changed outside its marketplace pack and is not shown.")
+
+    def test_blocked_pack_page_refuses(self):
+        name = self.published()
+        self.block(
+            {"repo_url": self.added_url, "pack_id": "ops-basics", "commit": "c1", "reason": "Tq3c leak"}
+        )
+        self.assertEqual(self.status(self.page().marketplace_pack), "Blocked")
+        self.assert_refused(name, "This page's pack was blocked: Tq3c leak")
+
+    def test_page_whose_installed_pack_is_gone_refuses(self):
+        name = self.published()
+        # A forced delete of the installed pack from Desk, which ignores the page's link, reaches this.
+        frappe.db.delete("FAC Installed Pack", self.page().marketplace_pack)
+        self.assert_refused(name, "This page's marketplace pack is no longer installed")
+
+    def test_marketplace_html_is_sanitised_like_personal(self):
+        html = '<div id="board" onclick="steal()"><h2>Board</h2><p>Open</p></div><script>alert(1)</script>'
+        style = (
+            "@import url(https://example.invalid/x.css);"
+            " #board { background: url(https://example.invalid/a.png); padding: 8px; }"
+        )
+        name = self.published(html=html, style=style)
+        served = get_page(name)
+        self.assertNotIn("<script", served["html"])
+        self.assertNotIn("onclick", served["html"])
+        self.assertIn("Board", served["html"])
+        self.assertNotIn("example.invalid", served["style"])
+        self.assertIn("padding", served["style"])
+        listed = next(page for page in list_pages() if page["name"] == name)
+        self.assertEqual(listed["origin"], "Marketplace")
+        self.assertIn("padding", listed["preview_style"])
+        self.assertNotIn("example.invalid", listed["preview_style"])
+
+    def test_list_pages_carries_origin(self):
+        local = _insert_shared_page()
+        name = self.published()
+        origins = {page["name"]: page["origin"] for page in list_pages()}
+        self.assertEqual((origins[local], origins[name]), ("Local", "Marketplace"))

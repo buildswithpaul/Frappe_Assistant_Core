@@ -32,6 +32,8 @@ DENIED_DOCTYPES: frozenset[str] = frozenset(
         "FAC Marketplace Repo",
     }
 )
+# Mirrors DENIED_PREFIXES in pageManifest.js: every doctype of this app and its runtime companions.
+DENIED_PREFIXES: tuple[str, ...] = ("FAC ", "Assistant ")
 
 _WRITE_VERBS = {
     "set_value": "Changes {0}",
@@ -66,13 +68,18 @@ def validation_error(manifest) -> str | None:
     return None
 
 
+def is_denied(doctype: str) -> bool:
+    """Whether no page may read or write `doctype`, whatever its manifest declares."""
+    return doctype in DENIED_DOCTYPES or doctype.startswith(DENIED_PREFIXES)
+
+
 def denied_in(manifest: dict) -> list[str]:
     """Doctypes named in reads or writes that the platform denylist forbids."""
     named = list(manifest.get("reads") or [])
     named += [rule.get("doctype") for rule in manifest.get("writes") or []]
     denied: list[str] = []
     for name in named:
-        if name in DENIED_DOCTYPES and name not in denied:
+        if isinstance(name, str) and is_denied(name) and name not in denied:
             denied.append(name)
     return denied
 
