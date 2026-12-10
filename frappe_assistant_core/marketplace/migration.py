@@ -16,8 +16,8 @@ from contextlib import contextmanager
 import frappe
 
 from frappe_assistant_core.chat.fac_cloud_client import get_fac_cloud_client
-from frappe_assistant_core.marketplace.install import install_pack, preview_install
 from frappe_assistant_core.marketplace import skipped
+from frappe_assistant_core.marketplace.install import install_pack, install_refusal_lines, preview_install
 from frappe_assistant_core.marketplace.seed import ensure_official_repo
 from frappe_assistant_core.marketplace.sync import sync_repo
 
@@ -76,14 +76,15 @@ def _enabled_pack_ids(client) -> set[str] | None:
 
 
 def _install(repo: str, pack_id: str) -> dict | bool:
-    """Install one pack. Return a skipped entry when the site lacks something it needs, False when
-    the install failed and should be tried again, and True otherwise."""
+    """Install one pack. Return a skipped entry when the installer refuses it for a reason a retry
+    cannot clear, False when the install failed and should be tried again, and True otherwise."""
     pack = frappe.db.get_value(PACK, {"repo": repo, "pack_id": pack_id})
     if not pack or frappe.db.exists(INSTALLED, {"repo": repo, "pack_id": pack_id}):
         return True
     preview = preview_install(pack)
-    if preview["missing"]:
-        return {"pack_id": pack_id, "title": preview["title"], "missing": preview["missing"]}
+    refusal = install_refusal_lines(pack)
+    if refusal:
+        return {"pack_id": pack_id, "title": preview["title"], "missing": refusal}
     page_roles = {page["slug"]: page["suggested_roles_here"] for page in preview["pages"]}
     frappe.db.savepoint(SAVEPOINT)
     try:
@@ -98,8 +99,9 @@ def _install(repo: str, pack_id: str) -> dict | bool:
 def migrate() -> str:
     """Install the tenant's enabled AR packs that the official repo also offers; return the state.
 
-    Packs the site lacks a requirement for are recorded for the Marketplace's notice. A pack whose
-    install failed keeps the site pending, so a later run tries it again.
+    Packs the installer refuses (blocked, invalid, a denied doctype, a missing requirement) are
+    recorded for the Marketplace's notice. A pack whose install raised anyway keeps the site
+    pending, so a later run tries it again.
     """
     client = get_fac_cloud_client()
     if client is None:

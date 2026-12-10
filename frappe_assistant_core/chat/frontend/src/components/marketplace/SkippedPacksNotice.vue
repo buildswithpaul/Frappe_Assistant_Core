@@ -1,7 +1,7 @@
 <template>
 	<section class="skipped-packs" data-test="skipped-packs" role="status">
 		<p class="skipped-packs__lead">
-			{{ __("These packs from FAC Cloud could not be installed yet. Install each one here once this site has what it needs.") }}
+			{{ __("These packs from FAC Cloud could not be installed. Each one says why; install it here once that no longer applies.") }}
 		</p>
 		<ul class="skipped-packs__list">
 			<li v-for="notice in notices" :key="notice.pack_id" data-test="skipped-pack">

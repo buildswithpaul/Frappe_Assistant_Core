@@ -140,15 +140,33 @@ def missing_requirements(metadata: dict) -> list[str]:
     return list(dict.fromkeys(lines))
 
 
-def _refusal(repo: str, pack_id: str, commit: str | None, metadata: dict, invalid_reason=None) -> str | None:
-    """Why `metadata` at `commit` may not be installed, or None."""
+def _refusal_lines(
+    repo: str, pack_id: str, commit: str | None, metadata: dict, invalid_reason=None
+) -> list[str]:
+    """Why `metadata` at `commit` may not be installed, one sentence each; [] when it may."""
     entry = sync.matching_block_entry(repo, pack_id, commit, metadata)
     if entry:
-        return entry.reason or _("Blocked by the marketplace.")
+        return [entry.reason or _("Blocked by the marketplace.")]
     if invalid_reason:
-        return invalid_reason
-    lines = metadata_read_scope_problems(metadata) or missing_requirements(metadata)
+        return [invalid_reason]
+    return metadata_read_scope_problems(metadata) or missing_requirements(metadata)
+
+
+def _refusal(repo: str, pack_id: str, commit: str | None, metadata: dict, invalid_reason=None) -> str | None:
+    """Why `metadata` at `commit` may not be installed, or None."""
+    lines = _refusal_lines(repo, pack_id, commit, metadata, invalid_reason)
     return " ".join(lines) if lines else None
+
+
+def install_refusal_lines(pack: str) -> list[str]:
+    """Why `install_pack` refuses this catalogue row whatever the admin picks; [] when it would not.
+
+    These refusals hold until the catalogue or the site changes, so retrying cannot clear them.
+    """
+    row = frappe.get_doc(PACK, pack)
+    if row.blocked:
+        return [row.block_reason or _("Blocked by the marketplace.")]
+    return _refusal_lines(row.repo, row.pack_id, row.commit, _json(row.metadata), row.invalid_reason)
 
 
 # --- records -----------------------------------------------------------------------------

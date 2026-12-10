@@ -2,10 +2,10 @@
 # Copyright (C) 2025 Paul Clinton
 # AGPL-3.0 License
 
-"""Packs the AR-pack migration could not install because the site lacks something they need.
+"""Packs the AR-pack migration could not install because the installer refuses them.
 
 Kept as a site default so the Marketplace can tell an admin which packs to install by hand once
-the requirement is met; installing such a pack takes it off the list. Imported by both the
+the reason is gone; installing such a pack takes it off the list. Imported by both the
 migration and the installer, so it imports neither.
 """
 
@@ -17,7 +17,7 @@ SKIPPED_KEY = "fac_marketplace_ar_migration_skipped"
 
 
 def skipped() -> list[dict]:
-    """[{pack_id, title, missing: [sentence, ...]}] in the order the migration met them."""
+    """[{pack_id, title, missing: [reason, ...]}] in the order the migration met them."""
     raw = frappe.db.get_default(SKIPPED_KEY)
     try:
         entries = json.loads(raw) if raw else []

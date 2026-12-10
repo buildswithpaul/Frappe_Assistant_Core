@@ -126,6 +126,28 @@ class TestMarketplaceMigration(ClearsMigrationCaches, MarketplaceInstallCase):
         self.assertEqual(api.skipped_ar_packs(), [])
         self.assertEqual(frappe.parse_json(frappe.db.get_default(migration.SKIPPED_KEY)), [])
 
+    def assert_skipped_for_good(self, reason: str) -> None:
+        self.client.list_packs.return_value = ar_packs(("ops-basics", True))
+        with patch("frappe.log_error", autospec=True) as log_error:
+            self.assertEqual(migration.migrate(), migration.DONE)
+        log_error.assert_not_called()
+        self.assertEqual(self.installed(), [])
+        notices = api.skipped_ar_packs()
+        self.assertEqual([n["pack_id"] for n in notices], ["ops-basics"])
+        self.assertTrue(any(reason in line for line in notices[0]["missing"]), notices)
+
+    def test_a_blocked_pack_is_skipped_and_the_site_settles(self):
+        url = frappe.db.get_value("FAC Marketplace Repo", self.official, "url")
+        entry = {"repo_url": url, "pack_id": "ops-basics", "reason": "tq3c pulled by the marketplace"}
+        self.serve(self.pack_files(blocklist=[entry]), commit="c2")
+
+        self.assert_skipped_for_good("tq3c pulled by the marketplace")
+
+    def test_a_pack_whose_page_reads_a_denied_doctype_is_skipped_and_the_site_settles(self):
+        self.serve(self.pack_files(reads=["ToDo", "Comment"]), commit="c2")
+
+        self.assert_skipped_for_good("Comment")
+
     def test_a_pack_whose_install_fails_leaves_the_site_pending(self):
         self.client.list_packs.return_value = ar_packs(("ops-basics", True))
         # A transient failure: the database or a lock raised during the install itself.
