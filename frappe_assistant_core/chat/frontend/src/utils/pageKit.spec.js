@@ -115,6 +115,12 @@ describe("the mockup kit", () => {
 		expect(narrow).toMatch(/\.mk-row-lead,\s*\.mk-row-strip\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/);
 	});
 
+	it("gives a rows block its parent's width, so its container query never collapses it in a flex row or an inline-block", () => {
+		// container-type: inline-size drops the content's width; a page script may put the block in a flex row.
+		expect(KIT).toMatch(/\n\.mk-rows\s*\{[^}]*width:\s*100%/);
+		expect(KIT).toMatch(/\n\.mk-rows\s*\{[^}]*contain-intrinsic-inline-size:\s*960px/);
+	});
+
 	it("cuts a long stage header short instead of widening its column", () => {
 		const label = KIT.match(/\n\.mk-strip-label\s*\{([^}]*)\}/)[1];
 		expect(label).toMatch(/overflow:\s*hidden/);
