@@ -619,6 +619,19 @@ class TestSystemSkillManifest(BaseAssistantTest):
         self.assertIn("A card that starts and ends on the same day is history", text)
         self.assertIn("Say the site has too little history only when that read finds", text)
 
+    def test_tracker_shares_with_the_roles_the_user_named(self):
+        # In a live run FACO shared the page with more roles than the user asked for, following
+        # the skill's "typically Sales, Manufacturing and Stock roles".
+        text = _one_line(self._read_skill("page_trackers.md"))
+        self.assertIn("Share it with exactly the roles the user named", text)
+        self.assertIn("ask before you add one", text)
+        self.assertNotIn("typically Sales, Manufacturing and Stock roles", text)
+
+    def test_tracker_norms_are_confirmed_before_the_page_is_built(self):
+        # In a live run FACO built and published the page, then asked the user to confirm norms.
+        text = _one_line(self._read_skill("page_trackers.md"))
+        self.assertIn("Wait for the user to confirm the norms before you build the page", text)
+
     def test_a_read_the_role_is_not_meant_to_have_does_not_block_publishing(self):
         # A tracker shared with Sales, Manufacturing and Stock meets refused reads under standard
         # ERPNext roles; a rule that every refusal blocks left it a draft forever in a live run.
