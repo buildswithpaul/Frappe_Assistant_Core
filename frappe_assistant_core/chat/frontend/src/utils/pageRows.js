@@ -94,7 +94,7 @@ export function rows(host, options) {
 		node.append(leadCell);
 		const lines = child && row.lines?.length ? drawLines(row.lines) : null;
 		if (hasStages) {
-			const strip = el("div");
+			const strip = el("div", "mk-row-strip");
 			strip.style.minWidth = "0";
 			strip.append(drawStrip(stages, row.cells || {}, { thin: child }));
 			if (lines) strip.append(lines);
@@ -111,7 +111,7 @@ export function rows(host, options) {
 		const node = el("div", "mk-row");
 		node.append(el("div", "mk-row-sub", lead?.label ?? ""));
 		if (hasStages) {
-			const strip = el("div", "mk-strip");
+			const strip = el("div", "mk-strip mk-row-strip");
 			strip.style.setProperty("--mk-stages", String(stages.length));
 			for (const stage of stages) {
 				const label = el("span", "mk-row-sub mk-strip-label", stage.label);

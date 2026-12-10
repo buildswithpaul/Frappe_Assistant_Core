@@ -399,6 +399,7 @@ button.mk-tile {
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
+	container-type: inline-size;
 }
 
 .mk-rows-head {
@@ -522,6 +523,27 @@ button.mk-tile {
 }
 
 /* Download PDF prints the page: flat, in its own colours, without splitting a card, row or chart. */
+/* A narrow block (a phone, the page panel beside the chat) stacks each row: the lead on one
+   line, every stage across the next, and the trailing values below, instead of scrolling. */
+@media screen {
+	@container (max-width: 640px) {
+		.mk-rows-scroll > * {
+			min-width: 0;
+		}
+
+		/* 60px and an 8px gap keep four trailing values on one line of a 390px phone. */
+		.mk-row {
+			grid-template-columns: repeat(auto-fit, minmax(60px, 1fr));
+			gap: 8px;
+		}
+
+		.mk-row-lead,
+		.mk-row-strip {
+			grid-column: 1 / -1;
+		}
+	}
+}
+
 @media print {
 	* {
 		box-shadow: none !important;
