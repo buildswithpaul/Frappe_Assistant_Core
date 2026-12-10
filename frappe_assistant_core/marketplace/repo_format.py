@@ -51,6 +51,8 @@ class PageSpec:
     script: str
     style: str
     preview: bytes | None
+    # Repo-relative path of preview.png, so a client can load it from the host at the commit.
+    preview_path: str | None = None
 
 
 @dataclass
@@ -189,6 +191,7 @@ def _parse_page(files: dict[str, bytes], folder: str, problems: list[str]) -> Pa
         script=_text(files, f"{folder}/script.js"),
         style=_text(files, f"{folder}/style.css"),
         preview=files.get(f"{folder}/preview.png"),
+        preview_path=f"{folder}/preview.png" if f"{folder}/preview.png" in files else None,
     )
 
 

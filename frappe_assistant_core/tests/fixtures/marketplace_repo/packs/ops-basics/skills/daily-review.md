@@ -2,7 +2,7 @@
 skill_id: daily-review
 title: Daily review
 description: Walk through the day's open tasks.
-category: Workflow
+category: system-admin
 skill_type: Workflow
 linked_tool: list_documents
 requires_app: erpnext

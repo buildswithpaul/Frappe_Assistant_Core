@@ -1,0 +1,395 @@
+# Frappe Assistant Core - AI Assistant integration for Frappe Framework
+# Copyright (C) 2025 Paul Clinton
+# AGPL-3.0 License
+
+"""Tests for installing, updating, rolling back and uninstalling marketplace packs."""
+
+import json
+from unittest.mock import patch
+
+import frappe
+
+from frappe_assistant_core.marketplace import api, install, sync
+from frappe_assistant_core.marketplace.hashing import content_hash
+from frappe_assistant_core.marketplace.seed import ensure_official_repo
+from frappe_assistant_core.marketplace.sync import sync_repo
+from frappe_assistant_core.tests.test_marketplace_format import load_fixture
+from frappe_assistant_core.tests.test_marketplace_sync import MarketplaceSyncCase
+
+PACK_PATH = "packs/ops-basics/pack.json"
+PAGE_DIR = "packs/ops-basics/pages/todo-board/"
+SKILL_PATH = "packs/ops-basics/skills/daily-review.md"
+PROMPT_PATH = "packs/ops-basics/prompts/summarise-todos.json"
+INSTALLED = "FAC Installed Pack"
+
+
+class MarketplaceInstallCase(MarketplaceSyncCase):
+    def setUp(self):
+        super().setUp()
+        # The dev database keeps records from earlier runs, so every test uses ids of its own.
+        tag = frappe.generate_hash(length=6).lower()
+        self.slug = f"tq3c-board-{tag}"
+        self.skill_id = f"tq3c-review-{tag}"
+        self.prompt_id = f"tq3c-summary-{tag}"
+
+    def pack_files(
+        self,
+        version="1.0.0",
+        script=None,
+        reads=None,
+        requires=None,
+        page_requires=None,
+        extra_skill=None,
+        drop_prompt=False,
+        blocklist=None,
+    ) -> dict[str, bytes]:
+        """The fixture repo with this test's ids and the given changes, as a host would serve it."""
+        files = load_fixture()
+        files.pop("blocklist.json")
+        pack = json.loads(files[PACK_PATH])
+        pack.update(version=version, min_fac_version="3.0.0", requires=requires or {})
+        files[PACK_PATH] = json.dumps(pack).encode()
+
+        page = json.loads(files[PAGE_DIR + "page.json"])
+        page["slug"] = self.slug
+        if reads:
+            page["manifest"]["reads"] = reads
+        if page_requires:
+            page["manifest"]["requires"] = page_requires
+        files[PAGE_DIR + "page.json"] = json.dumps(page).encode()
+        if script is not None:
+            files[PAGE_DIR + "script.js"] = script.encode()
+
+        skill = files[SKILL_PATH].decode().replace("skill_id: daily-review", f"skill_id: {self.skill_id}")
+        files[SKILL_PATH] = skill.encode()
+        if extra_skill:
+            files["packs/ops-basics/skills/extra.md"] = (
+                f"---\nskill_id: {extra_skill}\ntitle: Extra\ndescription: An added skill.\n---\nBody\n"
+            ).encode()
+
+        if drop_prompt:
+            files.pop(PROMPT_PATH)
+        else:
+            prompt = json.loads(files[PROMPT_PATH])
+            prompt["prompt_id"] = self.prompt_id
+            files[PROMPT_PATH] = json.dumps(prompt).encode()
+        if blocklist is not None:
+            files["blocklist.json"] = json.dumps({"entries": blocklist}).encode()
+        return files
+
+    def synced_pack(self, files=None, commit="c1") -> str:
+        self.repo = getattr(self, "repo", None) or self.make_repo()
+        self.serve(files or self.pack_files(), commit=commit)
+        sync_repo(self.repo)
+        return frappe.db.get_value("FAC Marketplace Pack", {"repo": self.repo, "pack_id": "ops-basics"})
+
+    def resync(self, files, commit) -> None:
+        self.serve(files, commit=commit)
+        sync_repo(self.repo)
+
+    def install(self, roles=None) -> str:
+        pack = self.synced_pack()
+        return install.install_pack(pack, {self.slug: roles or []})["installed"]
+
+    def block(self, *entries) -> None:
+        official = ensure_official_repo()
+        self.serve(self.pack_files(blocklist=list(entries)), commit="o1")
+        sync_repo(official)
+
+    def page(self, name=None):
+        return frappe.get_doc("FAC Page", name or self.slug)
+
+    def skill(self):
+        return frappe.get_doc("FAC Skill", {"skill_id": self.skill_id})
+
+    def prompt(self):
+        return frappe.get_doc("Prompt Template", {"prompt_id": self.prompt_id})
+
+    def status(self, installed: str) -> str:
+        return frappe.db.get_value(INSTALLED, installed, "status")
+
+
+class TestMarketplaceInstall(MarketplaceInstallCase):
+    def test_install_creates_records_with_provenance(self):
+        installed = self.install(roles=["System Manager", "Tq3c No Such Role"])
+        page = self.page()
+        self.assertEqual((page.visibility, page.published, page.origin), ("Shared", 0, "Marketplace"))
+        self.assertEqual(page.marketplace_pack, installed)
+        self.assertEqual([row.role for row in page.roles], ["System Manager"])
+        self.assertEqual(frappe.parse_json(page.manifest)["reads"], ["ToDo"])
+        for doc in (self.skill(), self.prompt()):
+            self.assertEqual((doc.status, doc.visibility), ("Published", "Public"))
+            self.assertEqual(doc.owner_user, frappe.session.user)
+            self.assertEqual(doc.marketplace_pack, installed)
+        record = frappe.get_doc(INSTALLED, installed)
+        self.assertEqual(
+            (record.status, record.installed_commit, record.installed_version), ("Installed", "c1", "1.0.0")
+        )
+        self.assertEqual(
+            sorted((row.item_doctype, row.item_key) for row in record.items),
+            sorted(
+                [("FAC Page", self.slug), ("FAC Skill", self.skill_id), ("Prompt Template", self.prompt_id)]
+            ),
+        )
+
+    def assert_hash_contract(self, installed: str) -> None:
+        metadata = frappe.parse_json(frappe.db.get_value(INSTALLED, installed, "installed_metadata"))
+        catalogue = sync._catalogue_hashes(metadata)
+        specs = (
+            {("FAC Page", page["slug"]): page for page in metadata["pages"]}
+            | {("FAC Skill", s["skill_id"]): s["fields"] for s in metadata["skills"]}
+            | {("Prompt Template", p["prompt_id"]): p["fields"] for p in metadata["prompts"]}
+        )
+        for row in frappe.get_doc(INSTALLED, installed).items:
+            frappe.clear_document_cache(row.item_doctype, row.item_name)
+            saved = frappe.get_doc(row.item_doctype, row.item_name)
+            spec_hash = content_hash(row.item_doctype, specs[(row.item_doctype, row.item_key)])
+            with self.subTest(doctype=row.item_doctype):
+                self.assertEqual(content_hash(row.item_doctype, saved.as_dict()), spec_hash)
+                self.assertEqual(saved.content_hash, spec_hash)
+                self.assertIn(spec_hash, catalogue)
+
+    def test_hash_contract_holds_for_every_kind(self):
+        self.assert_hash_contract(self.install())
+
+    def test_hash_contract_holds_when_a_pack_leaves_fields_out(self):
+        files = self.pack_files()
+        # A pack author may omit optional fields; Frappe must not fill them with its defaults.
+        files[SKILL_PATH] = (
+            f"---\nskill_id: {self.skill_id}\ntitle: T\ndescription: D\n---\nBody\n"
+        ).encode()
+        prompt = json.loads(files[PROMPT_PATH])
+        prompt.pop("rendering_engine")
+        prompt["arguments"] = [{"argument_name": "user", "argument_type": "string"}]
+        files[PROMPT_PATH] = json.dumps(prompt).encode()
+        files[PAGE_DIR + "style.css"] = b""
+        pack = self.synced_pack(files)
+        self.assert_hash_contract(install.install_pack(pack, {})["installed"])
+
+    def test_preview_install_describes_pack(self):
+        pack = self.synced_pack()
+        preview = install.preview_install(pack)
+        self.assertEqual((preview["commit"], preview["version"], preview["missing"]), ("c1", "1.0.0", []))
+        self.assertFalse(preview["blocked"])
+        self.assertEqual(len(preview["items"]), 3)
+        self.assertFalse(any(item["clash"] for item in preview["items"]))
+        page = preview["pages"][0]
+        self.assertEqual(page["suggested_roles_here"], ["System Manager"])
+        self.assertIn("Reads ToDo", page["describe"])
+        owner_and_name = self.added_url.removeprefix("https://github.com/")
+        self.assertEqual(
+            page["preview_url"],
+            f"https://raw.githubusercontent.com/{owner_and_name}/c1/{PAGE_DIR}preview.png",
+        )
+
+    def test_install_refuses_missing_requirement(self):
+        pack = self.synced_pack(
+            self.pack_files(page_requires={"doctypes": ["Tq3c Missing"]}, requires={"apps": ["tq3c_app"]})
+        )
+        missing = install.preview_install(pack)["missing"]
+        self.assertEqual(len(missing), 2)
+        self.assertTrue(any("Tq3c Missing" in line for line in missing))
+        self.assertTrue(any("tq3c_app" in line for line in missing))
+        with self.assertRaises(frappe.ValidationError):
+            install.install_pack(pack, {})
+        self.assertFalse(frappe.db.exists(INSTALLED, {"repo": self.repo}))
+
+    def test_install_refuses_blocked(self):
+        pack = self.synced_pack()
+        self.block({"repo_url": self.added_url, "pack_id": "ops-basics", "reason": "Pulled"})
+        with self.assertRaises(frappe.ValidationError) as caught:
+            install.install_pack(pack, {})
+        self.assertIn("Pulled", str(caught.exception))
+        self.assertFalse(frappe.db.exists("FAC Page", self.slug))
+
+    def test_install_refuses_a_second_install(self):
+        pack = self.synced_pack()
+        install.install_pack(pack, {})
+        with self.assertRaises(frappe.ValidationError):
+            install.install_pack(pack, {})
+
+    def test_skill_clash_skipped_not_overwritten(self):
+        local = frappe.get_doc(
+            {
+                "doctype": "FAC Skill",
+                "skill_id": self.skill_id,
+                "title": "Mine",
+                "description": "My own skill.",
+                "content": "Local body",
+            }
+        ).insert()
+        pack = self.synced_pack()
+        self.assertTrue(
+            next(i for i in install.preview_install(pack)["items"] if i["kind"] == "skills")["clash"]
+        )
+        result = install.install_pack(pack, {})
+        self.assertIn(self.skill_id, result["skipped"])
+        local.reload()
+        self.assertEqual((local.content, local.marketplace_pack), ("Local body", None))
+        keys = [row.item_key for row in frappe.get_doc(INSTALLED, result["installed"]).items]
+        self.assertNotIn(self.skill_id, keys)
+
+    def test_page_slug_clash_gets_suffix(self):
+        frappe.get_doc(
+            {"doctype": "FAC Page", "title": "Mine", "slug": self.slug, "visibility": "Shared"}
+        ).insert()
+        installed = self.install()
+        row = next(r for r in frappe.get_doc(INSTALLED, installed).items if r.item_doctype == "FAC Page")
+        self.assertEqual((row.item_key, row.item_name), (self.slug, f"{self.slug}-2"))
+        self.assertEqual(self.page(f"{self.slug}-2").marketplace_pack, installed)
+        self.assertFalse(self.page().marketplace_pack)
+
+
+class TestMarketplaceUpdate(MarketplaceInstallCase):
+    def install_then_publish(self) -> str:
+        installed = self.install(roles=["System Manager"])
+        # An admin publishes the installed page from Desk before the update arrives.
+        page = self.page()
+        page.published = 1
+        page.save()
+        return installed
+
+    def test_update_keeps_roles_and_published(self):
+        installed = self.install_then_publish()
+        self.resync(self.pack_files(version="1.1.0", script="console.log('v2');"), commit="c2")
+        self.assertEqual(self.status(installed), "Update available")
+        result = install.update_pack(installed)
+        self.assertTrue(result["applied"])
+        page = self.page()
+        self.assertEqual(page.script, "console.log('v2');")
+        self.assertEqual((page.published, [r.role for r in page.roles]), (1, ["System Manager"]))
+        record = frappe.get_doc(INSTALLED, installed)
+        self.assertEqual((record.installed_commit, record.previous_commit), ("c2", "c1"))
+        self.assertEqual((record.installed_version, record.status), ("1.1.0", "Installed"))
+        self.assert_hash_contract(installed)
+
+    assert_hash_contract = TestMarketplaceInstall.assert_hash_contract
+
+    def test_update_adds_and_removes_items(self):
+        installed = self.install()
+        prompt_name = self.prompt().name
+        extra = f"{self.skill_id}-extra"
+        self.resync(self.pack_files(version="1.1.0", extra_skill=extra, drop_prompt=True), commit="c2")
+        preview = install.preview_update(installed)
+        self.assertEqual(preview["added"], [extra])
+        self.assertEqual(preview["removed"], [self.prompt_id])
+        self.assertFalse(preview["widens"])
+        install.update_pack(installed)
+        self.assertFalse(frappe.db.exists("Prompt Template", prompt_name))
+        self.assertEqual(frappe.db.get_value("FAC Skill", {"skill_id": extra}, "marketplace_pack"), installed)
+
+    def test_preview_update_reports_widening(self):
+        installed = self.install()
+        self.resync(self.pack_files(version="1.1.0", reads=["ToDo", "Note"]), commit="c2")
+        preview = install.preview_update(installed)
+        self.assertTrue(preview["widens"])
+        self.assertEqual(preview["changed"], [self.slug])
+        self.assertIn("Reads Note", preview["widened_pages"][0]["describe"])
+
+    def test_rollback_restores_previous_content(self):
+        installed = self.install_then_publish()
+        with self.assertRaises(frappe.ValidationError):
+            install.rollback_pack(installed)
+        original = self.page().script
+        self.resync(self.pack_files(version="1.1.0", script="console.log('v2');"), commit="c2")
+        install.update_pack(installed)
+        install.rollback_pack(installed)
+        page = self.page()
+        self.assertEqual((page.script, page.published), (original, 1))
+        record = frappe.get_doc(INSTALLED, installed)
+        self.assertEqual((record.installed_commit, record.installed_version), ("c1", "1.0.0"))
+        self.assertEqual(record.status, "Update available")
+        self.assert_hash_contract(installed)
+
+    def test_uninstall_removes_records(self):
+        local = frappe.get_doc(
+            {
+                "doctype": "FAC Skill",
+                "skill_id": self.skill_id,
+                "title": "Mine",
+                "description": "My own skill.",
+                "content": "Local body",
+            }
+        ).insert()
+        installed = self.install()
+        prompt_name = self.prompt().name
+        deleted = install.uninstall_pack(installed)
+        self.assertEqual(sorted(deleted), sorted([self.slug, prompt_name]))
+        self.assertFalse(frappe.db.exists("FAC Page", self.slug))
+        self.assertFalse(frappe.db.exists("Prompt Template", prompt_name))
+        self.assertFalse(frappe.db.exists(INSTALLED, installed))
+        self.assertTrue(frappe.db.exists("FAC Skill", local.name))
+
+    def test_installed_version_hash_blocks_installed_pack_not_the_fixing_update(self):
+        installed = self.install()
+        v1_page = frappe.db.get_value("FAC Page", self.slug, "content_hash")
+        self.resync(self.pack_files(version="1.1.0", script="console.log('fixed');"), commit="c2")
+        self.block({"repo_url": self.added_url, "pack_id": "ops-basics", "content_hash": v1_page})
+        self.assertEqual(self.status(installed), "Blocked")
+        row = frappe.db.get_value("FAC Marketplace Pack", {"repo": self.repo}, "blocked")
+        self.assertEqual(row, 0)
+        install.update_pack(installed)
+        self.assertEqual(self.status(installed), "Installed")
+
+
+class TestMarketplaceAutoUpdate(MarketplaceInstallCase):
+    def installed_with_update(self, auto_update: int, **changes) -> str:
+        installed = self.install()
+        # The admin turns auto-update on for an added repo with set_auto_update.
+        frappe.db.set_value("FAC Marketplace Repo", self.repo, "auto_update", auto_update)
+        self.resync(self.pack_files(version="1.1.0", **changes), commit="c2")
+        self.assertEqual(self.status(installed), "Update available")
+        return installed
+
+    def test_auto_update_applies_non_widening(self):
+        installed = self.installed_with_update(1, script="console.log('v2');")
+        install.auto_update_all()
+        self.assertEqual(self.page().script, "console.log('v2');")
+        self.assertEqual(frappe.db.get_value(INSTALLED, installed, "installed_commit"), "c2")
+
+    def test_auto_update_skips_widening(self):
+        installed = self.installed_with_update(1, script="console.log('v2');", reads=["ToDo", "Note"])
+        result = install.update_pack(installed, by_scheduler=True)
+        self.assertEqual(result, {"applied": False, "reason": "manifest widens"})
+        install.auto_update_all()
+        self.assertNotEqual(self.page().script, "console.log('v2');")
+        self.assertEqual(frappe.db.get_value(INSTALLED, installed, "installed_commit"), "c1")
+
+    def test_auto_update_off_repo_untouched(self):
+        installed = self.installed_with_update(0, script="console.log('v2');")
+        install.auto_update_all()
+        self.assertEqual(frappe.db.get_value(INSTALLED, installed, "installed_commit"), "c1")
+
+    def test_sync_all_runs_auto_update_after_syncing(self):
+        with (
+            patch("frappe_assistant_core.marketplace.sync.sync_repo", autospec=True),
+            patch("frappe_assistant_core.marketplace.install.auto_update_all", autospec=True) as auto,
+        ):
+            sync.sync_all()
+        auto.assert_called_once_with()
+
+
+class TestMarketplaceInstallEndpoints(MarketplaceInstallCase):
+    def test_endpoints_install_and_uninstall(self):
+        pack = self.synced_pack()
+        self.assertEqual(api.preview_install(pack)["version"], "1.0.0")
+        installed = api.install_pack(pack, {self.slug: ["System Manager"]})["installed"]
+        self.assertEqual(api.preview_update(installed)["added"], [])
+        self.assertIn(self.slug, api.uninstall_pack(installed))
+
+    def test_endpoints_refuse_non_admin(self):
+        outsider = self.make_desk_user("tq3c-outsider")
+        pack = self.synced_pack()
+        calls = (
+            lambda: api.preview_install(pack),
+            lambda: api.install_pack(pack, {}),
+            lambda: api.preview_update("x"),
+            lambda: api.update_pack("x"),
+            lambda: api.rollback_pack("x"),
+            lambda: api.uninstall_pack("x"),
+        )
+        self.addCleanup(frappe.set_user, "Administrator")
+        frappe.set_user(outsider)
+        for call in calls:
+            with self.assertRaises(frappe.PermissionError):
+                call()

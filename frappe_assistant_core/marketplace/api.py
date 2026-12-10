@@ -7,6 +7,7 @@
 import frappe
 from frappe import _
 
+from frappe_assistant_core.marketplace import install
 from frappe_assistant_core.marketplace.fetch import FetchError, canonical_url, parse_url
 from frappe_assistant_core.marketplace.sync import INSTALLED, PACK, REPO, sync_repo
 
@@ -138,3 +139,39 @@ def list_packs(repo: str | None = None, kind: str | None = None) -> list[dict]:
         pack["installed_version"] = installed.installed_version if installed else None
         result.append(pack)
     return result
+
+
+@frappe.whitelist(methods=["POST"])
+def preview_install(pack: str) -> dict:
+    _admin_only()
+    return install.preview_install(pack)
+
+
+@frappe.whitelist(methods=["POST"])
+def install_pack(pack: str, page_roles: dict | None = None) -> dict:
+    _admin_only()
+    return install.install_pack(pack, page_roles or {})
+
+
+@frappe.whitelist(methods=["POST"])
+def preview_update(installed: str) -> dict:
+    _admin_only()
+    return install.preview_update(installed)
+
+
+@frappe.whitelist(methods=["POST"])
+def update_pack(installed: str) -> dict:
+    _admin_only()
+    return install.update_pack(installed)
+
+
+@frappe.whitelist(methods=["POST"])
+def rollback_pack(installed: str) -> dict:
+    _admin_only()
+    return install.rollback_pack(installed)
+
+
+@frappe.whitelist(methods=["POST"])
+def uninstall_pack(installed: str) -> list[str]:
+    _admin_only()
+    return install.uninstall_pack(installed)
