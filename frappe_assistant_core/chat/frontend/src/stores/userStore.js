@@ -112,6 +112,9 @@ export const useUserStore = defineStore("user", () => {
 		return capabilities.value?.marketplace?.user_publishing_enabled === true;
 	});
 
+	// AR's workflow marketplace (the Marketplace view's Workflows tab).
+	const marketplaceEnabled = computed(() => capabilities.value?.marketplace?.marketplace_enabled === true);
+
 	// Actions
 	let inflight = null;
 
@@ -524,6 +527,7 @@ export const useUserStore = defineStore("user", () => {
 		needsReconnect,
 		memoryConsentPending,
 		userPublishingEnabled,
+		marketplaceEnabled,
 
 		// Actions
 		loadUser,

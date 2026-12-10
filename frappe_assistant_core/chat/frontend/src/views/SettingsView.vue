@@ -91,8 +91,6 @@ const leafTitles = {
 	memory: "Memory",
 	routing: "Model routing",
 	users: "Users",
-	packs: "Industry Packs",
-	"my-packs": "My Packs",
 	billing: "Billing",
 	workspace: "Workspace",
 };

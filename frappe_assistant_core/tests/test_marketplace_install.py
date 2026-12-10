@@ -581,6 +581,29 @@ class TestMarketplaceInstallEndpoints(MarketplaceInstallCase):
         self.assertEqual(api.preview_update(installed)["added"], [])
         self.assertIn(self.slug, api.uninstall_pack(installed))
 
+    def test_list_packs_names_the_installed_record_and_what_it_holds(self):
+        pack = self.synced_pack()
+        listed = next(p for p in api.list_packs(repo=self.repo) if p.name == pack)
+        self.assertEqual((listed.installed, listed.installed_items, listed.can_roll_back), (None, [], False))
+
+        installed = api.install_pack(pack, "c1", {self.slug: []})["installed"]
+        listed = next(p for p in api.list_packs(repo=self.repo) if p.name == pack)
+        self.assertEqual(listed.installed, installed)
+        self.assertEqual(
+            sorted((i["doctype"], i["key"]) for i in listed.installed_items),
+            sorted(
+                [("FAC Page", self.slug), ("FAC Skill", self.skill_id), ("Prompt Template", self.prompt_id)]
+            ),
+        )
+        page = next(i for i in listed.installed_items if i["doctype"] == "FAC Page")
+        self.assertEqual((page["name"], page["opted_out"]), (self.page().name, 0))
+        self.assertFalse(listed.can_roll_back)
+
+        self.resync(self.pack_files(version="1.1.0", script="console.log('v2');"), commit="c2")
+        api.update_pack(installed)
+        listed = next(p for p in api.list_packs(repo=self.repo) if p.name == pack)
+        self.assertTrue(listed.can_roll_back)
+
     def test_endpoints_refuse_non_admin(self):
         outsider = self.make_desk_user("tq3c-outsider")
         pack = self.synced_pack()

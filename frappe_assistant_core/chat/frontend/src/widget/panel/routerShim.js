@@ -12,6 +12,8 @@ const NAMED_ROUTES = [
 	["analytics", "/analytics"],
 	["pages", "/pages"],
 	["page", "/pages/:name"],
+	["marketplace", "/marketplace"],
+	["marketplace-pack", "/marketplace/packs/:pack"],
 	["settings-profile", "/settings/profile"],
 	["settings-appearance", "/settings/appearance"],
 	["settings-notifications", "/settings/notifications"],
@@ -24,8 +26,6 @@ const NAMED_ROUTES = [
 	["connection", "/connections/:server"],
 	["settings-memory", "/settings/memory"],
 	["settings-users", "/settings/users"],
-	["settings-packs", "/settings/packs"],
-	["settings-my-packs", "/settings/my-packs"],
 	["settings-billing", "/settings/billing"],
 	["settings-workspace", "/settings/workspace"],
 ];

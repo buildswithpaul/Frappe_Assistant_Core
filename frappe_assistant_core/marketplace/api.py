@@ -13,6 +13,7 @@ from frappe_assistant_core.marketplace.hashing import ARGUMENT_KEYS, CONTENT_FIE
 from frappe_assistant_core.marketplace.sync import INSTALLED, PACK, REPO, sync_repo
 
 KINDS = ("skills", "prompts", "pages")
+INSTALLED_ITEM = "FAC Installed Pack Item"
 REPO_FIELDS = [
     "name",
     "url",
@@ -133,13 +134,29 @@ def list_packs(repo: str | None = None, kind: str | None = None) -> list[dict]:
         installed = frappe.db.get_value(
             INSTALLED,
             {"repo": pack.repo, "pack_id": pack.pack_id},
-            ["status", "installed_version"],
+            ["name", "status", "installed_version", "previous_commit"],
             as_dict=True,
         )
+        pack["installed"] = installed.name if installed else None
         pack["installed_status"] = installed.status if installed else None
         pack["installed_version"] = installed.installed_version if installed else None
+        pack["can_roll_back"] = bool(installed and installed.previous_commit)
+        pack["installed_items"] = _installed_items(installed.name) if installed else []
         result.append(pack)
     return result
+
+
+def _installed_items(installed: str) -> list[dict]:
+    """The records an installed pack holds, as uninstall's confirmation names them."""
+    return [
+        {"doctype": row.item_doctype, "name": row.item_name, "key": row.item_key, "opted_out": row.opted_out}
+        for row in frappe.get_all(
+            INSTALLED_ITEM,
+            filters={"parent": installed, "parenttype": INSTALLED},
+            fields=["item_doctype", "item_name", "item_key", "opted_out"],
+            order_by="idx asc",
+        )
+    ]
 
 
 @frappe.whitelist(methods=["POST"])

@@ -25,7 +25,7 @@ async function mountRail({ path = "/chat", props = {}, user = {}, pages = [] } =
 	Object.assign(usePagesStore(), { pages, loaded: true });
 	const router = createRouter({
 		history: createMemoryHistory(),
-		routes: ["/", "/chat", "/chat/:id", "/chat/project/:projectId", "/knowledge", "/agents", "/pages", "/pages/:name", "/connections", "/connections/:server", "/analytics", "/settings"].map((p) => ({
+		routes: ["/", "/chat", "/chat/:id", "/chat/project/:projectId", "/knowledge", "/agents", "/pages", "/pages/:name", "/marketplace", "/marketplace/packs/:pack", "/connections", "/connections/:server", "/analytics", "/settings"].map((p) => ({
 			path: p,
 			component: Blank,
 		})),
@@ -138,9 +138,22 @@ describe("NavRail", () => {
 		expect(item(w, "connections").classes()).toContain("active");
 	});
 
+	it("shows Marketplace to admins only, right after Pages", async () => {
+		expect(item(await mountRail({ user: { isAdmin: false } }), "marketplace").exists()).toBe(false);
+		const w = await mountRail({ pages: [{ name: "x" }] });
+		expect(item(w, "marketplace").attributes("href")).toBe("/marketplace");
+		const order = w.findAll(".rail-item").map((i) => i.attributes("data-test"));
+		expect(order.indexOf("rail-marketplace")).toBe(order.indexOf("rail-pages") + 1);
+	});
+
+	it("marks Marketplace active on a pack's page", async () => {
+		const w = await mountRail({ path: "/marketplace/packs/p1" });
+		expect(item(w, "marketplace").classes()).toContain("active");
+	});
+
 	it("gives every item an aria-label and a title", async () => {
 		const w = await mountRail({ pages: [{ name: "x" }] });
-		for (const name of ["chat", "knowledge", "agents", "pages", "connections", "usage", "desk"]) {
+		for (const name of ["chat", "knowledge", "agents", "pages", "marketplace", "connections", "usage", "desk"]) {
 			expect(item(w, name).attributes("aria-label"), name).toBeTruthy();
 			expect(item(w, name).attributes("title"), name).toBeTruthy();
 		}

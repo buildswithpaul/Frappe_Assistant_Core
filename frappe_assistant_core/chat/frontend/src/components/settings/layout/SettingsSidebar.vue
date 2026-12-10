@@ -109,16 +109,6 @@ const ConnectionsIcon = () =>
 			d: "M13.828 10.172a4 4 0 010 5.656l-3 3a4 4 0 01-5.656-5.656l1.5-1.5M10.172 13.828a4 4 0 010-5.656l3-3a4 4 0 015.656 5.656l-1.5 1.5",
 		}),
 	]);
-const PacksIcon = () =>
-	h("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 2 }, [
-		h("path", {
-			"stroke-linecap": "round",
-			"stroke-linejoin": "round",
-			d: "M12.89 1.45l8 4A2 2 0 0122 7.24v9.53a2 2 0 01-1.11 1.79l-8 4a2 2 0 01-1.79 0l-8-4a2 2 0 01-1.1-1.8V7.24a2 2 0 011.11-1.79l8-4a2 2 0 011.78 0z",
-		}),
-		h("polyline", { points: "2.32 6.16 12 11 21.68 6.16" }),
-		h("line", { x1: "12", y1: "22.76", x2: "12", y2: "11" }),
-	]);
 const ToolsIcon = () =>
 	h("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 2 }, [
 		h("path", {
@@ -221,8 +211,6 @@ const visibleGroups = computed(() => {
 		if (userStore.billingEnabled) {
 			workspaceItems.push({ to: "/settings/users", label: "Users", icon: UsersIcon });
 		}
-		workspaceItems.push({ to: "/settings/packs", label: "Industry Packs", icon: PacksIcon });
-		workspaceItems.push({ to: "/settings/my-packs", label: "My Packs", icon: PacksIcon });
 		if (userStore.billingEnabled) {
 			workspaceItems.push({ to: "/settings/billing", label: "Billing", icon: BillingIcon });
 		}

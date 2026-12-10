@@ -77,6 +77,25 @@
 			</router-link>
 
 			<router-link
+				v-if="isAdmin"
+				to="/marketplace"
+				class="rail-item"
+				:class="{ active: route.path.startsWith('/marketplace') }"
+				data-test="rail-marketplace"
+				:aria-label="__('Marketplace')"
+				:title="__('Marketplace')"
+			>
+				<svg class="rail-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+					<path
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						stroke-width="2"
+						d="M3 9l1.5-5h15L21 9M3 9v11h18V9M3 9h18M9 20v-6h6v6"
+					/>
+				</svg>
+			</router-link>
+
+			<router-link
 				to="/connections"
 				class="rail-item"
 				:class="{ active: route.path.startsWith('/connections') }"
@@ -155,7 +174,7 @@ const props = defineProps({
 const emit = defineEmits(["return-to-desk", "open-settings", "toggle-sidebar"]);
 
 const route = useRoute();
-const { memoryEnabled, workflowsEnabled } = storeToRefs(useUserStore());
+const { memoryEnabled, workflowsEnabled, isAdmin } = storeToRefs(useUserStore());
 const pagesStore = usePagesStore();
 // A quiet dot on features this user has never opened; it goes once they open it.
 const discovery = useDiscoveryStore();

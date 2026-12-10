@@ -41,15 +41,7 @@
 				</div>
 			</template>
 
-			<PackNudge
-				v-if="showZeroPackBanner"
-				:count="eligiblePackCount"
-				@enable="$emit('navigate', '/settings/packs')"
-				@dismiss="dismissBanner"
-			/>
-
 			<ConnectNudge
-				v-else
 				@use-template="(t) => $emit('use-template', t)"
 				@suggestion="(q) => $emit('suggestion', q)"
 				@navigate="(href) => $emit('navigate', href)" />
@@ -64,7 +56,6 @@ import { computed, onMounted, ref, watch } from "vue";
 import { storeToRefs } from "pinia";
 import { useUserStore } from "@/stores/userStore";
 import { useSuggestionStore } from "@/stores/suggestionStore";
-import { usePacksStore } from "@/stores/packsStore";
 import { useChatStore } from "@/stores/chatStore";
 import { greetingLineForHour, displayNameFromUser } from "@/components/chat/welcomeGreeting";
 import { selectWelcomeTiles } from "@/components/chat/welcome/welcomeRelevance";
@@ -76,7 +67,6 @@ import NeedsYou from "@/components/chat/welcome/NeedsYou.vue";
 import ContinueList from "@/components/chat/welcome/ContinueList.vue";
 import HomeStarters from "@/components/chat/welcome/HomeStarters.vue";
 import FirstRunStarters from "@/components/chat/welcome/FirstRunStarters.vue";
-import PackNudge from "@/components/chat/welcome/PackNudge.vue";
 import ConnectNudge from "@/components/chat/welcome/ConnectNudge.vue";
 import HomeCoachTour from "@/components/discover/HomeCoachTour.vue";
 import { useDiscoveryStore } from "@/stores/discoveryStore";
@@ -89,7 +79,6 @@ const NEEDS_YOU_CAP = 3;
 
 const userStore = useUserStore();
 const suggestionStore = useSuggestionStore();
-const packsStore = usePacksStore();
 const chatStore = useChatStore();
 const { allSuggestions } = storeToRefs(suggestionStore);
 
@@ -125,23 +114,6 @@ const { items, lensLabel, area, company, loaded, failed, dismiss, hide, hideFail
 	cap: NEEDS_YOU_CAP,
 });
 
-// Zero-pack nudge (demoted): admins only, dismissible, same storage key.
-const bannerDismissed = ref(localStorage.getItem("faco.zero_pack_banner_dismissed") === "1");
-const eligiblePackCount = computed(() => packsStore.items.filter((p) => p.eligible).length);
-const enabledPackCount = computed(() => packsStore.items.filter((p) => p.enabled).length);
-const showZeroPackBanner = computed(
-	() =>
-		userStore.isAdmin &&
-		!bannerDismissed.value &&
-		!packsStore.loading &&
-		eligiblePackCount.value > 0 &&
-		enabledPackCount.value === 0
-);
-function dismissBanner() {
-	localStorage.setItem("faco.zero_pack_banner_dismissed", "1");
-	bannerDismissed.value = true;
-}
-
 // Feature discovery: chat stays chat. Day one gets the 3-stop tour, once.
 const discovery = useDiscoveryStore();
 const tourStore = useTourStore();
@@ -163,9 +135,6 @@ watch([loaded, () => tourStore.isOpen, () => spotlight.current, () => discovery.
 
 onMounted(() => {
 	maybeStartCoach();
-	if (userStore.isAdmin && !packsStore.items.length && !packsStore.loading) {
-		packsStore.load();
-	}
 });
 </script>
 
