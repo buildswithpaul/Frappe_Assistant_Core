@@ -115,10 +115,26 @@ describe("NavRail", () => {
 		expect(order.indexOf("rail-pages")).toBe(order.indexOf("rail-agents") + 1);
 	});
 
-	it("shows Pages when Agents is hidden, after the last item before it", async () => {
+	it("shows Pages right after Chat when Agents is hidden", async () => {
 		const w = await mountRail({ user: { workflowsEnabled: false }, pages: [{ name: "x" }] });
 		const order = w.findAll(".rail-item").map((i) => i.attributes("data-test"));
-		expect(order.indexOf("rail-pages")).toBe(order.indexOf("rail-knowledge") + 1);
+		expect(order.indexOf("rail-pages")).toBe(order.indexOf("rail-chat") + 1);
+	});
+
+	it("groups the rail: doing, knowing, extending, then usage", async () => {
+		const w = await mountRail({ pages: [{ name: "x" }] });
+		const order = w
+			.findAll(".rail-group:not(.rail-bottom) .rail-item")
+			.map((i) => i.attributes("data-test"));
+		expect(order).toEqual([
+			"rail-chat",
+			"rail-agents",
+			"rail-pages",
+			"rail-knowledge",
+			"rail-connections",
+			"rail-marketplace",
+			"rail-usage",
+		]);
 	});
 
 	it("marks Pages active on a page route", async () => {
@@ -126,7 +142,7 @@ describe("NavRail", () => {
 		expect(item(w, "pages").classes()).toContain("active");
 	});
 
-	it("shows Connections to every member, right before Usage", async () => {
+	it("shows Connections to every member, right before Usage when there is no Marketplace", async () => {
 		const w = await mountRail({ user: { isAdmin: false, memoryEnabled: false, workflowsEnabled: false } });
 		expect(item(w, "connections").attributes("href")).toBe("/connections");
 		const order = w.findAll(".rail-item").map((i) => i.attributes("data-test"));
@@ -144,11 +160,12 @@ describe("NavRail", () => {
 		expect(item(await mountRail({ user: { isAdmin: false, ...templates } }), "marketplace").exists()).toBe(true);
 	});
 
-	it("shows Marketplace to admins always, right after Pages", async () => {
-		const w = await mountRail({ pages: [{ name: "x" }] });
+	it("shows Marketplace to admins always, between Connections and Usage", async () => {
+		const w = await mountRail();
 		expect(item(w, "marketplace").attributes("href")).toBe("/marketplace");
 		const order = w.findAll(".rail-item").map((i) => i.attributes("data-test"));
-		expect(order.indexOf("rail-marketplace")).toBe(order.indexOf("rail-pages") + 1);
+		expect(order.indexOf("rail-marketplace")).toBe(order.indexOf("rail-connections") + 1);
+		expect(order.indexOf("rail-usage")).toBe(order.indexOf("rail-marketplace") + 1);
 	});
 
 	it("marks Marketplace active on a pack's page", async () => {
