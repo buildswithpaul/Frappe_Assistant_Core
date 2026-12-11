@@ -734,5 +734,15 @@
     "status": "Published",
     "visibility": "Public",
     "content_file": "recent_errors.md"
+  },
+  {
+    "skill_id": "copy-marketplace-record-usage",
+    "title": "How to Use copy_marketplace_record",
+    "description": "Making an editable copy of a page, skill or prompt template a marketplace pack installed",
+    "skill_type": "Tool Usage",
+    "linked_tool": "copy_marketplace_record",
+    "status": "Published",
+    "visibility": "Public",
+    "content_file": "copy_marketplace_record.md"
   }
 ]
