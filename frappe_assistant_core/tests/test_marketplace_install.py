@@ -125,7 +125,8 @@ class TestMarketplaceInstall(MarketplaceInstallCase):
     def test_install_creates_records_with_provenance(self):
         installed = self.install(roles=["System Manager"])
         page = self.page()
-        self.assertEqual((page.visibility, page.published, page.origin), ("Shared", 0, "Marketplace"))
+        # The admin picks the page's roles while installing, so it opens for them at once.
+        self.assertEqual((page.visibility, page.published, page.origin), ("Shared", 1, "Marketplace"))
         self.assertEqual(page.marketplace_pack, installed)
         self.assertEqual([row.role for row in page.roles], ["System Manager"])
         self.assertEqual(frappe.parse_json(page.manifest)["reads"], ["ToDo"])
@@ -397,23 +398,23 @@ class TestMarketplaceInstall(MarketplaceInstallCase):
 
 
 class TestMarketplaceUpdate(MarketplaceInstallCase):
-    def install_then_publish(self) -> str:
+    def install_then_unpublish(self) -> str:
         installed = self.install(roles=["System Manager"])
-        # An admin publishes the installed page from Desk before the update arrives.
+        # Install publishes the page; an admin unpublishes it from Desk before the update arrives.
         page = self.page()
-        page.published = 1
+        page.published = 0
         page.save()
         return installed
 
     def test_update_keeps_roles_and_published(self):
-        installed = self.install_then_publish()
+        installed = self.install_then_unpublish()
         self.resync(self.pack_files(version="1.1.0", script="console.log('v2');"), commit="c2")
         self.assertEqual(self.status(installed), "Update available")
         result = install.update_pack(installed)
         self.assertTrue(result["applied"])
         page = self.page()
         self.assertEqual(page.script, "console.log('v2');")
-        self.assertEqual((page.published, [r.role for r in page.roles]), (1, ["System Manager"]))
+        self.assertEqual((page.published, [r.role for r in page.roles]), (0, ["System Manager"]))
         record = frappe.get_doc(INSTALLED, installed)
         self.assertEqual((record.installed_commit, record.previous_commit), ("c2", "c1"))
         self.assertEqual((record.installed_version, record.status), ("1.1.0", "Installed"))
@@ -443,7 +444,7 @@ class TestMarketplaceUpdate(MarketplaceInstallCase):
         self.assertIn("Reads Note", preview["widened_pages"][0]["describe"])
 
     def test_rollback_restores_previous_content(self):
-        installed = self.install_then_publish()
+        installed = self.install_then_unpublish()
         with self.assertRaises(frappe.ValidationError):
             install.rollback_pack(installed)
         original = self.page().script
@@ -451,7 +452,7 @@ class TestMarketplaceUpdate(MarketplaceInstallCase):
         install.update_pack(installed)
         install.rollback_pack(installed)
         page = self.page()
-        self.assertEqual((page.script, page.published), (original, 1))
+        self.assertEqual((page.script, page.published), (original, 0))
         record = frappe.get_doc(INSTALLED, installed)
         self.assertEqual((record.installed_commit, record.installed_version), ("c1", "1.0.0"))
         self.assertEqual(record.status, "Update available")
