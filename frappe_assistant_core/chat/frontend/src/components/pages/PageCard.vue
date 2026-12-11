@@ -7,6 +7,14 @@
 			<span class="page-card-title">{{ page.title || page.name }}</span>
 			<span class="page-card-context-row">
 				<span v-if="kind === 'draft'" class="page-card-chip">{{ __("Draft") }}</span>
+				<span
+					v-if="page.original_updated"
+					class="page-card-chip"
+					data-test="original-updated"
+					:title="__('The marketplace page this was copied from has been updated since the copy was made.')"
+				>
+					{{ __("Original updated") }}
+				</span>
 				<span class="page-card-context">{{ context }}</span>
 			</span>
 			<span class="page-card-updated">{{ updatedAgo }}</span>

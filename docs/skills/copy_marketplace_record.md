@@ -23,7 +23,7 @@ When the user asks you to change such a record, copy it with this tool, then mak
 
 - A page copy is personal ("Only me") and unpublished, with `origin` "Local" and a slug ending in `-copy`. Sharing or publishing it follows the usual page rules: only a System Manager can.
 - A skill or prompt copy is a private draft, with an id ending in `-copy`.
-- Pack updates never change the copy, and the original stays installed beside it. Tell the user the original is still there, so they can ask an admin to hide or uninstall it if the copy replaces it.
+- Pack updates never change the copy, and the original stays installed beside it. The copy's `copied_from` names the original. When a later pack update changes the original, the copy's Desk form says so with a link to the pack's changes, and its card in the Pages view shows "Original updated". If the user asks what changed, compare the copy with the original using `get_document`; never edit the original. Tell the user the original is still there, so they can ask an admin to hide or uninstall it if the copy replaces it.
 
 ## Who can copy
 

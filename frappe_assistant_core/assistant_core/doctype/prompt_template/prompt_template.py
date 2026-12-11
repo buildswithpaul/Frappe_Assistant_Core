@@ -20,10 +20,14 @@ from frappe.model.document import Document
 from jinja2 import BaseLoader, TemplateSyntaxError
 from jinja2.sandbox import SandboxedEnvironment
 
+from frappe_assistant_core.marketplace.local_copy import original_update
 from frappe_assistant_core.marketplace.lock import assert_unlocked
 
 
 class PromptTemplate(Document):
+    def onload(self):
+        self.set_onload("original_update", original_update(self.doctype, self))
+
     def validate(self):
         """Validate prompt template before save."""
         assert_unlocked(self)

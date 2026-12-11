@@ -34,6 +34,7 @@ from frappe_assistant_core.assistant_core.doctype.fac_page.fac_page import (
 from frappe_assistant_core.core.field_access import withheld_from_assistant
 from frappe_assistant_core.core.security_config import get_user_primary_role
 from frappe_assistant_core.marketplace.hashing import CONTENT_FIELDS, content_hash
+from frappe_assistant_core.marketplace.local_copy import original_update
 from frappe_assistant_core.marketplace.read_scope import read_scope_problems
 from frappe_assistant_core.utils.page_access import access_notice_lines, page_access_gaps
 
@@ -299,7 +300,15 @@ def list_pages() -> list[dict]:
     opened = [record for record in records if _page_access(record.name, user) == _OPEN]
     # Only the pages the user may open have their markup read.
     names = [record.name for record in opened]
-    fields = ["name", *CONTENT_FIELDS["FAC Page"], "content_hash", "marketplace_pack"]
+    fields = [
+        "name",
+        *CONTENT_FIELDS["FAC Page"],
+        "content_hash",
+        "marketplace_pack",
+        "copied_from",
+        "copied_from_hash",
+        "copied_from_commit",
+    ]
     markup = {
         row.name: row
         for row in (
@@ -336,6 +345,7 @@ def list_pages() -> list[dict]:
                 "can_share": not shared and manager,
                 "preview_html": preview_html,
                 "preview_style": preview_style,
+                "original_updated": bool(original_update("FAC Page", page_markup)),
             }
         )
     # Stable sort keeps each group newest first.
