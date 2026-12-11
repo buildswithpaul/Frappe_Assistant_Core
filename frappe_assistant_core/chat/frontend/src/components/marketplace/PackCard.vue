@@ -32,7 +32,7 @@
 import { computed } from "vue";
 import { Badge } from "frappe-ui";
 import { __ } from "@/utils/i18n";
-import { countsLine as describeCounts } from "./packFormat";
+import { countsLine as describeCounts, statusTheme as themeFor } from "./packFormat";
 
 const props = defineProps({
 	pack: { type: Object, required: true },
@@ -40,8 +40,7 @@ const props = defineProps({
 });
 const emit = defineEmits(["open"]);
 
-const STATUS_THEMES = { Installed: "green", "Update available": "blue", Blocked: "red", Incompatible: "orange" };
-const statusTheme = computed(() => STATUS_THEMES[props.pack.installed_status] || "gray");
+const statusTheme = computed(() => themeFor(props.pack.installed_status));
 const countsLine = computed(() => describeCounts(props.pack.item_counts));
 </script>
 
