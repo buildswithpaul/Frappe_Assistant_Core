@@ -15,7 +15,20 @@ const PACKS = [{ name: "p1", repo: "r-off", title: "Ops Basics", item_counts: { 
 let packs = PACKS;
 let skipped = [];
 
-const repoOption = (w, label) => w.findComponent(Dropdown).props("options").find((o) => o.label === label);
+const filterOptions = (w, test) =>
+	w
+		.findAllComponents(Dropdown)
+		.find((d) => d.find(`[data-test="${test}"]`).exists())
+		.props("options");
+const repoOption = (w, label) => filterOptions(w, "filter-repo").find((o) => o.label === label);
+const categoryOption = (w, label) => filterOptions(w, "filter-category").find((o) => o.label === label);
+const cardTitles = (w) => w.findAll('[data-test="pack-card"] .pack-card__title').map((c) => c.text());
+const CATEGORISED = [
+	{ name: "p1", repo: "r-off", title: "Ops Basics", item_counts: {} },
+	{ name: "p2", repo: "r-off", title: "Shop Floor", category: "Manufacturing", item_counts: {} },
+	{ name: "p3", repo: "r-off", title: "Payroll Close", category: "HR & Payroll", item_counts: {} },
+	{ name: "p4", repo: "r-acme", title: "Work Orders", category: "Manufacturing", item_counts: {} },
+];
 const kindButton = (w, label) =>
 	w.findAll('[data-test="filter-kind"] button').find((b) => b.text() === label);
 
@@ -72,8 +85,53 @@ describe("PacksTab", () => {
 	it("offers each repo by its title, after All repos", async () => {
 		const { w } = mountTab();
 		await flushPromises();
-		const labels = w.findComponent(Dropdown).props("options").map((o) => o.label);
+		const labels = filterOptions(w, "filter-repo").map((o) => o.label);
 		expect(labels).toEqual(["All repos", "FAC Marketplace", "acme/packs"]);
+	});
+
+	it("offers the categories its packs carry, A to Z, after All categories", async () => {
+		packs = CATEGORISED;
+		const { w } = mountTab();
+		await flushPromises();
+		const labels = filterOptions(w, "filter-category").map((o) => o.label);
+		expect(labels).toEqual(["All categories", "HR & Payroll", "Manufacturing"]);
+	});
+
+	it("shows only the picked category's packs, without asking the server again", async () => {
+		packs = CATEGORISED;
+		const { w, store } = mountTab();
+		await flushPromises();
+		const calls = store.loadPacks.mock.calls.length;
+		categoryOption(w, "Manufacturing").onClick();
+		await flushPromises();
+		expect(cardTitles(w)).toEqual(["Shop Floor", "Work Orders"]);
+		expect(w.find('[data-test="filter-category"]').text()).toBe("Manufacturing");
+		expect(w.find('[data-test="packs-count"]').text()).toBe("2 packs");
+		expect(store.loadPacks.mock.calls.length).toBe(calls);
+		categoryOption(w, "All categories").onClick();
+		await flushPromises();
+		expect(cardTitles(w)).toHaveLength(4);
+	});
+
+	it("keeps the picked category when a repo filter leaves no pack in it, and clearing resets it", async () => {
+		packs = CATEGORISED;
+		const { w, store } = mountTab();
+		await flushPromises();
+		categoryOption(w, "HR & Payroll").onClick();
+		store.loadPacks = vi.fn(async () => (store.packs = CATEGORISED.filter((p) => p.repo === "r-acme")));
+		repoOption(w, "acme/packs").onClick();
+		await flushPromises();
+		expect(categoryOption(w, "HR & Payroll")).toBeTruthy();
+		expect(w.find('[data-test="packs-empty"]').text()).toContain("No packs match these filters");
+		await w.find('[data-test="clear-filters"]').trigger("click");
+		await flushPromises();
+		expect(w.find('[data-test="filter-category"]').text()).toBe("All categories");
+	});
+
+	it("leaves out the category filter when no pack has a category", async () => {
+		const { w } = mountTab();
+		await flushPromises();
+		expect(w.find('[data-test="filter-category"]').exists()).toBe(false);
 	});
 
 	it("shows the repos beside the packs without a click", async () => {

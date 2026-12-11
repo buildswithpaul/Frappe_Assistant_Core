@@ -85,6 +85,8 @@ class PackSpec:
     icon: str | None
     min_fac_version: str | None
     requires: dict
+    # One label from the marketplace's single list (Manufacturing, HR & Payroll, ...), for browsing.
+    category: str | None = None
     skills: list[SkillSpec] = field(default_factory=list)
     prompts: list[PromptSpec] = field(default_factory=list)
     pages: list[PageSpec] = field(default_factory=list)
@@ -225,7 +227,9 @@ def _pack_meta(files: dict[str, bytes], folder: str) -> dict:
     if pack_path not in files:
         raise RepoFormatError(_("Pack folder {0} has no pack.json").format(folder))
     meta = _object(_load_json(files, pack_path), pack_path)
-    _require_strings(meta, ("id", "title", "description", "author", "homepage", "icon"), pack_path)
+    _require_strings(
+        meta, ("id", "title", "description", "author", "homepage", "icon", "category"), pack_path
+    )
     for key in ("id", "title", "version"):
         if not meta.get(key):
             raise RepoFormatError(_("{0} is missing {1}").format(pack_path, key))
@@ -294,6 +298,7 @@ def _parse_pack(files: dict[str, bytes], folder: str, notices: list[str]) -> Pac
         icon=meta.get("icon"),
         min_fac_version=meta.get("min_fac_version"),
         requires=meta.get("requires") or {},
+        category=meta.get("category"),
     )
     for child in _children(files, root):
         if child == "pack.json":

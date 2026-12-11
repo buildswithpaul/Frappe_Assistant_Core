@@ -6,6 +6,7 @@
   "author": "Fixture Author",
   "homepage": "https://example.invalid/ops-basics",
   "icon": "wrench",
+  "category": "General",
   "min_fac_version": "3.5.0",
   "requires": {"apps": ["erpnext"]}
 }

@@ -37,6 +37,7 @@ PACK_FIELDS = [
     "author",
     "homepage",
     "icon",
+    "category",
     "commit",
     "min_fac_version",
     "requires",

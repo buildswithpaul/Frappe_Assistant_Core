@@ -44,6 +44,7 @@ CATALOGUE_FIELDS = (
     "author",
     "homepage",
     "icon",
+    "category",
     "min_fac_version",
 )
 

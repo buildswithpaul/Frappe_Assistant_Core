@@ -98,6 +98,7 @@ class TestMarketplaceSync(MarketplaceSyncCase):
         self.assertEqual(result["packs"], 1)
         row = frappe.get_doc("FAC Marketplace Pack", {"repo": repo, "pack_id": "ops-basics"})
         self.assertEqual(row.commit, "c1")
+        self.assertEqual(row.category, "General")
         self.assertEqual(frappe.parse_json(row.item_counts), {"skills": 1, "prompts": 1, "pages": 1})
         page = frappe.parse_json(row.metadata)["pages"][0]
         self.assertNotIn("preview", page)
@@ -441,6 +442,7 @@ class TestMarketplaceRepoEndpoints(MarketplaceSyncCase):
         self.assertEqual([p["pack_id"] for p in packs], ["ops-basics"])
         self.assertEqual(packs[0]["installed_status"], self.installed_status(installed))
         self.assertEqual(packs[0]["item_counts"]["pages"], 1)
+        self.assertEqual(packs[0]["category"], "General")
         self.assertEqual(api.list_repos()[0]["is_official"], 1)
         with self.assertRaises(frappe.ValidationError):
             api.list_packs(kind="widgets")

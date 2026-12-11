@@ -13,6 +13,7 @@
   "author",
   "homepage",
   "icon",
+  "category",
   "commit",
   "min_fac_version",
   "requires",
@@ -76,6 +77,12 @@
    "label": "Icon"
   },
   {
+   "fieldname": "category",
+   "fieldtype": "Data",
+   "label": "Category",
+   "in_standard_filter": 1
+  },
+  {
    "fieldname": "commit",
    "fieldtype": "Data",
    "label": "Commit"
@@ -122,7 +129,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-10 00:00:00.000000",
+ "modified": "2026-12-11 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Assistant Core",
  "name": "FAC Marketplace Pack",

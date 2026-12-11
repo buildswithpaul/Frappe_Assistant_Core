@@ -87,6 +87,7 @@ class TestMarketplaceFormat(BaseAssistantTest):
         pack = repo.packs[0]
         self.assertEqual((pack.folder, pack.id, pack.version), ("ops-basics", "ops-basics", "1.0.0"))
         self.assertEqual(pack.requires, {"apps": ["erpnext"]})
+        self.assertEqual(pack.category, "General")
         self.assertEqual(pack.pages[0].manifest["writes"][0]["fields"], ["description"])
         self.assertEqual(pack.pages[0].slug, "todo-board")
         self.assertTrue(pack.pages[0].preview.startswith(b"\x89PNG"))
@@ -151,6 +152,16 @@ class TestMarketplaceFormat(BaseAssistantTest):
         pack = json.loads(load_fixture()["packs/ops-basics/pack.json"])
         files["packs/ops-basics/pack.json"] = json.dumps({**pack, "id": {"x": 1}}).encode()
         self.assertEqual(self.assert_pack_problem(files, "id must be text").id, "ops-basics")
+
+    def test_category_is_optional_text(self):
+        files = load_fixture()
+        pack = json.loads(files["packs/ops-basics/pack.json"])
+        del pack["category"]
+        files["packs/ops-basics/pack.json"] = json.dumps(pack).encode()
+        self.assertIsNone(parse_repo(files).packs[0].category)
+
+        files["packs/ops-basics/pack.json"] = json.dumps({**pack, "category": ["HR", "Payroll"]}).encode()
+        self.assert_pack_problem(files, "category must be text")
 
     def test_unknown_item_folder_is_a_notice(self):
         files = load_fixture()

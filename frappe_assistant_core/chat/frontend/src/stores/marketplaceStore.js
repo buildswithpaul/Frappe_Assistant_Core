@@ -12,7 +12,7 @@ export const useMarketplaceStore = defineStore("marketplace", () => {
 	const skipped = ref([]);
 	const loading = ref(false);
 	const error = ref(null);
-	const filters = ref({ repo: null, kind: null });
+	const filters = ref({ repo: null, kind: null, category: null });
 	// The preview each install, update or rollback was confirmed from, by pack or installed name.
 	const installPreviews = {};
 	const movePreviews = {};
@@ -29,7 +29,7 @@ export const useMarketplaceStore = defineStore("marketplace", () => {
 	}
 
 	async function loadPacks({ repo = filters.value.repo, kind = filters.value.kind } = {}) {
-		filters.value = { repo, kind };
+		filters.value = { ...filters.value, repo, kind };
 		loading.value = true;
 		try {
 			packs.value = (await api.marketplace.listPacks({ repo, kind })) || [];
