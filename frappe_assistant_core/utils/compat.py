@@ -53,6 +53,38 @@ def frappe_major() -> int:
     return _major(frappe.__version__) or 0
 
 
+def count_documents(doctype: str, filters: Any) -> int:
+    """How many ``doctype`` records match ``filters`` that the session user may read.
+
+    Each record counts once even when a filter on a child-table field joins several of its
+    child rows: a plain COUNT(name) is ambiguous there on v15 and counts every child row on v16.
+    """
+    if frappe_major() >= 16:
+        from frappe.query_builder.functions import Count
+
+        # v16 refuses SQL functions written in fields and has no COUNT DISTINCT, so count the
+        # distinct names the permission-aware query selects, as Frappe's own list view does.
+        names = frappe.get_list(
+            doctype,
+            filters=filters,
+            fields=[f"`tab{doctype}`.name"],
+            distinct=True,
+            order_by=None,
+            run=0,
+            ignore_permissions=False,
+        )
+        return frappe.qb.from_(names).select(Count("*")).run()[0][0]
+
+    rows = frappe.get_list(
+        doctype,
+        filters=filters,
+        fields=[f"count(distinct `tab{doctype}`.name) as count"],
+        limit=1,
+        ignore_permissions=False,
+    )
+    return rows[0].get("count") if rows else 0
+
+
 def erpnext_major() -> Optional[int]:
     """The ERPNext major version, or None when ERPNext is not installed."""
     if "erpnext" not in frappe.get_installed_apps():

@@ -83,6 +83,14 @@ def list_documents_harness(submittable=True, rows=None):
             patch("frappe_assistant_core.plugins.core.tools.list_documents.frappe.get_list")
         )
         get_list.side_effect = [rows, [{"count": len(rows)}]]
+        # The count's own query is covered against the database in test_count_documents; here it
+        # reads through the mocked get_list, so a test can see the filters the count received.
+        stack.enter_context(
+            patch(
+                "frappe_assistant_core.plugins.core.tools.list_documents.count_documents",
+                side_effect=lambda doctype, filters: get_list(doctype, filters=filters)[0]["count"],
+            )
+        )
 
         yield get_list
 

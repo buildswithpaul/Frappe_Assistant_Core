@@ -28,6 +28,7 @@ from frappe import _
 from frappe.model import no_value_fields, table_fields
 
 from frappe_assistant_core.core.base_tool import BaseTool
+from frappe_assistant_core.utils.compat import count_documents
 from frappe_assistant_core.utils.untrusted_output import document_fields, fence_document, fence_fields
 
 # Operators Frappe accepts as the first element of a list-style filter value.
@@ -711,28 +712,8 @@ class DocumentList(BaseTool):
                 # what a user's file said, kept on the record, reaches the model fenced (#34406)
                 filtered_documents.append(fence_document(doctype, filtered_doc))
 
-            # Get permission-aware total count for pagination info.
-            # Frappe v16 rejects SQL functions passed as strings in `fields`, so try the
-            # dict form first and fall back to the string form for older Frappe versions.
-            # Both go through frappe.get_list with ignore_permissions=False.
             try:
-                try:
-                    count_result = frappe.get_list(
-                        doctype,
-                        filters=filters,
-                        fields=[{"COUNT": "name", "as": "count"}],
-                        limit=1,
-                        ignore_permissions=False,
-                    )
-                except Exception:
-                    count_result = frappe.get_list(
-                        doctype,
-                        filters=filters,
-                        fields=["count(name) as count"],
-                        limit=1,
-                        ignore_permissions=False,
-                    )
-                total_count = count_result[0].get("count") if count_result else 0
+                total_count = count_documents(doctype, filters)
             except Exception:
                 frappe.log_error(
                     title=f"list_documents: count query failed for {doctype}",

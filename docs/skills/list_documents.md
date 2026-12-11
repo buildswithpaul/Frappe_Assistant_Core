@@ -71,7 +71,7 @@ doesn't exist. `search_documents` applies the same rule.
 Key response fields:
 - `data` — array of document records
 - `count` — number of records returned in this response
-- `total_count` — total matching records in the database
+- `total_count` — how many matching records you may read, each counted once even when a filter names a child-table field
 - `has_more` — boolean indicating more records exist beyond this page
 - `next_offset` — present only when `has_more` is true: the `offset` of the next page
 - `unresolved_filters` — **present only on zero-row results** when a Link filter value matched no record (see below)
