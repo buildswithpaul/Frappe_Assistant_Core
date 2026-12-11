@@ -27,7 +27,7 @@ const catalogue = {
 			describe: ["Reads ToDo", "Changes ToDo: status"],
 			suggested_roles_here: [],
 			missing: [],
-			preview_url: "https://raw.githubusercontent.com/acme/packs/c1/packs/ops/pages/board/preview.png",
+			preview_urls: ["https://raw.githubusercontent.com/acme/packs/c1/packs/ops/pages/board/preview.png"],
 			source_url: TREE,
 		},
 	],
@@ -80,7 +80,7 @@ describe("PackDetail", () => {
 	it("lists what each page of a pack not yet installed reads and changes, from describe", async () => {
 		const { w } = await mountDetail(pack());
 		expect(describeLines(w)).toEqual(["Reads ToDo", "Changes ToDo: status"]);
-		expect(w.find('[data-test="page-preview"]').attributes("src")).toBe(catalogue.pages[0].preview_url);
+		expect(w.find('[data-test="page-preview"]').attributes("src")).toBe(catalogue.pages[0].preview_urls[0]);
 		w.unmount();
 	});
 
@@ -152,14 +152,11 @@ describe("PackDetail", () => {
 		w.unmount();
 	});
 
-	it("lists skills and prompts in their own sections, each with its description", async () => {
+	it("lists the pack's skills and prompts in one section, each with its description", async () => {
 		const { w } = await mountDetail(pack());
-		const skills = w.find('[data-test="section-skills"]');
-		const prompts = w.find('[data-test="section-prompts"]');
-		expect(skills.text()).toContain("Daily review");
-		expect(skills.text()).toContain("Walk through the day.");
-		expect(skills.text()).not.toContain("Summarise todos");
-		expect(prompts.text()).toContain("Summarise open todos.");
+		const assistant = w.find('[data-test="section-assistant"]');
+		expect(assistant.text()).toContain("Walk through the day.");
+		expect(assistant.text()).toContain("Summarise open todos.");
 		w.unmount();
 	});
 

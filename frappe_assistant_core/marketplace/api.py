@@ -12,7 +12,6 @@ from frappe_assistant_core.marketplace.fetch import FetchError, canonical_url, p
 from frappe_assistant_core.marketplace.hashing import ARGUMENT_KEYS, CONTENT_FIELDS
 from frappe_assistant_core.marketplace.sync import INSTALLED, PACK, REPO, sync_repo
 
-KINDS = ("skills", "prompts", "pages")
 REPO_FIELDS = [
     "name",
     "url",
@@ -25,6 +24,7 @@ REPO_FIELDS = [
     "last_commit",
     "followed_ref",
     "sync_error",
+    "sync_notices",
 ]
 PACK_FIELDS = [
     "name",
@@ -67,6 +67,7 @@ def list_repos() -> list[dict]:
     repos = frappe.get_all(REPO, fields=REPO_FIELDS, order_by="is_official desc, creation asc")
     for repo in repos:
         repo["pack_count"] = frappe.db.count(PACK, {"repo": repo.name})
+        repo["sync_notices"] = frappe.parse_json(repo.sync_notices) if repo.sync_notices else []
     return repos
 
 
@@ -120,19 +121,21 @@ def sync_now(repo: str) -> dict:
 
 
 @frappe.whitelist(methods=["GET"])
-def list_packs(repo: str | None = None, kind: str | None = None) -> list[dict]:
+def list_packs(repo: str | None = None) -> list[dict]:
     _admin_only()
-    if kind and kind not in KINDS:
-        frappe.throw(_("kind must be one of {0}.").format(", ".join(KINDS)))
     packs = frappe.get_all(
-        PACK, filters={"repo": repo} if repo else {}, fields=PACK_FIELDS, order_by="title asc"
+        PACK,
+        filters={"repo": repo} if repo else {},
+        fields=[*PACK_FIELDS, "metadata"],
+        order_by="title asc",
     )
+    repo_urls = dict(frappe.get_all(REPO, fields=["name", "url"], as_list=True))
     result = []
     for pack in packs:
         pack["requires"] = frappe.parse_json(pack.requires) if pack.requires else {}
         pack["item_counts"] = frappe.parse_json(pack.item_counts) if pack.item_counts else {}
-        if kind and not pack["item_counts"].get(kind):
-            continue
+        metadata = frappe.parse_json(pack.pop("metadata") or "{}")
+        pack["preview_url"] = install.first_preview_url(repo_urls.get(pack.repo), pack.commit, metadata)
         installed = frappe.db.get_value(
             INSTALLED,
             {"repo": pack.repo, "pack_id": pack.pack_id},

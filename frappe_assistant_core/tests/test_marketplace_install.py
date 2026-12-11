@@ -199,8 +199,8 @@ class TestMarketplaceInstall(MarketplaceInstallCase):
         self.assertIn("Reads ToDo", page["describe"])
         owner_and_name = self.added_url.removeprefix("https://github.com/")
         self.assertEqual(
-            page["preview_url"],
-            f"https://raw.githubusercontent.com/{owner_and_name}/c1/{PAGE_DIR}preview.png",
+            page["preview_urls"],
+            [f"https://raw.githubusercontent.com/{owner_and_name}/c1/{PAGE_DIR}preview.png"],
         )
         blob = f"https://github.com/{owner_and_name}/blob/c1/"
         sources = {item["kind"]: item["source_url"] for item in preview["items"]}

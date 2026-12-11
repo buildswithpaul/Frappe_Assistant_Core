@@ -15,6 +15,7 @@
   "last_commit",
   "followed_ref",
   "sync_error",
+  "sync_notices",
   "blocklist"
  ],
  "fields": [
@@ -90,6 +91,13 @@
    "read_only": 1
   },
   {
+   "fieldname": "sync_notices",
+   "fieldtype": "JSON",
+   "label": "Sync Notices",
+   "read_only": 1,
+   "description": "Notes from the last sync, such as a page with no preview."
+  },
+  {
    "description": "Block list entries read from the official repo at its last sync.",
    "fieldname": "blocklist",
    "fieldtype": "JSON",
@@ -99,7 +107,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-10 00:00:00.000000",
+ "modified": "2026-12-11 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Assistant Core",
  "name": "FAC Marketplace Repo",

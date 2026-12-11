@@ -18,7 +18,8 @@ from frappe_assistant_core.tests.base_test import BaseAssistantTest
 from frappe_assistant_core.tests.test_marketplace_format import load_fixture
 
 PACK_PATH = "packs/ops-basics/pack.json"
-PAGE_PATH = "packs/ops-basics/pages/todo-board/page.json"
+PAGE_DIR = "packs/ops-basics/pages/todo-board/"
+PAGE_PATH = f"{PAGE_DIR}page.json"
 
 
 def repo_files(version="1.0.0", min_fac="3.0.0", blocklist=None, reads=None) -> dict[str, bytes]:
@@ -391,6 +392,21 @@ class TestMarketplaceBlocklist(MarketplaceSyncCase):
         self.assertEqual(result["status"], "Synced")
         self.assertTrue(any("example.invalid" in notice for notice in result["notices"]))
 
+    def test_sync_keeps_its_notices_on_the_repo(self):
+        files = repo_files()
+        del files[f"{PAGE_DIR}preview.png"]
+        repo = self.make_repo()
+        self.serve(files)
+        sync_repo(repo)
+        listed = next(r for r in api.list_repos() if r["name"] == repo)
+        self.assertEqual(len(listed["sync_notices"]), 1)
+        self.assertIn("preview.png", listed["sync_notices"][0])
+        # The next clean sync clears them.
+        self.serve(repo_files(), commit="c2")
+        sync_repo(repo)
+        listed = next(r for r in api.list_repos() if r["name"] == repo)
+        self.assertEqual(listed["sync_notices"], [])
+
 
 class TestMarketplaceRepoEndpoints(MarketplaceSyncCase):
     def test_canonical_url_follows_parse_url(self):
@@ -438,14 +454,18 @@ class TestMarketplaceRepoEndpoints(MarketplaceSyncCase):
         repo = self.make_repo()
         sync_repo(repo)
         installed = self.install_directly(repo)
-        packs = api.list_packs(repo=repo, kind="pages")
+        packs = api.list_packs(repo=repo)
         self.assertEqual([p["pack_id"] for p in packs], ["ops-basics"])
+        owner_and_name = self.added_url.removeprefix("https://github.com/")
+        # The card's thumbnail: the first page's first preview, at the catalogue's commit.
+        self.assertEqual(
+            packs[0]["preview_url"],
+            f"https://raw.githubusercontent.com/{owner_and_name}/c1/{PAGE_DIR}preview.png",
+        )
         self.assertEqual(packs[0]["installed_status"], self.installed_status(installed))
         self.assertEqual(packs[0]["item_counts"]["pages"], 1)
         self.assertEqual(packs[0]["category"], "General")
         self.assertEqual(api.list_repos()[0]["is_official"], 1)
-        with self.assertRaises(frappe.ValidationError):
-            api.list_packs(kind="widgets")
 
     def test_set_auto_update(self):
         repo = self.make_repo()

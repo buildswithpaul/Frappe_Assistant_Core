@@ -2,7 +2,6 @@
 	<div class="packs-tab">
 		<div class="packs-tab__main">
 			<PacksToolbar
-				v-model:kind="kind"
 				v-model:repo="repo"
 				v-model:category="category"
 				:repos="store.repos"
@@ -23,7 +22,7 @@
 			</div>
 			<PacksEmpty
 				v-else-if="!visiblePacks.length"
-				:filtered="Boolean(repo || kind || category)"
+				:filtered="Boolean(repo || category)"
 				:sync-failed="store.repos.some((r) => r.sync_error)"
 				@clear="clearFilters"
 				@add-repo="showAdd = true"
@@ -80,7 +79,6 @@ const store = useMarketplaceStore();
 const { showError, showSuccess } = useToast();
 
 const repo = ref(store.filters.repo);
-const kind = ref(store.filters.kind);
 // Filtered here, not by the server, so the menu can offer every category the loaded packs carry.
 const category = ref(store.filters.category);
 const showAdd = ref(false);
@@ -90,13 +88,13 @@ const syncing = ref("");
 
 onMounted(() => {
 	store.loadRepos();
-	store.loadPacks({ repo: repo.value, kind: kind.value });
+	store.loadPacks({ repo: repo.value });
 	store.loadSkipped();
 });
-watch([repo, kind], ([r, k]) => store.loadPacks({ repo: r, kind: k }));
+watch(repo, (value) => store.loadPacks({ repo: value }));
 watch(category, (value) => (store.filters.category = value));
 
-// The picked category stays on offer when a repo or kind filter leaves no pack in it.
+// The picked category stays on offer when the repo filter leaves no pack in it.
 const categories = computed(() =>
 	[...new Set([...store.packs.map((p) => p.category), category.value].filter(Boolean))].sort((a, b) =>
 		a.localeCompare(b),
@@ -111,7 +109,6 @@ const errorText = (err) => err?.userMessage || err?.message || __("Something wen
 
 function clearFilters() {
 	repo.value = null;
-	kind.value = null;
 	category.value = null;
 }
 
@@ -181,7 +178,7 @@ async function setAutoUpdate(name, on) {
 }
 
 .packs-tab__placeholder {
-	height: 132px;
+	height: 300px;
 	border: 1px solid var(--ql-border);
 	border-radius: 14px;
 	background: var(--ql-subtle);

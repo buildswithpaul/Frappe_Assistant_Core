@@ -9,7 +9,7 @@ export const marketplace = {
 	setAutoUpdate: (repo, enabled) => baseCall(`${BASE}.set_auto_update`, { repo, enabled: enabled ? 1 : 0 }),
 	syncNow: (repo) => baseCall(`${BASE}.sync_now`, { repo }),
 
-	listPacks: ({ repo = null, kind = null } = {}) => getCall(`${BASE}.list_packs`, { repo, kind }),
+	listPacks: ({ repo = null } = {}) => getCall(`${BASE}.list_packs`, { repo }),
 	skippedArPacks: () => getCall(`${BASE}.skipped_ar_packs`),
 	previewInstall: (pack) => baseCall(`${BASE}.preview_install`, { pack }),
 	installPack: (pack, expected_commit, page_roles) =>

@@ -13,6 +13,14 @@ export function countsLine(counts = {}) {
 		.join(" · ");
 }
 
+/** "1 page, plus skills and prompts": what a pack gives, its pages first, for a card. */
+export function includesLine(counts = {}) {
+	const pages = counts.pages ? plural(counts.pages, "{0} page", "{0} pages") : "";
+	const assistant = Boolean(counts.skills || counts.prompts);
+	if (pages && assistant) return __("{0}, plus skills and prompts", [pages]);
+	return pages || (assistant ? __("Skills and prompts") : "");
+}
+
 const STATUS_THEMES = { Installed: "green", "Update available": "blue", Blocked: "red", Incompatible: "orange" };
 
 /** The frappe-ui Badge theme for a pack's installed status. */

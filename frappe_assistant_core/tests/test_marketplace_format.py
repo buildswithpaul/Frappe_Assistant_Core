@@ -18,6 +18,7 @@ from frappe_assistant_core.marketplace.repo_format import RepoFormatError, parse
 from frappe_assistant_core.tests.base_test import BaseAssistantTest
 
 FIXTURE = Path(__file__).parent / "fixtures" / "marketplace_repo"
+TODO_BOARD = "packs/ops-basics/pages/todo-board"
 
 # Hard-coded on purpose: it is the Global Constraints list, not a copy of the code under test.
 EXPECTED_DENIED = {
@@ -90,7 +91,7 @@ class TestMarketplaceFormat(BaseAssistantTest):
         self.assertEqual(pack.category, "General")
         self.assertEqual(pack.pages[0].manifest["writes"][0]["fields"], ["description"])
         self.assertEqual(pack.pages[0].slug, "todo-board")
-        self.assertTrue(pack.pages[0].preview.startswith(b"\x89PNG"))
+        self.assertEqual(pack.pages[0].preview_paths, [f"{TODO_BOARD}/preview.png"])
         self.assertEqual(pack.skills[0].skill_id, "daily-review")
         self.assertEqual(pack.skills[0].fields["linked_tool"], "list_documents")
         self.assertIn("overdue", pack.skills[0].fields["content"])
@@ -360,6 +361,26 @@ class TestMarketplaceFormat(BaseAssistantTest):
         files = load_fixture()
         files["packs/ops-basics/pages/todo-board/page.json"] = b"[1]"
         self.assertEqual(self.assert_pack_problem(files, "page.json must contain").pages, [])
+
+    def test_page_previews_are_listed_in_order(self):
+        files = load_fixture()
+        png = files[f"{TODO_BOARD}/preview.png"]
+        for name in ("preview-3.png", "preview-2.png", "preview-4.png"):
+            files[f"{TODO_BOARD}/{name}"] = png
+        page = parse_repo(files).packs[0].pages[0]
+        self.assertEqual(
+            page.preview_paths,
+            [f"{TODO_BOARD}/preview.png", f"{TODO_BOARD}/preview-2.png", f"{TODO_BOARD}/preview-3.png"],
+        )
+
+    def test_page_without_preview_is_noted(self):
+        files = load_fixture()
+        del files[f"{TODO_BOARD}/preview.png"]
+        repo = parse_repo(files)
+        self.assertEqual(repo.packs[0].pages[0].preview_paths, [])
+        self.assertEqual(len(repo.notices), 1)
+        self.assertIn("todo-board", repo.notices[0])
+        self.assertIn("preview.png", repo.notices[0])
 
     def test_stray_entries_under_pages_are_notices(self):
         files = load_fixture()

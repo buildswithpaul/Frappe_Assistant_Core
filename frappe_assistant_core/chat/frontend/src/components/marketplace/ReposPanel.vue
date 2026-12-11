@@ -23,6 +23,12 @@
 					<span v-if="repo.last_synced_on" class="repo-row__packs">{{ packsLabel(repo) }}</span>
 				</p>
 				<p v-if="repo.sync_error" class="repo-row__error" data-test="repo-sync-error">{{ repo.sync_error }}</p>
+				<details v-if="repo.sync_notices?.length" class="repo-row__notices" data-test="repo-notices">
+					<summary>{{ noticesLine(repo.sync_notices.length) }}</summary>
+					<ul>
+						<li v-for="note in repo.sync_notices" :key="note">{{ note }}</li>
+					</ul>
+				</details>
 
 				<div class="repo-row__controls">
 					<label class="repo-row__auto">
@@ -81,6 +87,8 @@ function state(repo) {
 	return repo.last_synced_on ? "ok" : "never";
 }
 
+const noticesLine = (n) => (n === 1 ? __("1 note from the last sync") : __("{0} notes from the last sync", [n]));
+
 function syncLine(repo) {
 	if (repo.sync_error) return __("Sync failed");
 	if (!repo.last_synced_on) return __("Not synced yet");
@@ -94,6 +102,26 @@ const packsLabel = (repo) => {
 </script>
 
 <style scoped>
+/* What the last sync noticed but did not refuse, such as a page with no preview. */
+.repo-row__notices {
+	font-size: 12px;
+	color: var(--ql-text-secondary);
+}
+
+.repo-row__notices summary {
+	cursor: pointer;
+	color: var(--ql-warning);
+}
+
+.repo-row__notices ul {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin: var(--ql-space-1) 0 0;
+	padding-left: 18px;
+	line-height: 1.45;
+}
+
 .repos-panel {
 	display: flex;
 	flex-direction: column;
