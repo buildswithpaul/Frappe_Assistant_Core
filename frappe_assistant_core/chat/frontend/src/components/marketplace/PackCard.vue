@@ -13,7 +13,7 @@
 			<span class="pack-card__meta">
 				<span v-if="pack.category" data-test="pack-category">{{ pack.category }}</span>
 				<span v-if="pack.version">v{{ pack.version }}</span>
-				<span v-if="repoTitle">{{ repoTitle }}</span>
+				<span v-if="repoTitle" class="pack-card__repo">{{ repoTitle }}</span>
 			</span>
 			<span class="pack-card__foot">
 				<span class="pack-card__counts" data-test="pack-counts">{{ countsLine }}</span>
@@ -126,6 +126,23 @@ const countsLine = computed(() => describeCounts(props.pack.item_counts));
 	gap: 4px var(--ql-space-2);
 	font-size: 12px;
 	color: var(--ql-text-muted);
+}
+
+/* One line: the repo name trims first, the category and version stay whole. */
+.pack-card__meta {
+	flex-wrap: nowrap;
+	white-space: nowrap;
+}
+
+.pack-card__meta > span {
+	flex-shrink: 0;
+}
+
+.pack-card__meta > .pack-card__repo {
+	flex-shrink: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 
 .pack-card__meta > span + span::before {
