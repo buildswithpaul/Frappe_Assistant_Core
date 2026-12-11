@@ -29,6 +29,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import cint
 
+from frappe_assistant_core.marketplace.local_copy import original_update
 from frappe_assistant_core.marketplace.lock import assert_unlocked
 
 SLUG_PATTERN = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
@@ -60,6 +61,9 @@ class FACPage(Document):
             self.name = self.slug
         else:
             self.name = f"{self.slug}-{owner_tag(self.owner)}"
+
+    def onload(self):
+        self.set_onload("original_update", original_update(self.doctype, self))
 
     def validate(self):
         assert_unlocked(self)

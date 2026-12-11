@@ -18,6 +18,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
+from frappe_assistant_core.marketplace.local_copy import original_update
 from frappe_assistant_core.marketplace.lock import assert_unlocked
 from frappe_assistant_core.mcp.skills import is_valid_description, is_valid_skill_name
 from frappe_assistant_core.utils.permissions import check_assistant_admin_permission
@@ -44,6 +45,9 @@ FROM_APP_MANIFEST_FLAG = "from_app_manifest"
 
 
 class FACSkill(Document):
+    def onload(self):
+        self.set_onload("original_update", original_update(self.doctype, self))
+
     def validate(self):
         """Validate skill before save."""
         assert_unlocked(self)

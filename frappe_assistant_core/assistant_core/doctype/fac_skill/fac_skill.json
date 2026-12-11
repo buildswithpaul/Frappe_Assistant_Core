@@ -33,7 +33,10 @@
   "shared_with_roles",
   "marketplace_section",
   "marketplace_pack",
-  "content_hash"
+  "content_hash",
+  "copied_from",
+  "copied_from_hash",
+  "copied_from_commit"
  ],
  "fields": [
   {
@@ -223,10 +226,31 @@
    "label": "Content Hash",
    "read_only": 1,
    "hidden": 1
+  },
+  {
+   "fieldname": "copied_from",
+   "fieldtype": "Data",
+   "label": "Copied From",
+   "read_only": 1,
+   "description": "The marketplace record this was copied from"
+  },
+  {
+   "fieldname": "copied_from_hash",
+   "fieldtype": "Data",
+   "label": "Copied From Hash",
+   "read_only": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "copied_from_commit",
+   "fieldtype": "Data",
+   "label": "Copied From Commit",
+   "read_only": 1,
+   "hidden": 1
   }
  ],
  "links": [],
- "modified": "2026-12-10 00:00:00.000000",
+ "modified": "2026-12-11 19:16:13.593807",
  "modified_by": "Administrator",
  "module": "Assistant Core",
  "name": "FAC Skill",

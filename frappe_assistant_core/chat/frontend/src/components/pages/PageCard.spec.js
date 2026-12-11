@@ -26,6 +26,13 @@ describe("PageCard", () => {
 		expect(w.find(".page-card-chip").exists()).toBe(false);
 	});
 
+	it("says when the marketplace page it was copied from has been updated", () => {
+		const chip = mountCard({ ...personal, original_updated: true }).find("[data-test=original-updated]");
+		expect(chip.text()).toBe("Original updated");
+		expect(chip.attributes("title")).toMatch(/marketplace page this was copied from/);
+		expect(mountCard(personal).find("[data-test=original-updated]").exists()).toBe(false);
+	});
+
 	it("writes a fresh update as 'Updated just now'", () => {
 		const w = mountCard({ ...personal, modified: new Date().toISOString() });
 		expect(w.find(".page-card-updated").text()).toBe("Updated just now");
