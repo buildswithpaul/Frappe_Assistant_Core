@@ -10,7 +10,7 @@
 					:class="{ active: isChatRoute }"
 					data-test="rail-chat"
 					:aria-label="__('Chat')"
-					:title="__('Chat')"
+					:data-tip="__('Chat')"
 					@click="onChatClick($event, navigate)"
 				>
 					<svg class="rail-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -31,7 +31,7 @@
 				:class="{ active: route.path.startsWith('/agents') }"
 				data-test="rail-agents"
 				:aria-label="discovery.showDot('agents') ? __('Agents (new for you)') : __('Agents')"
-				:title="__('Agents')"
+				:data-tip="__('Agents')"
 			>
 				<span v-if="discovery.showDot('agents')" class="rail-dot" data-test="rail-dot-agents"></span>
 				<svg class="rail-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -46,7 +46,7 @@
 				:class="{ active: route.path.startsWith('/pages') }"
 				data-test="rail-pages"
 				:aria-label="__('Pages')"
-				:title="__('Pages')"
+				:data-tip="__('Pages')"
 			>
 				<svg class="rail-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
 					<rect x="3" y="3" width="18" height="18" rx="2" stroke-width="2" />
@@ -61,7 +61,7 @@
 				:class="{ active: route.path.startsWith('/knowledge') }"
 				data-test="rail-knowledge"
 				:aria-label="discovery.showDot('knowledge') ? __('Knowledge Base (new for you)') : __('Knowledge Base')"
-				:title="__('Knowledge Base')"
+				:data-tip="__('Knowledge Base')"
 			>
 				<span v-if="discovery.showDot('knowledge')" class="rail-dot" data-test="rail-dot-knowledge"></span>
 				<svg class="rail-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -80,7 +80,7 @@
 				:class="{ active: route.path.startsWith('/connections') }"
 				data-test="rail-connections"
 				:aria-label="discovery.showDot('connections') ? __('Connections (new for you)') : __('Connections')"
-				:title="__('Connections')"
+				:data-tip="__('Connections')"
 			>
 				<span v-if="discovery.showDot('connections')" class="rail-dot" data-test="rail-dot-connections"></span>
 				<svg class="rail-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -100,7 +100,7 @@
 				:class="{ active: route.path.startsWith('/marketplace') }"
 				data-test="rail-marketplace"
 				:aria-label="__('Marketplace')"
-				:title="__('Marketplace')"
+				:data-tip="__('Marketplace')"
 			>
 				<svg class="rail-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
 					<path
@@ -118,7 +118,7 @@
 				:class="{ active: route.path.startsWith('/analytics') }"
 				data-test="rail-usage"
 				:aria-label="__('Usage')"
-				:title="__('Usage')"
+				:data-tip="__('Usage')"
 			>
 				<svg class="rail-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
 					<path
@@ -137,7 +137,7 @@
 				class="rail-item"
 				data-test="rail-desk"
 				:aria-label="__('Back to Desk')"
-				:title="__('Back to Desk')"
+				:data-tip="__('Back to Desk')"
 				@click="$emit('return-to-desk')"
 			>
 				<svg class="rail-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -244,6 +244,36 @@ function onChatClick(event, navigate) {
 .rail-item.active {
 	background-color: var(--ql-accent-soft);
 	color: var(--ql-accent);
+}
+
+/* A quick label to the right of each icon, on hover and on keyboard focus. */
+.rail-item[data-tip]::after {
+	content: attr(data-tip);
+	position: absolute;
+	left: calc(100% + 10px);
+	top: 50%;
+	transform: translate(-4px, -50%);
+	padding: 4px 8px;
+	border-radius: 6px;
+	background: var(--ql-text);
+	color: var(--ql-surface);
+	font-size: 12px;
+	font-weight: 500;
+	line-height: 1.3;
+	white-space: nowrap;
+	pointer-events: none;
+	opacity: 0;
+	z-index: 50;
+	transition: opacity 0.12s ease, transform 0.12s ease;
+}
+.rail-item[data-tip]:hover::after,
+.rail-item[data-tip]:focus-visible::after {
+	opacity: 1;
+	transform: translate(0, -50%);
+	transition-delay: 0.25s;
+}
+@media (prefers-reduced-motion: reduce) {
+	.rail-item[data-tip]::after { transition: none; transform: translate(0, -50%); }
 }
 
 .rail-icon {

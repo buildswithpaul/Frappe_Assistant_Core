@@ -173,11 +173,13 @@ describe("NavRail", () => {
 		expect(item(w, "marketplace").classes()).toContain("active");
 	});
 
-	it("gives every item an aria-label and a title", async () => {
+	it("names every item for screen readers and in a hover tooltip", async () => {
 		const w = await mountRail({ pages: [{ name: "x" }] });
 		for (const name of ["chat", "knowledge", "agents", "pages", "marketplace", "connections", "usage", "desk"]) {
 			expect(item(w, name).attributes("aria-label"), name).toBeTruthy();
-			expect(item(w, name).attributes("title"), name).toBeTruthy();
+			expect(item(w, name).attributes("data-tip"), name).toBeTruthy();
+			// The browser's own title tooltip is slow and would stack on top of ours.
+			expect(item(w, name).attributes("title"), name).toBeUndefined();
 		}
 	});
 });
