@@ -20,6 +20,12 @@ describe("PackCard", () => {
 		expect(w.find('[data-test="pack-counts"]').text()).toMatch(/1 skill.*2 prompts.*1 page/);
 	});
 
+	it("shows the pack's category before its version", () => {
+		const w = mount(PackCard, { props: { pack: { ...pack, category: "HR & Payroll" } } });
+		expect(w.find('[data-test="pack-category"]').text()).toBe("HR & Payroll");
+		expect(mount(PackCard, { props: { pack } }).find('[data-test="pack-category"]').exists()).toBe(false);
+	});
+
 	it("says when the pack is installed, and when an update waits", () => {
 		const w = mount(PackCard, { props: { pack: { ...pack, installed_status: "Update available" } } });
 		expect(w.find('[data-test="pack-status"]').text()).toBe("Update available");

@@ -11,6 +11,7 @@
 			<span class="pack-card__title">{{ pack.title }}</span>
 			<span v-if="pack.description" class="pack-card__desc">{{ pack.description }}</span>
 			<span class="pack-card__meta">
+				<span v-if="pack.category" data-test="pack-category">{{ pack.category }}</span>
 				<span v-if="pack.version">v{{ pack.version }}</span>
 				<span v-if="repoTitle">{{ repoTitle }}</span>
 			</span>

@@ -4,8 +4,10 @@
 			<PacksToolbar
 				v-model:kind="kind"
 				v-model:repo="repo"
+				v-model:category="category"
 				:repos="store.repos"
-				:count="store.loading && !store.packs.length ? null : store.packs.length"
+				:categories="categories"
+				:count="store.loading && !store.packs.length ? null : visiblePacks.length"
 			/>
 
 			<SkippedPacksNotice
@@ -20,15 +22,15 @@
 				<div v-for="n in 3" :key="n" class="packs-tab__placeholder" />
 			</div>
 			<PacksEmpty
-				v-else-if="!store.packs.length"
-				:filtered="Boolean(repo || kind)"
+				v-else-if="!visiblePacks.length"
+				:filtered="Boolean(repo || kind || category)"
 				:sync-failed="store.repos.some((r) => r.sync_error)"
 				@clear="clearFilters"
 				@add-repo="showAdd = true"
 			/>
 			<div v-else class="packs-tab__grid">
 				<PackCard
-					v-for="pack in store.packs"
+					v-for="pack in visiblePacks"
 					:key="pack.name"
 					:pack="pack"
 					:repo-title="repoTitle(pack.repo)"
@@ -60,7 +62,7 @@
 </template>
 
 <script setup>
-import { onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useMarketplaceStore } from "@/stores/marketplaceStore";
 import { useToast } from "@/composables/useToast";
 import { __ } from "@/utils/i18n";
@@ -79,6 +81,8 @@ const { showError, showSuccess } = useToast();
 
 const repo = ref(store.filters.repo);
 const kind = ref(store.filters.kind);
+// Filtered here, not by the server, so the menu can offer every category the loaded packs carry.
+const category = ref(store.filters.category);
 const showAdd = ref(false);
 const adding = ref(false);
 const removing = ref("");
@@ -90,6 +94,17 @@ onMounted(() => {
 	store.loadSkipped();
 });
 watch([repo, kind], ([r, k]) => store.loadPacks({ repo: r, kind: k }));
+watch(category, (value) => (store.filters.category = value));
+
+// The picked category stays on offer when a repo or kind filter leaves no pack in it.
+const categories = computed(() =>
+	[...new Set([...store.packs.map((p) => p.category), category.value].filter(Boolean))].sort((a, b) =>
+		a.localeCompare(b),
+	),
+);
+const visiblePacks = computed(() =>
+	category.value ? store.packs.filter((p) => p.category === category.value) : store.packs,
+);
 
 const repoTitle = (name) => store.repos.find((r) => r.name === name)?.title || "";
 const errorText = (err) => err?.userMessage || err?.message || __("Something went wrong. Please try again.");
@@ -97,6 +112,7 @@ const errorText = (err) => err?.userMessage || err?.message || __("Something wen
 function clearFilters() {
 	repo.value = null;
 	kind.value = null;
+	category.value = null;
 }
 
 async function addRepo({ url, ref: ref_ }) {
