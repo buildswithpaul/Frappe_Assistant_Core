@@ -75,6 +75,8 @@ class CorePlugin(BasePlugin):
             # Builder checks
             "sandbox_reference",
             "recent_errors",
+            # Marketplace
+            "copy_marketplace_record",
         ]
 
     def get_tool_packs(self):

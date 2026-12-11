@@ -128,6 +128,7 @@ WRITE_TOOLS = {
     "import_opening_invoices",  # creates and submits opening invoices
     "import_opening_balances",  # creates and submits the opening Journal Entry
     "update_document",
+    "copy_marketplace_record",  # creates a private copy of a marketplace record
     # Document generation (saves a private Frappe File — a create side effect)
     "generate_document",  # Markdown -> PDF saved as a File record; NOT read-only
     # Attaches a chat upload to a document (creates a File record on the target)
