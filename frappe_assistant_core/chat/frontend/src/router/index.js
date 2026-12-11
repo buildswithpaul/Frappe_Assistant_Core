@@ -17,7 +17,7 @@ export async function requireAdmin(to, from, next) {
 	}
 }
 
-// Admins open the whole Marketplace; other members only its Workflows tab (AR's agent templates),
+// Admins open the whole Marketplace; other members only its Agents tab (AR's agent templates),
 // and only when AR offers it.
 async function marketplaceAccess() {
 	const userStore = useUserStore();
@@ -25,23 +25,23 @@ async function marketplaceAccess() {
 	if (userStore.isAdmin) return "all";
 	// Boot loads capabilities after the router's first guards run, so a deep link asks for them.
 	if (userStore.capabilities === null) await userStore.loadCapabilities();
-	return userStore.marketplaceEnabled ? "workflows" : "none";
+	return userStore.marketplaceEnabled ? "agents" : "none";
 }
 
-const WORKFLOWS_TAB = { path: "/marketplace", query: { tab: "workflows" } };
+const AGENTS_TAB = { path: "/marketplace", query: { tab: "agents" } };
 
 export async function guardMarketplace(to) {
 	const access = await marketplaceAccess();
 	if (access === "all") return true;
 	if (access === "none") return "/chat";
-	return to.name === "marketplace" && to.query.tab === "workflows" ? true : WORKFLOWS_TAB;
+	return to.name === "marketplace" && to.query.tab === "agents" ? true : AGENTS_TAB;
 }
 
-// The template marketplace moved from Agents to the Marketplace's Workflows tab. Home's Agents card
+// The template marketplace moved from the Agents page to the Marketplace's Agents tab. Home's Agents card
 // still links the old way; a member to whom AR offers no templates stays on Agents.
 export async function leaveTemplateMarketplace(to) {
 	if (to.query.tab !== "marketplace") return true;
-	return (await marketplaceAccess()) === "none" ? { path: "/agents" } : WORKFLOWS_TAB;
+	return (await marketplaceAccess()) === "none" ? { path: "/agents" } : AGENTS_TAB;
 }
 
 const routes = [
