@@ -1,6 +1,8 @@
 <template>
 	<div class="pack-detail">
-		<router-link :to="{ name: 'marketplace' }" class="pack-detail__back">{{ __("← All packs") }}</router-link>
+		<router-link :to="{ name: 'marketplace' }" class="pack-detail__back">
+			<span class="lucide-chevron-left" aria-hidden="true" />{{ __("All packs") }}
+		</router-link>
 
 		<div v-if="!record && !loadFailed" class="pack-detail__empty">{{ __("Loading…") }}</div>
 		<div v-else-if="!record" class="pack-detail__empty">{{ __("This pack is no longer listed.") }}</div>
@@ -189,19 +191,26 @@ async function makeLocalCopy(item) {
 .pack-detail {
 	display: flex;
 	flex-direction: column;
-	gap: 18px;
+	gap: var(--ql-space-6);
 }
 .pack-detail__back {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	align-self: flex-start;
 	font-size: 13px;
-	color: var(--ql-text-muted);
+	color: var(--ql-text-secondary);
 	text-decoration: none;
+}
+.pack-detail__back:hover {
+	color: var(--ql-accent);
 }
 .pack-detail__head {
 	display: flex;
 	flex-wrap: wrap;
-	align-items: flex-start;
+	align-items: flex-end;
 	justify-content: space-between;
-	gap: 12px;
+	gap: var(--ql-space-4);
 }
 .pack-detail__text {
 	flex: 1 1 260px;
@@ -209,8 +218,11 @@ async function makeLocalCopy(item) {
 }
 .pack-detail__title {
 	margin: 0;
-	font-family: var(--ql-font-display, Georgia, serif);
-	font-size: 22px;
+	font-family: var(--ql-font-display, Georgia, "Source Serif 4", serif);
+	font-size: 28px;
+	font-weight: 600;
+	line-height: 1.15;
+	letter-spacing: -0.01em;
 	color: var(--ql-text);
 }
 .pack-detail__desc {

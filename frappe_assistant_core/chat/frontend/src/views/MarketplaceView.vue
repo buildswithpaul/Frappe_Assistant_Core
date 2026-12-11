@@ -4,8 +4,10 @@
 			<PackDetail v-if="pack" :key="pack" :class="FUI_SCOPE" :pack="pack" />
 			<template v-else>
 				<header :class="['marketplace-view__head', FUI_SCOPE]">
-					<h1 class="marketplace-view__title">{{ __("Marketplace") }}</h1>
-					<p class="marketplace-view__lead">{{ lead }}</p>
+					<div class="marketplace-view__text">
+						<h1 class="marketplace-view__title">{{ __("Marketplace") }}</h1>
+						<p class="marketplace-view__lead">{{ lead }}</p>
+					</div>
 					<TabButtons
 						v-if="tabs.length > 1"
 						:model-value="tab"
@@ -68,30 +70,42 @@ const openWorkflow = (name) => name && router.push({ name: "agent-builder", para
 </script>
 
 <style scoped>
+/* The same frame as Connections: the page's full width, its padding, a serif title. */
 .marketplace-view {
-	max-width: 1100px;
-	margin: 0 auto;
-	padding: 24px 20px 48px;
+	display: flex;
+	flex-direction: column;
+	gap: var(--ql-space-6);
+	width: 100%;
+	padding: var(--ql-space-6);
 }
+
 .marketplace-view__head {
 	display: flex;
 	flex-direction: column;
-	gap: 8px;
-	margin-bottom: 16px;
+	align-items: flex-start;
+	gap: 22px;
 }
+
 .marketplace-view__title {
 	margin: 0;
-	font-family: var(--ql-font-display, Georgia, serif);
-	font-size: 26px;
+	font-family: var(--ql-font-display, Georgia, "Source Serif 4", serif);
+	font-size: 28px;
+	font-weight: 600;
+	line-height: 1.15;
+	letter-spacing: -0.01em;
 	color: var(--ql-text);
 }
+
 .marketplace-view__lead {
-	margin: 0;
+	margin: 4px 0 0;
+	font-size: 14px;
+	line-height: 1.45;
 	color: var(--ql-text-secondary);
 }
-@media (max-width: 480px) {
+
+@media (max-width: 640px) {
 	.marketplace-view {
-		padding: 16px 12px 32px;
+		padding: var(--ql-space-4);
 	}
 }
 </style>
