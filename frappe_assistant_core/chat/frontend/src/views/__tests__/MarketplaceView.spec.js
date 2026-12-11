@@ -39,18 +39,18 @@ const tabLabels = (w) => w.findAll('[data-test="marketplace-tabs"] button').map(
 describe("MarketplaceView", () => {
 	it("gives an admin both tabs when AR offers workflow templates", async () => {
 		const w = await mountView({ admin: true, templates: true });
-		expect(tabLabels(w)).toEqual(["Packs", "Workflows"]);
+		expect(tabLabels(w)).toEqual(["Packs", "Agents"]);
 		expect(w.find('[data-test="packs-tab"]').exists()).toBe(true);
 	});
 
-	it("falls back to Packs for an admin when the Workflows tab is not offered", async () => {
-		const w = await mountView({ admin: true, templates: false, path: "/marketplace?tab=workflows" });
+	it("falls back to Packs for an admin when the Agents tab is not offered", async () => {
+		const w = await mountView({ admin: true, templates: false, path: "/marketplace?tab=agents" });
 		expect(w.find('[data-test="marketplace-tabs"]').exists()).toBe(false);
 		expect(w.find('[data-test="packs-tab"]').exists()).toBe(true);
 		expect(w.find('[data-test="workflows-tab"]').exists()).toBe(false);
 	});
 
-	it("shows a member only the Workflows tab", async () => {
+	it("shows a member only the Agents tab", async () => {
 		const w = await mountView({ admin: false, templates: true });
 		expect(w.find('[data-test="packs-tab"]').exists()).toBe(false);
 		expect(w.find('[data-test="workflows-tab"]').exists()).toBe(true);

@@ -36,8 +36,8 @@ describe("marketplace routes", () => {
 		expect(await landOn(path)).toBe("/marketplace");
 	});
 
-	it("sends the old template marketplace to the marketplace's Workflows tab", async () => {
-		expect(await landOn("/agents?tab=marketplace")).toBe("/marketplace?tab=workflows");
+	it("sends the old template marketplace to the marketplace's Agents tab", async () => {
+		expect(await landOn("/agents?tab=marketplace")).toBe("/marketplace?tab=agents");
 	});
 
 	it("lets an admin open a pack's page", async () => {
@@ -45,19 +45,19 @@ describe("marketplace routes", () => {
 	});
 
 	describe("for a member who is not an admin", () => {
-		it("follows Home's template link to the Workflows tab", async () => {
+		it("follows Home's template link to the Agents tab", async () => {
 			signIn({ admin: false });
-			expect(await landOn("/agents?tab=marketplace")).toBe("/marketplace?tab=workflows");
+			expect(await landOn("/agents?tab=marketplace")).toBe("/marketplace?tab=agents");
 		});
 
-		it("opens the marketplace on Workflows, never Packs", async () => {
+		it("opens the marketplace on Agents, never Packs", async () => {
 			signIn({ admin: false });
-			expect(await landOn("/marketplace")).toBe("/marketplace?tab=workflows");
+			expect(await landOn("/marketplace")).toBe("/marketplace?tab=agents");
 		});
 
 		it("cannot reach a pack's page", async () => {
 			signIn({ admin: false });
-			expect(await landOn("/marketplace/packs/p1")).toBe("/marketplace?tab=workflows");
+			expect(await landOn("/marketplace/packs/p1")).toBe("/marketplace?tab=agents");
 		});
 
 		it("stays on Agents and is kept out of the marketplace when AR offers no templates", async () => {

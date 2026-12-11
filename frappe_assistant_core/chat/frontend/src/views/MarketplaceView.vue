@@ -17,7 +17,7 @@
 						@update:model-value="setTab"
 					/>
 				</header>
-				<WorkflowMarketplace v-if="tab === 'workflows'" @workflow-created="openWorkflow" />
+				<WorkflowMarketplace v-if="tab === 'agents'" @workflow-created="openWorkflow" />
 				<PacksTab v-else :class="FUI_SCOPE" @open="openPack" />
 			</template>
 		</div>
@@ -49,14 +49,14 @@ const route = useRoute();
 const router = useRouter();
 const { isAdmin, marketplaceEnabled } = storeToRefs(useUserStore());
 
-// Packs are for admins; the router sends anyone else here only when Workflows is offered.
+// Packs are for admins; the router sends anyone else here only when Agents is offered.
 const tabs = computed(() => [
 	...(isAdmin.value ? [{ label: __("Packs"), value: "packs" }] : []),
-	...(marketplaceEnabled.value ? [{ label: __("Workflows"), value: "workflows" }] : []),
+	...(marketplaceEnabled.value ? [{ label: __("Agents"), value: "agents" }] : []),
 ]);
 const tab = computed(() => {
-	if (!isAdmin.value) return "workflows";
-	return route.query.tab === "workflows" && marketplaceEnabled.value ? "workflows" : "packs";
+	if (!isAdmin.value) return "agents";
+	return route.query.tab === "agents" && marketplaceEnabled.value ? "agents" : "packs";
 });
 const lead = computed(() =>
 	isAdmin.value
