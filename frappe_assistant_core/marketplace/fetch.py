@@ -10,6 +10,7 @@ absolute path or `..` segment rejects the whole archive.
 
 import gzip
 import io
+import re
 import tarfile
 import zlib
 from collections.abc import Callable
@@ -27,6 +28,8 @@ MAX_FILES = 2000
 MAX_FILE_BYTES = 1024 * 1024
 MAX_TOTAL_BYTES = 64 * 1024 * 1024
 CHUNK_BYTES = 64 * 1024
+FULL_SHA = re.compile(r"[0-9a-fA-F]{40}")
+MAX_TAG_HOPS = 5
 
 HOSTS = ("github", "gitlab")
 HOST_DOMAINS = {"github.com": "github", "gitlab.com": "gitlab"}
@@ -36,6 +39,10 @@ GITLAB_API = "https://gitlab.com/api/v4"
 
 class FetchError(Exception):
     """Carries a user-readable message."""
+
+
+class RefNotFound(FetchError):
+    """The host answered 404: no such repository, branch, tag or commit."""
 
 
 @dataclass(frozen=True)
@@ -79,7 +86,7 @@ def _get(url: str, stream: bool = False) -> requests.Response:
     except requests.RequestException:
         raise FetchError(_("Could not reach the repository host. Try again later.")) from None
     if response.status_code == 404:
-        raise FetchError(_("Repository, branch or tag not found. Check the URL and ref."))
+        raise RefNotFound(_("Repository, branch or tag not found. Check the URL and ref."))
     if response.status_code in (403, 429):
         raise FetchError(_("The repository host refused the request (rate limit or private repository)."))
     if response.status_code >= 400:
@@ -104,14 +111,33 @@ def _commit_sha(addr: RepoAddress, commit: dict) -> str:
     return commit["sha" if addr.host == "github" else "id"]
 
 
+def _github_commit_for_ref(base: str, ref: str) -> str:
+    # GitHub throttles anonymous calls to /commits/{ref}, so a branch or tag is read from /git/ref,
+    # and /commits is asked only for what that cannot answer: an abbreviated commit SHA.
+    if FULL_SHA.fullmatch(ref):
+        return ref.lower()
+    for kind in ("heads", "tags"):
+        try:
+            target = _get_json(f"{base}/git/ref/{kind}/{quote(ref, safe='/')}")["object"]
+        except RefNotFound:
+            continue
+        # An annotated tag points at a tag object, which points at the commit (or at another tag).
+        for _hop in range(MAX_TAG_HOPS):
+            if target["type"] != "tag":
+                break
+            target = _get_json(f"{base}/git/tags/{target['sha']}")["object"]
+        if target["type"] == "commit":
+            return target["sha"]
+        raise FetchError(_("The ref {0} does not point at a commit.").format(ref))
+    return _get_json(f"{base}/commits/{quote(ref, safe='/')}")["sha"]
+
+
 def _commit_for_ref(addr: RepoAddress, ref: str) -> str:
     base = _api(addr)
-    if addr.host == "github":
-        data = _get_json(f"{base}/commits/{quote(ref, safe='/')}")
-    else:
-        data = _get_json(f"{base}/repository/commits/{quote(ref, safe='')}")
     try:
-        return _commit_sha(addr, data)
+        if addr.host == "github":
+            return _github_commit_for_ref(base, ref)
+        return _commit_sha(addr, _get_json(f"{base}/repository/commits/{quote(ref, safe='')}"))
     except (KeyError, TypeError):
         raise FetchError(_("The repository host returned an unreadable response.")) from None
 

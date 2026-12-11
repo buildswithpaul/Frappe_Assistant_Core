@@ -171,23 +171,75 @@ class TestMarketplaceFetch(BaseAssistantTest):
             "https://gitlab.com/api/v4/projects/acme%2Fpacks/repository/tags?per_page=100",
         )
 
-    def test_resolve_falls_back_to_default_branch(self):
-        responses = {
-            "https://api.github.com/repos/acme/packs/tags?per_page=100": [],
-            "https://api.github.com/repos/acme/packs": {"default_branch": "trunk"},
-            "https://api.github.com/repos/acme/packs/commits/trunk": {"sha": "tip"},
-        }
-        with patch.object(fetch, "_get", autospec=True) as get:
-            get.side_effect = lambda url, stream=False: json_response(responses[url])
-            resolved = fetch.resolve_ref(GITHUB, None)
-        self.assertEqual((resolved.commit, resolved.ref_name), ("tip", "trunk"))
+    # GitHub throttles anonymous calls to /commits/{ref} for every repo, so a branch or tag is read
+    # from /git/ref; answering in the shape GitHub returns keeps the fakes honest.
+    def resolve_with(self, responses: dict, ref):
+        def answer(url, stream=False):
+            if url not in responses:
+                raise fetch.RefNotFound("missing")
+            return json_response(responses[url])
 
-    def test_resolve_explicit_ref(self):
         with patch.object(fetch, "_get", autospec=True) as get:
-            get.return_value = json_response({"sha": "pinned"})
-            resolved = fetch.resolve_ref(GITHUB, "v2")
+            get.side_effect = answer
+            resolved = fetch.resolve_ref(GITHUB, ref)
+        return resolved, [call.args[0] for call in get.call_args_list]
+
+    def test_resolve_falls_back_to_default_branch_without_the_commits_endpoint(self):
+        resolved, urls = self.resolve_with(
+            {
+                "https://api.github.com/repos/acme/packs/tags?per_page=100": [],
+                "https://api.github.com/repos/acme/packs": {"default_branch": "trunk"},
+                "https://api.github.com/repos/acme/packs/git/ref/heads/trunk": {
+                    "object": {"type": "commit", "sha": "tip"}
+                },
+            },
+            None,
+        )
+        self.assertEqual((resolved.commit, resolved.ref_name), ("tip", "trunk"))
+        self.assertFalse([url for url in urls if "/commits/" in url])
+
+    def test_resolve_explicit_branch(self):
+        resolved, urls = self.resolve_with(
+            {
+                "https://api.github.com/repos/acme/packs/git/ref/heads/main": {
+                    "object": {"type": "commit", "sha": "b1"}
+                }
+            },
+            "main",
+        )
+        self.assertEqual((resolved.commit, resolved.ref_name), ("b1", "main"))
+        self.assertFalse([url for url in urls if "/commits/" in url])
+
+    def test_resolve_explicit_annotated_tag_to_its_commit(self):
+        resolved, urls = self.resolve_with(
+            {
+                "https://api.github.com/repos/acme/packs/git/ref/tags/v2": {
+                    "object": {"type": "tag", "sha": "t1"}
+                },
+                "https://api.github.com/repos/acme/packs/git/tags/t1": {
+                    "object": {"type": "commit", "sha": "pinned"}
+                },
+            },
+            "v2",
+        )
         self.assertEqual((resolved.commit, resolved.ref_name), ("pinned", "v2"))
-        self.assertEqual(get.call_args.args[0], "https://api.github.com/repos/acme/packs/commits/v2")
+        self.assertFalse([url for url in urls if "/commits/" in url])
+
+    def test_resolve_full_commit_sha_needs_no_call(self):
+        sha = "51D4DF0256B23325C7B5F88FF5CF7D6BFBAC0929"
+        resolved, urls = self.resolve_with({}, sha)
+        self.assertEqual(resolved.commit, sha.lower())
+        self.assertEqual(urls, [])
+
+    def test_resolve_short_sha_falls_back_to_the_commits_endpoint(self):
+        resolved, _urls = self.resolve_with(
+            {"https://api.github.com/repos/acme/packs/commits/51d4df0": {"sha": "full"}}, "51d4df0"
+        )
+        self.assertEqual(resolved.commit, "full")
+
+    def test_resolve_unknown_ref_says_not_found(self):
+        with self.assertRaises(fetch.RefNotFound):
+            self.resolve_with({}, "nope")
 
     def test_resolve_explicit_ref_gitlab(self):
         with patch.object(fetch, "_get", autospec=True) as get:
@@ -217,4 +269,8 @@ class TestMarketplaceFetch(BaseAssistantTest):
         with patch.object(fetch.requests, "get", autospec=True) as get:
             get.return_value = MagicMock(status_code=403)
             with self.assertRaises(FetchError):
+                fetch._get("https://api.github.com/x")
+        with patch.object(fetch.requests, "get", autospec=True) as get:
+            get.return_value = MagicMock(status_code=404)
+            with self.assertRaises(fetch.RefNotFound):
                 fetch._get("https://api.github.com/x")
