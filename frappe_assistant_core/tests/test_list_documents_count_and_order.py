@@ -16,8 +16,8 @@
 
 """
 Regression tests for:
-- Bug: count query causes "Unknown column 'table.scalar' in WHERE" on MariaDB
-  when filters include docstatus (all submittable DocTypes).
+- Bug: total_count counted child rows, or failed, when a filter named a child-table field (#492).
+- Bug: a failed count query must not break the listing.
 - Bug: order_by="" passes empty string to frappe.get_list;
   "creation desc" hardcode overrides Frappe's own smart default ordering.
 """
@@ -60,105 +60,22 @@ def list_harness(submittable=False, rows=None, doctype="Customer"):
                 return_value=submittable,
             )
         )
+        stack.enter_context(
+            patch(
+                "frappe_assistant_core.plugins.core.tools.list_documents.count_documents",
+                return_value=len(rows),
+            )
+        )
         gl = stack.enter_context(patch("frappe.get_list"))
-        # First call → document rows; second call → count result
-        gl.side_effect = [rows, [{"count": len(rows)}]]
+        gl.side_effect = [rows]
         yield gl
 
 
-class TestCountQueryNoDict(BaseAssistantTest):
-    """Bug A: dict-in-fields on count call causes MariaDB scalar column error.
+class TestCountQueryFailure(BaseAssistantTest):
+    """A count that raises is logged, and has_more falls back to whether the page was full.
 
-    The dict form, fields=[{"COUNT": "name", "as": "count"}], was avoided
-    because it caused MariaDB error (1054) Unknown column 'table.scalar' in
-    'WHERE' on an older Frappe v16, whenever filters included docstatus
-    (applied automatically for submittable DocTypes like Item Price and Sales
-    Invoice). Current Frappe v16 (16.35.0) rejects the opposite: it now
-    validates fields and refuses the string form outright (issue #254). So
-    the count query tries the dict form first — verified against 16.35.0 for
-    docstatus alone, docstatus combined with another filter (dict and list
-    style), Item Price + item_code, and a restricted user with a User
-    Permission — and falls back to the string form only if that dict call
-    raises AttributeError, which is what Frappe v15 raises for it.
+    The count itself runs against the real database in test_count_documents.
     """
-
-    def test_count_uses_dict_form_first(self):
-        """The first count call must use the dict form, permission-aware."""
-        tool = DocumentList()
-        with list_harness() as gl:
-            tool.execute({"doctype": "Customer"})
-            # The second get_list call is the count query
-            count_call = gl.call_args_list[1]
-            self.assertEqual(count_call.kwargs.get("fields"), [{"COUNT": "name", "as": "count"}])
-            self.assertFalse(count_call.kwargs.get("ignore_permissions"))
-
-    def test_count_does_not_raise_on_submittable_doctype(self):
-        """Item Price + docstatus filter previously triggered the scalar error."""
-        tool = DocumentList()
-        with list_harness(submittable=True, doctype="Item Price") as gl:
-            result = tool.execute(
-                {
-                    "doctype": "Item Price",
-                    "filters": {"item_code": "MSE1070"},
-                }
-            )
-            self.assertTrue(result.get("success"), f"Got: {result}")
-
-    def test_count_does_not_raise_on_sales_invoice(self):
-        """Sales Invoice is submittable, so docstatus is appended to filters."""
-        tool = DocumentList()
-        with list_harness(submittable=True, doctype="Sales Invoice") as gl:
-            result = tool.execute({"doctype": "Sales Invoice"})
-            self.assertTrue(result.get("success"), f"Got: {result}")
-
-    def test_count_falls_back_to_string_form_on_attribute_error(self):
-        """When the dict form raises AttributeError (Frappe v15), fall back to
-        the string form, still permission-aware, and total_count is correct."""
-        tool = DocumentList()
-        rows = [{"name": "REC-0001"}]
-        frappe.get_meta("Customer")  # warm Meta before the get_list mock, see list_harness
-        with ExitStack() as stack:
-            # frappe.get_meta and frappe.get_list are mocked globally here, which the field check
-            # reads; test_query_field_access covers it against real meta.
-            stack.enter_context(patch("frappe_assistant_core.core.field_access.check_query_fields"))
-            stack.enter_context(
-                patch(
-                    "frappe_assistant_core.core.security_config.validate_document_access",
-                    return_value={"success": True, "role": "Default"},
-                )
-            )
-            stack.enter_context(
-                patch(
-                    "frappe_assistant_core.core.security_config.filter_sensitive_fields",
-                    side_effect=lambda doc, *a, **kw: doc,
-                )
-            )
-            stack.enter_context(
-                patch(
-                    "frappe_assistant_core.plugins.core.tools.list_documents.is_submittable",
-                    return_value=False,
-                )
-            )
-            gl = stack.enter_context(patch("frappe.get_list"))
-            gl.side_effect = [
-                rows,
-                AttributeError("dict-form COUNT is not supported on this Frappe version"),
-                [{"count": len(rows)}],
-            ]
-
-            result = tool.execute({"doctype": "Customer"})
-
-        self.assertTrue(result.get("success"), result)
-        self.assertEqual(result.get("total_count"), len(rows))
-        self.assertEqual(gl.call_count, 3)
-
-        failed_count_call = gl.call_args_list[1]
-        self.assertEqual(failed_count_call.kwargs.get("fields"), [{"COUNT": "name", "as": "count"}])
-        self.assertFalse(failed_count_call.kwargs.get("ignore_permissions"))
-
-        fallback_count_call = gl.call_args_list[2]
-        self.assertEqual(fallback_count_call.kwargs.get("fields"), ["count(name) as count"])
-        self.assertFalse(fallback_count_call.kwargs.get("ignore_permissions"))
 
     def test_count_query_failure_logs_error_and_degrades_has_more_conservatively(self):
         """When count query fails, log error, set total_count=None, and degrade has_more to True for a full page."""
@@ -191,11 +108,16 @@ class TestCountQueryNoDict(BaseAssistantTest):
             log_error_mock = stack.enter_context(
                 patch("frappe_assistant_core.plugins.core.tools.list_documents.frappe.log_error")
             )
+            stack.enter_context(
+                patch(
+                    "frappe_assistant_core.plugins.core.tools.list_documents.count_documents",
+                    side_effect=Exception("Database connection error"),
+                )
+            )
             gl = stack.enter_context(
                 patch("frappe_assistant_core.plugins.core.tools.list_documents.frappe.get_list")
             )
-            # First call succeeds with full page; second call (count) raises Exception
-            gl.side_effect = [full_page, Exception("Database connection error")]
+            gl.side_effect = [full_page]
 
             result = tool.execute({"doctype": "Customer", "limit": 20})
 
@@ -235,10 +157,16 @@ class TestCountQueryNoDict(BaseAssistantTest):
             stack.enter_context(
                 patch("frappe_assistant_core.plugins.core.tools.list_documents.frappe.log_error")
             )
+            stack.enter_context(
+                patch(
+                    "frappe_assistant_core.plugins.core.tools.list_documents.count_documents",
+                    side_effect=Exception("Database connection error"),
+                )
+            )
             gl = stack.enter_context(
                 patch("frappe_assistant_core.plugins.core.tools.list_documents.frappe.get_list")
             )
-            gl.side_effect = [partial_page, Exception("Database connection error")]
+            gl.side_effect = [partial_page]
 
             result = tool.execute({"doctype": "Customer", "limit": 20})
 
@@ -310,3 +238,39 @@ class TestListDocumentsQuotedOrderBy(BaseAssistantTest):
                 {"doctype": "User", "fields": ["name"], "order_by": quoted, "limit": 2}
             )
             self.assertTrue(result["success"], result.get("error"))
+
+
+class TestCountWithChildTableFilter(BaseAssistantTest):
+    """A filter on a child-table field joins the child table into the count query (#492).
+
+    On Frappe v15 the unqualified count(name) became ambiguous and total_count came back null;
+    on v16 the count ran once per matching child row. Runs against the real database: the
+    earlier count tests mock frappe.get_list, which is how both failures went unseen.
+    """
+
+    def setUp(self):
+        super().setUp()
+        # Two blocked modules on one profile give it two matching child rows, as a site
+        # administrator gets by blocking several modules in the Module Profile form.
+        for profile_name, modules in (("_Test 492 Two", ["Website", "Core"]), ("_Test 492 One", ["Website"])):
+            frappe.get_doc(
+                {
+                    "doctype": "Module Profile",
+                    "module_profile_name": profile_name,
+                    "block_modules": [{"module": module} for module in modules],
+                }
+            ).insert()
+
+    def test_total_count_counts_each_matching_parent_once(self):
+        result = DocumentList().execute(
+            {
+                "doctype": "Module Profile",
+                "filters": {
+                    "module_profile_name": ["like", "_Test 492%"],
+                    "block_modules.module": ["in", ["Website", "Core"]],
+                },
+            }
+        )
+
+        self.assertTrue(result.get("success"), result)
+        self.assertEqual(result.get("total_count"), 2, result)
