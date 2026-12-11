@@ -475,6 +475,7 @@ def preview_install(pack: str) -> dict:
                 "kind": KIND[item.doctype],
                 "key": item.key,
                 "title": item.title,
+                "description": item.spec.get("description"),
                 "clash": _clashes(item),
                 "source_url": _source_url(repo_url, row.commit, item),
             }
@@ -484,6 +485,7 @@ def preview_install(pack: str) -> dict:
             {
                 "slug": page["slug"],
                 "title": page["title"],
+                "description": page.get("description"),
                 "describe": describe(page.get("manifest") or {}),
                 "suggested_roles_here": [
                     role for role in page.get("suggested_roles") or [] if frappe.db.exists("Role", role)
@@ -518,6 +520,7 @@ def installed_contents(installed: str) -> dict:
                 "kind": KIND[item.doctype],
                 "key": item.key,
                 "title": item.title,
+                "description": item.spec.get("description"),
                 "source_url": _source_url(repo_url, commit, item),
             }
             for item in _items(metadata)
@@ -527,6 +530,7 @@ def installed_contents(installed: str) -> dict:
             {
                 "slug": page["slug"],
                 "title": page["title"],
+                "description": page.get("description"),
                 "describe": describe(stored[page["slug"]]),
                 "preview_url": _host_url(repo_url, commit, page.get("preview_path"), "raw"),
                 "source_url": _host_url(repo_url, commit, page.get("source_path"), "tree"),

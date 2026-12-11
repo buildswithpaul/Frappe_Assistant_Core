@@ -13,6 +13,11 @@ export function countsLine(counts = {}) {
 		.join(" · ");
 }
 
+const STATUS_THEMES = { Installed: "green", "Update available": "blue", Blocked: "red", Incompatible: "orange" };
+
+/** The frappe-ui Badge theme for a pack's installed status. */
+export const statusTheme = (status) => STATUS_THEMES[status] || "gray";
+
 /** "FAC Page ToDo board, FAC Skill Daily review": exactly the records an uninstall deletes. */
 export function recordsLine(records = []) {
 	return records

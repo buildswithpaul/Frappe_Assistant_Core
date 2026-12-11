@@ -189,7 +189,11 @@ class TestMarketplaceInstall(MarketplaceInstallCase):
         self.assertFalse(preview["blocked"])
         self.assertEqual(len(preview["items"]), 3)
         self.assertFalse(any(item["clash"] for item in preview["items"]))
+        descriptions = {item["kind"]: item["description"] for item in preview["items"]}
+        self.assertEqual(descriptions["skills"], "Walk through the day's open tasks.")
+        self.assertEqual(descriptions["prompts"], "Summarise open todos for a user.")
         page = preview["pages"][0]
+        self.assertEqual(page["description"], "Edit todo descriptions in place.")
         self.assertEqual(page["suggested_roles_here"], ["System Manager"])
         self.assertIn("Reads ToDo", page["describe"])
         owner_and_name = self.added_url.removeprefix("https://github.com/")
@@ -818,6 +822,8 @@ class TestMarketplaceInstallEndpoints(MarketplaceInstallCase):
         self.assertEqual((contents["version"], contents["commit"]), ("1.0.0", "c1"))
         page = contents["pages"][0]
         self.assertEqual(page["slug"], self.slug)
+        self.assertEqual(page["description"], "Edit todo descriptions in place.")
+        self.assertTrue(all(item["description"] for item in contents["items"]), contents["items"])
         self.assertIn("Reads ToDo", page["describe"])
         self.assertNotIn("Reads Note", page["describe"])
         links = [page["source_url"]] + [item["source_url"] for item in contents["items"]]

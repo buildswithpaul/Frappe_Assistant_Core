@@ -16,7 +16,10 @@ const catalogue = {
 	commit: "c1",
 	version: "1.0.0",
 	missing: [],
-	items: [{ kind: "skills", key: "review", title: "Daily review", source_url: BLOB }],
+	items: [
+		{ kind: "skills", key: "review", title: "Daily review", description: "Walk through the day.", source_url: BLOB },
+		{ kind: "prompts", key: "sum", title: "Summarise todos", description: "Summarise open todos.", source_url: BLOB },
+	],
 	pages: [
 		{
 			slug: "board",
@@ -42,7 +45,15 @@ const installed = {
 		{ doctype: "Prompt Template", name: "PT-1", key: "gone", title: "Gone prompt", deletable: false },
 	],
 };
-const pack = (over = {}) => ({ name: "p1", title: "Ops Basics", description: "Daily operations helpers.", version: "1.0.0", ...over });
+const pack = (over = {}) => ({
+	name: "p1",
+	title: "Ops Basics",
+	description: "Daily operations helpers.",
+	version: "1.0.0",
+	category: "General",
+	requires: { apps: ["erpnext"] },
+	...over,
+});
 const installedPack = pack({ version: "1.1.0", installed: "IP-1", installed_status: "Update available", installed_version: "1.0.0", can_roll_back: false });
 
 async function mountDetail(record) {
@@ -131,6 +142,40 @@ describe("PackDetail", () => {
 		expect(w.find('[data-test="update"]').exists()).toBe(true);
 		expect(w.find('[data-test="rollback"]').exists()).toBe(false);
 		expect(w.find('[data-test="install"]').exists()).toBe(false);
+		w.unmount();
+	});
+
+	it("names the pack's category and what it needs in the header and side panel", async () => {
+		const { w } = await mountDetail(pack());
+		expect(w.find('[data-test="pack-category"]').text()).toBe("General");
+		expect(w.find('[data-test="pack-requires"]').text()).toContain("erpnext");
+		w.unmount();
+	});
+
+	it("lists skills and prompts in their own sections, each with its description", async () => {
+		const { w } = await mountDetail(pack());
+		const skills = w.find('[data-test="section-skills"]');
+		const prompts = w.find('[data-test="section-prompts"]');
+		expect(skills.text()).toContain("Daily review");
+		expect(skills.text()).toContain("Walk through the day.");
+		expect(skills.text()).not.toContain("Summarise todos");
+		expect(prompts.text()).toContain("Summarise open todos.");
+		w.unmount();
+	});
+
+	it("says beside Install what the site is missing, and keeps Install off while it is", async () => {
+		setActivePinia(createPinia());
+		const store = useMarketplaceStore();
+		store.packs = [pack()];
+		store.loadPacks = vi.fn();
+		store.previewInstall = vi.fn().mockResolvedValue({ ...catalogue, missing: ["Needs the hrms app, which is not installed."] });
+		const w = mount(PackDetail, {
+			props: { pack: "p1" },
+			global: { plugins: [testRouter([{ path: "/marketplace", name: "marketplace", component: { render: () => null } }])] },
+		});
+		await flushPromises();
+		expect(w.find('[data-test="install-missing"]').text()).toContain("Needs the hrms app");
+		expect(w.find('[data-test="install"]').attributes("disabled")).toBeDefined();
 		w.unmount();
 	});
 });
