@@ -450,6 +450,20 @@ def _host_url(repo_url: str, commit: str, path: str | None, view: str) -> str | 
     return f"https://gitlab.com/{addr.owner}/{addr.name}/-/{view}/{commit}/{path}"
 
 
+def preview_urls(repo_url: str, commit: str, page: dict) -> list[str]:
+    """Where a page's screenshots load from: the repo's host, at `commit`."""
+    return [_host_url(repo_url, commit, path, "raw") for path in page.get("preview_paths") or []]
+
+
+def first_preview_url(repo_url: str, commit: str, metadata: dict) -> str | None:
+    """A pack's thumbnail: the first screenshot of its first page that has one."""
+    for page in metadata.get("pages") or []:
+        urls = preview_urls(repo_url, commit, page)
+        if urls:
+            return urls[0]
+    return None
+
+
 def _source_url(repo_url: str, commit: str, item: Item) -> str | None:
     return _host_url(repo_url, commit, item.source_path, "tree" if item.doctype == PAGE else "blob")
 
@@ -492,7 +506,7 @@ def preview_install(pack: str) -> dict:
                     role for role in page.get("suggested_roles") or [] if frappe.db.exists("Role", role)
                 ],
                 "missing": _page_missing(page),
-                "preview_url": _host_url(repo_url, row.commit, page.get("preview_path"), "raw"),
+                "preview_urls": preview_urls(repo_url, row.commit, page),
                 "source_url": _host_url(repo_url, row.commit, page.get("source_path"), "tree"),
             }
             for page in metadata.get("pages") or []
@@ -533,7 +547,7 @@ def installed_contents(installed: str) -> dict:
                 "title": page["title"],
                 "description": page.get("description"),
                 "describe": describe(stored[page["slug"]]),
-                "preview_url": _host_url(repo_url, commit, page.get("preview_path"), "raw"),
+                "preview_urls": preview_urls(repo_url, commit, page),
                 "source_url": _host_url(repo_url, commit, page.get("source_path"), "tree"),
             }
             for page in metadata.get("pages") or []

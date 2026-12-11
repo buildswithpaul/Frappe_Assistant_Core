@@ -45,11 +45,11 @@ describe("marketplaceStore", () => {
 		expect(store.skipped).toEqual([]);
 	});
 
-	it("loads packs for the repo and kind asked for", async () => {
+	it("loads packs for the repo asked for", async () => {
 		mp.listPacks.mockResolvedValue([{ name: "p1" }]);
 		const store = useMarketplaceStore();
-		await store.loadPacks({ repo: "r1", kind: "pages" });
-		expect(mp.listPacks).toHaveBeenCalledWith({ repo: "r1", kind: "pages" });
+		await store.loadPacks({ repo: "r1" });
+		expect(mp.listPacks).toHaveBeenCalledWith({ repo: "r1" });
 		expect(store.packs).toEqual([{ name: "p1" }]);
 	});
 

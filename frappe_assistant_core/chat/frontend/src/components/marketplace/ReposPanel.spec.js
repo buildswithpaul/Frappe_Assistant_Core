@@ -21,6 +21,15 @@ describe("ReposPanel", () => {
 		expect(row(w, "r-off").find('[data-test="repo-sync-error"]').exists()).toBe(false);
 	});
 
+	it("shows the notes from a repo's last sync, such as a page with no preview", () => {
+		const note = "Pack ops: page board has no preview.png, so admins cannot see it before installing.";
+		const w = mount(ReposPanel, { props: { repos: [{ ...repos[1], sync_error: null, sync_notices: [note] }, repos[0]] } });
+		const notes = row(w, "r-acme").find('[data-test="repo-notices"]');
+		expect(notes.find("summary").text()).toBe("1 note from the last sync");
+		expect(notes.text()).toContain(note);
+		expect(row(w, "r-off").find('[data-test="repo-notices"]').exists()).toBe(false);
+	});
+
 	it("asks to sync and to remove a repo by its name", async () => {
 		const w = mount(ReposPanel, { props: { repos } });
 		await row(w, "r-acme").find('[data-test="repo-sync"]').trigger("click");

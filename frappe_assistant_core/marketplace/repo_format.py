@@ -20,6 +20,8 @@ FORMAT_VERSION = 1
 ROOT_FILE = "fac-marketplace.json"
 BLOCKLIST_FILE = "blocklist.json"
 KNOWN_ITEM_FOLDERS = ("skills", "prompts", "pages")
+# A page's screenshots, in the order they are shown; the first is the pack's thumbnail.
+PREVIEW_FILES = ("preview.png", "preview-2.png", "preview-3.png")
 SKILL_FRONT_MATTER_KEYS = ("title", "description", "category", "skill_type", "linked_tool", "requires_app")
 PROMPT_TEXT_KEYS = ("title", "description", "template_content", "rendering_engine")
 # The DocType defaults Desk would fill in. Applied at parse time so the catalogue, its hashes and
@@ -58,9 +60,8 @@ class PageSpec:
     html: str
     script: str
     style: str
-    preview: bytes | None
-    # Repo-relative path of preview.png, so a client can load it from the host at the commit.
-    preview_path: str | None = None
+    # Repo-relative paths of the page's screenshots, so a client loads them from the host at the commit.
+    preview_paths: list[str] = field(default_factory=list)
     source_path: str | None = None
 
 
@@ -210,8 +211,7 @@ def _parse_page(files: dict[str, bytes], folder: str, problems: list[str]) -> Pa
         html=_text(files, f"{folder}/index.html"),
         script=_text(files, f"{folder}/script.js"),
         style=_text(files, f"{folder}/style.css"),
-        preview=files.get(f"{folder}/preview.png"),
-        preview_path=f"{folder}/preview.png" if f"{folder}/preview.png" in files else None,
+        preview_paths=[f"{folder}/{name}" for name in PREVIEW_FILES if f"{folder}/{name}" in files],
         source_path=folder,
     )
 
@@ -314,9 +314,17 @@ def _parse_pack(files: dict[str, bytes], folder: str, notices: list[str]) -> Pac
                     notices.append(_("Pack {0}: ignored {1} in pages").format(folder, name))
                     continue
                 try:
-                    pack.pages.append(_parse_page(files, f"{base}/{name}", pack.problems))
+                    page = _parse_page(files, f"{base}/{name}", pack.problems)
                 except RepoFormatError as exc:
                     pack.problems.append(str(exc))
+                    continue
+                pack.pages.append(page)
+                if not page.preview_paths:
+                    notices.append(
+                        _(
+                            "Pack {0}: page {1} has no preview.png, so admins cannot see it before installing."
+                        ).format(folder, name)
+                    )
         else:
             notices.append(_("Pack {0}: ignored unknown folder {1}").format(folder, child))
     return pack

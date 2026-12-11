@@ -33,9 +33,9 @@ describe("marketplace api", () => {
 	});
 
 	it("reads the catalogue and an installed pack over GET", () => {
-		marketplace.listPacks({ repo: "r1", kind: "pages" });
+		marketplace.listPacks({ repo: "r1" });
 		marketplace.installedPack("IP-1");
-		expect(getCall).toHaveBeenCalledWith(`${BASE}.list_packs`, { repo: "r1", kind: "pages" });
+		expect(getCall).toHaveBeenCalledWith(`${BASE}.list_packs`, { repo: "r1" });
 		expect(getCall).toHaveBeenCalledWith(`${BASE}.installed_pack`, { installed: "IP-1" });
 	});
 

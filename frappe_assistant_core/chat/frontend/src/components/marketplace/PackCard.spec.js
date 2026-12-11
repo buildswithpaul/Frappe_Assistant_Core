@@ -17,7 +17,23 @@ describe("PackCard", () => {
 		expect(w.text()).toContain("Ops Basics");
 		expect(w.text()).toContain("1.0.0");
 		expect(w.text()).toContain("FAC Marketplace");
-		expect(w.find('[data-test="pack-counts"]').text()).toMatch(/1 skill.*2 prompts.*1 page/);
+		expect(w.find('[data-test="pack-includes"]').text()).toBe("1 page, plus skills and prompts");
+	});
+
+	it("says what a pack holds in plain words: its pages first", () => {
+		const includes = (item_counts) =>
+			mount(PackCard, { props: { pack: { ...pack, item_counts } } }).find('[data-test="pack-includes"]').text();
+		expect(includes({ pages: 2 })).toBe("2 pages");
+		expect(includes({ skills: 3, prompts: 1 })).toBe("Skills and prompts");
+	});
+
+	it("shows the pack's first page screenshot as its thumbnail", () => {
+		const url = "https://raw.githubusercontent.com/acme/packs/c1/packs/ops/pages/board/preview.png";
+		const w = mount(PackCard, { props: { pack: { ...pack, preview_url: url } } });
+		expect(w.find('[data-test="pack-thumb"]').attributes("src")).toBe(url);
+		const bare = mount(PackCard, { props: { pack } });
+		expect(bare.find('[data-test="pack-thumb"]').exists()).toBe(false);
+		expect(bare.find('[data-test="pack-thumb-empty"]').exists()).toBe(true);
 	});
 
 	it("shows the pack's category before its version", () => {

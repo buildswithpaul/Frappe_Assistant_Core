@@ -92,10 +92,7 @@ def _invalid_reason(pack: PackSpec) -> str | None:
 
 
 def _metadata(pack: PackSpec) -> dict:
-    data = dataclasses.asdict(pack)
-    for page in data["pages"]:
-        page.pop("preview")
-    return data
+    return dataclasses.asdict(pack)
 
 
 def _upsert_pack(repo: str, commit: str, pack: PackSpec) -> None:
@@ -173,21 +170,23 @@ def sync_repo(repo: str) -> dict:
         _upsert_pack(repo, resolved.commit, pack)
         _refresh_installed(repo, pack, resolved.commit)
 
+    notices = list(contents.notices)
+    if doc.is_official:
+        notices += _store_blocklist(repo, contents.blocklist)
     frappe.db.set_value(
         REPO,
         repo,
         {
             "sync_status": "Synced",
             "sync_error": None,
+            # Kept so the repo's author sees them on the Marketplace, not just in this call's reply.
+            "sync_notices": json.dumps(notices),
             "last_synced_on": frappe.utils.now_datetime(),
             "last_commit": resolved.commit,
             "followed_ref": resolved.ref_name,
             "title": doc.title or contents.name or None,
         },
     )
-    notices = list(contents.notices)
-    if doc.is_official:
-        notices += _store_blocklist(repo, contents.blocklist)
     apply_stored_blocklist(None if doc.is_official else repo)
     return {"status": "Synced", "packs": len(contents.packs), "notices": notices}
 

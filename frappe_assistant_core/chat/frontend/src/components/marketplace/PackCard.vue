@@ -6,7 +6,20 @@
 		data-test="pack-card"
 		@click="emit('open', pack.name)"
 	>
-		<span class="pack-card__icon" aria-hidden="true"><span class="lucide-package" /></span>
+		<span class="pack-card__media">
+			<img
+				v-if="pack.preview_url"
+				class="pack-card__thumb"
+				:src="pack.preview_url"
+				alt=""
+				loading="lazy"
+				referrerpolicy="no-referrer"
+				data-test="pack-thumb"
+			/>
+			<span v-else class="pack-card__thumb-empty" aria-hidden="true" data-test="pack-thumb-empty">
+				<span class="lucide-package" />
+			</span>
+		</span>
 		<span class="pack-card__body">
 			<span class="pack-card__title">{{ pack.title }}</span>
 			<span v-if="pack.description" class="pack-card__desc">{{ pack.description }}</span>
@@ -16,7 +29,7 @@
 				<span v-if="repoTitle" class="pack-card__repo">{{ repoTitle }}</span>
 			</span>
 			<span class="pack-card__foot">
-				<span class="pack-card__counts" data-test="pack-counts">{{ countsLine }}</span>
+				<span class="pack-card__counts" data-test="pack-includes">{{ includes }}</span>
 				<Badge v-if="pack.installed_status" :theme="statusTheme" size="sm" data-test="pack-status">
 					{{ pack.installed_status }}
 				</Badge>
@@ -32,7 +45,7 @@
 import { computed } from "vue";
 import { Badge } from "frappe-ui";
 import { __ } from "@/utils/i18n";
-import { countsLine as describeCounts, statusTheme as themeFor } from "./packFormat";
+import { includesLine, statusTheme as themeFor } from "./packFormat";
 
 const props = defineProps({
 	pack: { type: Object, required: true },
@@ -41,18 +54,18 @@ const props = defineProps({
 const emit = defineEmits(["open"]);
 
 const statusTheme = computed(() => themeFor(props.pack.installed_status));
-const countsLine = computed(() => describeCounts(props.pack.item_counts));
+const includes = computed(() => includesLine(props.pack.item_counts));
 </script>
 
 <style scoped>
-/* The Connections card: 14px corners, the surface, a quiet hover. */
+/* The Connections card: 14px corners, the surface, a quiet hover; the first page's screenshot on top. */
 .pack-card {
 	display: flex;
-	align-items: flex-start;
-	gap: var(--ql-space-3);
+	flex-direction: column;
 	width: 100%;
 	min-width: 0;
-	padding: var(--ql-space-4);
+	padding: 0;
+	overflow: hidden;
 	font: inherit;
 	text-align: left;
 	color: var(--ql-text);
@@ -79,17 +92,31 @@ const countsLine = computed(() => describeCounts(props.pack.item_counts));
 	border-color: color-mix(in srgb, var(--ql-danger) 40%, var(--ql-border));
 }
 
-.pack-card__icon {
-	display: inline-flex;
+.pack-card__media {
+	display: block;
 	flex: none;
+	aspect-ratio: 16 / 9;
+	overflow: hidden;
+	background: var(--ql-subtle);
+	border-bottom: 1px solid var(--ql-border);
+}
+
+.pack-card__thumb {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	object-position: top left;
+}
+
+.pack-card__thumb-empty {
+	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 40px;
-	height: 40px;
-	font-size: 20px;
-	color: var(--ql-accent);
-	background: color-mix(in srgb, var(--ql-accent) 10%, var(--ql-surface));
-	border-radius: 10px;
+	height: 100%;
+	font-size: 28px;
+	color: color-mix(in srgb, var(--ql-accent) 55%, var(--ql-text-muted));
+	background: color-mix(in srgb, var(--ql-accent) 6%, var(--ql-subtle));
 }
 
 .pack-card__body {
@@ -98,6 +125,7 @@ const countsLine = computed(() => describeCounts(props.pack.item_counts));
 	flex-direction: column;
 	gap: 4px;
 	min-width: 0;
+	padding: var(--ql-space-4);
 }
 
 .pack-card__title {

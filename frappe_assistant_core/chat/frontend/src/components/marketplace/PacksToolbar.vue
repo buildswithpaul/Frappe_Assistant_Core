@@ -1,12 +1,5 @@
 <template>
 	<div class="packs-toolbar">
-		<TabButtons
-			:model-value="kind ?? 'all'"
-			:options="kindOptions"
-			:aria-label="__('Show packs that contain')"
-			data-test="filter-kind"
-			@update:model-value="(value) => emit('update:kind', value === 'all' ? null : value)"
-		/>
 		<Dropdown :options="repoOptions" align="start">
 			<Button variant="outline" icon-right="lucide-chevron-down" data-test="filter-repo">
 				{{ repoLabel }}
@@ -23,12 +16,11 @@
 
 <script setup>
 import { computed } from "vue";
-import { Button, Dropdown, TabButtons } from "frappe-ui";
+import { Button, Dropdown } from "frappe-ui";
 import { __ } from "@/utils/i18n";
 
-// The Packs tab's filters: what a pack contains, which repo it comes from, and its category.
+// The Packs tab's filters: which repo it comes from, and its category.
 const props = defineProps({
-	kind: { type: String, default: null },
 	repo: { type: String, default: null },
 	repos: { type: Array, default: () => [] },
 	category: { type: String, default: null },
@@ -37,14 +29,7 @@ const props = defineProps({
 	// null while the list loads: "0 packs" there would be a false claim.
 	count: { type: Number, default: null },
 });
-const emit = defineEmits(["update:kind", "update:repo", "update:category"]);
-
-const kindOptions = [
-	{ label: __("All"), value: "all" },
-	{ label: __("Skills"), value: "skills" },
-	{ label: __("Prompts"), value: "prompts" },
-	{ label: __("Pages"), value: "pages" },
-];
+const emit = defineEmits(["update:repo", "update:category"]);
 
 const repoTitle = (repo) => repo.title || repo.url;
 
