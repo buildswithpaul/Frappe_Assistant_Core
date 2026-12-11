@@ -44,6 +44,8 @@ export default {
 		"./src/components/settings/connections/**/*.{vue,js}",
 		"./src/components/settings/ConnectionsSettings.vue",
 		"./src/views/ConnectionsView.vue",
+		"./src/components/marketplace/**/*.{vue,js}",
+		"./src/views/MarketplaceView.vue",
 		"./src/components/chat/interactions/**/*.{vue,js}",
 		"./src/components/chat/pages/PageWritePrompt.vue",
 		"./src/widget/panel/BrowserToolConfirm.vue",

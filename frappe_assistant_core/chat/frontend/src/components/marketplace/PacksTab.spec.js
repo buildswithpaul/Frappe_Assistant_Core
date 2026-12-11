@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
+import { Dropdown } from "frappe-ui";
 import { useMarketplaceStore } from "@/stores/marketplaceStore";
 import PacksTab from "./PacksTab.vue";
 
@@ -10,8 +11,13 @@ const repos = [
 	{ name: "r-off", title: "FAC Marketplace", is_official: 1 },
 	{ name: "r-acme", title: "acme/packs", is_official: 0 },
 ];
-const packs = [{ name: "p1", repo: "r-off", title: "Ops Basics", item_counts: { pages: 1 } }];
+const PACKS = [{ name: "p1", repo: "r-off", title: "Ops Basics", item_counts: { pages: 1 } }];
+let packs = PACKS;
 let skipped = [];
+
+const repoOption = (w, label) => w.findComponent(Dropdown).props("options").find((o) => o.label === label);
+const kindButton = (w, label) =>
+	w.findAll('[data-test="filter-kind"] button').find((b) => b.text() === label);
 
 function mountTab() {
 	setActivePinia(createPinia());
@@ -27,6 +33,7 @@ describe("PacksTab", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		skipped = [];
+		packs = PACKS;
 	});
 
 	it("shows the packs FAC Cloud could not install yet, and opens one from the notice", async () => {
@@ -51,25 +58,47 @@ describe("PacksTab", () => {
 		expect(store.loadPacks).toHaveBeenLastCalledWith({ repo: null, kind: null });
 		expect(w.findAll('[data-test="pack-card"]')).toHaveLength(1);
 
-		await w.find('[data-test="filter-repo"]').setValue("r-acme");
+		repoOption(w, "acme/packs").onClick();
+		await flushPromises();
 		expect(store.loadPacks).toHaveBeenLastCalledWith({ repo: "r-acme", kind: null });
-		await w.find('[data-test="filter-kind"]').setValue("pages");
+		expect(w.find('[data-test="filter-repo"]').text()).toBe("acme/packs");
+
+		await kindButton(w, "Pages").trigger("click");
 		expect(store.loadPacks).toHaveBeenLastCalledWith({ repo: "r-acme", kind: "pages" });
+		await kindButton(w, "All").trigger("click");
+		expect(store.loadPacks).toHaveBeenLastCalledWith({ repo: "r-acme", kind: null });
 	});
 
-	it("offers each repo by its title", async () => {
+	it("offers each repo by its title, after All repos", async () => {
 		const { w } = mountTab();
 		await flushPromises();
-		const labels = w.findAll('[data-test="filter-repo"] option').map((o) => o.text());
-		expect(labels).toEqual(expect.arrayContaining(["FAC Marketplace", "acme/packs"]));
+		const labels = w.findComponent(Dropdown).props("options").map((o) => o.label);
+		expect(labels).toEqual(["All repos", "FAC Marketplace", "acme/packs"]);
 	});
 
-	it("opens the repos from the Repos button", async () => {
+	it("shows the repos beside the packs without a click", async () => {
 		const { w } = mountTab();
 		await flushPromises();
-		expect(w.findComponent({ name: "ReposPanel" }).exists()).toBe(false);
-		await w.find('[data-test="open-repos"]').trigger("click");
 		expect(w.findComponent({ name: "ReposPanel" }).exists()).toBe(true);
+	});
+
+	it("offers to clear filters that match nothing, and clearing loads every pack", async () => {
+		const { w, store } = mountTab();
+		await flushPromises();
+		store.loadPacks = vi.fn(async () => (store.packs = []));
+		await kindButton(w, "Pages").trigger("click");
+		await flushPromises();
+		expect(w.find('[data-test="packs-empty"]').text()).toContain("No packs match these filters");
+		await w.find('[data-test="clear-filters"]').trigger("click");
+		expect(store.loadPacks).toHaveBeenLastCalledWith({ repo: null, kind: null });
+	});
+
+	it("opens Add repo from the empty list", async () => {
+		packs = [];
+		const { w } = mountTab();
+		await flushPromises();
+		await w.find('[data-test="empty-add-repo"]').trigger("click");
+		expect(w.findComponent({ name: "AddRepoDialog" }).props("open")).toBe(true);
 	});
 
 	it("asks to open a pack's page when its card is picked", async () => {

@@ -1,24 +1,30 @@
 <template>
-	<section class="repos-panel" :aria-label="__('Repos')">
+	<aside class="repos-panel" :aria-label="__('Repos')" data-test="repos-panel">
 		<div class="repos-panel__head">
 			<h2 class="repos-panel__title">{{ __("Repos") }}</h2>
-			<Button variant="solid" data-test="repo-add" @click="emit('add')">{{ __("Add repo") }}</Button>
+			<Button size="sm" variant="outline" icon-left="lucide-plus" data-test="repo-add" @click="emit('add')">
+				{{ __("Add repo") }}
+			</Button>
 		</div>
-		<ul class="repos-panel__list">
+
+		<p v-if="!repos.length" class="repos-panel__none">{{ __("No repos yet.") }}</p>
+		<ul v-else class="repos-panel__list">
 			<li v-for="repo in repos" :key="repo.name" class="repo-row" :data-test="`repo-${repo.name}`">
-				<div class="repo-row__main">
-					<div class="repo-row__title">
-						{{ repo.title || repo.url }}
-						<Badge v-if="repo.is_official" theme="blue">{{ __("Official") }}</Badge>
-					</div>
-					<a class="repo-row__url" :href="repo.url" target="_blank" rel="noopener noreferrer">{{ repo.url }}</a>
-					<div class="repo-row__meta">
-						<span>{{ syncLine(repo) }}</span>
-						<span>{{ __("{0} packs", [repo.pack_count ?? 0]) }}</span>
-					</div>
-					<p v-if="repo.sync_error" class="repo-row__error" data-test="repo-sync-error">{{ repo.sync_error }}</p>
+				<div class="repo-row__identity">
+					<span class="repo-row__title">{{ repo.title || repo.url }}</span>
+					<Badge v-if="repo.is_official" theme="blue" size="sm">{{ __("Official") }}</Badge>
 				</div>
-				<div class="repo-row__actions">
+				<a class="repo-row__url" :href="repo.url" target="_blank" rel="noopener noreferrer" :title="repo.url">
+					{{ shortUrl(repo.url) }}
+				</a>
+				<p class="repo-row__status" :class="`is-${state(repo)}`">
+					<span class="repo-row__dot" aria-hidden="true" />
+					<span>{{ syncLine(repo) }}</span>
+					<span v-if="repo.last_synced_on" class="repo-row__packs">{{ packsLabel(repo) }}</span>
+				</p>
+				<p v-if="repo.sync_error" class="repo-row__error" data-test="repo-sync-error">{{ repo.sync_error }}</p>
+
+				<div class="repo-row__controls">
 					<label class="repo-row__auto">
 						<Switch
 							:model-value="Boolean(repo.auto_update)"
@@ -27,22 +33,40 @@
 						/>
 						<span>{{ __("Auto-update") }}</span>
 					</label>
-					<Button data-test="repo-sync" :loading="busy === repo.name" @click="emit('sync', repo.name)">
-						{{ __("Sync now") }}
-					</Button>
-					<Button v-if="!repo.is_official" theme="red" data-test="repo-remove" @click="emit('remove', repo.name)">
-						{{ __("Remove") }}
-					</Button>
+					<div class="repo-row__actions">
+						<Button
+							size="sm"
+							variant="ghost"
+							icon-left="lucide-refresh-cw"
+							:loading="busy === repo.name"
+							data-test="repo-sync"
+							@click="emit('sync', repo.name)"
+						>
+							{{ __("Sync") }}
+						</Button>
+						<Button
+							v-if="!repo.is_official"
+							size="sm"
+							variant="ghost"
+							theme="red"
+							icon="lucide-trash-2"
+							:aria-label="__('Remove {0}', [repo.title || repo.url])"
+							data-test="repo-remove"
+							@click="emit('remove', repo.name)"
+						/>
+					</div>
 				</div>
 			</li>
 		</ul>
-	</section>
+	</aside>
 </template>
 
 <script setup>
 import { Badge, Button, Switch } from "frappe-ui";
+import { formatRelativeTime } from "@/composables/useFormatters";
 import { __ } from "@/utils/i18n";
 
+// The Packs tab's right-hand column: where packs come from, and how each source stays current.
 defineProps({
 	repos: { type: Array, default: () => [] },
 	// The repo whose sync is running.
@@ -50,99 +74,179 @@ defineProps({
 });
 const emit = defineEmits(["add", "remove", "sync", "auto-update"]);
 
-function syncLine(repo) {
-	if (!repo.last_synced_on) return __("Not synced yet");
-	return __("{0} · synced {1}", [repo.sync_status || "", repo.last_synced_on]);
+const shortUrl = (url) => (url || "").replace(/^https?:\/\//, "").replace(/\/$/, "");
+
+function state(repo) {
+	if (repo.sync_error) return "error";
+	return repo.last_synced_on ? "ok" : "never";
 }
+
+function syncLine(repo) {
+	if (repo.sync_error) return __("Sync failed");
+	if (!repo.last_synced_on) return __("Not synced yet");
+	return __("Synced {0}", [formatRelativeTime(repo.last_synced_on)]);
+}
+
+const packsLabel = (repo) => {
+	const n = repo.pack_count ?? 0;
+	return n === 1 ? __("1 pack") : __("{0} packs", [n]);
+};
 </script>
 
 <style scoped>
 .repos-panel {
 	display: flex;
 	flex-direction: column;
-	gap: 12px;
-	padding: 16px;
-	margin-bottom: 16px;
+	gap: var(--ql-space-3);
+	min-width: 0;
+	padding: var(--ql-space-4);
 	background: var(--ql-surface);
 	border: 1px solid var(--ql-border);
-	border-radius: var(--ql-radius-lg);
+	border-radius: 14px;
 }
+
 .repos-panel__head {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	gap: 8px;
+	gap: var(--ql-space-2);
 }
+
 .repos-panel__title {
 	margin: 0;
-	font-size: 15px;
+	font-size: 13px;
 	font-weight: 600;
-	color: var(--ql-text);
+	color: var(--ql-text-secondary);
 }
+
+.repos-panel__none {
+	margin: 0;
+	font-size: 13px;
+	color: var(--ql-text-muted);
+}
+
 .repos-panel__list {
 	display: flex;
 	flex-direction: column;
-	gap: 10px;
 	margin: 0;
 	padding: 0;
 	list-style: none;
 }
+
 .repo-row {
 	display: flex;
-	flex-wrap: wrap;
-	align-items: flex-start;
-	justify-content: space-between;
-	gap: 10px;
-	padding-top: 10px;
+	flex-direction: column;
+	gap: 4px;
+	padding: var(--ql-space-3) 0;
 	border-top: 1px solid var(--ql-border);
 }
+
 .repo-row:first-child {
 	padding-top: 0;
 	border-top: none;
 }
-.repo-row__main {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	min-width: 0;
-	flex: 1 1 240px;
+
+.repo-row:last-child {
+	padding-bottom: 0;
 }
-.repo-row__title {
+
+.repo-row__identity {
 	display: flex;
 	align-items: center;
-	gap: 6px;
+	gap: var(--ql-space-2);
+	min-width: 0;
+}
+
+.repo-row__title {
+	min-width: 0;
+	overflow: hidden;
+	font-size: 14px;
 	font-weight: 600;
 	color: var(--ql-text);
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
+
 .repo-row__url {
+	overflow: hidden;
 	font-size: 12px;
 	color: var(--ql-text-muted);
-	overflow-wrap: anywhere;
+	text-decoration: none;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
-.repo-row__meta {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 8px;
-	font-size: 12px;
-	color: var(--ql-text-muted);
+
+.repo-row__url:hover {
+	color: var(--ql-accent);
+	text-decoration: underline;
+	text-underline-offset: 2px;
 }
-.repo-row__error {
-	margin: 4px 0 0;
-	font-size: 12px;
-	color: var(--ql-danger);
-	overflow-wrap: anywhere;
-}
-.repo-row__actions {
+
+.repo-row__status {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 8px;
+	gap: 6px;
+	margin: 2px 0 0;
+	font-size: 12px;
+	color: var(--ql-text-secondary);
 }
+
+.repo-row__dot {
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--ql-text-muted);
+}
+
+.repo-row__status.is-ok .repo-row__dot {
+	background: var(--ql-success);
+}
+
+.repo-row__status.is-error {
+	color: var(--ql-danger);
+}
+
+.repo-row__status.is-error .repo-row__dot {
+	background: var(--ql-danger);
+}
+
+.repo-row__packs::before {
+	content: "·";
+	margin-right: 6px;
+}
+
+.repo-row__error {
+	margin: 0;
+	padding: 6px var(--ql-space-2);
+	font-size: 12px;
+	line-height: 1.45;
+	color: var(--ql-danger);
+	background: color-mix(in srgb, var(--ql-danger) 8%, var(--ql-surface));
+	border-radius: var(--ql-radius-sm);
+	overflow-wrap: anywhere;
+}
+
+.repo-row__controls {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--ql-space-2);
+	margin-top: 4px;
+}
+
 .repo-row__auto {
 	display: flex;
 	align-items: center;
 	gap: 6px;
 	font-size: 13px;
 	color: var(--ql-text-secondary);
+	cursor: pointer;
+}
+
+.repo-row__actions {
+	display: flex;
+	align-items: center;
+	gap: 2px;
 }
 </style>
