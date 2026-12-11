@@ -467,3 +467,42 @@ class TestExceptionMessage(BaseAssistantTest):
             exception_message(frappe.PermissionError(), "Insufficient permission"), "Insufficient permission"
         )
         self.assertEqual(exception_message(frappe.PermissionError()), "PermissionError")
+
+
+class TestAuditLogAccessByRole(BaseAssistantTest):
+    """Who may open the Assistant Audit Log, as its DocType permissions decide."""
+
+    def setUp(self):
+        super().setUp()
+        from frappe_assistant_core.utils.audit_trail import log_tool_execution
+
+        log_tool_execution(_TEST_TOOL_NAME, "Administrator", {}, "Success", 0.1)
+        self.row = _fetch_latest_audit_row(_TEST_TOOL_NAME)["name"]
+
+    def tearDown(self):
+        frappe.set_user("Administrator")
+        _delete_test_rows(_TEST_TOOL_NAME)
+        super().tearDown()
+
+    def _as(self, role: str) -> None:
+        user = self.make_throwaway_user(role.lower().replace(" ", "-"), roles=(role,))
+        frappe.set_user(user)
+
+    def test_assistant_admin_lists_every_row(self):
+        self._as("Assistant Admin")
+        with self.enforce_only_for_checks():
+            names = frappe.get_list("Assistant Audit Log", pluck="name", limit=0)
+
+        self.assertIn(self.row, names)
+
+    def test_assistant_admin_cannot_change_or_delete_a_row(self):
+        self._as("Assistant Admin")
+        with self.enforce_only_for_checks():
+            self.assertFalse(frappe.has_permission("Assistant Audit Log", "write", self.row))
+            with self.assertRaises(frappe.PermissionError):
+                frappe.delete_doc("Assistant Audit Log", self.row)
+
+    def test_assistant_user_still_cannot_list_rows(self):
+        self._as("Assistant User")
+        with self.enforce_only_for_checks(), self.assertRaises(frappe.PermissionError):
+            frappe.get_list("Assistant Audit Log", pluck="name", limit=0)
