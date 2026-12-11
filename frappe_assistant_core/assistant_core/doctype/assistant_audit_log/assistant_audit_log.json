@@ -193,7 +193,7 @@
   }
  ],
  "links": [],
- "modified": "2025-09-09 16:49:34.747302",
+ "modified": "2026-12-11 12:30:00.000000",
  "modified_by": "Administrator",
  "module": "Assistant Core",
  "name": "Assistant Audit Log",
@@ -215,6 +215,13 @@
   {
    "read": 1,
    "role": "Auditor"
+  },
+  {
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Assistant Admin"
   }
  ],
  "row_format": "Dynamic",
