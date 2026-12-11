@@ -106,6 +106,39 @@ def normalize_docstatus_filter(filters: Any) -> Any:
     return normalized
 
 
+def child_table_doctypes(doctype: str) -> Dict[str, str]:
+    """Each child table of ``doctype``, by its table fieldname and by its child DocType name."""
+    child_doctypes = {}
+    for df in frappe.get_meta(doctype).get_table_fields():
+        child_doctypes[df.options] = df.options
+        child_doctypes[df.fieldname] = df.options
+    return child_doctypes
+
+
+def filters_join_child_table(doctype: str, filters: Any) -> bool:
+    """Whether ``filters`` hold a [child DocType, field, op, value] condition, which joins that table."""
+    if not isinstance(filters, (list, tuple)):
+        return False
+    return any(
+        isinstance(condition, (list, tuple)) and len(condition) == 4 and condition[0] != doctype
+        for condition in filters
+    )
+
+
+def selects_child_table_fields(doctype: str, fields: List[str]) -> bool:
+    """Whether ``fields`` name a child-table field ("items.qty" or "`tabSales Invoice Item`.qty"),
+    which makes each returned row one child row."""
+    if not any("." in str(field) for field in fields):
+        return False
+    child_doctypes = child_table_doctypes(doctype)
+    for field in fields:
+        prefix, separator, _fieldname = str(field).partition(".")
+        prefix = prefix.strip().strip("`")
+        if separator and (prefix in child_doctypes or prefix.removeprefix("tab") in child_doctypes):
+            return True
+    return False
+
+
 def expand_child_table_filters(doctype: str, filters: Any) -> Any:
     """Turn {"Has Role.role": "X"} (or {"roles.role": "X"}) into Frappe's child-table condition.
 
@@ -117,13 +150,9 @@ def expand_child_table_filters(doctype: str, filters: Any) -> Any:
         return filters
 
     try:
-        meta = frappe.get_meta(doctype)
+        child_doctypes = child_table_doctypes(doctype)
     except Exception:
         return filters
-    child_doctypes = {}
-    for df in meta.get_table_fields():
-        child_doctypes[df.options] = df.options
-        child_doctypes[df.fieldname] = df.options
 
     def condition(target: Optional[str], fieldname: str, value: Any) -> list:
         if isinstance(value, (list, tuple)) and len(value) == 2 and isinstance(value[0], str):
@@ -692,18 +721,25 @@ class DocumentList(BaseTool):
                     filtered_fields = ["name"]  # Always allow name field
                 fields = filtered_fields
 
-            # Get documents with Frappe's permission-aware list API.
+            # A child-table filter joins the child table. Asking only for the record's own fields,
+            # the caller wants each record once; asking for child fields, a row per child row, so
+            # one row past the limit tells whether more rows follow.
+            child_rows = selects_child_table_fields(doctype, fields)
             documents = frappe.get_list(
                 doctype,
                 filters=filters,
                 fields=fields,
-                limit=limit,
+                distinct=not child_rows and filters_join_child_table(doctype, filters),
+                limit=limit + 1 if child_rows else limit,
                 # limit_start, not offset: the one spelling Frappe v15 and v16 both accept
                 # (v16 deprecates it for offset; v15 has no offset), so do not rename it.
                 limit_start=offset,
                 order_by=stable_order_by(doctype, order_by),
                 ignore_permissions=False,  # Ensure permission checking
             )
+
+            more_child_rows = child_rows and len(documents) > limit
+            documents = documents[:limit]
 
             # Filter sensitive fields from document data
             filtered_documents = []
@@ -729,7 +765,11 @@ class DocumentList(BaseTool):
                 )
 
             returned = len(filtered_documents)
-            has_more = (total_count > offset + returned) if total_count is not None else returned >= limit
+            if child_rows:
+                # total_count counts records, and these rows are child rows.
+                has_more = more_child_rows
+            else:
+                has_more = (total_count > offset + returned) if total_count is not None else returned >= limit
 
             result = {
                 "success": True,

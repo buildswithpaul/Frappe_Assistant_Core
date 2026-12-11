@@ -72,7 +72,7 @@ Key response fields:
 - `data` — array of document records
 - `count` — number of records returned in this response
 - `total_count` — how many matching records you may read, each counted once even when a filter names a child-table field
-- `has_more` — boolean indicating more records exist beyond this page
+- `has_more` — boolean indicating more records (or, with child-table fields, more rows) exist beyond this page
 - `next_offset` — present only when `has_more` is true: the `offset` of the next page
 - `unresolved_filters` — **present only on zero-row results** when a Link filter value matched no record (see below)
 
@@ -153,6 +153,10 @@ To see who holds a role:
 ```
 Operators work as usual: `{"Has Role.role": ["in", ["Sales User", "Sales Manager"]]}`. Use this
 instead of `run_database_query`, which asks for approval on every call.
+
+Each matching record comes back once, even when several of its child rows match. Add a child
+field to `fields` (e.g. `"roles.role"`) to get one row per matching child row instead. Then
+`count`, `limit`, `offset` and `has_more` all count rows, while `total_count` still counts records.
 
 ## Best Practices
 
