@@ -25,26 +25,6 @@
 			</router-link>
 
 			<router-link
-				v-if="memoryEnabled"
-				to="/knowledge"
-				class="rail-item"
-				:class="{ active: route.path.startsWith('/knowledge') }"
-				data-test="rail-knowledge"
-				:aria-label="discovery.showDot('knowledge') ? __('Knowledge Base (new for you)') : __('Knowledge Base')"
-				:title="__('Knowledge Base')"
-			>
-				<span v-if="discovery.showDot('knowledge')" class="rail-dot" data-test="rail-dot-knowledge"></span>
-				<svg class="rail-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-					<path
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						stroke-width="2"
-						d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"
-					/>
-				</svg>
-			</router-link>
-
-			<router-link
 				v-if="workflowsEnabled"
 				to="/agents"
 				class="rail-item"
@@ -69,28 +49,27 @@
 				:title="__('Pages')"
 			>
 				<svg class="rail-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-					<rect x="3" y="3" width="7" height="7" rx="1.5" stroke-width="2" />
-					<rect x="14" y="3" width="7" height="7" rx="1.5" stroke-width="2" />
-					<rect x="3" y="14" width="7" height="7" rx="1.5" stroke-width="2" />
-					<rect x="14" y="14" width="7" height="7" rx="1.5" stroke-width="2" />
+					<rect x="3" y="3" width="18" height="18" rx="2" stroke-width="2" />
+					<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9h18M9 21V9" />
 				</svg>
 			</router-link>
 
 			<router-link
-				v-if="isAdmin || marketplaceEnabled"
-				to="/marketplace"
+				v-if="memoryEnabled"
+				to="/knowledge"
 				class="rail-item"
-				:class="{ active: route.path.startsWith('/marketplace') }"
-				data-test="rail-marketplace"
-				:aria-label="__('Marketplace')"
-				:title="__('Marketplace')"
+				:class="{ active: route.path.startsWith('/knowledge') }"
+				data-test="rail-knowledge"
+				:aria-label="discovery.showDot('knowledge') ? __('Knowledge Base (new for you)') : __('Knowledge Base')"
+				:title="__('Knowledge Base')"
 			>
+				<span v-if="discovery.showDot('knowledge')" class="rail-dot" data-test="rail-dot-knowledge"></span>
 				<svg class="rail-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
 					<path
 						stroke-linecap="round"
 						stroke-linejoin="round"
 						stroke-width="2"
-						d="M3 9l1.5-5h15L21 9M3 9v11h18V9M3 9h18M9 20v-6h6v6"
+						d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"
 					/>
 				</svg>
 			</router-link>
@@ -110,6 +89,25 @@
 						stroke-linejoin="round"
 						stroke-width="2"
 						d="M13.828 10.172a4 4 0 010 5.656l-3 3a4 4 0 01-5.656-5.656l1.5-1.5M10.172 13.828a4 4 0 010-5.656l3-3a4 4 0 015.656 5.656l-1.5 1.5"
+					/>
+				</svg>
+			</router-link>
+
+			<router-link
+				v-if="isAdmin || marketplaceEnabled"
+				to="/marketplace"
+				class="rail-item"
+				:class="{ active: route.path.startsWith('/marketplace') }"
+				data-test="rail-marketplace"
+				:aria-label="__('Marketplace')"
+				:title="__('Marketplace')"
+			>
+				<svg class="rail-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+					<path
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						stroke-width="2"
+						d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73zM12 22V12M3.29 7 12 12l8.71-5M7.5 4.27l9 5.15"
 					/>
 				</svg>
 			</router-link>
