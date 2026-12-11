@@ -64,14 +64,14 @@ class TestMarketplaceLock(MarketplaceInstallCase):
     def test_roles_and_published_still_editable(self):
         self.install(roles=["System Manager"])
         page = self.page()
-        page.published = 1
+        page.published = 0
         page.save()
         page.set("roles", [])
         page.save()
         skill = self.skill()
         skill.visibility = "Private"
         skill.save()
-        self.assertEqual(frappe.db.get_value("FAC Page", self.slug, "published"), 1)
+        self.assertEqual(frappe.db.get_value("FAC Page", self.slug, "published"), 0)
         self.assertEqual(frappe.db.get_value("FAC Skill", skill.name, "visibility"), "Private")
 
     def test_installer_flag_allows_update(self):

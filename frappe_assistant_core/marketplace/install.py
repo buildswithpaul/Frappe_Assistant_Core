@@ -216,7 +216,8 @@ def _create(installed: str, item: Item, roles: list[str]) -> str | None:
             "description": item.spec.get("description"),
             "slug": _free_slug(item.key),
             "visibility": "Shared",
-            "published": 0,
+            # The admin chose its roles in the install dialog, so it opens for them at once.
+            "published": 1,
             "origin": "Marketplace",
             "roles": [{"role": role} for role in roles],
         }
