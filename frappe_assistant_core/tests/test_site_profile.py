@@ -26,6 +26,7 @@ from assistant_runtime_sdk import AssistantRuntimeClient
 from frappe_assistant_core.chat import site_profile as site_profile_module
 from frappe_assistant_core.chat.api.billing import sync
 from frappe_assistant_core.chat.site_profile import site_profile
+from frappe_assistant_core.marketplace.usage import record_use
 from frappe_assistant_core.tests.base_test import BaseAssistantTest
 
 REPORT = {
@@ -54,6 +55,12 @@ REPORT = {
 
 
 class TestSiteProfile(BaseAssistantTest):
+    @classmethod
+    def setUpClass(cls):
+        # creating the table is DDL, which commits: it must run before the class transaction opens
+        frappe.reload_doc("assistant_core", "doctype", "fac_usage_count")
+        super().setUpClass()
+
     def test_apps_come_from_the_versions_given(self):
         versions = {"frappe": {"version": "16.52.0"}, "erpnext": {"version": "16.20.1"}}
         self.assertEqual(site_profile(versions)["apps"], {"frappe": "16.52.0", "erpnext": "16.20.1"})
@@ -151,6 +158,15 @@ class TestSiteProfile(BaseAssistantTest):
         self.assertNotIn("relay", profile)
         self.assertIn("customisations", profile)
         self.assertEqual(profile["apps"], {"frappe": "16.52.0"})
+
+    def test_profile_carries_marketplace_section(self):
+        frappe.db.delete("FAC Usage Count")
+        record_use("turn", None, "widget", user="Administrator")
+
+        section = site_profile({})["marketplace"]
+
+        self.assertEqual(section["days"][0]["surfaces"], {"Administrator": {"widget": 1}})
+        self.assertIn("packs", section)
 
 
 class TestHeartbeatSendsSiteProfile(BaseAssistantTest):

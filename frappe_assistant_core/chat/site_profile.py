@@ -15,14 +15,15 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """The site profile the FAC Cloud heartbeat sends: installed apps, customisation counts, the
-web-server setup and the ERPNext company's currency and country, so FAC Cloud can warn a site
-early, support it and price its plans. Counts, verdicts and codes only, never record contents,
-names or messages. Each part is best-effort: one that fails is left out.
+web-server setup, the ERPNext company's currency and country, and marketplace pack use, so FAC
+Cloud can warn a site early, support it and price its plans. Counts, verdicts and codes only,
+never record contents, the names of the site's own records, or messages. Each part is best-effort: one that fails is left out.
 """
 
 import frappe
 
 from frappe_assistant_core.chat.server_setup import server_setup_report
+from frappe_assistant_core.marketplace.usage_report import marketplace_section
 from frappe_assistant_core.utils.customisation import server_scripts_enabled
 
 # The figures and verdicts sent from the server-setup report; its reasons and fixes are text.
@@ -99,4 +100,8 @@ def site_profile(versions: dict) -> dict:
             profile["company"] = facts
     except Exception:
         frappe.logger("faco.billing").exception("FACO heartbeat: company lookup failed")
+    try:
+        profile["marketplace"] = marketplace_section()
+    except Exception:
+        frappe.logger("faco.billing").exception("FACO heartbeat: marketplace usage failed")
     return profile
