@@ -566,6 +566,7 @@ scheduler_events["daily"].extend(
         "frappe_assistant_core.utils.import_retention.purge_old_sessions",
         "frappe_assistant_core.chat.scheduler.attachment_sweep.sweep_orphan_chat_attachments",
         "frappe_assistant_core.chat.workflows.triggers.cleanup.prune_trigger_logs",
+        "frappe_assistant_core.marketplace.usage.purge_old_usage_counts",
     ]
 )
 
