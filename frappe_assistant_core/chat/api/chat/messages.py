@@ -535,7 +535,8 @@ def start_turn(
             _discard_unsent_user_message(user_msg.name, session_id)
         raise
 
-    if not restricted:
+    # A "Send anyway" resend was already counted when AR refused it for low balance.
+    if not restricted and not _flag(confirm_low_balance):
         record_use("turn", None, _turn_surface(client_type))
     return relay
 

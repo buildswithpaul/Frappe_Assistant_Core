@@ -130,7 +130,7 @@ class TestTurnCounting(BaseAssistantTest):
         frappe.set_user("Administrator")
         super().tearDown()
 
-    def _start_turn(self) -> None:
+    def _start_turn(self, **kwargs) -> None:
         # can_use_faco reads this site's FAC Cloud registration; production only reaches
         # start_turn once it has said yes.
         with patch.object(messages._relay_pool, "submit", autospec=True), patch(
@@ -138,7 +138,7 @@ class TestTurnCounting(BaseAssistantTest):
             autospec=True,
             return_value={"can_use": True},
         ):
-            messages.start_turn(self.sid, "Summarise the overdue invoices", client_type="spa")
+            messages.start_turn(self.sid, "Summarise the overdue invoices", client_type="spa", **kwargs)
 
     def test_turn_counted_with_surface(self):
         self._start_turn()
@@ -152,5 +152,11 @@ class TestTurnCounting(BaseAssistantTest):
         # privacy.restrict_my_processing writes this mirror once AR acknowledges the restriction.
         _set_processing_restricted_flag(self.user, True)
         self._start_turn()
+
+        self.assertEqual(_counts("turn"), [])
+
+    def test_send_anyway_resend_not_counted(self):
+        # "Send anyway" resends a turn AR refused for low balance; that refused send was counted.
+        self._start_turn(confirm_low_balance=True)
 
         self.assertEqual(_counts("turn"), [])
