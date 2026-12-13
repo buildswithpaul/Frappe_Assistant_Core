@@ -46,11 +46,13 @@ def marketplace_section(today: str | None = None) -> dict:
     listed = sorted(installed.values(), key=lambda pack: pack["installed_on"] or "", reverse=True)[:MAX_PACKS]
     reported = {pack["key"] for pack in listed}
 
-    days = defaultdict(lambda: {"groups": defaultdict(_empty_counts), "turns": defaultdict(dict)})
+    days = defaultdict(
+        lambda: {"groups": defaultdict(_empty_counts), "turns": defaultdict(lambda: defaultdict(int))}
+    )
     for row in rows:
         day = days[getdate(row.day).isoformat()]
         if row.kind == "turn":
-            day["turns"][row.user][row.item_name] = row.count
+            day["turns"][row.user][row.item_name] += row.count
             continue
         group = pack_of.get((row.item_doctype, row.item_name), OWN)
         if group is not OWN and group not in reported:
@@ -150,5 +152,5 @@ def _day_entry(day: str, usage: dict) -> dict:
     if own and any(own[kind] for kind in ITEM_KINDS):
         entry["own"] = own
     busiest = sorted(usage["turns"].items(), key=lambda turns: (-sum(turns[1].values()), turns[0]))
-    entry["surfaces"] = dict(busiest[:MAX_SURFACE_USERS])
+    entry["surfaces"] = {user: dict(turns) for user, turns in busiest[:MAX_SURFACE_USERS]}
     return entry

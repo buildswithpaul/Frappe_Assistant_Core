@@ -23,7 +23,6 @@ never record contents, the names of the site's own records, or messages. Each pa
 import frappe
 
 from frappe_assistant_core.chat.server_setup import server_setup_report
-from frappe_assistant_core.marketplace.usage_report import marketplace_section
 from frappe_assistant_core.utils.customisation import server_scripts_enabled
 
 # The figures and verdicts sent from the server-setup report; its reasons and fixes are text.
@@ -101,6 +100,9 @@ def site_profile(versions: dict) -> dict:
     except Exception:
         frappe.logger("faco.billing").exception("FACO heartbeat: company lookup failed")
     try:
+        # Imported here so an import failure drops only this section
+        from frappe_assistant_core.marketplace.usage_report import marketplace_section
+
         profile["marketplace"] = marketplace_section()
     except Exception:
         frappe.logger("faco.billing").exception("FACO heartbeat: marketplace usage failed")

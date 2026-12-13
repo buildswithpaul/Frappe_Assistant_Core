@@ -168,6 +168,18 @@ class TestSiteProfile(BaseAssistantTest):
         self.assertEqual(section["days"][0]["surfaces"], {"Administrator": {"widget": 1}})
         self.assertIn("packs", section)
 
+    def test_a_marketplace_section_that_fails_is_left_out_and_the_rest_is_sent(self):
+        with patch(
+            "frappe_assistant_core.marketplace.usage_report.marketplace_section",
+            autospec=True,
+            side_effect=RuntimeError("no usage table"),
+        ):
+            profile = site_profile({"frappe": {"version": "16.52.0"}})
+
+        self.assertNotIn("marketplace", profile)
+        self.assertIn("customisations", profile)
+        self.assertEqual(profile["apps"], {"frappe": "16.52.0"})
+
 
 class TestHeartbeatSendsSiteProfile(BaseAssistantTest):
     def test_the_heartbeat_sends_the_site_profile(self):
