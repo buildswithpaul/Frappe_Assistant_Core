@@ -36,6 +36,7 @@ from frappe_assistant_core.core.security_config import get_user_primary_role
 from frappe_assistant_core.marketplace.hashing import CONTENT_FIELDS, content_hash
 from frappe_assistant_core.marketplace.local_copy import original_update
 from frappe_assistant_core.marketplace.read_scope import read_scope_problems
+from frappe_assistant_core.marketplace.usage import record_use
 from frappe_assistant_core.utils.page_access import access_notice_lines, page_access_gaps
 
 _OPEN, _NOT_FOUND, _NOT_ALLOWED = "open", "not found", "not allowed"
@@ -128,7 +129,12 @@ def get_page(slug: str) -> dict:
 
     # Access was decided above; a shared page's reader cannot read the DocType itself.
     page = frappe.get_doc("FAC Page", slug)
-    return serve_page(page, draft=page.visibility == SHARED and not page.published)
+    draft = page.visibility == SHARED and not page.published
+    served = serve_page(page, draft=draft)
+    # A draft is a preview, not a use; a refused page never gets here, serve_page throws.
+    if not draft:
+        record_use("page_open", "FAC Page", page.name)
+    return served
 
 
 def serve_page(page, draft: bool) -> dict:

@@ -32,6 +32,7 @@ from frappe_assistant_core.constants.definitions import (
     ErrorMessages,
     LogMessages,
 )
+from frappe_assistant_core.marketplace.usage import record_use
 from frappe_assistant_core.utils.logger import api_logger
 
 
@@ -430,6 +431,7 @@ def _get_prompt_from_database(
 
         # Increment usage counter
         manager.increment_usage(prompt_name)
+        record_use("prompt_use", "Prompt Template", prompt_name)
 
         return {
             "description": prompt_doc.description,
