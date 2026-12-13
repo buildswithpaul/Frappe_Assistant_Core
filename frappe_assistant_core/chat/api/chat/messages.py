@@ -25,7 +25,7 @@ from frappe_assistant_core.chat.doctype.fac_chat_project.fac_chat_project import
 )
 from frappe_assistant_core.chat.embed.page_context import FAC_PAGE, render_page_context, storable_context
 from frappe_assistant_core.marketplace import migration
-from frappe_assistant_core.marketplace.usage import record_use, surface_of
+from frappe_assistant_core.marketplace.usage import record_turn
 
 from .._rate_limits import (
     rate_limit,
@@ -537,14 +537,8 @@ def start_turn(
 
     # A "Send anyway" resend was already counted when AR refused it for low balance.
     if not restricted and not _flag(confirm_low_balance):
-        record_use("turn", None, _turn_surface(client_type))
+        record_turn(client_type)
     return relay
-
-
-def _turn_surface(client_type: str | None) -> str:
-    """The surface a turn came from. Raven calls start_turn outside any request, with no User-Agent."""
-    user_agent = frappe.get_request_header("User-Agent") if getattr(frappe.local, "request", None) else None
-    return surface_of(_effective_client_type(client_type), user_agent)
 
 
 def _snapshot_pre_turn(session_id: str, user_msg_name: str) -> None:

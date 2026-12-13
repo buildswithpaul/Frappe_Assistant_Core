@@ -7,6 +7,7 @@
 from unittest.mock import patch
 
 import frappe
+import redis
 from frappe.utils import set_request
 
 from frappe_assistant_core.api.fac_page import get_page
@@ -16,7 +17,7 @@ from frappe_assistant_core.chat.api.chat import messages
 from frappe_assistant_core.chat.api.privacy import _set_processing_restricted_flag
 from frappe_assistant_core.marketplace import usage
 from frappe_assistant_core.mcp.skills import SKILL_URI, handle_skills_get, read_resource
-from frappe_assistant_core.tests.base_test import BaseAssistantTest
+from frappe_assistant_core.tests.base_test import BaseAssistantTest, discard_buffered_usage_counts
 from frappe_assistant_core.tests.test_fac_page import _insert_shared_page
 from frappe_assistant_core.tests.test_marketplace_install import MarketplaceInstallCase
 
@@ -25,6 +26,7 @@ ANDROID_UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Mobile
 
 
 def _counts(kind: str, item_name: str | None = None) -> list:
+    usage.flush_usage_counts()
     filters = {"kind": kind}
     if item_name is not None:
         filters["item_name"] = item_name
@@ -45,6 +47,7 @@ class TestMarketplaceUseCounting(MarketplaceInstallCase):
     def setUp(self):
         super().setUp()
         frappe.db.delete(DOCTYPE)
+        discard_buffered_usage_counts()
         self.install(roles=["System Manager"])
 
     def _read_skill(self, era: str, uri: str) -> dict:
@@ -86,6 +89,19 @@ class TestMarketplaceUseCounting(MarketplaceInstallCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual((rows[0].item_doctype, rows[0].item_name, rows[0].count), ("FAC Page", name, 1))
 
+    def test_page_open_survives_get_rollback(self):
+        name = self.page().name
+        previous_request = getattr(frappe.local, "request", None)
+        self.addCleanup(setattr, frappe.local, "request", previous_request)
+        set_request(method="GET", path="/api/method/frappe_assistant_core.api.fac_page.get_page")
+        frappe.db.savepoint("page_request")
+        get_page(name)
+        # app.sync_database rolls back everything a GET request wrote
+        frappe.db.rollback(save_point="page_request")
+
+        rows = _counts("page_open")
+        self.assertEqual([(r.item_name, r.count) for r in rows], [(name, 1)])
+
     def test_refused_page_not_counted(self):
         name = self.page().name
         # A console frappe.delete_doc(..., force=True) of the installed pack leaves its page behind.
@@ -103,7 +119,9 @@ class TestMarketplaceUseCounting(MarketplaceInstallCase):
 
     def test_counting_failure_does_not_break_page_open(self):
         name = self.page().name
-        with patch.object(usage, "_write_count", autospec=True, side_effect=Exception("db down")):
+        with patch.object(
+            type(frappe.cache), "hincrby", autospec=True, side_effect=redis.exceptions.ConnectionError
+        ):
             served = get_page(name)
 
         self.assertEqual(served["title"], self.page().title)
@@ -119,6 +137,7 @@ class TestTurnCounting(BaseAssistantTest):
     def setUp(self):
         super().setUp()
         frappe.db.delete(DOCTYPE)
+        discard_buffered_usage_counts()
         self.user = self.make_throwaway_user("usage-turn")
         frappe.set_user(self.user)
         self.sid = f"usage-turn-{frappe.generate_hash(length=8)}"
@@ -130,7 +149,7 @@ class TestTurnCounting(BaseAssistantTest):
         frappe.set_user("Administrator")
         super().tearDown()
 
-    def _start_turn(self, **kwargs) -> None:
+    def _start_turn(self, client_type: str = "spa", **kwargs) -> None:
         # can_use_faco reads this site's FAC Cloud registration; production only reaches
         # start_turn once it has said yes.
         with patch.object(messages._relay_pool, "submit", autospec=True), patch(
@@ -138,7 +157,7 @@ class TestTurnCounting(BaseAssistantTest):
             autospec=True,
             return_value={"can_use": True},
         ):
-            messages.start_turn(self.sid, "Summarise the overdue invoices", client_type="spa", **kwargs)
+            messages.start_turn(self.sid, "Summarise the overdue invoices", client_type=client_type, **kwargs)
 
     def test_turn_counted_with_surface(self):
         self._start_turn()
@@ -147,6 +166,19 @@ class TestTurnCounting(BaseAssistantTest):
         self.assertEqual(len(rows), 1)
         self.assertEqual((rows[0].item_doctype, rows[0].item_name), ("", "phone_browser"))
         self.assertEqual((rows[0].user, rows[0].count), (self.user, 1))
+
+    def test_raven_turn_outside_a_request_counted(self):
+        # Raven's reply job calls start_turn from a worker, where there is no request
+        frappe.local.request = None
+        self._start_turn(client_type="raven")
+
+        self.assertEqual([(r.item_name, r.count) for r in _counts("turn")], [("raven", 1)])
+
+    def test_surface_lookup_failure_does_not_break_the_turn(self):
+        with patch.object(usage, "surface_of", autospec=True, side_effect=Exception("bad header")):
+            self._start_turn()
+
+        self.assertEqual(_counts("turn"), [])
 
     def test_restricted_user_turn_not_counted(self):
         # privacy.restrict_my_processing writes this mirror once AR acknowledges the restriction.

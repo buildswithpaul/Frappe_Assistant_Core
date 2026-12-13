@@ -27,7 +27,7 @@ from frappe_assistant_core.chat import site_profile as site_profile_module
 from frappe_assistant_core.chat.api.billing import sync
 from frappe_assistant_core.chat.site_profile import site_profile
 from frappe_assistant_core.marketplace.usage import record_use
-from frappe_assistant_core.tests.base_test import BaseAssistantTest
+from frappe_assistant_core.tests.base_test import BaseAssistantTest, discard_buffered_usage_counts
 
 REPORT = {
     "source": "gunicorn",
@@ -161,6 +161,7 @@ class TestSiteProfile(BaseAssistantTest):
 
     def test_profile_carries_marketplace_section(self):
         frappe.db.delete("FAC Usage Count")
+        discard_buffered_usage_counts()
         record_use("turn", None, "widget", user="Administrator")
 
         section = site_profile({})["marketplace"]

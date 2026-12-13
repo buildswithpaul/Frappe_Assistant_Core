@@ -13,6 +13,7 @@ from frappe_assistant_core.marketplace import install
 from frappe_assistant_core.marketplace.local_copy import make_local_copy
 from frappe_assistant_core.marketplace.usage import record_use
 from frappe_assistant_core.marketplace.usage_report import marketplace_section, repo_key
+from frappe_assistant_core.tests.base_test import discard_buffered_usage_counts
 from frappe_assistant_core.tests.test_fac_page import _insert_shared_page
 from frappe_assistant_core.tests.test_marketplace_install import MarketplaceInstallCase
 
@@ -46,6 +47,7 @@ class TestMarketplaceSection(MarketplaceInstallCase):
     def setUp(self):
         super().setUp()
         frappe.db.delete(DOCTYPE)
+        discard_buffered_usage_counts()
         # The dev database keeps packs installed by earlier runs; each test sees only its own.
         frappe.db.delete("FAC Installed Pack Item", {"parenttype": INSTALLED})
         frappe.db.delete(INSTALLED)
@@ -138,7 +140,7 @@ class TestMarketplaceSection(MarketplaceInstallCase):
     def test_surfaces_capped_at_200_most_active(self):
         for i in range(210):
             # production reaches these counts by i + 1 turns from each of 210 users in one day;
-            # record_use writes without link checks, so the User rows need not exist here either
+            # the flush writes without link checks, so the User rows need not exist here either
             user = f"u{i:03d}@example.com"
             _insert_count(nowdate(), "turn", "", "desktop_browser", user, i + 1, ignore_links=True)
 
