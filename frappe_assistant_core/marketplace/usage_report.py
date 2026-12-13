@@ -16,7 +16,7 @@ import frappe
 from frappe.utils import add_days, getdate, nowdate
 
 from frappe_assistant_core.marketplace.sync import INSTALLED, REPO
-from frappe_assistant_core.marketplace.usage import DOCTYPE
+from frappe_assistant_core.marketplace.usage import DOCTYPE, flush_usage_counts
 
 WINDOW_DAYS = 7
 MAX_PACKS = 50
@@ -36,6 +36,7 @@ def repo_key(url: str) -> str:
 def marketplace_section(today: str | None = None) -> dict:
     """The payload FAC Cloud receives as `site_profile["marketplace"]`, for the last 7 days."""
     today = today or nowdate()
+    flush_usage_counts()
     installed = _installed_packs()
     rows = frappe.get_all(
         DOCTYPE,

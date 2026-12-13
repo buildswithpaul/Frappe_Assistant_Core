@@ -25,6 +25,8 @@ from unittest.mock import MagicMock, patch
 
 import frappe
 
+from frappe_assistant_core.marketplace import usage
+
 # Frappe v16 moved IntegrationTestCase into frappe.tests.classes; on v15 the
 # same class-level transaction + rollback contract is FrappeTestCase in
 # frappe.tests.utils, and frappe.tests.classes does not exist at all. Importing
@@ -40,6 +42,11 @@ except ImportError:  # Frappe v15
 # from the rules Frappe gives every desk user (All, Desk User). No role Frappe ships does this on
 # every version (v16 dropped the blog roles the tests used), so the role is made here when missing.
 NO_RIGHTS_ROLE = "FAC Test No Rights"
+
+
+def discard_buffered_usage_counts() -> None:
+    """Drop the usage counts buffered in the dev site's Redis, which no test transaction rolls back."""
+    frappe.cache.delete(*(usage._buffer_key(day) for day in usage._buffered_days()))
 
 
 def item_hsn_fields() -> dict:
@@ -124,6 +131,8 @@ class BaseAssistantTest(IntegrationTestCase):
 
         cls._block_commits()
         cls._delete_files_from_disk_at_once()
+        # Every page open, skill read, prompt use and turn a test makes is counted there.
+        cls.addClassCleanup(discard_buffered_usage_counts)
 
     @classmethod
     def _delete_files_from_disk_at_once(cls):
