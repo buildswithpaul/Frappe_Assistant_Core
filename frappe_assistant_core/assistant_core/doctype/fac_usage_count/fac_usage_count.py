@@ -17,7 +17,8 @@
 """Per-day use counts behind the marketplace usage report.
 
 One row per (day, kind, item, user). Written only by marketplace/usage.py, which names the row
-from that key so the primary key is the uniqueness key.
+from that key so the primary key is the uniqueness key. `pack_key` is not part of that key: it
+is set when the row is first written and kept on later additions.
 """
 
 from frappe.model.document import Document
