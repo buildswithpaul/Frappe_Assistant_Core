@@ -19,14 +19,21 @@
 Counting never fails or blocks the request it sits in: every error is logged and swallowed. A use
 is one Redis increment, so it survives a GET request's rollback and holds no row lock; the
 buffered counts reach FAC Usage Count every five minutes and before each heartbeat.
+
+A use is credited to its pack when it is counted: the flush stores the `repo#pack_id` key of
+the pack the item belongs to then, so uninstalling the pack later does not move its past use.
 """
 
 import hashlib
 import json
+from collections import defaultdict
+from urllib.parse import urlsplit
 
 import frappe
 import redis
 from frappe.utils import add_days, now_datetime, nowdate
+
+from frappe_assistant_core.marketplace.sync import INSTALLED, REPO
 
 DOCTYPE = "FAC Usage Count"
 LOGGER_NAME = "frappe_assistant_core.usage"
@@ -37,6 +44,9 @@ _FLUSH_SAVEPOINT = "fac_usage_flush"
 
 KINDS = ("page_open", "skill_read", "prompt_use", "turn")
 SURFACES = ("mobile_app", "phone_browser", "desktop_browser", "widget", "raven", "api")
+
+ITEM_KINDS = ("page_open", "skill_read", "prompt_use")
+ITEM_DOCTYPES = ("FAC Skill", "Prompt Template", "FAC Page")
 
 _PHONE_UA_MARKERS = ("Mobi", "Android")
 
@@ -89,18 +99,35 @@ def flush_usage_counts() -> None:
     A day's buffer is renamed before it is read, so a use counted meanwhile starts a new buffer
     instead of being lost. A day whose rows cannot be written goes back into the buffer.
     """
+    taken = {}
     for day in _buffered_days():
         try:
             counts = _take_buffer(day)
         except redis.exceptions.RedisError:
             frappe.logger(LOGGER_NAME).exception("could not read the usage counts of %s", day)
             continue
-        if not counts:
-            continue
+        if counts:
+            taken[day] = {tuple(json.loads(field)): int(count) for field, count in counts.items()}
+    if not taken:
+        return
+    try:
+        pack_of = pack_keys_of(
+            (item_doctype, item_name)
+            for counts in taken.values()
+            for kind, item_doctype, item_name, _user in counts
+            if kind in ITEM_KINDS
+        )
+    except Exception:
+        for day, counts in taken.items():
+            _return_to_buffer(day, counts)
+        frappe.logger(LOGGER_NAME).exception("could not tell which packs the counted items belong to")
+        return
+    for day, counts in taken.items():
         frappe.db.savepoint(_FLUSH_SAVEPOINT)
         try:
-            for field, count in counts.items():
-                _write_count(day, *json.loads(field), int(count))
+            for (kind, item_doctype, item_name, user), count in counts.items():
+                credited_to = pack_of.get((item_doctype, item_name), "")
+                _write_count(day, kind, item_doctype, item_name, user, credited_to, count)
         except Exception:
             _return_to_buffer(day, counts)
             frappe.db.rollback(save_point=_FLUSH_SAVEPOINT)
@@ -144,14 +171,17 @@ def _take_buffer(day: str) -> dict:
 def _return_to_buffer(day: str, counts: dict) -> None:
     try:
         pipe = frappe.cache.pipeline()
-        for field, count in counts.items():
-            pipe.hincrby(_buffer_key(day), field, int(count))
+        for use, count in counts.items():
+            pipe.hincrby(_buffer_key(day), json.dumps(list(use)), count)
         pipe.execute()
     except redis.exceptions.RedisError:
         frappe.logger(LOGGER_NAME).exception("lost the usage counts of %s", day)
 
 
-def _write_count(day: str, kind: str, item_doctype: str, item_name: str, user: str, count: int) -> None:
+def _write_count(
+    day: str, kind: str, item_doctype: str, item_name: str, user: str, pack_key: str, count: int
+) -> None:
+    """Add count to the row of this use. A row keeps the pack it was first credited to."""
     key = "|".join((day, kind, item_doctype, item_name, user))
     table = frappe.qb.DocType(DOCTYPE)
     now = now_datetime()
@@ -168,6 +198,7 @@ def _write_count(day: str, kind: str, item_doctype: str, item_name: str, user: s
             table.item_doctype,
             table.item_name,
             table.user,
+            table.pack_key,
             table.count,
         )
         .insert(
@@ -181,12 +212,81 @@ def _write_count(day: str, kind: str, item_doctype: str, item_name: str, user: s
             item_doctype,
             item_name,
             user,
+            pack_key,
             count,
         )
         .on_duplicate_key_update(table.count, table.count + count)
         .on_duplicate_key_update(table.modified, now)
         .run()
     )
+
+
+def repo_key(url: str) -> str:
+    """Host and path of a repo URL, lower-case, without scheme, credentials, `.git` or trailing `/`."""
+    parts = urlsplit((url or "").strip())
+    path = parts.path.rstrip("/").removesuffix(".git").rstrip("/")
+    return f"{parts.hostname or ''}{path}".lower()
+
+
+def format_pack_key(repo_url: str, pack_id: str) -> str:
+    return f"{repo_key(repo_url)}#{pack_id}"
+
+
+def installed_pack_keys() -> dict:
+    """Installed pack name -> its `repo#pack_id` key."""
+    packs = frappe.get_all(INSTALLED, fields=["name", "repo", "pack_id"])
+    if not packs:
+        return {}
+    urls = dict(
+        frappe.get_all(
+            REPO, filters={"name": ["in", {p.repo for p in packs}]}, fields=["name", "url"], as_list=True
+        )
+    )
+    return {pack.name: format_pack_key(urls.get(pack.repo), pack.pack_id) for pack in packs}
+
+
+def pack_keys_of(items) -> dict:
+    """(item_doctype, item_name) -> pack key for each given item of an installed pack.
+
+    An item is the pack's when it was installed by it, or is a local copy of a record that was.
+    """
+    names = defaultdict(set)
+    for item_doctype, item_name in items:
+        if item_doctype in ITEM_DOCTYPES:
+            names[item_doctype].add(item_name)
+    if not names:
+        return {}
+    pack_keys = installed_pack_keys()
+    if not pack_keys:
+        return {}
+
+    result = {}
+    for doctype, item_names in names.items():
+        records = frappe.get_all(
+            doctype,
+            filters={"name": ["in", list(item_names)]},
+            fields=["name", "marketplace_pack", "copied_from"],
+        )
+        copies = {}
+        for record in records:
+            if record.marketplace_pack in pack_keys:
+                result[(doctype, record.name)] = pack_keys[record.marketplace_pack]
+            elif record.copied_from:
+                copies[record.name] = record.copied_from
+        if not copies:
+            continue
+        originals = dict(
+            frappe.get_all(
+                doctype,
+                filters={"name": ["in", list(set(copies.values()))]},
+                fields=["name", "marketplace_pack"],
+                as_list=True,
+            )
+        )
+        for copy, original in copies.items():
+            if originals.get(original) in pack_keys:
+                result[(doctype, copy)] = pack_keys[originals[original]]
+    return result
 
 
 def purge_old_usage_counts() -> None:

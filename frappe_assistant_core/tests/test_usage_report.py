@@ -5,13 +5,14 @@
 """The heartbeat's marketplace section: pack use by pack key, the site's own use as totals only."""
 
 import json
+from unittest.mock import patch
 
 import frappe
 from frappe.utils import add_days, getdate, nowdate
 
-from frappe_assistant_core.marketplace import install
+from frappe_assistant_core.marketplace import install, usage_report
 from frappe_assistant_core.marketplace.local_copy import make_local_copy
-from frappe_assistant_core.marketplace.usage import record_use
+from frappe_assistant_core.marketplace.usage import flush_usage_counts, record_use
 from frappe_assistant_core.marketplace.usage_report import marketplace_section, repo_key
 from frappe_assistant_core.tests.base_test import discard_buffered_usage_counts
 from frappe_assistant_core.tests.test_fac_page import _insert_shared_page
@@ -94,6 +95,55 @@ class TestMarketplaceSection(MarketplaceInstallCase):
         day = section["days"][0]
         self.assertEqual(day["packs"], {})
         self.assertEqual(day["own"], {"page_open": 0, "skill_read": 1, "prompt_use": 0, "users": 1})
+
+    def test_pack_use_stays_with_the_pack_after_uninstall(self):
+        installed = self.install(roles=["System Manager"])
+        copy = make_local_copy("FAC Skill", self.skill().name)
+        yesterday = add_days(nowdate(), -1)
+        # production reaches yesterday's counts by a page open the day before, flushed by the cron
+        with patch("frappe_assistant_core.marketplace.usage.nowdate", autospec=True, return_value=yesterday):
+            record_use("page_open", "FAC Page", self.page().name, user="Administrator")
+            flush_usage_counts()
+        install.uninstall_pack(installed)
+        record_use("skill_read", "FAC Skill", copy, user="Administrator")
+
+        section = marketplace_section()
+
+        self.assertEqual(section["packs"], [])
+        today, earlier = section["days"]
+        self.assertEqual(earlier["day"], yesterday)
+        self.assertEqual(
+            earlier["packs"],
+            {self.pack_key(): {"page_open": 1, "skill_read": 0, "prompt_use": 0, "users": 1}},
+        )
+        self.assertNotIn("own", earlier)
+        self.assertEqual(today["packs"], {})
+        self.assertEqual(today["own"], {"page_open": 0, "skill_read": 1, "prompt_use": 0, "users": 1})
+
+    def test_a_counted_use_keeps_the_pack_it_was_credited_to(self):
+        installed = self.install(roles=["System Manager"])
+        copy = make_local_copy("FAC Skill", self.skill().name)
+        record_use("skill_read", "FAC Skill", copy, user="Administrator")
+        flush_usage_counts()
+        install.uninstall_pack(installed)
+        record_use("skill_read", "FAC Skill", copy, user="Administrator")
+        flush_usage_counts()
+
+        rows = frappe.get_all(DOCTYPE, filters={"item_name": copy}, fields=["count", "pack_key"])
+
+        self.assertEqual([(row.count, row.pack_key) for row in rows], [(2, self.pack_key())])
+
+    def test_use_of_an_installed_pack_past_the_cap_is_dropped(self):
+        self.install(roles=["System Manager"])
+        record_use("page_open", "FAC Page", self.page().name, user="Administrator")
+
+        # a cap of 0 stands in for a site with 50 more recently installed packs than this one
+        with patch.object(usage_report, "MAX_PACKS", 0):
+            section = marketplace_section()
+
+        self.assertEqual(section["packs"], [])
+        self.assertEqual(section["days"][0]["packs"], {})
+        self.assertNotIn("own", section["days"][0])
 
     def test_own_items_sent_as_totals_only(self):
         page = _insert_shared_page(title="Margin Secrets Board")

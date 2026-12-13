@@ -10,6 +10,7 @@
   "item_doctype",
   "item_name",
   "user",
+  "pack_key",
   "count"
  ],
  "fields": [
@@ -48,6 +49,12 @@
    "options": "User"
   },
   {
+   "description": "repo#pack_id of the pack this use was credited to when it was counted; empty for the site's own items and for turns.",
+   "fieldname": "pack_key",
+   "fieldtype": "Data",
+   "label": "Pack Key"
+  },
+  {
    "default": "0",
    "fieldname": "count",
    "fieldtype": "Int",
@@ -57,7 +64,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-13 00:00:00.000000",
+ "modified": "2026-12-13 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Assistant Core",
  "name": "FAC Usage Count",
