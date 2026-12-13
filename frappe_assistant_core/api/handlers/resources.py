@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Optional
 import frappe
 from frappe import _
 
+from frappe_assistant_core.marketplace.usage import record_use
 from frappe_assistant_core.utils.logger import api_logger
 
 _SKILL_URI_PREFIX = "fac://skills/"
@@ -155,6 +156,7 @@ class SkillManager:
 
         # TODO: batch usage-counter writes if traffic grows.
         self.increment_usage(skill_name)
+        record_use("skill_read", "FAC Skill", skill_name)
 
         return skill_doc.content
 
