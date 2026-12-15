@@ -82,6 +82,7 @@ READ_ONLY_TOOLS = {
     "list_insights_dashboards",
     "get_insights_dashboard",
     "get_insights_chart",
+    "recall_conversations",  # Reads the user's own FAC Chat conversations
     "get_crm_activity",  # Reads a CRM lead's/deal's timeline
     "customisation_impact",  # Evaluates the dormancy rule; never writes
     "test_as_user",  # Asks the permission rules; never saves or switches user

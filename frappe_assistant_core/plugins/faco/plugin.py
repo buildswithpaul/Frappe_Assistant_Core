@@ -84,6 +84,8 @@ class FacoPlugin(BasePlugin):
         return [
             "generate_document",
             "attach_chat_file",
+            # Reads the session user's own FAC Chat conversations, never another user's.
+            "recall_conversations",
             "browser_get_form_data",
             "browser_get_page_context",
             "browser_capture_diagnostics",
@@ -111,7 +113,7 @@ class FacoPlugin(BasePlugin):
 
     def get_tool_packs(self) -> List[ToolPack]:
         # screenshot_vision has no registered tool on this branch, so it is not listed.
-        # generate_document and attach_chat_file stay in the base set.
+        # generate_document, attach_chat_file and recall_conversations stay in the base set.
         return [
             ToolPack(
                 id="crm",
