@@ -192,7 +192,7 @@ override_whitelisted_methods = {
 page_renderer = [
     "frappe_assistant_core.api.oauth_wellknown_renderer.WellKnownRenderer",
     "frappe_assistant_core.chat.service_worker.FACChatServiceWorker",
-    # A FAC Page installed as an app of its own, at /fac-app/page/<name>/ (chat/page_app)
+    # A FAC Page installed as an app of its own, at /fac-app/page/<name>/app (chat/page_app)
     "frappe_assistant_core.chat.page_app.renderer.FacPageAppRenderer",
 ]
 

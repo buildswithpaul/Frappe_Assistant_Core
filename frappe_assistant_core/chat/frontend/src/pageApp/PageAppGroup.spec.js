@@ -41,7 +41,7 @@ const tabs = (w) => w.findAll("[data-test=page-app-tab]");
 
 beforeEach(() => {
 	document.cookie = `user_id=${encodeURIComponent(GROUP.user)}; path=/`;
-	window.history.replaceState(null, "", "/fac-app/group/sales/");
+	window.history.replaceState(null, "", "/fac-app/group/sales/app");
 	getPage.mockReset().mockImplementation((name) => Promise.resolve(page(name === "pipeline" ? "Pipeline" : "Customers")));
 });
 afterEach(() => {
@@ -69,7 +69,7 @@ describe("PageApp as a group", () => {
 	});
 
 	it("the hash opens its tab on load", async () => {
-		window.history.replaceState(null, "", "/fac-app/group/sales/#customers");
+		window.history.replaceState(null, "", "/fac-app/group/sales/app#customers");
 		const w = await mountApp();
 		expect(tabs(w)[1].attributes("aria-selected")).toBe("true");
 		expect(getPage).toHaveBeenCalledTimes(1);
@@ -77,7 +77,7 @@ describe("PageApp as a group", () => {
 	});
 
 	it("an unknown hash opens the first tab", async () => {
-		window.history.replaceState(null, "", "/fac-app/group/sales/#secret-margins");
+		window.history.replaceState(null, "", "/fac-app/group/sales/app#secret-margins");
 		await mountApp();
 		expect(getPage).toHaveBeenCalledTimes(1);
 		expect(getPage).toHaveBeenCalledWith("pipeline");
@@ -131,7 +131,7 @@ describe("PageApp as a group", () => {
 		await w.find("[data-test=page-app-present]").trigger("click");
 		await flushPromises();
 		expect(document.querySelector(".fac-present-bar")).not.toBeNull();
-		window.history.replaceState(null, "", "/fac-app/group/sales/#pipeline");
+		window.history.replaceState(null, "", "/fac-app/group/sales/app#pipeline");
 		window.dispatchEvent(new HashChangeEvent("hashchange"));
 		await flushPromises();
 		expect(document.querySelector(".fac-present-bar")).toBeNull();
@@ -140,10 +140,10 @@ describe("PageApp as a group", () => {
 
 	it("signing in again comes back to the same tab", async () => {
 		const assign = vi.fn();
-		vi.stubGlobal("location", { pathname: "/fac-app/group/sales/", hash: "#customers", assign });
+		vi.stubGlobal("location", { pathname: "/fac-app/group/sales/app", hash: "#customers", assign });
 		getPage.mockRejectedValue(Object.assign(new Error("Your session has expired."), { status: 401 }));
 		await mountApp();
-		expect(assign).toHaveBeenCalledWith("/login?redirect-to=%2Ffac-app%2Fgroup%2Fsales%2F%23customers");
+		expect(assign).toHaveBeenCalledWith("/login?redirect-to=%2Ffac-app%2Fgroup%2Fsales%2Fapp%23customers");
 		vi.unstubAllGlobals();
 	});
 });

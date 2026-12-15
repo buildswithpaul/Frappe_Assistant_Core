@@ -144,12 +144,12 @@ describe("fac_page_delete_message", () => {
 });
 
 describe("fac_page_app_url", () => {
-	// The trailing slash is the installed app's scope (chat/page_app/manifest.py app_path).
+	// The app's address (chat/page_app/manifest.py app_path); nginx redirects one ending in a slash.
 	it("is the page's app address, with its trailing slash", () => {
-		expect(fac_page_app_url("payment-tracker-3fa9c1")).toBe("/fac-app/page/payment-tracker-3fa9c1/");
+		expect(fac_page_app_url("payment-tracker-3fa9c1")).toBe("/fac-app/page/payment-tracker-3fa9c1/app");
 	});
 
 	it("encodes a name that is not url-safe", () => {
-		expect(fac_page_app_url("a b/c")).toBe("/fac-app/page/a%20b%2Fc/");
+		expect(fac_page_app_url("a b/c")).toBe("/fac-app/page/a%20b%2Fc/app");
 	});
 });

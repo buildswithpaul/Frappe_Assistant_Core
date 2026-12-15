@@ -78,7 +78,7 @@ defineProps({
 	pdfDisabled: { type: Boolean, default: false },
 	// A published page can be presented, one section per screen; a draft runs nothing.
 	presentable: { type: Boolean, default: false },
-	// The page's own installable app (/fac-app/page/<name>/); empty for a draft, which runs nothing.
+	// The page's own installable app (/fac-app/page/<name>/app); empty for a draft, which runs nothing.
 	appUrl: { type: String, default: "" },
 	backLabel: { type: String, default: () => __("Back to chat") },
 });

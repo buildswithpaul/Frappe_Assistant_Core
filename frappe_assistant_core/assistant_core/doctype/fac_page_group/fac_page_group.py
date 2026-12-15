@@ -2,7 +2,7 @@
 # Copyright (C) 2025 Paul Clinton
 # AGPL-3.0 License
 
-"""Several shared FAC Pages shown as tabs in one app, at /fac-app/group/<name>/.
+"""Several shared FAC Pages shown as tabs in one app, at /fac-app/group/<name>/app.
 
 A group grants nothing: each viewer sees only the pages they could already open (see
 chat/page_app/access.py), so it holds only pages that open for other people.

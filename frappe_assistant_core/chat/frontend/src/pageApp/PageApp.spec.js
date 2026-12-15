@@ -148,32 +148,32 @@ describe("PageApp", () => {
 	// After the first expired call Frappe has cleared the cookies; later calls are a Guest's 403.
 	it("a refusal after the login ended goes to log in, not to 'no longer available'", async () => {
 		const assign = vi.fn();
-		vi.stubGlobal("location", { pathname: "/fac-app/page/monday-review/", assign });
+		vi.stubGlobal("location", { pathname: "/fac-app/page/monday-review/app", assign });
 		signedOut();
 		getPage.mockRejectedValue(Object.assign(new Error("Not permitted"), { status: 403 }));
 		const w = await mountApp();
-		expect(assign).toHaveBeenCalledWith("/login?redirect-to=%2Ffac-app%2Fpage%2Fmonday-review%2F");
+		expect(assign).toHaveBeenCalledWith("/login?redirect-to=%2Ffac-app%2Fpage%2Fmonday-review%2Fapp");
 		expect(w.text()).not.toContain("no longer available");
 		vi.unstubAllGlobals();
 	});
 
 	it("a page call that fails after the login ended goes to log in", async () => {
 		const assign = vi.fn();
-		vi.stubGlobal("location", { pathname: "/fac-app/page/monday-review/", assign });
+		vi.stubGlobal("location", { pathname: "/fac-app/page/monday-review/app", assign });
 		const w = await mountApp();
 		signedOut();
 		w.findComponent(PageView).vm.$emit("error", Object.assign(new Error("Not permitted"), { status: 403 }));
 		await flushPromises();
-		expect(assign).toHaveBeenCalledWith("/login?redirect-to=%2Ffac-app%2Fpage%2Fmonday-review%2F");
+		expect(assign).toHaveBeenCalledWith("/login?redirect-to=%2Ffac-app%2Fpage%2Fmonday-review%2Fapp");
 		vi.unstubAllGlobals();
 	});
 
 	it("an expired session goes to log in and back", async () => {
 		const assign = vi.fn();
-		vi.stubGlobal("location", { pathname: "/fac-app/page/monday-review/", assign });
+		vi.stubGlobal("location", { pathname: "/fac-app/page/monday-review/app", assign });
 		getPage.mockRejectedValue(Object.assign(new Error("Your session has expired."), { status: 401 }));
 		await mountApp();
-		expect(assign).toHaveBeenCalledWith("/login?redirect-to=%2Ffac-app%2Fpage%2Fmonday-review%2F");
+		expect(assign).toHaveBeenCalledWith("/login?redirect-to=%2Ffac-app%2Fpage%2Fmonday-review%2Fapp");
 		vi.unstubAllGlobals();
 	});
 

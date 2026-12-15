@@ -4,7 +4,7 @@ import { resolve } from "path";
 import { buttonTooltipShim } from "./build/buttonTooltipPlugin.js";
 import { frappeUiPostcssPlugins } from "./build/frappeUiPostcss.js";
 
-// A FAC Page installed as an app of its own: /fac-app/page/<name>/ (chat/page_app/renderer.py)
+// A FAC Page installed as an app of its own: /fac-app/page/<name>/app (chat/page_app/renderer.py)
 // reads this build's manifest. A normal document, so no shadow-host retargeting.
 export default defineConfig({
 	base: "/assets/frappe_assistant_core/chat/page-app/",

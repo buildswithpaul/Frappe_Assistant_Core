@@ -2,7 +2,7 @@
 # Copyright (C) 2025 Paul Clinton
 # AGPL-3.0 License
 
-"""Tests for installing a FAC Page as an app of its own, at /fac-app/page/<name>/."""
+"""Tests for installing a FAC Page as an app of its own, at /fac-app/page/<name>/app."""
 
 import io
 import json
@@ -14,7 +14,7 @@ from PIL import Image
 
 from frappe_assistant_core.chat.page_app.access import installable, key_matches, page_key
 from frappe_assistant_core.chat.page_app.icons import ICON_SIZES, PALETTE, icon_colour, icon_png, initials
-from frappe_assistant_core.chat.page_app.manifest import app_path, keyed_path, page_manifest
+from frappe_assistant_core.chat.page_app.manifest import app_path, app_scope, keyed_path, page_manifest
 from frappe_assistant_core.chat.page_app.renderer import FacPageAppRenderer
 from frappe_assistant_core.chat.utils.security_headers import _CSP_POLICY
 from frappe_assistant_core.tests.base_test import BaseAssistantTest
@@ -44,6 +44,25 @@ class PageAppTestCase(BaseAssistantTest):
         user = self.make_throwaway_user(prefix, roles=roles)
         self.assertEqual(frappe.db.get_value("User", user, "user_type"), "System User")
         return user
+
+    def fetch(self, path: str, user: str):
+        # nosemgrep: frappe-setuser — the request is served as this user, as a logged-in browser's is
+        frappe.set_user(user)
+        set_request(method="GET", path=path)
+        return get_response()
+
+    def fetch_behind_nginx(self, path: str, user: str):
+        """Follow redirects as a browser does on a production site, where bench's and
+        frappe_docker's nginx config has `rewrite ^(.+)/$ $1 permanent`."""
+        for _hop in range(5):
+            if len(path) > 1 and path.endswith("/"):
+                path = path.rstrip("/")
+                continue
+            response = self.fetch(path, user)
+            if response.status_code not in (301, 302):
+                return response
+            path = response.headers["Location"]
+        self.fail(f"Redirect loop at {path}")
 
     def personal_page(self, owner: str, slug: str = "planner") -> str:
         # Production: FACO's create_document inserts the page as the session user.
@@ -149,14 +168,15 @@ class TestPageAppIcons(BaseAssistantTest):
 
 
 class TestPageAppManifest(BaseAssistantTest):
-    def test_scope_is_the_app_address_with_its_slash(self):
+    def test_scope_ends_in_a_slash_and_holds_the_address(self):
         # Browsers match scope as a plain prefix: without the slash, page "sales" would also claim
         # "sales-report" and every personal page named "sales-<owner tag>".
         name = _shared_page()
         manifest = page_manifest(name, "light")
-        self.assertEqual(app_path(name), f"/fac-app/page/{name}/")
-        for key in ("id", "start_url", "scope"):
-            self.assertEqual(manifest[key], app_path(name))
+        self.assertEqual((manifest["id"], manifest["scope"]), (f"/fac-app/page/{name}/",) * 2)
+        # A browser ignores a start_url outside the scope.
+        self.assertEqual(manifest["start_url"], f"/fac-app/page/{name}/app")
+        self.assertEqual((app_scope(name), app_path(name)), (manifest["scope"], manifest["start_url"]))
 
     def test_names_the_app_after_the_page(self):
         name = _shared_page(title="Fortnightly business review", description="Each unit's risks")
@@ -206,12 +226,6 @@ class TestPageAppRenderer(PageAppTestCase):
         self.addCleanup(setattr, frappe.flags, "force_website_cache", False)
         self.addCleanup(frappe.set_user, "Administrator")
 
-    def fetch(self, path: str, user: str):
-        # nosemgrep: frappe-setuser — the request is served as this user, as a logged-in browser's is
-        frappe.set_user(user)
-        set_request(method="GET", path=path)
-        return get_response()
-
     def member_and_page(self, **overrides):
         member = self.desk_user("member", roles=("Projects User",))
         return member, _shared_page(roles=("Projects User",), **overrides)
@@ -223,13 +237,20 @@ class TestPageAppRenderer(PageAppTestCase):
         _member, name = self.member_and_page()
         response = self.fetch(app_path(name), "Guest")
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(response.headers["Location"], f"/login?redirect-to=%2Ffac-app%2Fpage%2F{name}%2F")
+        self.assertEqual(response.headers["Location"], f"/login?redirect-to=%2Ffac-app%2Fpage%2F{name}%2Fapp")
 
-    def test_the_address_without_its_slash_redirects(self):
+    def test_the_short_address_redirects(self):
         member, name = self.member_and_page()
-        response = self.fetch(f"/fac-app/page/{name}", member)
-        self.assertEqual(response.status_code, 301)
-        self.assertEqual(response.headers["Location"], app_path(name))
+        for path in (f"/fac-app/page/{name}", f"/fac-app/page/{name}/"):
+            response = self.fetch(path, member)
+            # Temporary: a phone keeps a permanent redirect, and would keep a wrong one for good.
+            self.assertEqual(response.status_code, 302)
+            self.assertEqual(response.headers["Location"], app_path(name))
+
+    def test_opens_behind_nginx(self):
+        member, name = self.member_and_page()
+        for path in (page_manifest(name, "light")["start_url"], f"/fac-app/page/{name}", app_scope(name)):
+            self.assertEqual(self.fetch_behind_nginx(path, member).status_code, 200, path)
 
     def test_shell_for_someone_who_may_install(self):
         member, name = self.member_and_page(title="Monday review")

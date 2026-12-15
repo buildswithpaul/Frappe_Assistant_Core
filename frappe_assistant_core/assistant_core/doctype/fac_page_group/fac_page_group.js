@@ -11,7 +11,7 @@ frappe.ui.form.on("FAC Page Group", {
 		if (frm.is_new()) return;
 		// The trailing slash is the app's scope (chat/page_app/manifest.py app_path).
 		frm.add_custom_button(__("Open app"), () =>
-			window.open(`/fac-app/group/${encodeURIComponent(frm.doc.name)}/`, "_blank", "noopener")
+			window.open(`/fac-app/group/${encodeURIComponent(frm.doc.name)}/app`, "_blank", "noopener")
 		);
 	},
 });
