@@ -5,7 +5,7 @@ from unittest.mock import patch
 from frappe.tests.utils import FrappeTestCase
 
 from frappe_assistant_core.chat.api.billing.quota import get_quota_status
-from frappe_assistant_core.chat.utils.security_headers import _CSP_POLICY
+from frappe_assistant_core.chat.utils.security_headers import spa_headers
 
 LIVE = {
     "plan": "Free",
@@ -52,5 +52,6 @@ class TestQuotaSpotlightFields(FrappeTestCase):
 
 class TestSpaCsp(FrappeTestCase):
     def test_media_src_allows_https_video(self):
-        self.assertIn("media-src 'self' https: blob:", _CSP_POLICY)
-        self.assertIn("img-src 'self' data: blob: https:", _CSP_POLICY)
+        policy = spa_headers()["Content-Security-Policy"]
+        self.assertIn("media-src 'self' https: blob:", policy)
+        self.assertIn("img-src 'self' data: blob: https:", policy)
