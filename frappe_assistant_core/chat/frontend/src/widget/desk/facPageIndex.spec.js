@@ -52,7 +52,7 @@ const visibleTitles = (root) =>
 		.map((card) => card.querySelector(".fac-page-index-title").textContent);
 
 // list_groups (api/fac_page_group.py): the groups this viewer can open.
-const sales = { name: "sales", title: "Sales", app_url: "/fac-app/group/sales/" };
+const sales = { name: "sales", title: "Sales", app_url: "/fac-app/group/sales/app" };
 
 describe("fac_page_index groups", () => {
 	const links = (root) => [...root.querySelectorAll(".fac-page-index-groups a")];
@@ -64,7 +64,7 @@ describe("fac_page_index groups", () => {
 		expect(row.compareDocumentPosition(root.querySelector("input.fac-page-index-search")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 		const [link] = links(root);
 		expect(link.textContent).toBe("Sales");
-		expect(link.getAttribute("href")).toBe("/fac-app/group/sales/");
+		expect(link.getAttribute("href")).toBe("/fac-app/group/sales/app");
 		expect(link.target).toBe("_blank");
 		expect(link.rel).toBe("noopener");
 	});

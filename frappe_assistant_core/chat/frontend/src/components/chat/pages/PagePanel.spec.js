@@ -75,7 +75,7 @@ describe("PagePanel", () => {
 	it("links a published page to its installable app in a new tab", async () => {
 		const w = await mountPanel();
 		const link = w.find("a.page-panel-install");
-		expect(link.attributes("href")).toBe("/fac-app/page/sales-a1b2c3/");
+		expect(link.attributes("href")).toBe("/fac-app/page/sales-a1b2c3/app");
 		expect(link.attributes("target")).toBe("_blank");
 		expect(link.attributes("rel")).toBe("noopener");
 	});

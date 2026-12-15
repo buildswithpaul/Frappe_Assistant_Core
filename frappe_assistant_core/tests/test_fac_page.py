@@ -287,7 +287,7 @@ class TestFACPage(BaseAssistantTest):
 
         for wiring in ('__("Present")', "mountPresentControls", "makePresenter", "onPresentKey"):
             self.assertIn(wiring, page.script)
-        # Install as app sits in the same published-only block (/fac-app/page/<name>/).
+        # Install as app sits in the same published-only block (/fac-app/page/<name>/app).
         self.assertRegex(
             page.script,
             r'if \(data\.draft === false\) \{\s*page\.set_secondary_action\(__\("Present"\)[^}]*'

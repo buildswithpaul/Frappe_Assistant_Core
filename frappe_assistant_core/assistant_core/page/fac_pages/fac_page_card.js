@@ -186,7 +186,7 @@ function fac_page_delete_message(title) {
 // The page installed as an app of its own; the trailing slash is the app's scope.
 // eslint-disable-next-line no-unused-vars
 function fac_page_app_url(name) {
-	return `/fac-app/page/${encodeURIComponent(name)}/`;
+	return `/fac-app/page/${encodeURIComponent(name)}/app`;
 }
 
 const FAC_PAGE_INDEX_ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };

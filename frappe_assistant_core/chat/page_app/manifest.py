@@ -19,13 +19,19 @@ MANIFEST_ICONS = (
 )
 
 
-def app_path(name: str, kind: str = "page") -> str:
-    """The app's address, which is also its id and scope; the slash keeps it from claiming others."""
+def app_scope(name: str, kind: str = "page") -> str:
+    """The app's id and scope; the slash keeps it from claiming others. Never a link to open:
+    Frappe's standard nginx config redirects every address ending in a slash to the one without."""
     return f"/fac-app/{kind}/{name}/"
 
 
+def app_path(name: str, kind: str = "page") -> str:
+    """The address the app opens at: inside its scope, and without a trailing slash."""
+    return f"{app_scope(name, kind)}app"
+
+
 def keyed_path(name: str, key: str, file: str, kind: str = "page") -> str:
-    return f"{app_path(name, kind)}{key}/{file}"
+    return f"{app_scope(name, kind)}{key}/{file}"
 
 
 def short_name(title: str) -> str:
@@ -48,14 +54,14 @@ def group_manifest(name: str, theme: str) -> dict:
 
 
 def _manifest(name: str, kind: str, title: str, key: str, theme: str) -> dict:
-    address = app_path(name, kind)
+    scope = app_scope(name, kind)
     colour = BACKGROUND[theme]
     return {
-        "id": address,
+        "id": scope,
         "name": title,
         "short_name": short_name(title),
-        "start_url": address,
-        "scope": address,
+        "start_url": app_path(name, kind),
+        "scope": scope,
         "display": "standalone",
         "background_color": colour,
         "theme_color": colour,

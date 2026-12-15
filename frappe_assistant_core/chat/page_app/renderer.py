@@ -2,8 +2,8 @@
 # Copyright (C) 2025 Paul Clinton
 # AGPL-3.0 License
 
-"""Serves a FAC Page as an installable app at /fac-app/page/<name>/, and a FAC Page Group at
-/fac-app/group/<name>/.
+"""Serves a FAC Page as an installable app at /fac-app/page/<name>/app, and a FAC Page Group at
+/fac-app/group/<name>/app.
 
 The shell needs the session and the same access as opening the page (for a group, at least one of
 its pages). The manifest and icons are
@@ -50,9 +50,10 @@ MANIFEST_PATH = os.path.join(
 TEMPLATE = "frappe_assistant_core/templates/fac_app/page.html"
 MANIFEST_FILE = "manifest.webmanifest"
 
-# /fac-app/<kind>/<name>, /fac-app/<kind>/<name>/ or /fac-app/<kind>/<name>/<key>/<file>
+# /fac-app/<kind>/<name>, with or without a slash, /fac-app/<kind>/<name>/app or
+# /fac-app/<kind>/<name>/<key>/<file>
 _PATH = re.compile(
-    r"^/fac-app/(?P<kind>page|group)/(?P<name>[^/]+)(?:(?P<slash>/)|/(?P<key>[0-9a-f]+)/(?P<file>[\w.-]+))?$"
+    r"^/fac-app/(?P<kind>page|group)/(?P<name>[^/]+)(?:/|/(?P<app>app)|/(?P<key>[0-9a-f]+)/(?P<file>[\w.-]+))?$"
 )
 _THEMES = {"Dark": "dark", "Light": "light", "Automatic": "automatic"}
 _entry_cache: dict = {}
@@ -69,8 +70,9 @@ class FacPageAppRenderer(BaseRenderer):
         if match["file"]:
             return _keyed_file(kind, name, match["key"], match["file"])
         address = app_path(name, kind)
-        if not match["slash"]:
-            return redirect(address, 301)
+        if not match["app"]:
+            # Not to the slash form, which nginx sends back here; and not a 301, which phones cache.
+            return redirect(address, 302)
         user = frappe.session.user
         if user == "Guest":
             return redirect("/login?redirect-to=" + urllib.parse.quote(address, safe=""), 302)

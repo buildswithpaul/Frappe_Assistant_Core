@@ -120,7 +120,7 @@ describe("fac-pages Desk page and Present", () => {
 		const [label, install] = deskPage.add_menu_item.mock.calls.at(-1);
 		expect(label).toBe("Install as app");
 		install();
-		expect(open).toHaveBeenCalledWith("/fac-app/page/review/", "_blank", "noopener");
+		expect(open).toHaveBeenCalledWith("/fac-app/page/review/app", "_blank", "noopener");
 	});
 
 	it("offers no Install as app for a draft", () => {

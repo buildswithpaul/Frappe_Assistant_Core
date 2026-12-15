@@ -2,7 +2,7 @@
 # Copyright (C) 2025 Paul Clinton
 # AGPL-3.0 License
 
-"""Tests for a FAC Page Group served as an app of its own, at /fac-app/group/<name>/."""
+"""Tests for a FAC Page Group served as an app of its own, at /fac-app/group/<name>/app."""
 
 import hashlib
 import hmac
@@ -10,9 +10,7 @@ import json
 from unittest.mock import patch
 
 import frappe
-from frappe.utils import set_request
 from frappe.utils.password import get_encryption_key
-from frappe.website.serve import get_response
 
 from frappe_assistant_core.api.fac_page_group import list_groups
 from frappe_assistant_core.chat.page_app.access import (
@@ -22,7 +20,7 @@ from frappe_assistant_core.chat.page_app.access import (
     group_pages,
     page_key,
 )
-from frappe_assistant_core.chat.page_app.manifest import app_path, group_manifest, keyed_path
+from frappe_assistant_core.chat.page_app.manifest import app_path, app_scope, group_manifest, keyed_path
 from frappe_assistant_core.tests.test_fac_page_group import _group
 from frappe_assistant_core.tests.test_page_app import PageAppTestCase, _shared_page
 
@@ -105,12 +103,13 @@ class TestGroupKey(PageAppTestCase):
     def test_group_manifest_scope_and_no_description(self):
         group = _group([_shared_page()], title="Sales")
         manifest = group_manifest(group, "light")
-        address = f"/fac-app/group/{group}/"
-        self.assertEqual((manifest["id"], manifest["start_url"], manifest["scope"]), (address,) * 3)
+        scope = f"/fac-app/group/{group}/"
+        self.assertEqual((manifest["id"], manifest["scope"]), (scope,) * 2)
+        self.assertEqual(manifest["start_url"], f"{scope}app")
         self.assertEqual(manifest["name"], "Sales")
         self.assertNotIn("description", manifest)
         for icon in manifest["icons"]:
-            self.assertTrue(icon["src"].startswith(f"{address}{group_key(group)}/"))
+            self.assertTrue(icon["src"].startswith(f"{scope}{group_key(group)}/"))
 
 
 def _boot(body: str) -> dict:
@@ -124,12 +123,6 @@ class TestGroupAppRenderer(PageAppTestCase):
         frappe.flags.force_website_cache = True
         self.addCleanup(setattr, frappe.flags, "force_website_cache", False)
         self.addCleanup(frappe.set_user, "Administrator")
-
-    def fetch(self, path: str, user: str):
-        # nosemgrep: frappe-setuser — the request is served as this user, as a logged-in browser's is
-        frappe.set_user(user)
-        set_request(method="GET", path=path)
-        return get_response()
 
     def seller_and_group(self):
         seller = self.desk_user("seller", roles=("Sales User",))
@@ -173,13 +166,15 @@ class TestGroupAppRenderer(PageAppTestCase):
         _seller, _mine, _secret, group = self.seller_and_group()
         response = self.fetch(app_path(group, "group"), "Guest")
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(response.headers["Location"], f"/login?redirect-to=%2Ffac-app%2Fgroup%2F{group}%2F")
+        self.assertEqual(
+            response.headers["Location"], f"/login?redirect-to=%2Ffac-app%2Fgroup%2F{group}%2Fapp"
+        )
 
-    def test_no_slash_redirects(self):
+    def test_opens_behind_nginx(self):
         seller, _mine, _secret, group = self.seller_and_group()
-        response = self.fetch(f"/fac-app/group/{group}", seller)
-        self.assertEqual(response.status_code, 301)
-        self.assertEqual(response.headers["Location"], app_path(group, "group"))
+        start_url = group_manifest(group, "light")["start_url"]
+        for path in (start_url, f"/fac-app/group/{group}", app_scope(group, "group")):
+            self.assertEqual(self.fetch_behind_nginx(path, seller).status_code, 200, path)
 
     def test_keyed_manifest_and_icons_under_the_group_key(self):
         _seller, _mine, _secret, group = self.seller_and_group()
@@ -188,7 +183,7 @@ class TestGroupAppRenderer(PageAppTestCase):
         manifest = self.fetch(keyed_path(group, key, "manifest.webmanifest", "group"), "Guest")
         self.assertEqual(manifest.status_code, 200)
         self.assertEqual(manifest.headers["Content-Type"], "application/manifest+json")
-        self.assertEqual(json.loads(manifest.get_data())["scope"], app_path(group, "group"))
+        self.assertEqual(json.loads(manifest.get_data())["scope"], app_scope(group, "group"))
         icon = self.fetch(keyed_path(group, key, "icon-192.png", "group"), "Guest")
         self.assertEqual((icon.status_code, icon.headers["Content-Type"]), (200, "image/png"))
         wrong = self.fetch(keyed_path(group, page_key(group), "manifest.webmanifest", "group"), "Guest")
@@ -237,5 +232,5 @@ class TestListGroups(PageAppTestCase):
         frappe.set_user(seller)
         self.addCleanup(frappe.set_user, "Administrator")
         self.assertEqual(
-            list_groups(), [{"name": sales, "title": "Sales", "app_url": f"/fac-app/group/{sales}/"}]
+            list_groups(), [{"name": sales, "title": "Sales", "app_url": f"/fac-app/group/{sales}/app"}]
         )

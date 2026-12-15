@@ -99,8 +99,8 @@ const shareable = computed(
 );
 const deskUrl = computed(() => `/app/fac-pages/${encodeURIComponent(props.name)}`);
 const published = computed(() => Boolean(page.value) && page.value.draft === false);
-// The trailing slash is the installed app's scope (chat/page_app/manifest.py app_path).
-const appUrl = computed(() => `/fac-app/page/${encodeURIComponent(props.name)}/`);
+// The app's address (chat/page_app/manifest.py app_path).
+const appUrl = computed(() => `/fac-app/page/${encodeURIComponent(props.name)}/app`);
 
 // A newer version replaces the page drawn, so a change the old one asked about is refused.
 function refuseWrites() {

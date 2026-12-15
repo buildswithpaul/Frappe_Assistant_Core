@@ -19,7 +19,7 @@
    "reqd": 1
   },
   {
-   "description": "The app's address: /fac-app/group/<slug>/",
+   "description": "The app's address: /fac-app/group/<slug>/app",
    "fieldname": "slug",
    "fieldtype": "Data",
    "label": "Slug",
