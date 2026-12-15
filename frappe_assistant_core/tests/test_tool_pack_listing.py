@@ -119,6 +119,7 @@ class TestToolPackListing(BaseAssistantTest):
             "report_list",
             "extract_file_content",
             "attach_chat_file",
+            "recall_conversations",
             "get_doctype_info",
         )
         self.assertEqual(self._packs_listed(*base), dict.fromkeys(base))
