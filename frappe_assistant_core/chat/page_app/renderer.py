@@ -34,7 +34,7 @@ from frappe_assistant_core.chat.page_app.access import (
 )
 from frappe_assistant_core.chat.page_app.icons import ICON_SIZES, icon_png
 from frappe_assistant_core.chat.page_app.manifest import app_path, group_manifest, keyed_path, page_manifest
-from frappe_assistant_core.chat.utils.security_headers import _SPA_HEADERS
+from frappe_assistant_core.chat.utils.security_headers import spa_headers
 from frappe_assistant_core.chat.vite_entry import read_entry
 
 PAGE_APP_ENTRY_KEY = "src/pageApp/main.js"
@@ -154,7 +154,7 @@ def _render(kind: str, name: str, key: str, title: str, boot: dict) -> Response:
             "open_in_desk": _("Open the page in Desk"),
         },
     )
-    return Response(html, mimetype="text/html", headers={**_SPA_HEADERS, "Cache-Control": "no-store"})
+    return Response(html, mimetype="text/html", headers={**spa_headers(), "Cache-Control": "no-store"})
 
 
 def _can_chat() -> bool:

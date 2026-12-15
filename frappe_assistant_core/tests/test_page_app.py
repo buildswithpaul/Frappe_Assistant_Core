@@ -16,7 +16,7 @@ from frappe_assistant_core.chat.page_app.access import installable, key_matches,
 from frappe_assistant_core.chat.page_app.icons import ICON_SIZES, PALETTE, icon_colour, icon_png, initials
 from frappe_assistant_core.chat.page_app.manifest import app_path, app_scope, keyed_path, page_manifest
 from frappe_assistant_core.chat.page_app.renderer import FacPageAppRenderer
-from frappe_assistant_core.chat.utils.security_headers import _CSP_POLICY
+from frappe_assistant_core.chat.utils.security_headers import spa_headers
 from frappe_assistant_core.tests.base_test import BaseAssistantTest
 
 
@@ -270,7 +270,9 @@ class TestPageAppRenderer(PageAppTestCase):
         )
         self.assertIn("<title>Monday review</title>", body)
         self.assertIn('id="fac-page-app"', body)
-        self.assertEqual(response.headers["Content-Security-Policy"], _CSP_POLICY)
+        self.assertEqual(
+            response.headers["Content-Security-Policy"], spa_headers()["Content-Security-Policy"]
+        )
         self.assertEqual(response.headers["X-Frame-Options"], "SAMEORIGIN")
         self.assertEqual(response.headers["Cache-Control"], "no-store")
 

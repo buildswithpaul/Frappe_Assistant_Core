@@ -24,6 +24,8 @@ cached and freshly-rendered pages.
 
 from __future__ import annotations
 
+import re
+
 import frappe
 
 # Kept as a single-line string so HTTP middleware doesn't choke on newlines.
@@ -42,13 +44,17 @@ import frappe
 # governs: `form-action` restricts form submissions, not `window.location`,
 # and `navigate-to` is not set. Stripe keeps its frame hosts because the
 # Customer Portal is still opened directly from billing settings.
+#
+# A FAC Page runs in a sandboxed frame (pageFrameDoc.js), which inherits this policy but has no
+# origin of its own. Safari then matches nothing to 'self', so the paths that frame loads from are
+# also named by host (_frame_sources).
 _CSP_POLICY = (
     "default-src 'self'; "
-    "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://js.stripe.com; "
+    "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://js.stripe.com{frame_scripts}; "
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-    "img-src 'self' data: blob: https:; "
+    "img-src 'self' data: blob: https:{frame_images}; "
     "media-src 'self' https: blob:; "
-    "font-src 'self' data: https://fonts.gstatic.com; "
+    "font-src 'self' data: https://fonts.gstatic.com{frame_fonts}; "
     "connect-src 'self' wss: ws: https:; "
     "frame-src 'self' https://js.stripe.com https://hooks.stripe.com; "
     "frame-ancestors 'self'; "
@@ -56,11 +62,32 @@ _CSP_POLICY = (
     "form-action 'self'"
 )
 
-_SPA_HEADERS = {
-    "X-Frame-Options": "SAMEORIGIN",
-    "Content-Security-Policy": _CSP_POLICY,
-    "Referrer-Policy": "strict-origin-when-cross-origin",
-}
+# A host name or IP address with an optional port; anything else could add to the policy.
+_HOST = re.compile(r"^([A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(:\d+)?$")
+
+
+def _frame_sources(*paths: str) -> str:
+    """This site's ``paths`` as CSP sources, each with a leading space; empty without a usable host.
+
+    ``http:`` also matches https, and any port, because a proxy may pass on neither correctly:
+    bench's nginx config sends the Host header without its port.
+    """
+    request = getattr(frappe.local, "request", None)
+    match = _HOST.match(request.host) if request else None
+    return "".join(f" http://{match[1]}:*{path}" for path in paths) if match else ""
+
+
+def spa_headers() -> dict[str, str]:
+    """The SPA's security headers for the current request."""
+    return {
+        "X-Frame-Options": "SAMEORIGIN",
+        "Content-Security-Policy": _CSP_POLICY.format(
+            frame_scripts=_frame_sources("/assets/frappe_assistant_core/js/"),
+            frame_images=_frame_sources("/files/", "/assets/"),
+            frame_fonts=_frame_sources("/assets/"),
+        ),
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+    }
 
 
 def apply_spa_headers() -> None:
@@ -75,6 +102,6 @@ def apply_spa_headers() -> None:
     if headers is None:
         return
 
-    for name, value in _SPA_HEADERS.items():
+    for name, value in spa_headers().items():
         # Headers.set() replaces any existing value for the name.
         headers.set(name, value)
