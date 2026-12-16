@@ -13,6 +13,8 @@ export const WAITING_LABELS = {
 	resume: "Resuming…",
 };
 
+const CARDS_A_RESUME_FOLLOWS = new Set(["pending", "approved", "answered"]);
+
 // A card the user has decided waits on the resume, not on the user.
 function cardsAwaitingUser(blocks) {
 	return Array.isArray(blocks)
@@ -33,6 +35,15 @@ export function turnWaitingOn(blocks, resuming) {
 		return cards.some((b) => isApprovalInteraction(b.interactionType)) ? "approval" : "question";
 	}
 	return resuming ? "resume" : "";
+}
+
+// Whether a tool still marked `running` in this message can land. It can't once the turn ended: a
+// stop, a failure or a newer answer leaves the call `running` for good, in the stored row too.
+// An answered card on the latest answer may be waiting for its resume to start.
+export function hasTurnEnded(message, isLatestAnswer) {
+	if (!isLatestAnswer || message?.aborted || message?.errored) return true;
+	if (message?.isStreaming) return false;
+	return !(message?.blocks || []).some((b) => b?.type === "interaction" && CARDS_A_RESUME_FOLLOWS.has(b.status));
 }
 
 // Stop sets `aborted` on the live message, and the row persists it (aborted=1).

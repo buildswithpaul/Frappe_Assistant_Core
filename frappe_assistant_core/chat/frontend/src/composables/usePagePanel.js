@@ -1,6 +1,6 @@
 import { computed, ref, shallowRef, watch } from "vue";
 
-import { derivePageChips, pageWriteCalls } from "@/utils/pageChips";
+import { derivePageChips, pageWriteCalls, withoutDeadWrites } from "@/utils/pageChips";
 
 /** The page dock takes half the chat shell, and never less than this. */
 export const PAGE_DOCK_MIN_WIDTH = 420;
@@ -74,7 +74,7 @@ function close() {
 }
 
 function trackPageWrites(messages) {
-	const blocks = computed(() => (messages.value || []).flatMap((message) => message?.blocks || []));
+	const blocks = computed(() => withoutDeadWrites(messages.value));
 	const conversationChips = computed(() => derivePageChips(blocks.value));
 	watch(conversationChips, (value) => (chips.value = value), { immediate: true });
 

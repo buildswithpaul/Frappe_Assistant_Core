@@ -84,7 +84,7 @@ describe("usePagePanel", () => {
 	});
 
 	it("opens a page FACO creates during the turn, once its save lands", async () => {
-		const messages = ref([{ role: "assistant", blocks: [runningCreate("t1")] }]);
+		const messages = ref([{ role: "assistant", isStreaming: true, blocks: [runningCreate("t1")] }]);
 		const panel = track(messages);
 		await nextTick();
 		expect(panel.openName.value).toBe(null);
@@ -102,7 +102,7 @@ describe("usePagePanel", () => {
 	});
 
 	it("keeps the page the user has open when FACO saves another", async () => {
-		const messages = ref([{ role: "assistant", blocks: [runningCreate("t1")] }]);
+		const messages = ref([{ role: "assistant", isStreaming: true, blocks: [runningCreate("t1")] }]);
 		const panel = track(messages);
 		panel.open("costs-a1b2c3");
 		await nextTick();
@@ -117,7 +117,7 @@ describe("usePagePanel", () => {
 		const matchMedia = window.matchMedia;
 		window.matchMedia = (query) => ({ matches: query === "(max-width: 767px)" });
 		try {
-			const messages = ref([{ role: "assistant", blocks: [runningCreate("t1")] }]);
+			const messages = ref([{ role: "assistant", isStreaming: true, blocks: [runningCreate("t1")] }]);
 			const panel = track(messages);
 			await nextTick();
 
@@ -132,7 +132,7 @@ describe("usePagePanel", () => {
 	});
 
 	it("does not open a page whose write failed", async () => {
-		const messages = ref([{ role: "assistant", blocks: [runningCreate("t1")] }]);
+		const messages = ref([{ role: "assistant", isStreaming: true, blocks: [runningCreate("t1")] }]);
 		const panel = track(messages);
 		await nextTick();
 
@@ -142,5 +142,34 @@ describe("usePagePanel", () => {
 		await nextTick();
 
 		expect(panel.openName.value).toBe(null);
+	});
+
+	// AR starts the call before the approval card pauses it, so a card the user typed past leaves
+	// its call `running` in the stored row.
+	describe("an edit whose approval card was cancelled", () => {
+		const cancelledEdit = { ...pageWrite("sales-a1b2c3", "t2"), status: "running", result: null };
+		const card = (status) => ({ type: "interaction", id: "t2", interactionType: "approval", status });
+		const pending = (messages) => track(ref(messages)).chips.value[0].pending;
+		const built = { role: "assistant", blocks: [pageWrite("sales-a1b2c3", "t1")] };
+
+		it("no longer holds the page as updating once the chat moved on", () => {
+			const stopped = { role: "assistant", aborted: 1, blocks: [cancelledEdit, card("aborted")] };
+			const next = { role: "assistant", isStreaming: true, blocks: [] };
+
+			expect(pending([built, stopped])).toBe(false);
+			expect(pending([built, stopped, { role: "user" }, next])).toBe(false);
+		});
+
+		it("does not hold it for an older turn the server never marked stopped", () => {
+			const older = { role: "assistant", blocks: [cancelledEdit, card("pending")] };
+
+			expect(pending([built, older, { role: "user" }, { role: "assistant", blocks: [] }])).toBe(false);
+		});
+
+		it("still reads as updating while the card waits, and while an approved edit resumes", () => {
+			expect(pending([built, { role: "assistant", blocks: [cancelledEdit, card("pending")] }])).toBe(true);
+			expect(pending([built, { role: "assistant", blocks: [cancelledEdit, card("approved")] }])).toBe(true);
+			expect(pending([built, { role: "assistant", isStreaming: true, blocks: [cancelledEdit] }])).toBe(true);
+		});
 	});
 });

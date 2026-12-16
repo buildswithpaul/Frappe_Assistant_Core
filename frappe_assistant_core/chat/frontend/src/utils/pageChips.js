@@ -4,6 +4,7 @@
  */
 import { isDryRun, toolFailed, toolResult } from "@/utils/toolResult";
 import { baseToolName } from "@/utils/toolNames";
+import { hasTurnEnded } from "@/utils/turnState";
 
 const PAGE_DOCTYPE = "FAC Page";
 const PAGE_WRITES = new Set(["create_document", "update_document"]);
@@ -18,6 +19,20 @@ function pageWrite(block) {
 	if (typeof name !== "string" || !name) return null;
 	const title = block.input?.data?.title;
 	return { name, title: typeof title === "string" && title ? title : null };
+}
+
+/**
+ * The conversation's blocks, less the calls still marked running in a turn that has ended: they
+ * will never land, so a page must not wait for them.
+ */
+export function withoutDeadWrites(messages) {
+	const list = messages || [];
+	const latestAnswer = list.findLastIndex((message) => message?.role === "assistant");
+	return list.flatMap((message, index) => {
+		const blocks = message?.blocks || [];
+		if (!hasTurnEnded(message, index === latestAnswer)) return blocks;
+		return blocks.filter((block) => block?.type !== "tool_call" || !IN_FLIGHT.has(block.status));
+	});
 }
 
 /**
@@ -62,9 +77,13 @@ export function pageWriteCalls(blocks) {
 	return calls;
 }
 
-/** The pages one message wrote, carrying the conversation's version, title and pending state. */
-export function chipsForMessage(blocks, conversationChips = []) {
+/**
+ * The pages one message wrote, carrying the conversation's version, title and pending state.
+ * `live` is false once the message's turn ended: nothing it left running is still pending.
+ */
+export function chipsForMessage(blocks, conversationChips = [], { live = true } = {}) {
 	return derivePageChips(blocks).map(
-		(chip) => conversationChips.find((known) => known.name === chip.name) || chip,
+		(chip) =>
+			conversationChips.find((known) => known.name === chip.name) || { ...chip, pending: chip.pending && live },
 	);
 }
