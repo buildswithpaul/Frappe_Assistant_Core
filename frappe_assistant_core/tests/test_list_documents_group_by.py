@@ -186,6 +186,19 @@ class TestListDocumentsGroupBy(BaseAssistantTest):
         self.assertEqual(rows[REGION_ALLOWED]["count_name"], 3)
         self.assertEqual(rows[REGION_OTHER]["count_name"], 2)
 
+    def test_grouped_rows_come_with_totals_over_every_group(self):
+        self._seed()
+        aggregate = [{"function": function, "field": "amount"} for function in ("sum", "avg")]
+
+        # limit=1 cuts the groups off; the totals still cover both.
+        result = self._run(group_by="category", aggregate=aggregate, limit=1)
+
+        self.assertTrue(result["success"], result)
+        self.assertTrue(result["has_more"])
+        self.assertAlmostEqual(result["totals"]["sum_amount"], 1750.50)
+        self.assertAlmostEqual(result["totals"]["avg_amount"], 350.10)
+        self.assertNotIn("group_value", result["totals"])
+
     def test_aggregate_without_group_by_returns_one_total_row(self):
         self._seed()
 
@@ -214,6 +227,7 @@ class TestListDocumentsGroupBy(BaseAssistantTest):
         rows = self._by_group(result)
         self.assertAlmostEqual(rows["Hardware"]["sum_amount"], 300.50)
         self.assertAlmostEqual(rows["Services"]["sum_amount"], 50)
+        self.assertAlmostEqual(result["totals"]["sum_amount"], 350.50)
 
     def test_submittable_default_excludes_cancelled_and_draft(self):
         self._sale(REGION_ALLOWED, "Hardware", 100)
