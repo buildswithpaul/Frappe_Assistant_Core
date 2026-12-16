@@ -25,6 +25,7 @@ saved through a tool names a template and carries no tax.
 from typing import Any, Dict, Optional
 
 import frappe
+from frappe import _
 
 TEMPLATE_FIELD = "taxes_and_charges"
 
@@ -40,7 +41,15 @@ def apply_tax_template(doc: Any, data: Dict[str, Any], previous: Optional[str] =
         return
     if not hasattr(doc, "append_taxes_from_master"):
         return
-    if not frappe.db.exists(doc.meta.get_field(TEMPLATE_FIELD).options, template):
+    template_doctype = doc.meta.get_field(TEMPLATE_FIELD).options
+    if not frappe.db.exists(template_doctype, template):
         return
+    # append_taxes_from_master checks nothing, and the rows hold the template's accounts and rates.
+    # Desk's own fetch of them (get_taxes_and_charges) asks for the same.
+    if not frappe.has_permission(template_doctype, "select", template):
+        frappe.throw(
+            _("You do not have permission to use the tax template {0}.").format(template),
+            frappe.PermissionError,
+        )
     doc.set("taxes", [])
     doc.append_taxes_from_master()

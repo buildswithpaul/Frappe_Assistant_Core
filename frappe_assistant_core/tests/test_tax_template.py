@@ -25,6 +25,7 @@ import frappe
 from frappe_assistant_core.plugins.core.tools.create_document import DocumentCreate
 from frappe_assistant_core.plugins.core.tools.update_document import DocumentUpdate
 from frappe_assistant_core.tests.base_test import BaseAssistantTest, item_hsn_fields
+from frappe_assistant_core.utils.tax_template import apply_tax_template
 
 TEMPLATE_DOCTYPE = "Purchase Taxes and Charges Template"
 
@@ -108,6 +109,31 @@ class TestTaxTemplate(BaseAssistantTest):
         order = self._order(taxes_and_charges=self.template, taxes=[self._tax_row(3)])
 
         self.assertEqual([row.rate for row in order.taxes], [3])
+
+    def test_a_template_the_user_may_not_read_gives_no_rows(self):
+        # An admin limits a buyer to another company's records with a User Permission.
+        user = self.make_throwaway_user("buyer", roles=("Purchase User",))
+        other_company = frappe.get_all(
+            "Company", filters={"name": ["!=", self.company]}, pluck="name", limit=1
+        )
+        self._insert(
+            "User Permission",
+            user=user,
+            allow="Company",
+            for_value=other_company[0],
+            apply_to_all_doctypes=0,
+            applicable_for=TEMPLATE_DOCTYPE,
+        )
+        # nosemgrep: frappe-setuser — the template must be refused to the restricted user
+        frappe.set_user(user)
+        self.addCleanup(frappe.set_user, "Administrator")
+        order = frappe.new_doc("Purchase Order")
+        order.taxes_and_charges = self.template
+
+        with self.assertRaises(frappe.PermissionError):
+            apply_tax_template(order, {"taxes_and_charges": self.template})
+
+        self.assertEqual(order.taxes, [])
 
     def test_changing_the_template_replaces_the_tax_rows(self):
         order = self._order(taxes_and_charges=self.template)
