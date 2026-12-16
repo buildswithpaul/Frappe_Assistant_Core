@@ -84,6 +84,18 @@ describe("renderMessageBody", () => {
 		expect(renderMessageBody("<p>plain</p>").hiddenCount).toBe(0);
 	});
 
+	it("does not count table layout, which hides nothing", () => {
+		const table =
+			'<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;"><tr><th align="left">Invoice</th><td align="right" style="text-align: right; vertical-align: top">1</td></tr></table>';
+		expect(renderMessageBody(table).hiddenCount).toBe(0);
+	});
+
+	it("counts a style that could change what the reader sees", () => {
+		for (const style of ["color:#fff", "text-align:left;display:none", "font-size:0", "text-align:url(https://t.example)"]) {
+			expect(renderMessageBody(`<p style="${style}">x</p>`).hiddenCount).toBe(1);
+		}
+	});
+
 	it("shows text hidden with a class or the hidden attribute", () => {
 		const { html, hiddenCount } = renderMessageBody(
 			'<p>ok</p><div class="hidden">by class</div><p hidden>by attribute</p>',

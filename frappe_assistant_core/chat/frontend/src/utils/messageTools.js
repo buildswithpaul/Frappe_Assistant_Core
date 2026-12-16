@@ -61,6 +61,15 @@ function revealLinks(html) {
 // DOMPurify reports the parser's own wrappers as removed; they are not part of the email.
 const DOCUMENT_WRAPPERS = new Set(["HTML", "HEAD", "BODY"]);
 
+// Table layout that every generated email carries: leaving it out of the preview hides nothing the
+// reader should know about. Anything else dropped, colours and sizes included, is still counted.
+const LAYOUT_ATTRIBUTES = new Set(["align", "valign", "border", "cellpadding", "cellspacing"]);
+const LAYOUT_STYLE = /^\s*(?:(?:border-collapse|text-align|vertical-align)\s*:\s*[a-z-]+\s*(?:;\s*|$))+$/i;
+
+function isLayoutOnly({ name, value }) {
+	return LAYOUT_ATTRIBUTES.has(name) || (name === "style" && LAYOUT_STYLE.test(value));
+}
+
 // Each dropped element once, plus attributes dropped from elements the preview kept.
 function countDropped(removed) {
 	const elements = new Set(
@@ -68,7 +77,9 @@ function countDropped(removed) {
 			.filter((entry) => entry.element && !DOCUMENT_WRAPPERS.has(entry.element.nodeName))
 			.map((entry) => entry.element),
 	);
-	const attributes = removed.filter((entry) => entry.attribute && !elements.has(entry.from));
+	const attributes = removed.filter(
+		(entry) => entry.attribute && !elements.has(entry.from) && !isLayoutOnly(entry.attribute),
+	);
 	return elements.size + attributes.length;
 }
 
@@ -76,7 +87,7 @@ function countDropped(removed) {
  * Model-written body → `{ html, text, hiddenCount }` for the approval card: markup as `html`, through
  * htmlPreview's strict allowlist (formatting only: anything that could hide text, restyle the card
  * or fetch a URL is dropped), else plain `text` for the card to show as text. The email itself is
- * sent unchanged, so `hiddenCount` (elements and attributes dropped) lets the card say so.
+ * sent unchanged, so `hiddenCount` (elements and attributes dropped, table layout aside) lets the card say so.
  */
 export function renderMessageBody(body) {
 	const text = String(body || "");
