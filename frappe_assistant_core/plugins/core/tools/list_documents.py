@@ -553,6 +553,10 @@ OUTPUT_SCHEMA = {
             "items": {"type": "object"},
             "description": "With group_by or aggregate: one object per group, holding group_value and one key per aggregate named function_field, e.g. sum_grand_total. Without group_by, a single object of totals.",
         },
+        "totals": {
+            "type": "object",
+            "description": "With group_by: the same aggregates over all matching records, every group included. State these as the overall total; never add up the rows.",
+        },
         "unresolved_filters": {
             "type": "object",
             "description": "Present when a Link filter value matched no record: suggestions for it.",
@@ -576,7 +580,7 @@ class DocumentList(BaseTool):
         super().__init__()
         self.name = "list_documents"
         self.outputSchema = OUTPUT_SCHEMA
-        self.description = "Search and list Frappe documents with optional filtering. Use this when users want to find records, get lists of documents, or search for data. For business totals (sales, receivables, stock) try report_list(query=...) first and come here with group_by only when no report fits; cite the DocType and filters you used in the answer. For submittable DocTypes (invoices, orders, entries) only submitted documents are returned unless you pass docstatus explicitly. If a query returns nothing because a Link filter value matches no record, the response carries unresolved_filters with ranked suggestions — check it before reporting that no data exists. When has_more is true the response carries next_offset; pass it as offset to read the next page. For totals by group (sum, count, avg, min, max) pass group_by and aggregate — exact figures computed by the database over records the user may read; never add up listed rows yourself. To rank groups (top customers by sales) pass order_by as an aggregate alias, e.g. 'sum_grand_total desc'. Grouping by a Date field groups by exact day, not by month or year."
+        self.description = "Search and list Frappe documents with optional filtering. Use this when users want to find records, get lists of documents, or search for data. For business totals (sales, receivables, stock) try report_list(query=...) first and come here with group_by only when no report fits; cite the DocType and filters you used in the answer. For submittable DocTypes (invoices, orders, entries) only submitted documents are returned unless you pass docstatus explicitly. If a query returns nothing because a Link filter value matches no record, the response carries unresolved_filters with ranked suggestions — check it before reporting that no data exists. When has_more is true the response carries next_offset; pass it as offset to read the next page. For totals by group (sum, count, avg, min, max) pass group_by and aggregate — exact figures computed by the database over records the user may read; never add up listed rows yourself: the answer's totals holds the overall figures across all groups. To rank groups (top customers by sales) pass order_by as an aggregate alias, e.g. 'sum_grand_total desc'. Grouping by a Date field groups by exact day, not by month or year."
         self.requires_permission = None  # Permission checked dynamically per DocType
 
         self.inputSchema = {
@@ -852,6 +856,8 @@ class DocumentList(BaseTool):
 
             # One extra row tells us whether the groups were cut off by the limit.
             raw_rows = run_grouped_query(doctype, filters, group_by, specs, limit + 1, group_order)
+            # Over every matching record, so it is right for avg and when the groups were cut off.
+            raw_totals = run_grouped_query(doctype, filters, None, specs, 1) if group_by else []
         except GroupedQueryError as e:
             return {"success": False, "error": str(e), "doctype": doctype}
         except Exception as e:
@@ -868,14 +874,14 @@ class DocumentList(BaseTool):
             for spec in specs
             if spec["function"] in ("min", "max") and spec["field"] in file_fields
         ]
-        rows = []
-        for raw in raw_rows[:limit]:
-            row = {GROUP_VALUE_KEY: raw.get(group_by)} if group_by else {}
+
+        def to_row(raw, group=None):
+            row = {GROUP_VALUE_KEY: raw.get(group)} if group else {}
             for spec in specs:
                 row[spec["alias"]] = aggregate_value(raw.get(spec["alias"]))
-            if from_file:
-                row = fence_fields(row, from_file)
-            rows.append(row)
+            return fence_fields(row, from_file) if from_file else row
+
+        rows = [to_row(raw, group_by) for raw in raw_rows[:limit]]
 
         result = {
             "success": True,
@@ -887,6 +893,8 @@ class DocumentList(BaseTool):
             "filters_applied": filters,
             "docstatus_defaulted": docstatus_defaulted,
         }
+        if raw_totals:
+            result["totals"] = to_row(raw_totals[0])
         if has_more:
             result["message"] = _("Only the first {0} groups are shown; raise limit to see the rest.").format(
                 limit
