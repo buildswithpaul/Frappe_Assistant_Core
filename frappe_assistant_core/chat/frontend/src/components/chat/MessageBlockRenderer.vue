@@ -402,7 +402,9 @@ const groupedContent = computed(() => {
 	segments.push(...changeLists);
 
 	// Derived from the tool_call blocks at render time, so a reloaded conversation keeps its chips.
-	const chips = chipsForMessage(props.blocks, conversationPageChips.value);
+	const chips = chipsForMessage(props.blocks, conversationPageChips.value, {
+		live: props.isStreaming || Boolean(waitingOn.value),
+	});
 	if (chips.length) segments.push({ type: "page_chips", id: "page_chips", chips });
 
 	return segments;
