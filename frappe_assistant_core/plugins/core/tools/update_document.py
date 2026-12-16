@@ -37,6 +37,7 @@ from frappe_assistant_core.utils.customisation import (
 )
 from frappe_assistant_core.utils.edits import EditError, edit_target_problem, effective_data
 from frappe_assistant_core.utils.savepoint import open_savepoint, rollback_to_savepoint
+from frappe_assistant_core.utils.tax_template import apply_tax_template
 
 from .batch import MODE_SCHEMA, batch_refusal, one_or_many_error, record_forms, run_batch, run_validation
 from .child_tables import ChildRowError, child_table_fields, normalize_child_rows
@@ -655,6 +656,7 @@ class DocumentUpdate(BaseTool):
                     )
                 warning = f"{warning} {skipped}" if warning else skipped
 
+            previous_tax_template = doc.get("taxes_and_charges")
             # Apply updates: child tables go through helper, scalars use setattr.
             for field, value in data.items():
                 if field in table_fields:
@@ -669,6 +671,7 @@ class DocumentUpdate(BaseTool):
                         return err
                 else:
                     setattr(doc, field, value)
+            apply_tax_template(doc, data, previous=previous_tax_template)
 
             if validate_only:
                 # Validation can write (a Before Save script, an app hook), so the dry run is

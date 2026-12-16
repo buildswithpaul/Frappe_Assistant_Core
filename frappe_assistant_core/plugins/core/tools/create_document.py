@@ -39,6 +39,7 @@ from frappe_assistant_core.utils.savepoint import (
     release_savepoint,
     rollback_to_savepoint,
 )
+from frappe_assistant_core.utils.tax_template import apply_tax_template
 
 from .batch import MODE_SCHEMA, batch_refusal, provided_keys, run_batch, run_validation
 from .child_tables import ChildRowError, child_table_fields, normalize_child_rows, restricted_row_keys
@@ -382,6 +383,7 @@ class DocumentCreate(BaseTool):
                     setattr(doc, field, value)
 
             _default_todo_allocation(doc)
+            apply_tax_template(doc, data)
 
             # Required-field checks are deferred to Frappe's own validation pipeline
             # via doc.insert()/doc.run_method("validate"). A pre-flight check here is
