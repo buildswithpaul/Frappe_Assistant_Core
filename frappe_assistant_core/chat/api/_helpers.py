@@ -193,7 +193,9 @@ def _user_message_for_ar_error(e: Exception) -> str:
         if status and 400 <= status < 500:
             # 4xx: usually a validation or permission problem. AR's error text
             # is typically end-user-appropriate (e.g. "GSTIN is invalid").
-            return _strip_noise(str(e)) or _("The billing service rejected the request.")
+            # `.message`, not str(e): str() puts the code in front ("[HTTP_417] ...").
+            words = getattr(e, "message", None) or ""
+            return _strip_noise(words) or _("The billing service rejected the request.")
         if status and 500 <= status < 600:
             return _("Billing service is having trouble. Please try again in a moment.")
         return _("Couldn't complete the billing request. Please try again.")

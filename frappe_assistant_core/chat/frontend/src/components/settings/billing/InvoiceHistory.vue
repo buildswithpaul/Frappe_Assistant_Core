@@ -55,6 +55,7 @@
 								class="download-link"
 								title="Download PDF"
 								aria-label="Download invoice PDF"
+								:disabled="downloading.has(invoice.id)"
 								@click="downloadInvoice(invoice)"
 							>
 								<svg
@@ -93,8 +94,12 @@
 </template>
 
 <script setup>
+import { ref } from "vue";
 import { formatDate } from "@/composables/useFormatters";
+import { useToast } from "@/composables/useToast";
 import { api } from "@/api/client";
+
+const { showError, showToast } = useToast();
 
 const props = defineProps({
 	invoices: { type: Array, default: () => [] },
@@ -123,8 +128,25 @@ function isOutstanding(invoice) {
 	return !!props.outstandingInvoiceId && invoice.id === props.outstandingInvoiceId;
 }
 
-function downloadInvoice(invoice) {
-	api.billing.downloadInvoicePdf(invoice.id);
+// One download at a time per row; a second click while one runs does nothing.
+const downloading = ref(new Set());
+
+async function downloadInvoice(invoice) {
+	if (downloading.value.has(invoice.id)) return;
+	downloading.value = new Set(downloading.value).add(invoice.id);
+	try {
+		await api.billing.downloadInvoicePdf(invoice.id);
+	} catch (error) {
+		if (error?.notReady) {
+			showToast(error.message, "success", 7000);
+			return;
+		}
+		showError(error?.message || __("Could not download this invoice. Please try again."));
+	} finally {
+		const rest = new Set(downloading.value);
+		rest.delete(invoice.id);
+		downloading.value = rest;
+	}
 }
 </script>
 
