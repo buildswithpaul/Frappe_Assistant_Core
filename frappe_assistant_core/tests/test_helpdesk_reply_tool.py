@@ -225,7 +225,7 @@ class TestHelpdeskReplyTool(BaseAssistantTest):
         )
         self.assertTrue(out["success"], out)
         content = frappe.db.get_value("Communication", out["communication"], "content")
-        self.assertIn("Hi Priya,<br>The fix ships *Friday*.", content)
+        self.assertIn("Hi Priya,<br>\nThe fix ships <em>Friday</em>.", content)
 
     def test_dependency_gate(self):
         with patch("frappe_assistant_core.plugins.faco.helpdesk.tool.helpdesk_installed", return_value=False):

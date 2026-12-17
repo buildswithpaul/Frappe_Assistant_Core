@@ -185,7 +185,7 @@ class TestSendCrmEmail(CrmTestCase):
         comms = self._comms()
         self.assertEqual([c.name for c in comms], [out["communication"]])
         self.assertIn(LEAD_EMAIL, comms[0].recipients)
-        self.assertIn("Hi Priya,<br>Attached.", comms[0].content)
+        self.assertIn("Hi Priya,<br>\nAttached.", comms[0].content)
         self.assertTrue(out["email_queued"])
 
     def test_an_invalid_address_is_refused_before_anything_is_written(self):

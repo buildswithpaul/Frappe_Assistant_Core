@@ -69,7 +69,7 @@ describe("ApprovalCard for a message tool", () => {
 		messagePreview.mockResolvedValue({ can_send: true, title: "Send email", sender: "s@x.com", will_email: true });
 		const wrapper = mount(ApprovalCard, { props: { block: emailBlock() } });
 		await flushPromises();
-		expect(messagePreview).toHaveBeenCalledWith("send_email", {});
+		expect(messagePreview).toHaveBeenCalledWith("send_email", { message: "Hi there", report: undefined });
 		expect(wrapper.findComponent({ name: "MessagePreview" }).exists()).toBe(true);
 		expect(wrapper.find(".approval-table").exists()).toBe(false);
 		expect(buttons(wrapper)).toEqual(["Don't send", "Send email"]);
@@ -101,7 +101,7 @@ describe("ApprovalCard for a message tool", () => {
 		const block = { id: "t2", tool_name: "reply_to_helpdesk_ticket", input: { ticket: "12", message: "<p>Hi</p>" }, interrupts };
 		const wrapper = mount(ApprovalCard, { props: { block } });
 		await flushPromises();
-		expect(messagePreview).toHaveBeenCalledWith("reply_to_helpdesk_ticket", { ticket: "12" });
+		expect(messagePreview).toHaveBeenCalledWith("reply_to_helpdesk_ticket", { ticket: "12", message: "<p>Hi</p>" });
 		expect(wrapper.text()).toContain("Send reply on 12");
 		expect(wrapper.text()).toContain("c@x.com");
 		expect(wrapper.find(".ql-btn-approve").text()).toBe("Send reply");
@@ -154,7 +154,7 @@ describe("ApprovalCard for a CRM email", () => {
 		messagePreview.mockResolvedValue({ can_send: true, title: "Send email on Priya", to: ["lead@x.com"], sender: "s@x.com", will_email: true });
 		const wrapper = mount(ApprovalCard, { props: { block: crmBlock({ recipients: ["boss@x.com"] }) } });
 		await flushPromises();
-		expect(messagePreview).toHaveBeenCalledWith("send_crm_email", { doctype: "CRM Lead", name: "CRM-LEAD-1" });
+		expect(messagePreview).toHaveBeenCalledWith("send_crm_email", { doctype: "CRM Lead", name: "CRM-LEAD-1", message: "Body" });
 		expect(wrapper.text()).toContain("boss@x.com");
 		expect(wrapper.text()).not.toContain("lead@x.com");
 	});

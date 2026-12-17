@@ -132,3 +132,27 @@ describe("MessagePreview: FAC's own send", () => {
 		expect(wrapper.find(".message-sender").text()).toBe("Recorded on the ticket; Helpdesk won't email it.");
 	});
 });
+
+describe("MessagePreview: the email the server rendered", () => {
+	const letter = { will_email: true, is_report: false, body_html: '<div style="max-width:640px"><p style="margin:0">Hi <strong>Priya</strong></p></div>' };
+	const report = { will_email: true, is_report: true, body_html: '<h1 style="color:red">Brief</h1>' };
+
+	it("shows a letter formatted, with no note about its own styling", () => {
+		const wrapper = mountFac({ body: "Hi **Priya**", preview: letter });
+		expect(wrapper.find('[data-test="message-body"] strong').text()).toBe("Priya");
+		expect(wrapper.text()).not.toContain("**");
+		expect(wrapper.find(".message-hidden").exists()).toBe(false);
+	});
+
+	it("shows a report as it will arrive, in a frame that runs nothing", () => {
+		const frame = mountFac({ body: "**x**", preview: report }).find("iframe");
+		expect(frame.attributes("sandbox")).toBe("");
+		expect(frame.attributes("srcdoc")).toContain('<h1 style="color:red">Brief</h1>');
+		expect(frame.attributes("title")).toBe("Email preview");
+	});
+
+	it("still checks and counts an HTML draft itself", () => {
+		const wrapper = mountFac({ body: '<p>x</p><img src="https://t.example/p.gif">', preview: { ...letter, body_html: null } });
+		expect(wrapper.find(".message-hidden").exists()).toBe(true);
+	});
+});

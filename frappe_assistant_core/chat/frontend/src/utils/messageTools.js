@@ -6,7 +6,7 @@
  * server's `x_send_email` is not ours. A new channel adds one entry here.
  *
  * Each entry: `sendLabel` for the approve button, `previewArgs(input)` for
- * `get_message_preview`, and `read(input)` → `{ to, cc, subject, body }` from the tool input
+ * `get_message_preview` (the message too, so the server renders the email it will send), and `read(input)` → `{ to, cc, subject, body }` from the tool input
  * (`to`/`subject` null or empty when the server preview resolves them).
  */
 import { htmlPreviewReport } from "./htmlPreview";
@@ -16,12 +16,12 @@ const list = (value) => (Array.isArray(value) ? value.filter(Boolean) : []);
 export const MESSAGE_TOOLS = {
 	reply_to_helpdesk_ticket: {
 		sendLabel: "Send reply",
-		previewArgs: (input) => ({ ticket: input.ticket }),
+		previewArgs: (input) => ({ ticket: input.ticket, message: input.message }),
 		read: (input) => ({ to: null, cc: list(input.cc), subject: null, body: input.message || "" }),
 	},
 	send_crm_email: {
 		sendLabel: "Send email",
-		previewArgs: (input) => ({ doctype: input.doctype, name: input.name }),
+		previewArgs: (input) => ({ doctype: input.doctype, name: input.name, message: input.message }),
 		read: (input) => ({
 			to: list(input.recipients),
 			cc: list(input.cc),
@@ -31,7 +31,7 @@ export const MESSAGE_TOOLS = {
 	},
 	send_email: {
 		sendLabel: "Send email",
-		previewArgs: () => ({}),
+		previewArgs: (input) => ({ message: input.message, report: input.report }),
 		read: (input) => ({
 			to: list(input.recipients),
 			cc: list(input.cc),
@@ -56,6 +56,17 @@ function revealLinks(html) {
 		if (link.textContent.trim() !== href) link.after(` (${href})`);
 	}
 	return doc.body.innerHTML;
+}
+
+const FRAME_CSP = "default-src 'none'; style-src 'unsafe-inline'";
+
+/** A server-rendered report as a page for a sandboxed frame: its own styling, nothing remote, no scripts. */
+export function emailFrame(html) {
+	return (
+		'<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">' +
+		`<meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}"></head>` +
+		`<body style="margin:0">${revealLinks(html)}</body></html>`
+	);
 }
 
 // DOMPurify reports the parser's own wrappers as removed; they are not part of the email.

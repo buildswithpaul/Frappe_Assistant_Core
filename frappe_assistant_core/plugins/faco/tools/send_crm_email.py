@@ -40,7 +40,7 @@ class SendCrmEmail(CrmTool):
                 },
                 "cc": {"type": "array", "items": {"type": "string"}},
                 "subject": {"type": "string"},
-                "message": {"type": "string", "description": "The complete email, HTML or plain text"},
+                "message": {"type": "string", "description": "The complete email, in Markdown or HTML"},
             },
             "required": ["doctype", "name", "subject", "message"],
         }

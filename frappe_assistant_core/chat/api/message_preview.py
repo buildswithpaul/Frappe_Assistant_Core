@@ -14,6 +14,8 @@ import frappe
 from frappe import _
 from frappe.email.doctype.email_account.email_account import EmailAccount
 
+from frappe_assistant_core.utils.message_body import as_html_body, is_html, is_report, render_report
+
 
 def _preview(**fields) -> dict:
     return {
@@ -110,17 +112,35 @@ _BUILDERS = {
 }
 
 
-@frappe.whitelist(methods=["GET"])
+def _rendered(message: str | None, report: str | dict | None) -> dict:
+    """The body as the tool will send it; None for HTML, which the card checks and shows itself."""
+    report = frappe.parse_json(report) if report else None
+    if not message:
+        return {"body_html": None, "is_report": False}
+    if is_report(report):
+        return {"body_html": render_report(message, report), "is_report": True}
+    return {"body_html": None if is_html(message) else as_html_body(message), "is_report": False}
+
+
+@frappe.whitelist(methods=["GET", "POST"])
 def get_message_preview(
-    tool_name: str, ticket: str | None = None, doctype: str | None = None, name: str | None = None
+    tool_name: str,
+    ticket: str | None = None,
+    doctype: str | None = None,
+    name: str | None = None,
+    message: str | None = None,
+    report: str | dict | None = None,
 ) -> dict:
     """Resolve what a message tool's approval card should show.
 
     Returns:
-            {"can_send", "reason", "title", "context", "to", "subject", "sender", "will_email"}.
+            {"can_send", "reason", "title", "context", "to", "subject", "sender", "will_email",
+            "body_html", "is_report"}.
             ``to``/``subject`` are None when the card should read them from the tool input.
     """
     builder = _BUILDERS.get(tool_name)
     if not builder:
         frappe.throw(_("No preview for {0}").format(tool_name), frappe.ValidationError)
-    return builder(ticket=ticket, doctype=doctype, name=name)
+    # Only send_email takes a report.
+    body = _rendered(message, report if tool_name == "send_email" else None)
+    return {**builder(ticket=ticket, doctype=doctype, name=name), **body}
