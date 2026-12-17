@@ -16,6 +16,14 @@ from .._helpers import (
     _require_system_manager,
     _safe_error,
 )
+from frappe_assistant_core.chat.fac_cloud_client import ARAPIError, ARError
+
+
+def _invoice_not_ready_message() -> str:
+    return _(
+        "Almost there. Your invoice is being prepared, and we'll email it to you "
+        "as soon as it's ready."
+    )
 
 
 @frappe.whitelist(methods=["GET"])
@@ -30,10 +38,7 @@ def download_invoice_pdf(ar_invoice_name: str):
     _require_system_manager()
 
     try:
-        from frappe_assistant_core.chat.fac_cloud_client import (
-            ARError,
-            get_fac_cloud_client,
-        )
+        from frappe_assistant_core.chat.fac_cloud_client import get_fac_cloud_client
 
         client = get_fac_cloud_client()
         if not client:
@@ -46,6 +51,17 @@ def download_invoice_pdf(ar_invoice_name: str):
         frappe.local.response.type = "download"
     except ARBillingUnavailableError:
         return _billing_unavailable_response()
+    except ARAPIError as e:
+        # FAC Cloud answers 417 when a paid invoice has no tax invoice PDF yet
+        # (its books posting still on the way). That is normal, not a failure:
+        # say so kindly. The customer clicked that row, so no invoice number.
+        if getattr(e, "status_code", None) == 417:
+            return {"success": False, "not_ready": True, "error": _invoice_not_ready_message()}
+        _log(
+            title="FACO Billing Error",
+            message=f"AR error downloading invoice PDF {ar_invoice_name}: {e}",
+        )
+        return {"success": False, "error": _safe_error(e, "FACO Billing Error")}
     except ARError as e:
         _log(
             title="FACO Billing Error",

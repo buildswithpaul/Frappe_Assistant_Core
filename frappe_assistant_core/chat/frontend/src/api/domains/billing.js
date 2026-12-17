@@ -1,4 +1,11 @@
-import { baseCall, getCall } from "../_core";
+import { baseCall, buildError, friendlyError, getCall, MSG_GENERIC, networkError } from "../_core";
+
+// The name the server gave the file, else "<invoice>.pdf".
+function pdfFilename(response, arInvoiceName) {
+	const disposition = response.headers.get("Content-Disposition") || "";
+	const match = disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
+	return match ? decodeURIComponent(match[1]) : `${arInvoiceName}.pdf`;
+}
 
 export const billing = {
 	getDashboard: () =>
@@ -56,15 +63,38 @@ export const billing = {
 	removeUserSeat: () =>
 		baseCall("frappe_assistant_core.chat.api.remove_user_seat"),
 
-	// Opens the PDF in a new tab — the backend streams it with
-	// Content-Disposition: attachment, so the browser handles the
-	// download automatically. Same-origin + session cookie, so no
-	// JS blob dance needed.
-	downloadInvoicePdf: (arInvoiceName) => {
+	// Fetches the PDF and saves it without leaving the page. When there is
+	// no PDF (not ready yet, refunded, ...), the server answers in JSON
+	// instead, and this rejects with its sentence so the caller can show
+	// it — opening the URL in a tab showed that JSON to the customer.
+	downloadInvoicePdf: async (arInvoiceName) => {
 		const url = `/api/method/frappe_assistant_core.chat.api.download_invoice_pdf?ar_invoice_name=${encodeURIComponent(
 			arInvoiceName
 		)}`;
-		window.open(url, "_blank");
+		let response;
+		try {
+			response = await fetch(url, { method: "GET", credentials: "same-origin" });
+		} catch (cause) {
+			throw networkError(cause);
+		}
+		if (!response.ok) {
+			throw friendlyError(response, await response.text());
+		}
+		if (!(response.headers.get("Content-Type") || "").includes("application/pdf")) {
+			const data = await response.json();
+			const err = buildError(data?.message?.error || MSG_GENERIC, { status: response.status, raw: data });
+			// Not ready yet is expected, not a failure: the page says it gently.
+			err.notReady = data?.message?.not_ready === true;
+			throw err;
+		}
+		const href = URL.createObjectURL(await response.blob());
+		const link = document.createElement("a");
+		link.href = href;
+		link.download = pdfFilename(response, arInvoiceName);
+		document.body.appendChild(link);
+		link.click();
+		link.remove();
+		URL.revokeObjectURL(href);
 	},
 
 	initiateUpgrade: (
