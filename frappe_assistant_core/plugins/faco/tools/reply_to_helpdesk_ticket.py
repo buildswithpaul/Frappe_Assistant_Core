@@ -27,7 +27,7 @@ class ReplyToHelpdeskTicket(HelpdeskTool):
             "type": "object",
             "properties": {
                 "ticket": {"type": "string", "description": "HD Ticket name"},
-                "message": {"type": "string", "description": "The complete reply, as HTML"},
+                "message": {"type": "string", "description": "The complete reply, in Markdown or HTML"},
                 "cc": {
                     "type": "array",
                     "items": {"type": "string"},

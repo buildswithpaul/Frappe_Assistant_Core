@@ -27,7 +27,7 @@ import frappe
 from frappe import _, _lt
 
 from frappe_assistant_core.core.base_tool import BaseTool, one_line
-from frappe_assistant_core.utils.message_body import as_html_body
+from frappe_assistant_core.utils.message_body import as_html_body, is_report, render_report
 
 #: How many recipients the confirmation question names before it says "and N more".
 MAX_LISTED_RECIPIENTS = 5
@@ -48,7 +48,8 @@ class SendEmail(BaseTool):
             "Send an email from the Frappe site's configured email account. "
             "Use this when a workflow or agent needs to notify someone by email. "
             "The email is queued for delivery using the site's SMTP settings. "
-            "Put the complete email in `message`: the user may see it in an approval card and "
+            "Write the complete email in `message` as Markdown; it is sent in a clean default design. "
+            "Set `report` for a report or summary: the user may see it in an approval card and "
             "choose Send or Reject. Never say it was sent until the tool returns success; if it "
             "is rejected, nothing was sent."
         )
@@ -77,7 +78,35 @@ class SendEmail(BaseTool):
                 },
                 "message": {
                     "type": "string",
-                    "description": "Email body content (HTML or plain text).",
+                    "description": (
+                        "The complete email, in Markdown. Use HTML only when the user wants their own design."
+                    ),
+                },
+                "report": {
+                    "type": "object",
+                    "description": (
+                        "Only for a report or summary: sends it in the branded report design, with the title "
+                        "above the message. Leave it out for a letter to a customer or colleague."
+                    ),
+                    "properties": {
+                        "title": {"type": "string", "description": "The report's name"},
+                        "company": {
+                            "type": "string",
+                            "description": "Company shown above the title; defaults to the user's company",
+                        },
+                        "key_figures": {
+                            "type": "array",
+                            "description": "Up to 4 figures shown under the title",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "label": {"type": "string"},
+                                    "value": {"type": "string", "description": "With its currency or unit"},
+                                    "note": {"type": "string"},
+                                },
+                            },
+                        },
+                    },
                 },
                 "send_as_html": {
                     "type": "boolean",
@@ -126,6 +155,7 @@ class SendEmail(BaseTool):
         cc = arguments.get("cc", [])
         subject = arguments.get("subject", "")
         message = arguments.get("message", "")
+        report = arguments.get("report")
 
         if not recipients:
             return {"success": False, "error": _("No recipients provided")}
@@ -148,7 +178,7 @@ class SendEmail(BaseTool):
                 recipients=recipients,
                 cc=cc or None,
                 subject=subject,
-                message=as_html_body(message),
+                message=render_report(message, report) if is_report(report) else as_html_body(message),
                 delayed=True,
             )
             return {

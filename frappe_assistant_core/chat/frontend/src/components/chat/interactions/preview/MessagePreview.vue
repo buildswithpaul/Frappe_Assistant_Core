@@ -7,8 +7,16 @@
 			</template>
 		</dl>
 		<h4 v-if="subject" class="message-subject">{{ subject }}</h4>
+		<iframe
+			v-if="reportFrame"
+			sandbox=""
+			:srcdoc="reportFrame"
+			:title="__('Email preview')"
+			class="message-frame"
+			data-test="message-frame"
+		></iframe>
 		<!-- eslint-disable-next-line vue/no-v-html -- htmlPreview's strict allowlist, via renderMessageBody -->
-		<div v-if="rendered.html" class="message-body" data-test="message-body" v-html="rendered.html"></div>
+		<div v-else-if="rendered.html" class="message-body" data-test="message-body" v-html="rendered.html"></div>
 		<div v-else-if="rendered.text" class="message-body message-text" data-test="message-body">{{ rendered.text }}</div>
 		<p v-if="hiddenNote" class="message-note message-hidden">{{ hiddenNote }}</p>
 		<p v-if="attachmentLine" class="message-note" data-test="message-attachments">
@@ -26,7 +34,7 @@
 // also pass their server preview, which knows the sending account; a connected app's send does not.
 import { computed } from "vue";
 import { __ } from "@/utils/i18n";
-import { renderMessageBody } from "@/utils/messageTools";
+import { emailFrame, renderMessageBody } from "@/utils/messageTools";
 
 defineOptions({ name: "MessagePreview" });
 
@@ -37,7 +45,7 @@ const props = defineProps({
 	subject: { type: String, default: "" },
 	body: { type: String, default: "" },
 	attachments: { type: Number, default: 0 },
-	// FAC's own tools: get_message_preview's answer (sender, will_email).
+	// FAC's own tools: get_message_preview's answer (sender, will_email, body_html, is_report).
 	preview: { type: Object, default: null },
 });
 
@@ -49,7 +57,13 @@ const rows = computed(() =>
 	].filter((row) => row.value),
 );
 
-const rendered = computed(() => renderMessageBody(props.body));
+const serverHtml = computed(() => props.preview?.body_html || "");
+const reportFrame = computed(() => (serverHtml.value && props.preview.is_report ? emailFrame(serverHtml.value) : ""));
+
+const rendered = computed(() =>
+	// The server's styling is all the preview leaves out of its own rendering, so there is nothing to count.
+	serverHtml.value ? { ...renderMessageBody(serverHtml.value), hiddenCount: 0 } : renderMessageBody(props.body),
+);
 
 const hiddenNote = computed(() => {
 	const count = rendered.value.hiddenCount;
@@ -123,6 +137,28 @@ const senderLine = computed(() => {
 	line-height: 1.55;
 	color: var(--ql-text);
 	overflow-wrap: anywhere;
+}
+
+.message-frame {
+	width: 100%;
+	height: 360px;
+	border: 1px solid var(--ql-border);
+	border-radius: var(--ql-radius-md, 8px);
+	background: #fff;
+}
+
+.message-body :deep(table) {
+	width: 100%;
+	margin: 0 0 10px;
+	border-collapse: collapse;
+}
+
+.message-body :deep(th),
+.message-body :deep(td) {
+	padding: 5px 8px 5px 0;
+	border-bottom: 1px solid var(--ql-border);
+	text-align: start;
+	vertical-align: top;
 }
 
 .message-text {

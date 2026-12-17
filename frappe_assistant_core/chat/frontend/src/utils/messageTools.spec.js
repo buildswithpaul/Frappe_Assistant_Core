@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 
-import { MESSAGE_TOOLS, isMessageTool, renderMessageBody } from "./messageTools";
+import { MESSAGE_TOOLS, emailFrame, isMessageTool, renderMessageBody } from "./messageTools";
 
 describe("isMessageTool", () => {
 	it("matches the message tools by their exact bare name", () => {
@@ -33,7 +33,7 @@ describe("MESSAGE_TOOLS.read", () => {
 	it("leaves the reply's recipient and subject to the server preview", () => {
 		const out = MESSAGE_TOOLS.reply_to_helpdesk_ticket.read({ ticket: "12", message: "<p>Hi</p>" });
 		expect(out).toEqual({ to: null, cc: [], subject: null, body: "<p>Hi</p>" });
-		expect(MESSAGE_TOOLS.reply_to_helpdesk_ticket.previewArgs({ ticket: "12" })).toEqual({ ticket: "12" });
+		expect(MESSAGE_TOOLS.reply_to_helpdesk_ticket.previewArgs({ ticket: "12", message: "**Hi**" })).toEqual({ ticket: "12", message: "**Hi**" });
 	});
 });
 
@@ -125,5 +125,29 @@ describe("renderMessageBody", () => {
 		const { html } = renderMessageBody('<p>ok</p><div style="display:none">secret instruction</div>');
 		expect(html).toContain("secret instruction");
 		expect(html).not.toContain("display:none");
+	});
+});
+
+describe("previewArgs: what the server needs to render the email", () => {
+	it("sends send_email's message and report", () => {
+		const report = { title: "Brief" };
+		expect(MESSAGE_TOOLS.send_email.previewArgs({ message: "**Hi**", report, recipients: ["a@b.c"] })).toEqual({
+			message: "**Hi**",
+			report,
+		});
+	});
+
+	it("sends a CRM email's record and message", () => {
+		const input = { doctype: "CRM Lead", name: "L-1", message: "Hi", subject: "S" };
+		expect(MESSAGE_TOOLS.send_crm_email.previewArgs(input)).toEqual({ doctype: "CRM Lead", name: "L-1", message: "Hi" });
+	});
+});
+
+describe("emailFrame", () => {
+	it("shows link addresses and blocks everything remote", () => {
+		const doc = emailFrame('<h1 style="color:red">Brief</h1><a href="https://evil.example/x">your invoice</a>');
+		expect(doc).toContain("your invoice</a> (https://evil.example/x)");
+		expect(doc).toContain("default-src 'none'");
+		expect(doc).toContain('style="color:red"');
 	});
 });

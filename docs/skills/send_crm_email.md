@@ -15,7 +15,7 @@ message and the sending account — and nothing is sent unless they choose Send.
 | `doctype` | string | **Yes** | `CRM Lead` or `CRM Deal` |
 | `name` | string | **Yes** | The record name |
 | `subject` | string | **Yes** | Email subject |
-| `message` | string | **Yes** | The complete email, HTML or plain text |
+| `message` | string | **Yes** | The complete email, in Markdown (or HTML) |
 | `recipients` | array | No | Defaults to the record's email |
 | `cc` | array | No | CC addresses |
 

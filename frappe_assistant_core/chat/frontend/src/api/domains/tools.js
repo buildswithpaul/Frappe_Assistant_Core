@@ -27,9 +27,9 @@ export const tools = {
 		),
 
 	// What a message tool will really send, for its approval card. `args` is the
-	// tool's previewArgs (e.g. { ticket }).
+	// tool's previewArgs (e.g. { ticket, message }). POST: an email can be longer than a URL.
 	messagePreview: (toolName, args = {}) =>
-		getCall(
+		baseCall(
 			"frappe_assistant_core.chat.api.message_preview.get_message_preview",
 			{ tool_name: toolName, ...args }
 		),

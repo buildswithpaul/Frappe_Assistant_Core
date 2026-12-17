@@ -15,7 +15,7 @@ chooses Send or Reject. Nothing is sent unless they approve.
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `ticket` | string | **Yes** | HD Ticket name |
-| `message` | string | **Yes** | The complete reply, as HTML |
+| `message` | string | **Yes** | The complete reply, in Markdown (or HTML) |
 | `cc` | array | No | CC email addresses |
 
 The recipient is always the ticket's `raised_by`; there is no `to` parameter.
