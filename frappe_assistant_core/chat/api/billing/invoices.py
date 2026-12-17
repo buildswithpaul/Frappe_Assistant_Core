@@ -9,6 +9,8 @@ from __future__ import annotations
 import frappe
 from frappe import _
 
+from frappe_assistant_core.chat.fac_cloud_client import ARAPIError, ARError
+
 from .._helpers import (
     ARBillingUnavailableError,
     _billing_unavailable_response,
@@ -16,13 +18,11 @@ from .._helpers import (
     _require_system_manager,
     _safe_error,
 )
-from frappe_assistant_core.chat.fac_cloud_client import ARAPIError, ARError
 
 
 def _invoice_not_ready_message() -> str:
     return _(
-        "Almost there. Your invoice is being prepared, and we'll email it to you "
-        "as soon as it's ready."
+        "Almost there. Your invoice is being prepared, and we'll email it to you " "as soon as it's ready."
     )
 
 

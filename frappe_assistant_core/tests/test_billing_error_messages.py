@@ -55,6 +55,10 @@ class TestInvoiceNotReadyYet(BaseAssistantTest):
         )
 
     def test_any_other_refusal_keeps_its_own_words(self):
-        result = self._download(ARAPIError("Invoice AR-INV-2026-00343 does not belong to you.", status_code=403))
+        result = self._download(
+            ARAPIError("Invoice AR-INV-2026-00343 does not belong to you.", status_code=403)
+        )
 
-        self.assertEqual(result, {"success": False, "error": "Invoice AR-INV-2026-00343 does not belong to you."})
+        self.assertEqual(
+            result, {"success": False, "error": "Invoice AR-INV-2026-00343 does not belong to you."}
+        )
