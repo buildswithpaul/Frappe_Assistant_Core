@@ -217,3 +217,11 @@ frappe.ui.form.on("FAC Chat Settings", {
 		);
 	},
 });
+
+// Flow's triggers (#35742) need Frappe Flow (v16.60+) and ERPNext.
+frappe.ui.form.on("FAC Chat Settings", {
+	refresh(frm) {
+		const flow = frappe.model.can_read("Flow Trigger") && Boolean(frappe.boot.versions?.erpnext);
+		frm.set_df_property("flow_tab", "hidden", !flow);
+	},
+});

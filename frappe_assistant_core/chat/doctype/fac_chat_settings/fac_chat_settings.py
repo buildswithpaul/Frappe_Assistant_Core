@@ -28,10 +28,14 @@ class FACChatSettings(Document):
 
     def before_save(self):
         from frappe_assistant_core.chat.tenant_credentials import preserve_tenant_secret_on_save
+        from frappe_assistant_core.flow import triggers
 
         preserve_tenant_secret_on_save(self)
+        triggers.before_save(self)
 
     def on_update(self):
         from frappe_assistant_core.chat.embed.apps import clear_routes_cache
+        from frappe_assistant_core.flow import triggers
 
         clear_routes_cache()
+        triggers.on_update(self)
