@@ -22,6 +22,7 @@ import json
 import frappe
 from frappe import _
 
+from frappe_assistant_core.flow import approves_everything, site_on_fac_cloud
 from frappe_assistant_core.flow.offered_tools import ASK_A_PERSON, FLOW_TOOLS
 
 # What the audit log names as the client of a call from Flow.
@@ -88,7 +89,7 @@ def _run(plugin: str, name: str, arguments: dict, ctx) -> str:
         raise frappe.PermissionError(
             _("{0} can change data, so it runs only once the user approves it.").format(name)
         )
-    if _approves_everything(ctx.session_id) and not _is_read_only(name):
+    if approves_everything(ctx.session_id) and not _is_read_only(name):
         raise frappe.PermissionError(
             _("{0} can change data, and this chat approves calls by itself, so it does not run here.").format(
                 name
@@ -104,11 +105,6 @@ def _run(plugin: str, name: str, arguments: dict, ctx) -> str:
     return finish_tool_result(build_tool_dict(tool), raw)["content"][0]["text"]
 
 
-def _approves_everything(session: str) -> bool:
-    """A trigger's chat, or one set to approve every call: no person sees a card."""
-    return frappe.db.get_value("Flow Session", session, "approval_mode") == "Auto-approve"
-
-
 def _usable_tool(plugin: str, name: str):
     """The FAC tool, after the checks FAC's registry makes before any call."""
     from frappe_assistant_core.api.fac_endpoint import _check_assistant_enabled
@@ -118,7 +114,7 @@ def _usable_tool(plugin: str, name: str):
     user = frappe.session.user
     if not _check_assistant_enabled(user):
         raise frappe.PermissionError(_("Assistant access is disabled for user {0}").format(user))
-    if name in _fac_cloud_only() and not _site_on_fac_cloud():
+    if name in _fac_cloud_only() and not site_on_fac_cloud():
         raise frappe.PermissionError(
             _("{0} needs this site connected to FAC Cloud. Connect it in FAC Chat Settings.").format(name)
         )
@@ -140,10 +136,6 @@ def _fac_cloud_only() -> set[str]:
     from frappe_assistant_core.utils.plugin_manager import get_plugin_manager
 
     return get_plugin_manager().get_declared_fac_cloud_only_tools()
-
-
-def _site_on_fac_cloud() -> bool:
-    return frappe.db.get_single_value("FAC Chat Settings", "registration_status") == "Registered"
 
 
 def _needs_a_person(name: str) -> bool:
