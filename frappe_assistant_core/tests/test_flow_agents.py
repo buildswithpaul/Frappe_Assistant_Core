@@ -328,20 +328,20 @@ class TestFollowUpTools(FlowAgentsTestCase):
 
         return tool_callback(self.session, tool_call_name(f"{APP}/{tool}"), arguments or {}, mode="execute")
 
-    def desk_user(self, enabled: int = 1) -> str:
+    def desk_user(self, enabled: int = 1, role: str = "Accounts User") -> str:
         user = frappe.get_doc(
             {
                 "doctype": "User",
                 "email": f"flow-sales-{frappe.generate_hash(length=6)}@example.invalid",
                 "first_name": "Sales",
                 "send_welcome_email": 0,
-                "roles": [{"role": "Accounts User"}],
+                "roles": [{"role": role}],
             }
         ).insert(ignore_permissions=True)
         frappe.db.set_value("User", user.name, "enabled", enabled)
         return user.name
 
-    def invoice(self, due: str, outstanding: float, owner: str) -> str:
+    def invoice(self, due: str, outstanding: float, owner: str, company: str = "FAC FU Company") -> str:
         """A submitted invoice still unpaid after its due date, as ERPNext leaves one. Written
         straight to the table: the tools read only these fields, and a full ERPNext invoice needs
         a company's accounts this test doesn't own."""
@@ -355,6 +355,7 @@ class TestFollowUpTools(FlowAgentsTestCase):
                 "due_date": due,
                 "outstanding_amount": outstanding,
                 "grand_total": outstanding,
+                "company": company,
                 "currency": "INR",
                 "docstatus": 1,
             }
@@ -409,6 +410,45 @@ class TestFollowUpTools(FlowAgentsTestCase):
             frappe.db.get_value("ToDo", {"reference_name": oldest, "status": "Open"}, "allocated_to"),
             self.admin,
         )
+
+    def test_a_creator_who_cant_read_an_invoice_listed_doesnt_get_the_follow_up(self):
+        seller = self.desk_user(role="Stock User")
+        self.assertFalse(frappe.has_permission("Sales Invoice", "read", user=seller))
+        oldest = self.invoice("2001-01-01", 1000, seller)
+
+        self.run_tool("assign_follow_up", {"invoice": oldest, "reminder": "Please pay."})
+
+        self.assertEqual(
+            frappe.db.get_value("ToDo", {"reference_name": oldest, "status": "Open"}, "allocated_to"),
+            self.admin,
+        )
+        self.assertFalse(frappe.db.exists("DocShare", {"share_name": oldest, "user": seller}))
+
+    def test_each_company_follows_up_its_own_invoices(self):
+        seller = self.desk_user()
+        first = self.invoice("2001-01-01", 1000, seller, company="FAC FU North")
+        second = self.invoice("2001-02-01", 500, seller, company="FAC FU South")
+
+        listed = self.ours()
+
+        self.assertEqual(sorted(row["invoice"] for row in listed), sorted([first, second]))
+        self.assertEqual([len(row["invoices"]) for row in listed], [1, 1])
+
+    def test_a_todo_someone_else_wrote_does_not_hide_the_customer(self):
+        oldest = self.invoice("2001-01-01", 1000, self.desk_user())
+        # Anyone may write a ToDo on an invoice, in any words.
+        todo = frappe.get_doc(
+            {
+                "doctype": "ToDo",
+                "allocated_to": "Administrator",
+                "reference_type": "Sales Invoice",
+                "reference_name": oldest,
+                "description": "Overdue invoice follow-up: done by hand",
+            }
+        ).insert(ignore_permissions=True)
+        frappe.db.set_value("ToDo", todo.name, "owner", self.desk_user(), update_modified=False)
+
+        self.assertEqual([row["invoice"] for row in self.ours()], [oldest])
 
     def test_no_follow_up_on_an_invoice_the_list_did_not_give(self):
         seller = self.desk_user()

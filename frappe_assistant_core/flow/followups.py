@@ -55,7 +55,7 @@ def assign_follow_up(invoice: str, reminder: str, *, ctx: ToolContext) -> str:
         frappe.throw(
             _("{0} is not the oldest overdue invoice of a customer without a follow-up.").format(invoice)
         )
-    person = _person(group["invoices"][0].owner)
+    person = _person(group["invoices"])
     assign(
         {
             "assign_to": [person],
@@ -113,7 +113,16 @@ def _overdue_without_follow_up() -> list[dict]:
     invoices = frappe.get_list(
         "Sales Invoice",
         filters={"docstatus": 1, "outstanding_amount": [">", 0], "due_date": ["<", today()]},
-        fields=["name", "customer", "customer_name", "due_date", "outstanding_amount", "currency", "owner"],
+        fields=[
+            "name",
+            "company",
+            "customer",
+            "customer_name",
+            "due_date",
+            "outstanding_amount",
+            "currency",
+            "owner",
+        ],
         order_by="due_date asc",
         limit=2000,
     )
@@ -125,16 +134,19 @@ def _overdue_without_follow_up() -> list[dict]:
                 "reference_type": "Sales Invoice",
                 "reference_name": ["in", [row.name for row in invoices] or [""]],
                 "description": ["like", f"%{OVERDUE_PREFIX}%"],
+                # Only the trigger's own: anyone can write a ToDo with that text on an invoice.
+                "owner": frappe.session.user,
             },
             pluck="reference_name",
         )
     )
+    # One follow-up per customer of each company: a company's invoices are never shown in another's.
     by_customer = defaultdict(list)
     for row in invoices:
-        by_customer[row.customer].append(row)
+        by_customer[(row.company, row.customer)].append(row)
     groups = [
         {"customer_name": rows[0].customer_name or customer, "invoices": rows}
-        for customer, rows in by_customer.items()
+        for (_company, customer), rows in by_customer.items()
         if not any(row.name in followed_up for row in rows)
     ]
     return groups[:MAX_CUSTOMERS]
@@ -178,11 +190,16 @@ def _stock_exceptions() -> list[dict]:
     return rows[:MAX_STOCK_ROWS]
 
 
-def _person(owner: str) -> str:
-    """Whoever made the invoice, if they still work in the desk; else the person the trigger runs as."""
-    if owner not in ("Administrator", "Guest") and frappe.db.get_value(
+def _person(invoices) -> str:
+    """Whoever made the oldest invoice, if they still work in the desk and may read every invoice
+    the follow-up lists; else the person the trigger runs as, who read them all. So the ToDo shows
+    no one an invoice they can't open, and assigning never shares one with them."""
+    owner = invoices[0].owner
+    if owner in ("Administrator", "Guest") or not frappe.db.get_value(
         "User", {"name": owner, "enabled": 1, "user_type": "System User"}
     ):
+        return frappe.session.user
+    if all(frappe.has_permission("Sales Invoice", "read", doc=row.name, user=owner) for row in invoices):
         return owner
     return frappe.session.user
 
