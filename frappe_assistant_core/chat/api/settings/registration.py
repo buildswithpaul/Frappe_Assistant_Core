@@ -495,6 +495,7 @@ def reset_registration() -> dict:
         settings = frappe.get_single("FAC Chat Settings")
         previous_tenant_id = settings.tenant_id or None
 
+        _forget_fac_cloud_in_flow()
         clear_tenant_secret()
         settings.flags.clear_tenant_secret = True
         settings.tenant_id = None
@@ -833,3 +834,14 @@ def run_diagnostics() -> dict:
     client = get_fac_cloud_client()
     result = {"status": "no_client"} if not client else client.diagnose_registration()
     return {**result, "server_setup": server_setup_report()}
+
+
+def _forget_fac_cloud_in_flow() -> None:
+    """Revoke this site's Flow key while the credentials that sign the call still exist.
+    Best effort: a reset must not depend on FAC Cloud or Flow answering."""
+    try:
+        from frappe_assistant_core.flow.fac_cloud import forget_fac_cloud_in_flow
+
+        forget_fac_cloud_in_flow()
+    except Exception:
+        frappe.log_error(title="FAC Cloud in Flow")

@@ -46,6 +46,88 @@ frappe.ui.form.on("FAC Chat Settings", {
 		frm.dashboard.add_indicator(label, colour);
 
 		frm.trigger("show_server_setup");
+		frm.trigger("show_flow_actions");
+	},
+
+	show_flow_actions(frm) {
+		if (frm.doc.registration_status !== "Registered" || !frappe.user.has_role("System Manager")) return;
+
+		frappe.call({
+			method: "frappe_assistant_core.flow.fac_cloud.get_flow_status",
+			type: "GET",
+			callback: ({ message }) => {
+				if (!message?.flow || !message.registered) return;
+				if (message.using_fac_cloud) {
+					frm.dashboard.add_indicator(__("Flow uses FAC Cloud"), "green");
+					frm.add_custom_button(
+						__("Stop Using FAC Cloud in Flow"),
+						() => frm.trigger("stop_using_fac_cloud_in_flow"),
+						__("Actions")
+					);
+				} else if (!message.other_server) {
+					frm.add_custom_button(
+						__("Use FAC Cloud in Flow"),
+						() => frm.trigger("use_fac_cloud_in_flow"),
+						__("Actions")
+					);
+				}
+			},
+		});
+	},
+
+	use_fac_cloud_in_flow(frm) {
+		frappe.confirm(
+			__(
+				"FAC Cloud makes an API key for this site's Flow. Flow's Assistant will chat on Autopilot, which picks a model for each request, and Autopilot Lite becomes Flow's Helper Model.<br><br>Flow's usage is paid from this site's FAC Cloud credits, the same as FAC Chat."
+			),
+			() =>
+				frappe.call({
+					method: "frappe_assistant_core.flow.fac_cloud.use_fac_cloud_in_flow",
+					freeze: true,
+					freeze_message: __("Connecting Flow to FAC Cloud..."),
+					callback: ({ message }) => {
+						frappe.show_alert(
+							{
+								message: __("Flow now chats on {0}, with {1} as its Helper Model.", [
+									frappe.utils.escape_html(message.chat_model),
+									frappe.utils.escape_html(message.helper_model),
+								]),
+								indicator: "green",
+							},
+							7
+						);
+						frm.reload_doc();
+					},
+				})
+		);
+	},
+
+	stop_using_fac_cloud_in_flow(frm) {
+		frappe.confirm(
+			__(
+				"Flow's FAC Cloud models are removed and their API key is revoked at once. Flow's Assistant moves to another model this site has.<br><br>FAC Chat is not affected."
+			),
+			() =>
+				frappe.call({
+					method: "frappe_assistant_core.flow.fac_cloud.stop_using_fac_cloud_in_flow",
+					freeze: true,
+					freeze_message: __("Disconnecting Flow from FAC Cloud..."),
+					callback: ({ message }) => {
+						frappe.show_alert(
+							{
+								message: message.assistant_model
+									? __("Flow no longer uses FAC Cloud. Its Assistant now chats on {0}.", [
+											frappe.utils.escape_html(message.assistant_model),
+									  ])
+									: __("Flow no longer uses FAC Cloud."),
+								indicator: "green",
+							},
+							7
+						);
+						frm.reload_doc();
+					},
+				})
+		);
 	},
 
 	show_server_setup(frm) {
