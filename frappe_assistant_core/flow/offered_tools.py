@@ -1,0 +1,59 @@
+# Frappe Assistant Core - AI Assistant integration for Frappe Framework
+# Copyright (C) 2025 Paul Clinton
+# AGPL-3.0 License
+
+"""The FAC tools Flow gets (#35738), as plain data: hooks.py reads it, and
+importing it touches neither Flow nor the database. Tools Flow already has
+(records, reports, search, running code) are left out."""
+
+# The FAC plugin each offered tool belongs to, and the tool names, in hook order.
+FLOW_TOOLS = {
+    "migration": (
+        "start_import_session",
+        "get_import_schema",
+        "set_column_mapping",
+        "dry_run_import",
+        "start_import",
+        "set_opening_stock",
+        "import_opening_stock",
+        "set_opening_invoices",
+        "import_opening_invoices",
+        "set_opening_balances",
+        "import_opening_balances",
+        "plan_migration",
+        "run_migration_plan",
+        "stop_migration_plan",
+        "import_chart_of_accounts",
+        "replace_chart_of_accounts",
+    ),
+    "visualization": ("create_dashboard", "create_dashboard_chart", "list_user_dashboards"),
+    "faco": (
+        "list_insights_dashboards",
+        "get_insights_dashboard",
+        "get_insights_chart",
+        "generate_document",
+        "add_crm_activity",
+        "convert_crm_lead",
+        "get_crm_activity",
+        "send_crm_email",
+        "reply_to_helpdesk_ticket",
+    ),
+    "core": ("send_email", "test_as_user", "recent_errors"),
+    "data_science": ("extract_file_content",),
+}
+
+# A person approves each call of these, never Flow's auto-reviewer, and they don't run where
+# Flow approves everything (triggers): FAC Chat's auto mode still asks before a message goes
+# out or a privileged change, and these are the offered tools that send or are privileged.
+ASK_A_PERSON = frozenset(
+    {
+        "send_email",
+        "send_crm_email",
+        "reply_to_helpdesk_ticket",
+        "replace_chart_of_accounts",
+        "run_migration_plan",
+    }
+)
+
+# The flow_tools hook: the module attribute flow/tools.py makes for each tool.
+HOOK_PATHS = [f"frappe_assistant_core.flow.tools.{name}" for names in FLOW_TOOLS.values() for name in names]

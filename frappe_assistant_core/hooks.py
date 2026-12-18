@@ -18,6 +18,7 @@ import hashlib
 import os
 
 from . import __version__ as app_version
+from .flow.offered_tools import HOOK_PATHS as FLOW_TOOL_PATHS
 
 app_name = "frappe_assistant_core"
 app_title = "Frappe Assistant Core"
@@ -311,6 +312,9 @@ fixtures = [
 assistant_tools = [
     # Core tools are discovered automatically from plugins
 ]
+
+# FAC's own tools in Frappe Flow (v16.60+, #35738). Frappe v15 never reads this hook.
+flow_tools = FLOW_TOOL_PATHS
 
 # Tool configuration overrides
 assistant_tool_configs = {
