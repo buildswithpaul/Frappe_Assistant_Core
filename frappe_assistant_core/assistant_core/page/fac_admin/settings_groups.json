@@ -55,7 +55,7 @@
     ],
     "skip_units": {
         "Assistant Core Settings": ["fac_chat_tab", "plugins_section"],
-        "FAC Chat Settings": ["section_break_cache"]
+        "FAC Chat Settings": ["section_break_cache", "flow_triggers_section"]
     },
     "skip_fields": ["server_enabled", "enable_fac_chat", "fac_chat_description", "plugin_status_html"]
 }
