@@ -13,6 +13,7 @@ from frappe.flow.tools import builtins
 
 from frappe_assistant_core.flow import followups
 from frappe_assistant_core.flow import tools as fac_tools
+from frappe_assistant_core.flow.assistant import sync_assistant_tools
 from frappe_assistant_core.flow.offered_tools import FLOW_TOOLS
 from frappe_assistant_core.flow.skills import instructions, manifest
 
@@ -92,6 +93,7 @@ def on_new_model(model, method=None) -> None:
     agents, and the triggers that run on them, can be written now rather than at the next migrate."""
     if model.embedding or not model.enabled:
         return
+    sync_assistant_tools()
     if all(
         frappe.db.exists("Flow Agent", f"frappe_assistant_core/{name}")
         for name in (DATA_MIGRATION, FOLLOW_UPS)

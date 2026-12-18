@@ -10,9 +10,11 @@ import unittest
 from unittest.mock import patch
 
 import frappe
-from frappe.utils import add_days, today
+from frappe.utils import add_days, strip_html, today
 
 from frappe_assistant_core.flow import flow_installed
+from frappe_assistant_core.flow.assistant import CONNECTED_APP_TOOLS, sync_assistant_tools
+from frappe_assistant_core.flow.followups import OVERDUE_PREFIX, STOCK_PREFIX
 from frappe_assistant_core.flow.skills import FLOW_SKILLS, IN_FLOW, SKILLS, rendered
 from frappe_assistant_core.tests.test_flow_tools import APP, FlowChatTestCase
 from frappe_assistant_core.tests.test_import_run import ImportRunCase
@@ -45,7 +47,7 @@ class TestFlowSkillFiles(unittest.TestCase):
         # This proves the imports only; the save path's refusal is test_a_trigger_cannot_be_switched_on_without_flow.
         code = (
             "import sys, frappe_assistant_core.hooks, frappe_assistant_core.flow.triggers,"
-            " frappe_assistant_core.flow.skills;"
+            " frappe_assistant_core.flow.skills, frappe_assistant_core.flow.assistant;"
             "sys.exit(any(m == 'frappe.flow' or m.startswith('frappe.flow.') for m in sys.modules))"
         )
         self.assertEqual(subprocess.run([sys.executable, "-c", code]).returncode, 0)
@@ -365,6 +367,12 @@ class TestFollowUpTools(FlowAgentsTestCase):
         frappe.db.set_value("Sales Invoice", doc.name, "owner", owner, update_modified=False)
         return doc.name
 
+    def assert_reads_well_in_desk(self, description: str, title: str):
+        # Desk's editor merges header cells into one, and titles a ToDo with its text, tags stripped.
+        self.assertNotIn("<th", description)
+        self.assertIn("<td><strong>", description)
+        self.assertTrue(strip_html(description).startswith(f"{title}\n"), strip_html(description)[:200])
+
     def ours(self) -> list[dict]:
         reply = self.run_tool("overdue_invoices")
         self.assertFalse(reply["is_error"], reply)
@@ -399,6 +407,7 @@ class TestFollowUpTools(FlowAgentsTestCase):
         self.assertEqual([row.allocated_to for row in todo], [seller])
         self.assertIn(newer, todo[0].description)
         self.assertIn("&lt;b&gt;Please&lt;/b&gt; pay.", todo[0].description)
+        self.assert_reads_well_in_desk(todo[0].description, f"{OVERDUE_PREFIX} FAC Follow-up {self.tag}")
         self.assertEqual(self.ours(), [])  # followed up: not listed again
 
     def test_an_invoice_by_someone_who_left_goes_to_the_admin_the_trigger_runs_as(self):
@@ -485,6 +494,7 @@ class TestFollowUpTools(FlowAgentsTestCase):
             "description",
         )
         self.assertIn("Fix the store first.", description)
+        self.assert_reads_well_in_desk(description, f"{STOCK_PREFIX} Fix the store first.")
 
     def test_no_stock_exceptions_assigns_nothing(self):
         # A site with no negative stock and nothing at its reorder level.
@@ -493,6 +503,85 @@ class TestFollowUpTools(FlowAgentsTestCase):
 
         self.assertIn("nothing was assigned", reply["content"])
         self.assertFalse(frappe.db.exists("ToDo", {"allocated_to": self.admin}))
+
+
+@unittest.skipUnless(flow_installed(), "needs Frappe Flow (v16.60+)")
+class TestConnectedAppsOnTheAssistant(FlowAgentsTestCase):
+    @staticmethod
+    def on_fac_cloud(registered: bool):
+        # Registration writes this once FAC Cloud verifies the site, and a reset clears it.
+        frappe.db.set_single_value(
+            "FAC Chat Settings", "registration_status", "Registered" if registered else "Not Registered"
+        )
+
+    @staticmethod
+    def assistant_tools() -> list[str]:
+        from frappe.flow.assistant.assistant import ASSISTANT_AGENT_NAME
+
+        return [row.tool for row in frappe.get_doc("Flow Agent", ASSISTANT_AGENT_NAME).tools]
+
+    def fac_migrate(self):
+        """Migrate: Flow's hooks reset the Assistant's tools, then FAC's after_migrate runs."""
+        self.migrate()
+        sync_assistant_tools()
+
+    def test_fac_adds_the_tools_back_after_each_reset_flow_makes(self):
+        path = "frappe_assistant_core.flow.assistant.sync_assistant_tools"
+        for hook in ("after_migrate", "after_app_install", "after_app_uninstall"):
+            # Frappe runs its own hooks, Flow's resets among them, before any other app's.
+            self.assertIn(path, frappe.get_hooks(hook, app_name=APP), hook)
+
+    def test_a_site_on_fac_cloud_gets_them_on_the_assistant_at_migrate(self):
+        self.on_fac_cloud(True)
+
+        self.fac_migrate()
+
+        tools = self.assistant_tools()
+        self.assertLessEqual(set(CONNECTED_APP_TOOLS), set(tools))
+        self.assertIn("frappe/read_records", tools)  # Flow's own stay
+
+    def test_a_site_off_fac_cloud_does_not(self):
+        self.on_fac_cloud(False)
+
+        self.fac_migrate()
+
+        self.assertFalse(set(CONNECTED_APP_TOOLS) & set(self.assistant_tools()))
+
+    def test_registering_adds_them_and_resetting_removes_them(self):
+        self.on_fac_cloud(False)
+        self.fac_migrate()
+        settings = frappe.get_single("FAC Chat Settings")
+
+        settings.registration_status = "Registered"
+        settings.save(ignore_permissions=True)
+        self.assertLessEqual(set(CONNECTED_APP_TOOLS), set(self.assistant_tools()))
+
+        settings.registration_status = "Not Registered"
+        settings.save(ignore_permissions=True)
+        self.assertFalse(set(CONNECTED_APP_TOOLS) & set(self.assistant_tools()))
+
+    def test_the_assistant_flow_writes_for_a_first_model_gets_them(self):
+        from frappe.flow.assistant.assistant import ASSISTANT_AGENT_NAME
+
+        self.on_fac_cloud(True)
+        self.fac_migrate()
+        # A site whose Assistant lost its model: Flow rewrites the Assistant for the next model added.
+        frappe.db.set_value("Flow Agent", ASSISTANT_AGENT_NAME, "model", None)
+
+        frappe.get_doc(
+            {
+                "doctype": "Flow Model",
+                "title": f"FAC first model {self.tag}",
+                "model_id": "openai/gpt-4o-mini",
+                "enabled": 1,
+            }
+        ).insert(ignore_permissions=True)
+
+        self.assertLessEqual(set(CONNECTED_APP_TOOLS), set(self.assistant_tools()))
+
+    def setUp(self):
+        super().setUp()
+        self.tag = frappe.generate_hash(length=6)
 
 
 def unfenced(result: dict) -> dict:
