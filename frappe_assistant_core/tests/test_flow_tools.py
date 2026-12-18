@@ -180,14 +180,24 @@ class TestFacToolsInFlow(FrappeTestCase):
         self.assertTrue(self.call(session, WRITE_TOOL, {}, mode="confirm").get("needs_user"))
         self.assertNotIn("needs_user", self.call(session, "create_dashboard", {}, mode="confirm"))
 
-    def test_a_chat_that_approves_everything_cannot_send(self):
-        session = self.session_for("Administrator", [WRITE_TOOL])
+    def test_a_chat_that_approves_everything_runs_reads_only(self):
+        session = self.session_for("Administrator", [READ_TOOL, "create_dashboard"])
         # How Flow starts every trigger's chat, and any chat set to approve everything.
         frappe.db.set_value("Flow Session", session, "approval_mode", "Auto-approve")
-        arguments = {"recipients": "ops@example.invalid", "subject": "x", "message": "y"}
-        reply = self.call(session, WRITE_TOOL, arguments)
+        self.assertFalse(self.call(session, READ_TOOL, {})["is_error"])
+        reply = self.call(session, "create_dashboard", {"title": "Sales"})
         self.assertTrue(reply["is_error"])
-        self.assertIn("runs only when a person approves it", reply["content"])
+        self.assertIn("this chat approves calls by itself", reply["content"])
+
+    def test_a_tool_an_admin_marks_privileged_waits_for_a_person(self):
+        session = self.session_for("Administrator", ["create_dashboard"])
+        self.assertNotIn("needs_user", self.call(session, "create_dashboard", {}, mode="confirm"))
+        # What FAC's tool settings save when an admin changes the tool's category.
+        config = frappe.get_doc("FAC Tool Configuration", {"tool_name": "create_dashboard"})
+        config.category_override = 1
+        config.tool_category = "privileged"
+        config.save(ignore_permissions=True)
+        self.assertTrue(self.call(session, "create_dashboard", {}, mode="confirm").get("needs_user"))
 
     def test_a_tool_that_cannot_be_built_leaves_the_others(self):
         from frappe_assistant_core.flow import tools

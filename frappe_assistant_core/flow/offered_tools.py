@@ -42,14 +42,19 @@ FLOW_TOOLS = {
     "data_science": ("extract_file_content",),
 }
 
-# A person approves each call of these, never Flow's auto-reviewer, and they don't run where
-# Flow approves everything (triggers): FAC Chat's auto mode still asks before a message goes
-# out or a privileged change, and these are the offered tools that send or are privileged.
+# A person approves each call of these, never Flow's auto-reviewer: FAC Chat's auto mode still
+# asks before a message goes out, a submit or a privileged change. These send messages or post
+# submitted records; a tool whose FAC category is privileged is asked about too, whatever its name.
 ASK_A_PERSON = frozenset(
     {
         "send_email",
         "send_crm_email",
         "reply_to_helpdesk_ticket",
+        "start_import",
+        "import_opening_stock",
+        "import_opening_invoices",
+        "import_opening_balances",
+        "import_chart_of_accounts",
         "replace_chart_of_accounts",
         "run_migration_plan",
     }

@@ -14,6 +14,7 @@ clients get it, so the audit row of a failed call is kept: Flow rolls back a cal
 that raises.
 """
 
+import functools
 import importlib
 import inspect
 import json
@@ -28,25 +29,40 @@ FLOW_CLIENT = "Frappe Flow"
 
 
 def _flow_tool(plugin: str, name: str):
-    from frappe.flow.lib.tool import Tool
-
     fac_tool = _fac_tool_class(plugin, name)()
 
     # Flow passes ctx by name; left unannotated so nothing here imports Flow at module level.
     def run(*, ctx, **arguments):
         return _run(plugin, name, arguments, ctx)
 
-    return Tool(
+    return _tool_class()(
         name=name,
         description=fac_tool.description,
         parameters=fac_tool.inputSchema,
         func=run,
         requires_confirmation=lambda arguments: _needs_approval(name, arguments),
-        needs_user=name in ASK_A_PERSON,
         confirm_prompt=lambda arguments: (
             _question(name, arguments) or json.dumps(arguments, indent=2, default=str)
         ),
     )
+
+
+@functools.cache
+def _tool_class() -> type:
+    """Flow's Tool, whose needs_user is worked out on each call, so an admin who marks a tool
+    privileged in FAC is heeded at once. Flow reads it when it shows the approval card."""
+    from frappe.flow.lib.tool import Tool
+
+    class FacTool(Tool):
+        @property
+        def needs_user(self) -> bool:
+            return _needs_a_person(self.name)
+
+        @needs_user.setter
+        def needs_user(self, _value) -> None:
+            pass  # Tool's own __init__ sets it; the property decides
+
+    return FacTool
 
 
 def _fac_tool_class(plugin: str, name: str) -> type:
@@ -72,9 +88,11 @@ def _run(plugin: str, name: str, arguments: dict, ctx) -> str:
         raise frappe.PermissionError(
             _("{0} can change data, so it runs only once the user approves it.").format(name)
         )
-    if name in ASK_A_PERSON and _approves_everything(ctx.session_id):
+    if _approves_everything(ctx.session_id) and not _is_read_only(name):
         raise frappe.PermissionError(
-            _("{0} runs only when a person approves it, and this chat approves calls by itself.").format(name)
+            _("{0} can change data, and this chat approves calls by itself, so it does not run here.").format(
+                name
+            )
         )
     # The audit row says the call came from this Flow chat.
     frappe.local.assistant_client_id = FLOW_CLIENT
@@ -112,6 +130,10 @@ def _usable_tool(plugin: str, name: str):
     return tool
 
 
+def _needs_a_person(name: str) -> bool:
+    return name in ASK_A_PERSON or _category(name) == "privileged"
+
+
 def _needs_approval(name: str, arguments: dict) -> bool:
     """FAC Chat's rule: a tool that can change data asks first, and so does a call the
     tool itself puts to the user."""
@@ -120,12 +142,17 @@ def _needs_approval(name: str, arguments: dict) -> bool:
 
 def _is_read_only(name: str) -> bool:
     """The tool's category as FAC's MCP endpoint reports it (readOnlyHint), admin override included."""
-    from frappe_assistant_core.api.fac_endpoint import _resolve_tool_categories
-    from frappe_assistant_core.core.tool_registry import get_tool_registry
     from frappe_assistant_core.utils.tool_category_detector import category_to_annotations
 
-    category = _resolve_tool_categories([name], get_tool_registry()).get(name, "read_write")
-    return bool(category_to_annotations(category).get("readOnlyHint"))
+    return bool(category_to_annotations(_category(name)).get("readOnlyHint"))
+
+
+def _category(name: str) -> str:
+    """The tool's FAC category, an admin's override included."""
+    from frappe_assistant_core.api.fac_endpoint import _resolve_tool_categories
+    from frappe_assistant_core.core.tool_registry import get_tool_registry
+
+    return _resolve_tool_categories([name], get_tool_registry()).get(name, "read_write")
 
 
 def _question(name: str, arguments: dict) -> str | None:
