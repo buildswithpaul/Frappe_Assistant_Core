@@ -320,6 +320,10 @@ flow_agents = ["frappe_assistant_core.flow.agents.flow_agents"]
 flow_triggers = ["frappe_assistant_core.flow.triggers.flow_triggers"]
 # A site's first Flow model: write FAC's agents then, not at the next migrate.
 doc_events.setdefault("Flow Model", {})["after_insert"] = "frappe_assistant_core.flow.agents.on_new_model"
+# Flow resets its Assistant's tools at each of these, before any other app's hook runs.
+after_migrate.append("frappe_assistant_core.flow.assistant.sync_assistant_tools")
+after_app_install = ["frappe_assistant_core.flow.assistant.sync_assistant_tools"]
+after_app_uninstall = ["frappe_assistant_core.flow.assistant.sync_assistant_tools"]
 
 # Tool configuration overrides
 assistant_tool_configs = {

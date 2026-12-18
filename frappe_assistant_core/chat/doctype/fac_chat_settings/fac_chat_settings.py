@@ -35,7 +35,9 @@ class FACChatSettings(Document):
 
     def on_update(self):
         from frappe_assistant_core.chat.embed.apps import clear_routes_cache
-        from frappe_assistant_core.flow import triggers
+        from frappe_assistant_core.flow import assistant, triggers
 
         clear_routes_cache()
         triggers.on_update(self)
+        if self.has_value_changed("registration_status"):
+            assistant.sync_assistant_tools()

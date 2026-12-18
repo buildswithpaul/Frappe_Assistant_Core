@@ -212,9 +212,13 @@ def _totals(invoices) -> str:
 
 
 def _table(headers: tuple, rows: list[tuple]) -> str:
-    head = "".join(f"<th>{escape_html(str(h))}</th>" for h in headers)
-    body = "".join("<tr>" + "".join(f"<td>{escape_html(str(c))}</td>" for c in row) + "</tr>" for row in rows)
-    return f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"
+    """The headings are a bold first row: Desk's editor has no header cells, and merges them into
+    one. A line a row and a cell: Desk titles a ToDo with its text, and the cells' words would run
+    into the line above and each other."""
+    head = [f"<td><strong>{escape_html(str(h))}</strong></td>" for h in headers]
+    body = [[f"<td>{escape_html(str(c))}</td>" for c in row] for row in rows]
+    lines = ["<tr>" + "\n".join(cells) + "</tr>" for cells in (head, *body)]
+    return "<table><tbody>\n" + "\n".join(lines) + "\n</tbody></table>"
 
 
 def _paragraphs(text: str) -> str:
