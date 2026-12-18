@@ -1,0 +1,222 @@
+# Frappe Assistant Core - AI Assistant integration for Frappe Framework
+# Copyright (C) 2025 Paul Clinton
+# AGPL-3.0 License
+
+"""Use FAC Cloud in Flow with one click (#35737).
+
+FAC Cloud makes a /v1 key for this site's own account, billed to the same
+credits as FAC Chat. Flow's own setup functions then save it as Flow's
+OpenAI-compatible provider and add the auto model, which Flow's Assistant
+chats on, and the fast model, which becomes Flow's Helper Model. FAC keeps
+nothing: the key lives only in Flow's provider, and FAC Cloud keeps one such
+key per site, so stopping revokes it without FAC knowing its name.
+"""
+
+from urllib.parse import urlparse
+
+import frappe
+from frappe import _
+
+from frappe_assistant_core.flow import flow_installed
+
+# Flow saves an OpenAI-compatible server under this one provider name.
+PROVIDER = "custom_openai"
+SAVEPOINT = "fac_cloud_in_flow"
+
+
+@frappe.whitelist(methods=["GET"])
+def get_flow_status() -> dict:
+    """What FAC Chat Settings shows: whether Flow is here, and whether it uses FAC Cloud."""
+    frappe.only_for("System Manager")
+    if not flow_installed():
+        return {"flow": False}
+    server = _flow_server()
+    ours = bool(server) and _is_fac_cloud(server.base_url)
+    return {
+        "flow": True,
+        "registered": _client() is not None,
+        "using_fac_cloud": ours and bool(server.enabled),
+        "other_server": bool(server) and not ours,
+    }
+
+
+@frappe.whitelist(methods=["POST"])
+def use_fac_cloud_in_flow() -> dict:
+    """Put FAC Cloud in Flow: Assistant on the auto model, Helper Model on the fast one."""
+    frappe.only_for("System Manager")
+    client = _require_client()
+    server = _flow_server()
+    if server and not _is_fac_cloud(server.base_url):
+        frappe.throw(
+            _(
+                "Flow already uses another OpenAI-compatible server ({0}). "
+                "Remove it in Flow's model settings first."
+            ).format(urlparse(server.base_url).hostname or server.base_url)
+        )
+    if server and server.enabled:
+        # A new key would revoke the one Flow holds.
+        frappe.throw(_("Flow already uses FAC Cloud."))
+
+    made = _call(client.create_flow_key)
+    frappe.db.savepoint(SAVEPOINT)
+    try:
+        chat_model, helper_model = _connect(made)
+    except Exception:
+        # Half a setup is undone, and the key is useless without the provider.
+        frappe.db.rollback(save_point=SAVEPOINT)
+        _call(client.revoke_flow_key, quiet=True)
+        raise
+    return {"chat_model": chat_model, "helper_model": helper_model}
+
+
+@frappe.whitelist(methods=["POST"])
+def stop_using_fac_cloud_in_flow() -> dict:
+    """Take FAC Cloud out of Flow and revoke its key."""
+    frappe.only_for("System Manager")
+    client = _require_client()
+    server = _flow_server()
+    switched_to = None
+    if server and _is_fac_cloud(server.base_url):
+        switched_to = _move_off_fac_cloud()
+        _remove_or_switch_off()
+    # Revoked last: if FAC Cloud can't be reached, this throws and the removal is rolled back.
+    _call(client.revoke_flow_key)
+    return {"assistant_model": switched_to}
+
+
+def forget_fac_cloud_in_flow() -> None:
+    """Before this site's FAC Cloud credentials are cleared: revoke Flow's key while it
+    still can, and switch FAC Cloud off in Flow so it can be set up again later."""
+    client = _client() if flow_installed() else None
+    if not client:
+        return
+    _call(client.revoke_flow_key, quiet=True)
+    server = _flow_server()
+    if server and _is_fac_cloud(server.base_url):
+        _switch_off()
+
+
+def _remove_or_switch_off() -> None:
+    """Flow won't delete a model a past chat or an agent still names: then FAC Cloud is
+    switched off instead, and those records keep their history."""
+    from frappe.flow.api.setup import remove_provider
+
+    frappe.db.savepoint(SAVEPOINT)
+    try:
+        remove_provider(PROVIDER)
+    except frappe.LinkExistsError:
+        frappe.db.rollback(save_point=SAVEPOINT)
+        _switch_off()
+
+
+def _switch_off() -> None:
+    frappe.db.set_value("Flow Provider", PROVIDER, "enabled", 0)
+    for model in frappe.get_all("Flow Model", filters={"provider": PROVIDER}, pluck="name"):
+        frappe.db.set_value("Flow Model", model, "enabled", 0)
+
+
+def _connect(made: dict) -> tuple[str, str]:
+    from frappe.flow.api.setup import add_model, connect
+
+    connected = connect(PROVIDER, made["key"], _v1_url())
+    if not connected.get("ok"):
+        frappe.throw(connected.get("message") or _("Flow could not connect to FAC Cloud."))
+    chat = _added(add_model(PROVIDER, made["auto_model"], for_chat=True))
+    helper = _added(add_model(PROVIDER, made["fast_model"]))
+    frappe.db.set_single_value("Flow Settings", "small_model", helper)
+    _set_assistant_model(chat)
+    return chat, helper
+
+
+def _added(result: dict) -> str:
+    check = result.get("check") or {}
+    if not check.get("ok"):
+        frappe.throw(check.get("message") or _("Flow could not add the FAC Cloud model."))
+    return result["name"]
+
+
+def _set_assistant_model(model: str) -> None:
+    from frappe.flow.assistant.assistant import ASSISTANT_AGENT_NAME, sync_builtin_assistant
+
+    if frappe.db.exists("Flow Agent", ASSISTANT_AGENT_NAME):
+        assistant = frappe.get_doc("Flow Agent", ASSISTANT_AGENT_NAME)
+        assistant.model = model
+        assistant.save()
+    else:
+        sync_builtin_assistant(model=model)
+
+
+def _move_off_fac_cloud() -> str | None:
+    """Point the Helper Model and the Assistant away from FAC Cloud's models, so Flow can
+    remove them. The Assistant moves to another chat model the site has; with none, stop."""
+    from frappe.flow.assistant.assistant import ASSISTANT_AGENT_NAME
+
+    ours = frappe.get_all("Flow Model", filters={"provider": PROVIDER}, pluck="name")
+    if frappe.db.get_single_value("Flow Settings", "small_model") in ours:
+        frappe.db.set_single_value("Flow Settings", "small_model", None)
+    current = frappe.db.get_value("Flow Agent", ASSISTANT_AGENT_NAME, "model")
+    if current not in ours:
+        return None
+    other = frappe.get_all(
+        "Flow Model",
+        filters={"provider": ["!=", PROVIDER], "enabled": 1, "embedding": 0},
+        pluck="name",
+        order_by="creation asc",
+        limit=1,
+    )
+    if not other:
+        frappe.throw(
+            _("Flow's Assistant has no other model to use. Add one in Flow's model settings, then try again.")
+        )
+    assistant = frappe.get_doc("Flow Agent", ASSISTANT_AGENT_NAME)
+    assistant.model = other[0]
+    assistant.save()
+    return other[0]
+
+
+def _flow_server():
+    """Flow's OpenAI-compatible server (its address and whether it's on), if it has one."""
+    return frappe.db.get_value("Flow Provider", PROVIDER, ["base_url", "enabled"], as_dict=True)
+
+
+def _v1_url() -> str:
+    """The FAC Cloud this site already talks to, so Flow's server is recognised as ours."""
+    from frappe_assistant_core.chat.cloud_url import get_fac_cloud_url
+
+    return f"{get_fac_cloud_url()}/v1"
+
+
+def _is_fac_cloud(base_url: str | None) -> bool:
+    return urlparse(base_url or "").hostname == urlparse(_v1_url()).hostname
+
+
+def _client():
+    from frappe_assistant_core.chat.fac_cloud_client import get_fac_cloud_client
+
+    return get_fac_cloud_client()
+
+
+def _require_client():
+    if not flow_installed():
+        frappe.throw(_("This site's Frappe has no Flow. Flow comes with Frappe v16.60 and later."))
+    client = _client()
+    if not client:
+        frappe.throw(_("Connect this site to FAC Cloud first, in FAC Chat Settings."))
+    return client
+
+
+def _call(method, quiet: bool = False):
+    """A FAC Cloud call. A refusal shows FAC Cloud's own reason; anything else says it
+    could not be reached."""
+    from assistant_runtime_sdk import ARAPIError, ARError
+
+    try:
+        return method()
+    except ARError as e:
+        frappe.log_error(title="FAC Cloud in Flow")
+        if quiet:
+            return None
+        refused = isinstance(e, ARAPIError) and 400 <= (e.status_code or 0) < 500 and e.message
+        frappe.throw(
+            e.message if refused else _("FAC Cloud could not be reached. Try again in a few minutes.")
+        )

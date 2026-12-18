@@ -1,0 +1,242 @@
+"""Use FAC Cloud in Flow with one click (frappe_assistant_core/flow/fac_cloud.py, #35737).
+
+Only the network is stood in for: the FAC Cloud client, and Flow's own checks that
+call the server (its models list and a one-message ping per model). Flow's own
+setup functions write the provider, models, Helper Model and Assistant as they do
+when an admin connects a server in Flow.
+"""
+
+import unittest
+from unittest.mock import MagicMock, patch
+
+import frappe
+from assistant_runtime_sdk import ARAPIError, ARConnectionError
+from frappe.tests.utils import FrappeTestCase
+
+from frappe_assistant_core.flow import fac_cloud, flow_installed
+
+CHAT, HELPER = "autopilot", "autopilot-lite"
+
+
+def fac_cloud_v1() -> str:
+    from frappe_assistant_core.chat.cloud_url import get_fac_cloud_url
+
+    return get_fac_cloud_url().rstrip("/") + "/v1"
+
+
+@unittest.skipUnless(flow_installed(), "needs Frappe Flow (v16.60+)")
+class TestFacCloudInFlow(FrappeTestCase):
+    def setUp(self):
+        super().setUp()
+        frappe.set_user("Administrator")
+        # Each test starts from the site's own Flow setup, whatever it has.
+        frappe.db.savepoint("flow_fac_cloud_test")
+        self.addCleanup(frappe.db.rollback, save_point="flow_fac_cloud_test")
+        self.client = MagicMock()
+        self.client.create_flow_key.return_value = {
+            "key": "fac_live_test-key",
+            "key_prefix": "fac_live_tes",
+            # The platform's own idea of its address may differ from the one this site calls.
+            "base_url": "https://elsewhere.example/v1",
+            "auto_model": CHAT,
+            "fast_model": HELPER,
+        }
+        self.client.revoke_flow_key.return_value = {"revoked": 1}
+        self.refused = set()
+        for target, kwargs in (
+            (
+                "frappe_assistant_core.chat.fac_cloud_client.get_fac_cloud_client",
+                {"return_value": self.client},
+            ),
+            # Flow asks the server for its models list before saving the provider.
+            ("frappe.flow.api.setup.requests.get", {}),
+            # Flow sends each model one message before saving it.
+            ("frappe.flow.api.setup._check", {"side_effect": self._check}),
+        ):
+            patcher = patch(target, **kwargs)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def tearDown(self):
+        frappe.set_user("Administrator")
+        super().tearDown()
+
+    def _check(self, model_id, *_args, **_kwargs):
+        if model_id.partition("/")[2] in self.refused:
+            return {"ok": False, "reason": "not_offered", "message": "FAC Cloud doesn't offer this model."}
+        return None
+
+    def only_fac_cloud_models(self):
+        """A site whose only chat models are FAC Cloud's."""
+        frappe.db.set_value("Flow Model", {"provider": ["!=", fac_cloud.PROVIDER]}, "enabled", 0)
+
+    def our_models(self):
+        """FAC Cloud's model names in Flow, which stores them as <provider>/<model>."""
+        ids = frappe.get_all("Flow Model", filters={"provider": fac_cloud.PROVIDER}, pluck="model_id")
+        return [model_id.removeprefix(f"{fac_cloud.PROVIDER}/") for model_id in ids]
+
+    def assistant_model(self):
+        from frappe.flow.assistant.assistant import ASSISTANT_AGENT_NAME
+
+        return frappe.db.get_value("Flow Agent", ASSISTANT_AGENT_NAME, "model")
+
+    def other_model(self) -> str:
+        """A model the site connected itself: what the Assistant can move to."""
+        if not frappe.db.exists("Flow Provider", "openai"):
+            frappe.get_doc({"doctype": "Flow Provider", "provider": "openai", "api_key": "sk-test"}).insert()
+        return (
+            frappe.get_doc(
+                {
+                    "doctype": "Flow Model",
+                    "title": "Own GPT",
+                    "provider": "openai",
+                    "model_id": "gpt-4o",
+                    "enabled": 1,
+                }
+            )
+            .insert()
+            .name
+        )
+
+    def an_agent_on(self, model: str):
+        """An agent of the site's own on FAC Cloud's model: Flow won't delete a model one names."""
+        frappe.get_doc(
+            {"doctype": "Flow Agent", "title": "Stock Helper", "model": model, "instructions": "Help."}
+        ).insert()
+
+    def test_one_click_puts_fac_cloud_in_flow(self):
+        result = fac_cloud.use_fac_cloud_in_flow()
+        provider = frappe.get_doc("Flow Provider", fac_cloud.PROVIDER)
+        self.assertEqual(provider.base_url, fac_cloud_v1())
+        self.assertEqual(provider.get_password("api_key"), "fac_live_test-key")
+        self.assertCountEqual(self.our_models(), [CHAT, HELPER])
+        self.assertEqual(frappe.db.get_single_value("Flow Settings", "small_model"), result["helper_model"])
+        self.assertEqual(self.assistant_model(), result["chat_model"])
+        self.assertEqual(
+            frappe.db.get_value("Flow Model", result["chat_model"], "model_id"),
+            f"{fac_cloud.PROVIDER}/{CHAT}",
+        )
+
+    def test_the_assistant_moves_to_fac_cloud_on_a_site_that_already_chats(self):
+        self.other_model()
+        self.assertIsNotNone(self.assistant_model())
+        result = fac_cloud.use_fac_cloud_in_flow()
+        self.assertEqual(self.assistant_model(), result["chat_model"])
+
+    def test_a_site_with_its_own_server_is_left_alone(self):
+        frappe.get_doc(
+            {
+                "doctype": "Flow Provider",
+                "provider": fac_cloud.PROVIDER,
+                "base_url": "http://llm.example.internal/v1",
+            }
+        ).insert()
+        with self.assertRaises(frappe.ValidationError):
+            fac_cloud.use_fac_cloud_in_flow()
+        self.client.create_flow_key.assert_not_called()
+        self.assertEqual(
+            frappe.db.get_value("Flow Provider", fac_cloud.PROVIDER, "base_url"),
+            "http://llm.example.internal/v1",
+        )
+        self.assertTrue(fac_cloud.get_flow_status()["other_server"])
+
+    def test_a_model_flow_cannot_use_undoes_the_setup_and_revokes_the_key(self):
+        self.refused.add(HELPER)
+        with self.assertRaises(frappe.ValidationError):
+            fac_cloud.use_fac_cloud_in_flow()
+        self.client.revoke_flow_key.assert_called_once()
+        self.assertFalse(frappe.db.exists("Flow Provider", fac_cloud.PROVIDER))
+        self.assertEqual(self.our_models(), [])
+
+    def test_fac_cloud_refusing_shows_its_reason(self):
+        self.client.create_flow_key.side_effect = ARAPIError(
+            "FAC Cloud's model API is switched off for now. Try again later.", status_code=417
+        )
+        with self.assertRaisesRegex(frappe.ValidationError, "switched off for now"):
+            fac_cloud.use_fac_cloud_in_flow()
+        self.assertFalse(frappe.db.exists("Flow Provider", fac_cloud.PROVIDER))
+
+    def test_fac_cloud_out_of_reach_is_said_plainly(self):
+        self.client.create_flow_key.side_effect = ARConnectionError("connection refused")
+        with self.assertRaisesRegex(frappe.ValidationError, "could not be reached"):
+            fac_cloud.use_fac_cloud_in_flow()
+
+    def test_stopping_removes_fac_cloud_and_moves_the_assistant(self):
+        fac_cloud.use_fac_cloud_in_flow()
+        self.other_model()
+        result = fac_cloud.stop_using_fac_cloud_in_flow()
+        self.assertEqual(self.assistant_model(), result["assistant_model"])
+        self.assertNotEqual(
+            frappe.db.get_value("Flow Model", result["assistant_model"], "provider"), fac_cloud.PROVIDER
+        )
+        self.assertFalse(frappe.db.exists("Flow Provider", fac_cloud.PROVIDER))
+        self.assertEqual(self.our_models(), [])
+        self.assertFalse(frappe.db.get_single_value("Flow Settings", "small_model"))
+        self.client.revoke_flow_key.assert_called_once()
+
+    def test_using_it_again_is_refused_without_a_new_key(self):
+        fac_cloud.use_fac_cloud_in_flow()
+        with self.assertRaisesRegex(frappe.ValidationError, "already uses FAC Cloud"):
+            fac_cloud.use_fac_cloud_in_flow()
+        self.client.create_flow_key.assert_called_once()
+
+    def test_stopping_while_an_agent_uses_it_switches_fac_cloud_off(self):
+        result = fac_cloud.use_fac_cloud_in_flow()
+        self.an_agent_on(result["chat_model"])
+        self.other_model()
+        fac_cloud.stop_using_fac_cloud_in_flow()
+        self.assertEqual(frappe.db.get_value("Flow Provider", fac_cloud.PROVIDER, "enabled"), 0)
+        self.assertEqual(
+            frappe.get_all("Flow Model", filters={"provider": fac_cloud.PROVIDER}, pluck="enabled"), [0, 0]
+        )
+        self.client.revoke_flow_key.assert_called_once()
+        self.assertFalse(fac_cloud.get_flow_status()["using_fac_cloud"])
+
+    def test_it_can_be_used_again_after_being_switched_off(self):
+        result = fac_cloud.use_fac_cloud_in_flow()
+        self.an_agent_on(result["chat_model"])
+        self.other_model()
+        fac_cloud.stop_using_fac_cloud_in_flow()
+        fac_cloud.use_fac_cloud_in_flow()
+        self.assertTrue(fac_cloud.get_flow_status()["using_fac_cloud"])
+        self.assertEqual(
+            frappe.get_all("Flow Model", filters={"provider": fac_cloud.PROVIDER}, pluck="enabled"), [1, 1]
+        )
+
+    def test_resetting_registration_revokes_the_key_first(self):
+        from frappe_assistant_core.chat.api.settings.registration import reset_registration
+
+        fac_cloud.use_fac_cloud_in_flow()
+        self.assertTrue(reset_registration()["success"])
+        self.client.revoke_flow_key.assert_called_once()
+        self.assertEqual(frappe.db.get_value("Flow Provider", fac_cloud.PROVIDER, "enabled"), 0)
+
+    def test_stopping_with_no_other_model_changes_nothing(self):
+        fac_cloud.use_fac_cloud_in_flow()
+        self.only_fac_cloud_models()
+        with self.assertRaisesRegex(frappe.ValidationError, "no other model"):
+            fac_cloud.stop_using_fac_cloud_in_flow()
+        self.client.revoke_flow_key.assert_not_called()
+        self.assertCountEqual(self.our_models(), [CHAT, HELPER])
+
+    def test_status_says_whether_flow_uses_fac_cloud(self):
+        self.assertEqual(
+            fac_cloud.get_flow_status(),
+            {"flow": True, "registered": True, "using_fac_cloud": False, "other_server": False},
+        )
+        fac_cloud.use_fac_cloud_in_flow()
+        self.assertTrue(fac_cloud.get_flow_status()["using_fac_cloud"])
+
+    def test_only_a_system_manager_may_change_flow(self):
+        user = frappe.get_doc(
+            {"doctype": "User", "email": "flow-not-admin@example.invalid", "first_name": "Not Admin"}
+        ).insert(ignore_permissions=True)
+        frappe.set_user(user.name)
+        for action in (
+            fac_cloud.get_flow_status,
+            fac_cloud.use_fac_cloud_in_flow,
+            fac_cloud.stop_using_fac_cloud_in_flow,
+        ):
+            with self.subTest(action=action.__name__), self.assertRaises(frappe.PermissionError):
+                action()
+        self.client.create_flow_key.assert_not_called()
