@@ -1,0 +1,514 @@
+"""FAC's agents, triggers and skills in Frappe Flow (frappe_assistant_core/flow/agents.py,
+followups.py, triggers.py and skills.py, #35742). Each is written by Flow's own sync, the one
+migrate runs, and tools are called through Flow's own tool callback."""
+
+import json
+import re
+import subprocess
+import sys
+import unittest
+from unittest.mock import patch
+
+import frappe
+from frappe.utils import add_days, today
+
+from frappe_assistant_core.flow import flow_installed
+from frappe_assistant_core.flow.skills import FLOW_SKILLS, IN_FLOW, SKILLS, rendered
+from frappe_assistant_core.tests.test_flow_tools import APP, FlowChatTestCase
+from frappe_assistant_core.tests.test_import_run import ImportRunCase
+
+DATA_MIGRATION = f"{APP}/Data Migration"
+FOLLOW_UPS = f"{APP}/Follow-ups"
+OVERDUE = f"{APP}/Overdue Invoice Follow-up"
+STOCK = f"{APP}/Daily Stock Exceptions"
+FENCE = re.compile(r"^<import_file_content>(.*)</import_file_content>$", re.DOTALL)
+NEEDS_ERPNEXT = unittest.skipUnless(
+    "erpnext" in frappe.get_installed_apps(), "the triggers read ERPNext's invoices and stock"
+)
+
+
+class TestFlowSkillFiles(unittest.TestCase):
+    def test_the_skills_folder_is_what_docs_skills_renders(self):
+        # Edit docs/skills, then: ./env/bin/python -m frappe_assistant_core.flow.skills
+        expected = rendered()
+        on_disk = {
+            str(path.relative_to(SKILLS)): path.read_text(encoding="utf-8")
+            for path in SKILLS.rglob("*")
+            if path.is_file() and not path.name.startswith(".")
+        }
+        self.assertEqual(sorted(on_disk), sorted(expected))
+        for path, text in expected.items():
+            self.assertEqual(on_disk[path], text, f"skills/{path} is out of date")
+
+    def test_fac_still_imports_without_flow(self):
+        # Frappe v15 has no Flow, and FAC Chat Settings loads the triggers module on every site.
+        # This proves the imports only; the save path's refusal is test_a_trigger_cannot_be_switched_on_without_flow.
+        code = (
+            "import sys, frappe_assistant_core.hooks, frappe_assistant_core.flow.triggers,"
+            " frappe_assistant_core.flow.skills;"
+            "sys.exit(any(m == 'frappe.flow' or m.startswith('frappe.flow.') for m in sys.modules))"
+        )
+        self.assertEqual(subprocess.run([sys.executable, "-c", code]).returncode, 0)
+
+
+class FlowAgentsTestCase(FlowChatTestCase):
+    def setUp(self):
+        super().setUp()
+        self.assistant_on(self.chat_model())
+
+    @staticmethod
+    def assistant_on(model: str):
+        """Flow's Assistant on `model`: Flow writes it once the site has a model, and Use FAC
+        Cloud in Flow (#35737) or the desk moves it to another."""
+        from frappe.flow.assistant.assistant import ASSISTANT_AGENT_NAME, sync_builtin_assistant
+
+        if frappe.db.exists("Flow Agent", ASSISTANT_AGENT_NAME):
+            frappe.db.set_value("Flow Agent", ASSISTANT_AGENT_NAME, "model", model)
+        else:
+            sync_builtin_assistant(model=model)
+
+    @staticmethod
+    def migrate():
+        """What migrate runs after FAC is installed or updated, in Flow's order."""
+        from frappe.flow.assistant.assistant import sync_builtin_assistant
+        from frappe.flow.lib.agent import sync_agents, sync_tools
+        from frappe.flow.lib.trigger import sync_triggers
+
+        sync_builtin_assistant()
+        sync_agents()
+        sync_tools()
+        sync_triggers()
+
+    @staticmethod
+    def never_written():
+        """A site that had none of FAC's agents: one FAC was just installed or updated on."""
+        for agent in (DATA_MIGRATION, FOLLOW_UPS):
+            if frappe.db.exists("Flow Agent", agent):
+                frappe.delete_doc("Flow Agent", agent, ignore_permissions=True)
+
+    def system_manager(self, *roles: str) -> str:
+        """A System Manager; with ERPNext's Accounts User and Stock User, one who can read what the
+        triggers read."""
+        roles = roles or (("Accounts User", "Stock User") if "erpnext" in frappe.get_installed_apps() else ())
+        return (
+            frappe.get_doc(
+                {
+                    "doctype": "User",
+                    "email": f"flow-admin-{frappe.generate_hash(length=6)}@example.invalid",
+                    "first_name": "Flow Admin",
+                    "send_welcome_email": 0,
+                    "roles": [{"role": role} for role in ("System Manager", *roles)],
+                }
+            )
+            .insert(ignore_permissions=True)
+            .name
+        )
+
+
+@unittest.skipUnless(flow_installed(), "needs Frappe Flow (v16.60+)")
+class TestFacAgentsInFlow(FlowAgentsTestCase):
+    # -- skills -------------------------------------------------------------------------
+
+    def test_fac_workflow_skills_are_locked_flow_skills_the_assistant_can_load(self):
+        from frappe.flow.assistant.assistant import ASSISTANT_AGENT_NAME
+        from frappe.flow.tools.builtins import bind_load_skill
+
+        self.migrate()
+
+        for name in FLOW_SKILLS:
+            skill = frappe.db.get_value(
+                "Flow Skill", f"{APP}/{name}", ["app", "is_system_generated", "instructions"], as_dict=True
+            )
+            self.assertEqual((skill.app, skill.is_system_generated), (APP, 1), name)
+            self.assertTrue(skill.instructions.startswith(IN_FLOW), name)
+        listed = {row.name for row in frappe.get_doc("Flow Agent", ASSISTANT_AGENT_NAME).visible_skills()}
+        self.assertLessEqual({f"{APP}/{name}" for name in FLOW_SKILLS}, listed)
+        # The tool pages are files of migrate-data, not skills of their own on every prompt.
+        self.assertFalse(any(name.endswith("-usage") for name in listed))
+        loaded = bind_load_skill(ASSISTANT_AGENT_NAME).func(f"{APP}/migrate-data", ctx=None)
+        self.assertIn("# Migrate Data", loaded)
+
+    # -- the agents ------------------------------------------------------------------------
+
+    def test_migrate_writes_both_agents_on_the_assistants_model(self):
+        from frappe.flow.tools.builtins import bind_load_skill
+
+        # A site with several models, its Assistant on an older one: Autopilot once FAC Cloud is in Flow.
+        autopilot, _newer = (
+            frappe.get_doc(
+                {
+                    "doctype": "Flow Model",
+                    "title": f"FAC agents test {title}",
+                    "model_id": "openai/gpt-4o",
+                    "enabled": 1,
+                }
+            ).insert(ignore_permissions=True)
+            for title in ("autopilot", "newer")
+        )
+        self.assistant_on(autopilot.name)
+        self.never_written()
+
+        self.migrate()
+
+        migration = frappe.get_doc("Flow Agent", DATA_MIGRATION)
+        self.assertTrue(migration.is_system_generated)
+        self.assertEqual(migration.model, autopilot.name)
+        self.assertIn("# Migrate Data", migration.instructions)
+        tools = {row.tool for row in migration.tools}
+        self.assertLessEqual(
+            {f"{APP}/start_import_session", f"{APP}/start_import", "frappe/load_skill"}, tools
+        )
+        page = bind_load_skill(DATA_MIGRATION).func(
+            f"{APP}/migrate-data", file="tools/dry-run-import-usage.md", ctx=None
+        )
+        self.assertTrue(page.startswith(IN_FLOW))
+
+        follow_ups = frappe.get_doc("Flow Agent", FOLLOW_UPS)
+        self.assertEqual(follow_ups.model, autopilot.name)
+        # Its tools are its whole reach: none of Flow's own (code, APIs, actions, deletes).
+        self.assertEqual(
+            sorted(row.tool for row in follow_ups.tools),
+            sorted(
+                f"{APP}/{name}"
+                for name in (
+                    "overdue_invoices",
+                    "assign_follow_up",
+                    "stock_exceptions",
+                    "assign_stock_exceptions",
+                )
+            ),
+        )
+
+    def test_a_site_without_a_model_skips_the_agents_and_says_why(self):
+        from frappe.flow.lib.agent import sync_agents
+
+        self.never_written()
+        # A site that has Flow but no model yet: Flow's Assistant was never written.
+        with patch("frappe_assistant_core.flow.agents.ASSISTANT_AGENT_NAME", "frappe/No Such Agent"), patch(
+            "frappe.flow.utils.system_generated.log_skipped"
+        ) as logged:
+            sync_agents()
+
+        self.assertFalse(frappe.db.exists("Flow Agent", DATA_MIGRATION))
+        skipped = [call.args[0] for call in logged.call_args_list]
+        self.assertIn(f"Flow Agent {DATA_MIGRATION} skipped", skipped)
+        self.assertIn(f"Flow Agent {FOLLOW_UPS} skipped", skipped)
+
+    def test_a_sites_first_model_writes_the_agents_at_once(self):
+        from frappe.flow.doctype.flow_skill.flow_skill import sync_skills
+
+        # Flow writes the apps' skills on install, before the site has a model.
+        sync_skills()
+        self.never_written()
+
+        # What adding a model in Flow's setup does.
+        frappe.get_doc(
+            {
+                "doctype": "Flow Model",
+                "title": "FAC agents first model",
+                "model_id": "openai/gpt-4o",
+                "enabled": 1,
+            }
+        ).insert(ignore_permissions=True)
+
+        self.assertTrue(frappe.db.exists("Flow Agent", DATA_MIGRATION))
+        self.assertTrue(frappe.db.exists("Flow Agent", FOLLOW_UPS))
+
+    # -- triggers -----------------------------------------------------------------------
+
+    def switch(self, field: str, value: int):
+        """What a System Manager does in FAC Chat Settings' Flow tab."""
+        settings = frappe.get_doc("FAC Chat Settings")
+        settings.set(field, value)
+        settings.save()
+
+    @NEEDS_ERPNEXT
+    def test_no_trigger_is_in_flow_until_an_admin_switches_it_on(self):
+        self.migrate()
+
+        self.assertFalse(frappe.db.exists("Flow Trigger", OVERDUE))
+        self.assertFalse(frappe.db.exists("Flow Trigger", STOCK))
+
+    @NEEDS_ERPNEXT
+    def test_switching_a_trigger_on_puts_it_in_flow_as_that_admin_and_off_takes_it_out(self):
+        self.migrate()
+        admin = self.system_manager()
+        frappe.set_user(admin)
+        self.switch("flow_overdue_invoices", 1)
+        frappe.set_user("Administrator")
+
+        trigger = frappe.db.get_value(
+            "Flow Trigger",
+            OVERDUE,
+            ["enabled", "agent", "event", "cron_expression", "run_as", "prompt_template"],
+            as_dict=True,
+        )
+        self.assertEqual(
+            (trigger.enabled, trigger.agent, trigger.event, trigger.cron_expression, trigger.run_as),
+            (1, FOLLOW_UPS, "Scheduled", "0 9 * * 1-5", admin),
+        )
+        self.assertIn("assign_follow_up", trigger.prompt_template)
+        self.assertFalse(frappe.db.exists("Flow Trigger", STOCK))
+
+        self.switch("flow_overdue_invoices", 0)
+        self.assertFalse(frappe.db.exists("Flow Trigger", OVERDUE))
+
+    @NEEDS_ERPNEXT
+    def test_a_trigger_switched_on_stays_through_migrate(self):
+        self.migrate()
+        self.switch("flow_stock_exceptions", 1)
+
+        self.migrate()
+
+        self.assertTrue(frappe.db.exists("Flow Trigger", STOCK))
+
+    @NEEDS_ERPNEXT
+    def test_a_trigger_with_nobody_to_run_as_is_not_in_flow(self):
+        from frappe.flow.lib.trigger import sync_triggers
+
+        self.migrate()
+        self.switch("flow_stock_exceptions", 1)
+        # Runs As emptied outside the form (a patch, an import): Flow would run it as Administrator.
+        frappe.db.set_single_value("FAC Chat Settings", "flow_triggers_run_as", None)
+
+        sync_triggers()
+
+        self.assertFalse(frappe.db.exists("Flow Trigger", STOCK))
+
+    @NEEDS_ERPNEXT
+    def test_only_an_admin_who_can_read_its_records_can_switch_a_trigger_on(self):
+        frappe.set_user(self.system_manager("Stock User"))
+
+        with self.assertRaises(frappe.ValidationError):
+            self.switch("flow_overdue_invoices", 1)
+
+    def test_a_trigger_cannot_be_switched_on_without_flow(self):
+        # Frappe v15, or v16 before Flow: the tab is hidden, but the field can still be saved.
+        with patch("frappe_assistant_core.flow.triggers.flow_installed", return_value=False):
+            with self.assertRaises(frappe.ValidationError):
+                self.switch("flow_stock_exceptions", 1)
+
+    @NEEDS_ERPNEXT
+    def test_without_a_model_the_admin_hears_the_trigger_waits(self):
+        # A site with Flow but no model: FAC's agents could never be written.
+        self.never_written()
+        frappe.clear_messages()
+
+        self.switch("flow_stock_exceptions", 1)
+
+        self.assertFalse(frappe.db.exists("Flow Trigger", STOCK))
+        self.assertIn(
+            "Flow has no model yet, so the trigger starts once it has one.",
+            [message.get("message") for message in frappe.message_log],
+        )
+
+
+@unittest.skipUnless(flow_installed(), "needs Frappe Flow (v16.60+)")
+@NEEDS_ERPNEXT
+class TestFollowUpTools(FlowAgentsTestCase):
+    """The Follow-ups agent's tools, called as a trigger's run calls them: in a chat that
+    approves everything, as the System Manager who switched the trigger on."""
+
+    def setUp(self):
+        super().setUp()
+        from frappe_assistant_core.flow.agents import follow_ups
+
+        follow_ups().sync()
+        self.admin = self.system_manager()
+        self.tag = frappe.generate_hash(length=6)
+        session = frappe.get_doc(
+            {"doctype": "Flow Session", "agent": FOLLOW_UPS, "approval_mode": "Auto-approve"}
+        ).insert(ignore_permissions=True)
+        frappe.db.set_value("Flow Session", session.name, "owner", self.admin, update_modified=False)
+        self.session = session.name
+
+    def run_tool(self, tool: str, arguments: dict | None = None) -> dict:
+        from frappe.flow.daemon.callback import tool_callback
+        from frappe.flow.tools.builtins import tool_call_name
+
+        return tool_callback(self.session, tool_call_name(f"{APP}/{tool}"), arguments or {}, mode="execute")
+
+    def desk_user(self, enabled: int = 1) -> str:
+        user = frappe.get_doc(
+            {
+                "doctype": "User",
+                "email": f"flow-sales-{frappe.generate_hash(length=6)}@example.invalid",
+                "first_name": "Sales",
+                "send_welcome_email": 0,
+                "roles": [{"role": "Accounts User"}],
+            }
+        ).insert(ignore_permissions=True)
+        frappe.db.set_value("User", user.name, "enabled", enabled)
+        return user.name
+
+    def invoice(self, due: str, outstanding: float, owner: str) -> str:
+        """A submitted invoice still unpaid after its due date, as ERPNext leaves one. Written
+        straight to the table: the tools read only these fields, and a full ERPNext invoice needs
+        a company's accounts this test doesn't own."""
+        doc = frappe.get_doc(
+            {
+                "doctype": "Sales Invoice",
+                "name": f"FAC-FU-{frappe.generate_hash(length=8)}",
+                "customer": f"FAC Follow-up {self.tag}",
+                "customer_name": f"FAC Follow-up {self.tag}",
+                "posting_date": due,
+                "due_date": due,
+                "outstanding_amount": outstanding,
+                "grand_total": outstanding,
+                "currency": "INR",
+                "docstatus": 1,
+            }
+        )
+        doc.db_insert()
+        # db_insert writes the session user as owner; the invoice's creator is someone else.
+        frappe.db.set_value("Sales Invoice", doc.name, "owner", owner, update_modified=False)
+        return doc.name
+
+    def ours(self) -> list[dict]:
+        reply = self.run_tool("overdue_invoices")
+        self.assertFalse(reply["is_error"], reply)
+        return [row for row in json.loads(reply["content"]) if row["customer"] == f"FAC Follow-up {self.tag}"]
+
+    def test_each_customer_is_listed_once_by_its_oldest_overdue_invoice(self):
+        seller = self.desk_user()
+        # Due long ago, so they come first whatever else the site has overdue.
+        oldest = self.invoice("2001-01-01", 1000, seller)
+        newer = self.invoice("2001-02-01", 500, seller)
+        self.invoice("2001-01-15", 0, seller)  # paid
+        self.invoice(add_days(today(), 5), 200, seller)  # not due yet
+
+        (customer,) = self.ours()
+
+        self.assertEqual(customer["invoice"], oldest)
+        self.assertEqual([row["invoice"] for row in customer["invoices"]], [oldest, newer])
+
+    def test_the_follow_up_goes_to_whoever_made_the_invoice_with_the_amounts_and_the_draft(self):
+        seller = self.desk_user()
+        oldest = self.invoice("2001-01-01", 1000, seller)
+        newer = self.invoice("2001-02-01", 500, seller)
+
+        reply = self.run_tool("assign_follow_up", {"invoice": oldest, "reminder": "<b>Please</b> pay."})
+
+        self.assertFalse(reply["is_error"], reply)
+        todo = frappe.get_all(
+            "ToDo",
+            filters={"reference_type": "Sales Invoice", "reference_name": oldest, "status": "Open"},
+            fields=["allocated_to", "description"],
+        )
+        self.assertEqual([row.allocated_to for row in todo], [seller])
+        self.assertIn(newer, todo[0].description)
+        self.assertIn("&lt;b&gt;Please&lt;/b&gt; pay.", todo[0].description)
+        self.assertEqual(self.ours(), [])  # followed up: not listed again
+
+    def test_an_invoice_by_someone_who_left_goes_to_the_admin_the_trigger_runs_as(self):
+        oldest = self.invoice("2001-01-01", 1000, self.desk_user(enabled=0))
+
+        self.run_tool("assign_follow_up", {"invoice": oldest, "reminder": "Please pay."})
+
+        self.assertEqual(
+            frappe.db.get_value("ToDo", {"reference_name": oldest, "status": "Open"}, "allocated_to"),
+            self.admin,
+        )
+
+    def test_no_follow_up_on_an_invoice_the_list_did_not_give(self):
+        seller = self.desk_user()
+        self.invoice("2001-01-01", 1000, seller)
+        newer = self.invoice("2001-02-01", 500, seller)
+
+        # Whatever the model is talked into, it can't pick another record (or person).
+        reply = self.run_tool("assign_follow_up", {"invoice": newer, "reminder": "x"})
+
+        self.assertTrue(reply["is_error"])
+        self.assertIn("not the oldest overdue invoice", reply["content"])
+
+    def test_stock_exceptions_go_to_the_admin_in_one_todo(self):
+        item, warehouse = f"FAC-FU-ITEM-{self.tag}", f"FAC FU Store {self.tag}"
+        # Stock below zero, as ERPNext allows with negative stock switched on.
+        frappe.get_doc(
+            {
+                "doctype": "Bin",
+                "item_code": item,
+                "warehouse": warehouse,
+                "actual_qty": -3,
+                "projected_qty": -3,
+            }
+        ).db_insert()
+
+        listed = json.loads(self.run_tool("stock_exceptions")["content"])
+        reply = self.run_tool("assign_stock_exceptions", {"summary": "Fix the store first."})
+
+        self.assertIn({"item": item, "warehouse": warehouse, "quantity": -3.0}, listed)
+        self.assertFalse(reply["is_error"], reply)
+        description = frappe.db.get_value(
+            "ToDo",
+            {"allocated_to": self.admin, "status": "Open", "description": ["like", f"%{item}%"]},
+            "description",
+        )
+        self.assertIn("Fix the store first.", description)
+
+    def test_no_stock_exceptions_assigns_nothing(self):
+        # A site with no negative stock and nothing at its reorder level.
+        with patch("frappe_assistant_core.flow.followups._stock_exceptions", return_value=[]):
+            reply = self.run_tool("assign_stock_exceptions", {"summary": "x"})
+
+        self.assertIn("nothing was assigned", reply["content"])
+        self.assertFalse(frappe.db.exists("ToDo", {"allocated_to": self.admin}))
+
+
+def unfenced(result: dict) -> dict:
+    """A model reads the file's own text between FAC's fence tags; the import helpers want it parsed."""
+    values = {}
+    for key, value in result.items():
+        fenced = FENCE.match(value) if isinstance(value, str) else None
+        if fenced:
+            try:
+                value = json.loads(fenced.group(1))
+            except ValueError:
+                value = fenced.group(1)
+        values[key] = value
+    return values
+
+
+@unittest.skipUnless(flow_installed(), "needs Frappe Flow (v16.60+)")
+@unittest.skipUnless("erpnext" in frappe.get_installed_apps(), "needs ERPNext's Customer")
+class TestDataMigrationAgentImports(ImportRunCase):
+    """An import end to end in a chat with the Data Migration agent, each step through Flow's
+    own tool callback as the Flow server makes it."""
+
+    def setUp(self):
+        super().setUp()
+        from frappe.flow.doctype.flow_skill.flow_skill import sync_skills
+        from frappe.flow.lib.agent import sync_tools
+
+        from frappe_assistant_core.flow.agents import data_migration
+
+        sync_skills()
+        sync_tools()
+        FlowAgentsTestCase.assistant_on(FlowChatTestCase.chat_model())
+        data_migration().sync()
+        session = frappe.get_doc({"doctype": "Flow Session", "agent": DATA_MIGRATION}).insert(
+            ignore_permissions=True
+        )
+        self.flow_session = session.name
+
+    def _run(self, tool_name, arguments):
+        from frappe.flow.daemon.callback import tool_callback
+        from frappe.flow.tools.builtins import tool_call_name
+
+        reply = tool_callback(
+            self.flow_session, tool_call_name(f"{APP}/{tool_name}"), arguments, mode="execute"
+        )
+        # Flow gets a result as its JSON and a failure as its message: back to FAC's own shape.
+        if reply.get("is_error"):
+            return {"success": False, "result": {"error": reply["content"]}}
+        return {"success": True, "result": unfenced(json.loads(reply["content"]))}
+
+    def test_the_agent_imports_a_file_end_to_end(self):
+        names = self._names()
+        session, checked = self._ready_session()
+
+        with self._each_row_commits():
+            imported = self._import(session, checked)
+
+        self.assertTrue(imported["success"], imported)
+        self.assertEqual(self._imported(), {names["alpha"], names["gamma"], names["delta"]})

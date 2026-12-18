@@ -313,8 +313,13 @@ assistant_tools = [
     # Core tools are discovered automatically from plugins
 ]
 
-# FAC's own tools in Frappe Flow (v16.60+, #35738). Frappe v15 never reads this hook.
+# FAC's own tools, agents and triggers in Frappe Flow (v16.60+, #35738, #35742). Frappe v15
+# never reads these hooks.
 flow_tools = FLOW_TOOL_PATHS
+flow_agents = ["frappe_assistant_core.flow.agents.flow_agents"]
+flow_triggers = ["frappe_assistant_core.flow.triggers.flow_triggers"]
+# A site's first Flow model: write FAC's agents then, not at the next migrate.
+doc_events.setdefault("Flow Model", {})["after_insert"] = "frappe_assistant_core.flow.agents.on_new_model"
 
 # Tool configuration overrides
 assistant_tool_configs = {

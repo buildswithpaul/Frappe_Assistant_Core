@@ -32,7 +32,12 @@
   "cached_notifications",
   "section_break_push",
   "push_vapid_public_key",
-  "push_vapid_private_key"
+  "push_vapid_private_key",
+  "flow_tab",
+  "flow_triggers_section",
+  "flow_overdue_invoices",
+  "flow_stock_exceptions",
+  "flow_triggers_run_as"
  ],
  "fields": [
   {
@@ -228,11 +233,44 @@
    "label": "VAPID Private Key",
    "read_only": 1,
    "hidden": 1
+  },
+  {
+   "fieldname": "flow_tab",
+   "fieldtype": "Tab Break",
+   "label": "Flow"
+  },
+  {
+   "description": "FAC's Follow-ups agent runs these in Flow on a schedule. They need ERPNext and only prepare the work: each assigns a ToDo, and a person sends or fixes. Every run spends model credits.",
+   "fieldname": "flow_triggers_section",
+   "fieldtype": "Section Break",
+   "label": "Triggers"
+  },
+  {
+   "default": "0",
+   "description": "Weekdays at 9:00. Each customer with overdue sales invoices gets one ToDo, for the person who made the oldest one, listing the amounts and a drafted reminder. Nothing is sent.",
+   "fieldname": "flow_overdue_invoices",
+   "fieldtype": "Check",
+   "label": "Overdue Invoice Follow-up"
+  },
+  {
+   "default": "0",
+   "description": "Daily at 8:00. Negative stock and items at or below their reorder level, in one ToDo for the person the triggers run as.",
+   "fieldname": "flow_stock_exceptions",
+   "fieldtype": "Check",
+   "label": "Daily Stock Exceptions"
+  },
+  {
+   "description": "Whoever last switched a trigger on. The triggers read invoices and stock with this user's permissions.",
+   "fieldname": "flow_triggers_run_as",
+   "fieldtype": "Link",
+   "label": "Runs As",
+   "options": "User",
+   "read_only": 1
   }
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-04 15:00:00.000000",
+ "modified": "2026-12-18 19:51:19.571133",
  "modified_by": "Administrator",
  "module": "Chat",
  "name": "FAC Chat Settings",
