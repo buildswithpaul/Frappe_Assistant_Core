@@ -22,8 +22,9 @@ READ_TOOL, WRITE_TOOL, ADMIN_TOOL = "recent_errors", "send_email", "test_as_user
 OFFERED = {name for names in FLOW_TOOLS.values() for name in names}
 
 
-@unittest.skipUnless(flow_installed(), "needs Frappe Flow (v16.60+)")
-class TestFacToolsInFlow(FrappeTestCase):
+class FlowChatTestCase(FrappeTestCase):
+    """Flow chats and Flow's own tool callback, for tests of the tools FAC gives Flow."""
+
     def setUp(self):
         super().setUp()
         frappe.set_user("Administrator")
@@ -115,6 +116,14 @@ class TestFacToolsInFlow(FrappeTestCase):
     def audit_rows(self, tool: str, user: str) -> int:
         return frappe.db.count("Assistant Audit Log", {"tool_name": tool, "user": user})
 
+    def on_fac_cloud(self, registered: bool):
+        """What registering with FAC Cloud, or resetting it, leaves in FAC Chat Settings."""
+        status = "Registered" if registered else "Not Registered"
+        frappe.db.set_single_value("FAC Chat Settings", "registration_status", status)
+
+
+@unittest.skipUnless(flow_installed(), "needs Frappe Flow (v16.60+)")
+class TestFacToolsInFlow(FlowChatTestCase):
     def test_migrate_writes_each_offered_tool_as_a_locked_imported_flow_tool(self):
         from frappe.flow.lib.agent import sync_tools
 
@@ -178,11 +187,6 @@ class TestFacToolsInFlow(FrappeTestCase):
         reply = self.call(session, READ_TOOL, {})
         self.assertTrue(reply["is_error"])
         self.assertEqual(reply["content"], f"Tool '{READ_TOOL}' is not accessible")
-
-    def on_fac_cloud(self, registered: bool):
-        """What registering with FAC Cloud, or resetting it, leaves in FAC Chat Settings."""
-        status = "Registered" if registered else "Not Registered"
-        frappe.db.set_single_value("FAC Chat Settings", "registration_status", status)
 
     def test_fac_cloud_tools_need_the_site_connected(self):
         self.on_fac_cloud(False)

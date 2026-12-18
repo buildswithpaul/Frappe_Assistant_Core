@@ -60,5 +60,10 @@ ASK_A_PERSON = frozenset(
     }
 )
 
-# The flow_tools hook: the module attribute flow/tools.py makes for each tool.
-HOOK_PATHS = [f"frappe_assistant_core.flow.tools.{name}" for names in FLOW_TOOLS.values() for name in names]
+# The user's connected apps, through FAC Cloud (flow/apps.py, #35741).
+CONNECTED_APP_TOOLS = ("connected_apps", "call_connected_app")
+
+# The flow_tools hook: the module attribute flow/tools.py or flow/apps.py makes for each tool.
+HOOK_PATHS = [
+    f"frappe_assistant_core.flow.tools.{name}" for names in FLOW_TOOLS.values() for name in names
+] + [f"frappe_assistant_core.flow.apps.{name}" for name in CONNECTED_APP_TOOLS]
