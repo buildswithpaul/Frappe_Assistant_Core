@@ -14,7 +14,6 @@ from frappe.utils import add_days, strip_html, today
 
 from frappe_assistant_core.flow import flow_installed
 from frappe_assistant_core.flow.assistant import CONNECTED_APP_TOOLS, sync_assistant_tools
-from frappe_assistant_core.flow.followups import OVERDUE_PREFIX, STOCK_PREFIX
 from frappe_assistant_core.flow.skills import FLOW_SKILLS, IN_FLOW, SKILLS, rendered
 from frappe_assistant_core.tests.test_flow_tools import APP, FlowChatTestCase
 from frappe_assistant_core.tests.test_import_run import ImportRunCase
@@ -407,6 +406,8 @@ class TestFollowUpTools(FlowAgentsTestCase):
         self.assertEqual([row.allocated_to for row in todo], [seller])
         self.assertIn(newer, todo[0].description)
         self.assertIn("&lt;b&gt;Please&lt;/b&gt; pay.", todo[0].description)
+        from frappe_assistant_core.flow.followups import OVERDUE_PREFIX
+
         self.assert_reads_well_in_desk(todo[0].description, f"{OVERDUE_PREFIX} FAC Follow-up {self.tag}")
         self.assertEqual(self.ours(), [])  # followed up: not listed again
 
@@ -494,6 +495,8 @@ class TestFollowUpTools(FlowAgentsTestCase):
             "description",
         )
         self.assertIn("Fix the store first.", description)
+        from frappe_assistant_core.flow.followups import STOCK_PREFIX
+
         self.assert_reads_well_in_desk(description, f"{STOCK_PREFIX} Fix the store first.")
 
     def test_no_stock_exceptions_assigns_nothing(self):
