@@ -135,10 +135,11 @@ def _usable_tool(plugin: str, name: str):
 
 
 def _fac_cloud_only() -> set[str]:
-    """Tools of plugins FAC offers only with FAC Cloud; in Flow they need the site connected."""
+    """Tools of plugins FAC offers only with FAC Cloud; in Flow they need the site connected. All
+    the plugin declares, so one whose app is missing still says the site isn't connected first."""
     from frappe_assistant_core.utils.plugin_manager import get_plugin_manager
 
-    return get_plugin_manager().get_fac_cloud_only_tools()
+    return get_plugin_manager().get_declared_fac_cloud_only_tools()
 
 
 def _site_on_fac_cloud() -> bool:
