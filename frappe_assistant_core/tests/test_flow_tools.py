@@ -155,9 +155,26 @@ class TestFacToolsInFlow(FrappeTestCase):
         self.assertTrue(reply["is_error"])
         self.assertEqual(reply["content"], f"Tool '{READ_TOOL}' is not accessible")
 
+    def on_fac_cloud(self, registered: bool):
+        """What registering with FAC Cloud, or resetting it, leaves in FAC Chat Settings."""
+        status = "Registered" if registered else "Not Registered"
+        frappe.db.set_single_value("FAC Chat Settings", "registration_status", status)
+
+    def test_fac_cloud_tools_need_the_site_connected(self):
+        self.on_fac_cloud(False)
+        session = self.session_for("Administrator", ["get_crm_activity", READ_TOOL])
+        self.assertFalse(self.call(session, READ_TOOL, {})["is_error"])
+        reply = self.call(session, "get_crm_activity", {})
+        self.assertTrue(reply["is_error"])
+        self.assertEqual(
+            reply["content"],
+            "get_crm_activity needs this site connected to FAC Cloud. Connect it in FAC Chat Settings.",
+        )
+
     def test_a_tool_whose_app_is_missing_says_which(self):
         from frappe_assistant_core.utils.plugin_manager import get_plugin_manager
 
+        self.on_fac_cloud(True)
         session = self.session_for("Administrator", ["get_crm_activity"])
         manager = get_plugin_manager()
         self.addCleanup(manager._load_tools)

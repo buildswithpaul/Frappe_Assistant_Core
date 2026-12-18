@@ -118,6 +118,10 @@ def _usable_tool(plugin: str, name: str):
     user = frappe.session.user
     if not _check_assistant_enabled(user):
         raise frappe.PermissionError(_("Assistant access is disabled for user {0}").format(user))
+    if name in _fac_cloud_only() and not _site_on_fac_cloud():
+        raise frappe.PermissionError(
+            _("{0} needs this site connected to FAC Cloud. Connect it in FAC Chat Settings.").format(name)
+        )
     if not registry._is_tool_accessible(name, user):
         raise frappe.PermissionError(_("Tool '{0}' is not accessible").format(name))
     tool = registry.get_tool(name)
@@ -128,6 +132,17 @@ def _usable_tool(plugin: str, name: str):
     if not registry._check_tool_permission(tool, user):
         raise frappe.PermissionError(_("Permission denied for tool '{0}'").format(name))
     return tool
+
+
+def _fac_cloud_only() -> set[str]:
+    """Tools of plugins FAC offers only with FAC Cloud; in Flow they need the site connected."""
+    from frappe_assistant_core.utils.plugin_manager import get_plugin_manager
+
+    return get_plugin_manager().get_fac_cloud_only_tools()
+
+
+def _site_on_fac_cloud() -> bool:
+    return frappe.db.get_single_value("FAC Chat Settings", "registration_status") == "Registered"
 
 
 def _needs_a_person(name: str) -> bool:
