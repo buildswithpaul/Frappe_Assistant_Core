@@ -30,6 +30,10 @@ class TestFacToolsInFlow(FrappeTestCase):
         frappe.db.savepoint("flow_tools_test")
         self.addCleanup(self.undo)
         self.addCleanup(self.clear_tool_cache)
+        from frappe.flow.lib.agent import sync_tools
+
+        # What migrate runs after FAC is installed or updated: the hook's tools as Flow Tools.
+        sync_tools()
 
     def tearDown(self):
         frappe.set_user("Administrator")
@@ -57,7 +61,7 @@ class TestFacToolsInFlow(FrappeTestCase):
             {
                 "doctype": "Flow Agent",
                 "title": f"FAC tools test {frappe.generate_hash(length=6)}",
-                "model": frappe.db.get_value("Flow Model", {"enabled": 1, "embedding": 0}),
+                "model": self.chat_model(),
                 "instructions": "Test.",
                 "tools": [{"tool": f"{APP}/{name}"} for name in tools],
             }
@@ -66,6 +70,26 @@ class TestFacToolsInFlow(FrappeTestCase):
         session.insert(ignore_permissions=True)
         frappe.db.set_value("Flow Session", session.name, "owner", user, update_modified=False)
         return session.name
+
+    @staticmethod
+    def chat_model() -> str:
+        """The site's chat model. An admin adds one before any agent can be made; a new site
+        (as in CI) has none, so the test adds one, as Flow's own tests do."""
+        model = frappe.db.get_value("Flow Model", {"enabled": 1, "embedding": 0})
+        if model:
+            return model
+        return (
+            frappe.get_doc(
+                {
+                    "doctype": "Flow Model",
+                    "title": "FAC tools test model",
+                    "model_id": "openai/gpt-4o-mini",
+                    "enabled": 1,
+                }
+            )
+            .insert(ignore_permissions=True)
+            .name
+        )
 
     def call(self, session: str, tool: str, arguments: dict, mode: str = "execute") -> dict:
         from frappe.flow.daemon.callback import tool_callback
