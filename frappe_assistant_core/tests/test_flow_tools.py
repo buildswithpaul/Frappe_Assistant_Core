@@ -18,7 +18,7 @@ from frappe_assistant_core.flow import flow_installed
 from frappe_assistant_core.flow.offered_tools import FLOW_TOOLS, HOOK_PATHS
 
 APP = "frappe_assistant_core"
-READ_TOOL, WRITE_TOOL = "recent_errors", "send_email"
+READ_TOOL, WRITE_TOOL, ADMIN_TOOL = "recent_errors", "send_email", "test_as_user"
 OFFERED = {name for names in FLOW_TOOLS.values() for name in names}
 
 
@@ -188,11 +188,26 @@ class TestFacToolsInFlow(FrappeTestCase):
         self.on_fac_cloud(False)
         session = self.session_for("Administrator", ["get_crm_activity", READ_TOOL])
         self.assertFalse(self.call(session, READ_TOOL, {})["is_error"])
-        reply = self.call(session, "get_crm_activity", {})
+        self.assert_needs_fac_cloud(session, "get_crm_activity")
+
+    def test_a_fac_cloud_tool_whose_app_is_missing_still_needs_the_site_connected(self):
+        from frappe_assistant_core.utils.plugin_manager import get_plugin_manager
+
+        self.on_fac_cloud(False)
+        session = self.session_for("Administrator", ["get_crm_activity"])
+        manager = get_plugin_manager()
+        self.addCleanup(manager._load_tools)
+        # A site without Frappe CRM: FAC's plugin manager leaves the CRM tools out as it loads.
+        with patch("frappe_assistant_core.plugins.faco.crm.tool.crm_installed", return_value=False):
+            manager._load_tools()
+            self.assert_needs_fac_cloud(session, "get_crm_activity")
+
+    def assert_needs_fac_cloud(self, session: str, tool: str):
+        reply = self.call(session, tool, {})
         self.assertTrue(reply["is_error"])
         self.assertEqual(
             reply["content"],
-            "get_crm_activity needs this site connected to FAC Cloud. Connect it in FAC Chat Settings.",
+            f"{tool} needs this site connected to FAC Cloud. Connect it in FAC Chat Settings.",
         )
 
     def test_a_tool_whose_app_is_missing_says_which(self):
@@ -215,30 +230,32 @@ class TestFacToolsInFlow(FrappeTestCase):
         asked = self.call(session, WRITE_TOOL, {"subject": "Hi"}, mode="confirm")
         self.assertIn("prompt", asked)
 
-    def test_sending_and_privileged_tools_wait_for_a_person(self):
-        session = self.session_for("Administrator", [WRITE_TOOL, "create_dashboard"])
+    def test_a_sending_tool_waits_for_a_person(self):
+        session = self.session_for("Administrator", [WRITE_TOOL])
         # needs_user keeps Flow's auto-reviewer from answering the card.
         self.assertTrue(self.call(session, WRITE_TOOL, {}, mode="confirm").get("needs_user"))
-        self.assertNotIn("needs_user", self.call(session, "create_dashboard", {}, mode="confirm"))
 
     def test_a_chat_that_approves_everything_runs_reads_only(self):
-        session = self.session_for("Administrator", [READ_TOOL, "create_dashboard"])
+        session = self.session_for("Administrator", [READ_TOOL, WRITE_TOOL])
         # How Flow starts every trigger's chat, and any chat set to approve everything.
         frappe.db.set_value("Flow Session", session, "approval_mode", "Auto-approve")
         self.assertFalse(self.call(session, READ_TOOL, {})["is_error"])
-        reply = self.call(session, "create_dashboard", {"title": "Sales"})
+        reply = self.call(
+            session, WRITE_TOOL, {"recipients": "ops@example.invalid", "subject": "x", "message": "y"}
+        )
         self.assertTrue(reply["is_error"])
         self.assertIn("this chat approves calls by itself", reply["content"])
 
     def test_a_tool_an_admin_marks_privileged_waits_for_a_person(self):
-        session = self.session_for("Administrator", ["create_dashboard"])
-        self.assertNotIn("needs_user", self.call(session, "create_dashboard", {}, mode="confirm"))
+        # test_as_user is a core tool, so every site has it; it only reads until marked privileged.
+        session = self.session_for("Administrator", [ADMIN_TOOL])
+        self.assertEqual(self.call(session, ADMIN_TOOL, {}, mode="confirm"), {"requires_confirmation": False})
         # What FAC's tool settings save when an admin changes the tool's category.
-        config = frappe.get_doc("FAC Tool Configuration", {"tool_name": "create_dashboard"})
+        config = frappe.get_doc("FAC Tool Configuration", {"tool_name": ADMIN_TOOL})
         config.category_override = 1
         config.tool_category = "privileged"
         config.save(ignore_permissions=True)
-        self.assertTrue(self.call(session, "create_dashboard", {}, mode="confirm").get("needs_user"))
+        self.assertTrue(self.call(session, ADMIN_TOOL, {}, mode="confirm").get("needs_user"))
 
     def test_a_tool_that_cannot_be_built_leaves_the_others(self):
         from frappe_assistant_core.flow import tools
