@@ -7,6 +7,7 @@
 			:stale="limitBlock.stale"
 			@open-users="router.push({ name: 'settings-users' })"
 		/>
+		<FlowUsageNotice :flow="flow" />
 		<PrepaidCreditsCard
 			:credit-balance="creditBalance"
 			:transactions="transactions"
@@ -22,6 +23,7 @@ import { computed, onMounted } from "vue";
 import { useRouter } from "vue-router";
 import { useUserStore } from "@/stores/userStore";
 import { personalLimitBlock } from "@/utils/personalLimit";
+import FlowUsageNotice from "./FlowUsageNotice.vue";
 import PersonalLimitNotice from "./PersonalLimitNotice.vue";
 import PrepaidCreditsCard from "./PrepaidCreditsCard.vue";
 import UsageChart from "./UsageChart.vue";
@@ -30,6 +32,8 @@ defineProps({
 	creditBalance: { type: Number, default: null },
 	transactions: { type: Array, default: () => [] },
 	nextExpiry: { type: Object, default: null },
+	// usage.flow from the billing dashboard; null on an AR that predates it.
+	flow: { type: Object, default: null },
 });
 defineEmits(["buy-credits"]);
 

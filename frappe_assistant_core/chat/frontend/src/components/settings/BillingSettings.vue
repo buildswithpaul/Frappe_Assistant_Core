@@ -126,6 +126,7 @@
 				:credit-balance="creditBalance"
 				:transactions="creditTransactions"
 				:next-expiry="creditNextExpiry"
+				:flow="dashboardData?.usage?.flow ?? null"
 				@buy-credits="openCreditPurchase"
 			/>
 
@@ -307,6 +308,7 @@ const {
 	showCancelConfirm,
 	showCreditPurchase,
 	purchasingCredits,
+	dashboardData,
 	creditBalance,
 	creditTransactions,
 	creditNextExpiry,
