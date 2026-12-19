@@ -136,14 +136,15 @@ def _added(result: dict) -> str:
 
 
 def _set_assistant_model(model: str) -> None:
+    """The Assistant and FAC's own agents chat on `model`, as stopping moves them all off it."""
     from frappe.flow.assistant.assistant import ASSISTANT_AGENT_NAME, sync_builtin_assistant
 
-    if frappe.db.exists("Flow Agent", ASSISTANT_AGENT_NAME):
-        assistant = frappe.get_doc("Flow Agent", ASSISTANT_AGENT_NAME)
-        assistant.model = model
-        assistant.save()
-    else:
+    if not frappe.db.exists("Flow Agent", ASSISTANT_AGENT_NAME):
         sync_builtin_assistant(model=model)
+    _move_agents(
+        frappe.get_all("Flow Agent", filters={"name": ["in", _assistant_and_fac_agents()]}, pluck="name"),
+        model,
+    )
 
 
 def _move_off_fac_cloud() -> str | None:
@@ -160,7 +161,7 @@ def _move_off_fac_cloud() -> str | None:
     if ours:
         to_move = frappe.get_all(
             "Flow Agent",
-            filters={"model": ["in", ours], "name": ["in", [ASSISTANT_AGENT_NAME, *_fac_agents()]]},
+            filters={"model": ["in", ours], "name": ["in", _assistant_and_fac_agents()]},
             pluck="name",
         )
     if not to_move:
@@ -176,17 +177,23 @@ def _move_off_fac_cloud() -> str | None:
         frappe.throw(
             _("Flow's Assistant has no other model to use. Add one in Flow's model settings, then try again.")
         )
-    for name in to_move:
-        agent = frappe.get_doc("Flow Agent", name)
-        agent.model = other[0]
-        agent.save()
+    _move_agents(to_move, other[0])
     return other[0] if ASSISTANT_AGENT_NAME in to_move else None
 
 
-def _fac_agents() -> list[str]:
+def _move_agents(names: list[str], model: str) -> None:
+    for name in names:
+        agent = frappe.get_doc("Flow Agent", name)
+        agent.model = model
+        agent.save()
+
+
+def _assistant_and_fac_agents() -> list[str]:
+    from frappe.flow.assistant.assistant import ASSISTANT_AGENT_NAME
+
     from frappe_assistant_core.flow.agents import DATA_MIGRATION, FOLLOW_UPS
 
-    return [f"frappe_assistant_core/{name}" for name in (DATA_MIGRATION, FOLLOW_UPS)]
+    return [ASSISTANT_AGENT_NAME, *(f"frappe_assistant_core/{name}" for name in (DATA_MIGRATION, FOLLOW_UPS))]
 
 
 def _flow_server():

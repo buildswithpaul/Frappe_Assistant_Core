@@ -123,6 +123,26 @@ class TestFacCloudInFlow(FrappeTestCase):
         result = fac_cloud.use_fac_cloud_in_flow()
         self.assertEqual(self.assistant_model(), result["chat_model"])
 
+    def test_fac_agents_follow_the_assistant_onto_fac_cloud(self):
+        from frappe.flow.assistant.assistant import ASSISTANT_AGENT_NAME
+        from frappe.flow.doctype.flow_skill.flow_skill import sync_skills
+        from frappe.flow.lib.agent import sync_agents
+
+        # A site that chats on its own model: migrate writes FAC's agents on the Assistant's model.
+        sync_skills()
+        own = self.other_model()
+        frappe.db.set_value("Flow Agent", ASSISTANT_AGENT_NAME, "model", own)
+        for agent in frappe.get_all("Flow Agent", filters={"name": ["like", "frappe_assistant_core/%"]}):
+            frappe.delete_doc("Flow Agent", agent.name, ignore_permissions=True, force=True)
+        sync_agents()
+        fac_agents = {"name": ["like", "frappe_assistant_core/%"]}
+        self.assertEqual(frappe.get_all("Flow Agent", filters=fac_agents, pluck="model"), [own] * 2)
+
+        result = fac_cloud.use_fac_cloud_in_flow()
+        self.assertEqual(
+            frappe.get_all("Flow Agent", filters=fac_agents, pluck="model"), [result["chat_model"]] * 2
+        )
+
     def test_a_site_with_its_own_server_is_left_alone(self):
         frappe.get_doc(
             {
