@@ -204,6 +204,12 @@ const routes = [
 				beforeEnter: requireAdmin,
 			},
 			{
+				path: "flow",
+				name: "settings-flow",
+				component: () => import("@/components/settings/FlowSettings.vue"),
+				beforeEnter: requireAdmin,
+			},
+			{
 				path: "workspace",
 				name: "settings-workspace",
 				component: () => import("@/components/settings/WorkspaceSettings.vue"),
