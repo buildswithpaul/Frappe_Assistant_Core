@@ -15,7 +15,7 @@ from ._helpers import (
     _user_message_for_ar_error,
 )
 from .auth import _ar_user_id
-from .settings.access import has_seat
+from .settings.access import forget_membership, has_seat
 
 INVITE_QUESTION_COUNT = 3
 
@@ -323,6 +323,7 @@ def add_user(user_id: str | None = None):
         user_result = client.register_user(user_id=ar_user_id, registered_by=registered_by, **context)
         if not user_result or not user_result.get("user_id"):
             return {"success": False, "error": "Failed to register user with FAC Cloud"}
+        forget_membership(user_id)
 
         # Step 2: Create OAuth tokens for this user (keyed by Frappe docname)
         oauth_client = _get_or_create_ar_oauth_client()

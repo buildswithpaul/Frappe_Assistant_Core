@@ -446,6 +446,9 @@ def _do_user_recovery(client, user_id):
     # Step 1: Re-register user with full context (idempotent — reactivates existing)
     context = _get_user_context(ar_user_id)
     client.register_user(user_id=ar_user_id, **context)
+    from frappe_assistant_core.chat.api.settings.access import forget_membership
+
+    forget_membership(user_id)
 
     # Step 2: Create OAuth tokens (keyed by Frappe docname) and register MCP
     # server (keyed by email).
@@ -668,6 +671,11 @@ def _register_user_with_ar(frappe_user):
 
     if not user_result or not user_result.get("user_id"):
         frappe.throw(_("Failed to register user {0} with FAC Cloud").format(ar_user_id))
+
+    from frappe_assistant_core.chat.api.settings.access import forget_membership
+
+    # The gate that let them in may have cached AR's "no seat" a moment ago.
+    forget_membership(frappe_user)
 
     # Step 2: Create/get shared OAuth client
     oauth_client = _get_or_create_ar_oauth_client()

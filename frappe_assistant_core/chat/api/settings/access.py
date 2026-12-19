@@ -27,8 +27,18 @@ _LAST_KNOWN_TTL = 24 * 60 * 60
 _STATUSES = ("Active", "Pending", "none", "unknown")
 
 
+def _member_key(user: str) -> str:
+    return f"faco_member:{user}"
+
+
 def _last_known_key(user: str) -> str:
     return f"faco_member_last:{user}"
+
+
+def forget_membership(user: str) -> None:
+    """Drop the cached answers for `user` once AR has seated them, so the next check asks AR
+    rather than repeating a "no" given just before."""
+    frappe.cache.delete_value([_member_key(user), _last_known_key(user)])
 
 
 def _faco_member_status(user: str) -> str:
@@ -40,7 +50,7 @@ def _faco_member_status(user: str) -> str:
     When it cannot, the user's last definitive answer (kept 24 h) is returned instead, and
     "unknown" only when AR has never given one.
     """
-    cache_key = f"faco_member:{user}"
+    cache_key = _member_key(user)
     cached = frappe.cache.get_value(cache_key, expires=True)
     if cached in _STATUSES:
         return cached
