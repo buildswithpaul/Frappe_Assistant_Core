@@ -15,10 +15,21 @@ describe("FlowUsageNotice", () => {
 		expect(w.find('[data-test="flow-paused"]').exists()).toBe(false);
 	});
 
+	it("renders nothing for a stopped site even when its keys spent credits earlier", () => {
+		// Production: Stop revokes the site key, so AR reports connected false with credits_used > 0.
+		const w = render({ connected: false, credits_used: 12.5, paused: false });
+		expect(w.find('[data-test="flow-usage"]').exists()).toBe(false);
+	});
+
 	it("says how many credits Flow used", () => {
 		const w = render({ connected: true, credits_used: 3200 });
 		expect(w.get('[data-test="flow-usage"]').text()).toContain("Flow used 3,200 credits this month");
 		expect(w.find('[data-test="flow-paused"]').exists()).toBe(false);
+	});
+
+	it("rounds the credits to one decimal", () => {
+		const w = render({ connected: true, credits_used: 12.3456 });
+		expect(w.get('[data-test="flow-usage"]').text()).toContain("Flow used 12.3 credits this month");
 	});
 
 	it("adds the paused copy when credits ran out", () => {
