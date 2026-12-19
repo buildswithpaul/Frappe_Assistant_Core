@@ -87,6 +87,8 @@
 				/>
 			</div>
 		</section>
+
+		<OtherAppsSection v-if="isSystemManager" />
 	</div>
 </template>
 
@@ -99,6 +101,7 @@ import { logger } from "@/utils/logger";
 import RegistrationStatusSection from "./account/RegistrationStatusSection.vue";
 import RegistrationDiagnostics from "./account/RegistrationDiagnostics.vue";
 import RebindWizard from "./account/RebindWizard.vue";
+import OtherAppsSection from "./workspace/OtherAppsSection.vue";
 
 const emit = defineEmits(["notification"]);
 
