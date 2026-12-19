@@ -271,10 +271,26 @@ class TestFacCloudInFlow(FrappeTestCase):
     def test_status_says_whether_flow_uses_fac_cloud(self):
         self.assertEqual(
             fac_cloud.get_flow_status(),
-            {"flow": True, "registered": True, "using_fac_cloud": False, "other_server": False},
+            {
+                "flow": True,
+                "registered": True,
+                "using_fac_cloud": False,
+                "other_server": False,
+                "models": None,
+            },
         )
-        fac_cloud.use_fac_cloud_in_flow()
-        self.assertTrue(fac_cloud.get_flow_status()["using_fac_cloud"])
+        result = fac_cloud.use_fac_cloud_in_flow()
+        status = fac_cloud.get_flow_status()
+        self.assertTrue(status["using_fac_cloud"])
+        # The names Flow gave the models when FAC Cloud was added, as Flow's own pages show them.
+        self.assertEqual(
+            status["models"],
+            {
+                "chat": frappe.db.get_value("Flow Model", result["chat_model"], "title"),
+                "helper": frappe.db.get_value("Flow Model", result["helper_model"], "title"),
+            },
+        )
+        self.assertTrue(all(status["models"].values()))
 
     def test_only_a_system_manager_may_change_flow(self):
         user = frappe.get_doc(

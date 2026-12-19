@@ -62,6 +62,19 @@ describe("FlowSettings", () => {
 		expect(w.find('[data-test="flow-enable"]').exists()).toBe(false);
 		await w.get('[data-test="flow-register"]').trigger("click");
 		expect(push).toHaveBeenCalledWith("/chat");
+		expect(w.get('[data-test="flow-chip"]').text()).toBe("Not connected");
+	});
+
+	it("shows the three steps with step 1 done on a registered site", async () => {
+		getStatus.mockResolvedValue({ flow: true, registered: true, using_fac_cloud: false, other_server: false });
+		const w = await mountPage();
+		expect(w.get('[data-test="flow-chip"]').text()).toBe("Ready");
+		expect(w.findAll('[data-test="flow-steps"] > li')).toHaveLength(3);
+		expect(w.get('[data-test="flow-step-connect"]').classes()).toContain("is-done");
+		expect(w.get('[data-test="flow-step-enable"]').classes()).not.toContain("is-done");
+		expect(w.find('[data-test="flow-register"]').exists()).toBe(false);
+		expect(w.find('[data-test="flow-buy"]').exists()).toBe(false);
+		expect(w.find('[data-test="flow-stop"]').exists()).toBe(false);
 	});
 
 	it("enables FAC Cloud once and then refetches the status", async () => {
@@ -83,11 +96,18 @@ describe("FlowSettings", () => {
 		const w = await mountPage();
 		expect(w.find('[data-test="flow-other-server"]').exists()).toBe(true);
 		expect(w.find('[data-test="flow-enable"]').exists()).toBe(false);
+		expect(w.get('[data-test="flow-chip"]').text()).toBe("Uses another server");
 	});
 
 	describe("using FAC Cloud", () => {
 		beforeEach(() => {
-			getStatus.mockResolvedValue({ flow: true, registered: true, using_fac_cloud: true, other_server: false });
+			getStatus.mockResolvedValue({
+				flow: true,
+				registered: true,
+				using_fac_cloud: true,
+				other_server: false,
+				models: { chat: "Autopilot", helper: "Autopilot Lite" },
+			});
 			getDashboard.mockResolvedValue({
 				usage: { flow: { connected: true, credits_used: 3200, since: "2026-12-01", paused: true } },
 			});
@@ -102,6 +122,22 @@ describe("FlowSettings", () => {
 			);
 		});
 
+		it("says it is paused, and names the models Flow now uses", async () => {
+			const w = await mountPage();
+			expect(w.get('[data-test="flow-chip"]').text()).toBe("Paused: out of credits");
+			expect(w.get('[data-test="flow-models"]').text()).toBe(
+				"Flow's Assistant chats on Autopilot, and quick tasks use Autopilot Lite."
+			);
+			expect(w.get('[data-test="flow-step-done"]').classes()).toContain("is-done");
+		});
+
+		it("says On while there are credits", async () => {
+			getDashboard.mockResolvedValue({ usage: { flow: { connected: true, credits_used: 10, paused: false } } });
+			const w = await mountPage();
+			expect(w.get('[data-test="flow-chip"]').text()).toBe("On");
+			expect(w.find('[data-test="flow-paused"]').exists()).toBe(false);
+		});
+
 		it("sends Buy credits to Billing instead of building a checkout", async () => {
 			const w = await mountPage();
 			await w.get('[data-test="flow-buy"]').trigger("click");
@@ -113,6 +149,9 @@ describe("FlowSettings", () => {
 			const w = await mountPage();
 			await w.get('[data-test="flow-stop"]').trigger("click");
 			expect(stop).not.toHaveBeenCalled();
+			await w.get('[data-test="flow-stop-cancel"]').trigger("click");
+			expect(w.find('[data-test="flow-stop-prompt"]').exists()).toBe(false);
+			await w.get('[data-test="flow-stop"]').trigger("click");
 			await w.get('[data-test="flow-stop-confirm"]').trigger("click");
 			await flushPromises();
 			expect(stop).toHaveBeenCalledTimes(1);
