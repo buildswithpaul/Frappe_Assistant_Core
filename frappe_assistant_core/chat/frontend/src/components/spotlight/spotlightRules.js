@@ -61,9 +61,10 @@ const fmt = (n) => Math.max(0, Math.round(Number(n) || 0)).toLocaleString();
 /**
  * The quota Spotlight. `personalLimit` (`{used, limit}` from personalLimitBlock) is set when the
  * user has also reached their own monthly limit: AR checks that first, so buying credits would not
- * let them chat, and the limit leads the explanation.
+ * let them chat, and the limit leads the explanation. `flowOnFacCloud` names Flow among what is
+ * paused, as Flow's models then spend the same credits.
  */
-export function quotaContent(status, personalLimit = null) {
+export function quotaContent(status, personalLimit = null, { flowOnFacCloud = false } = {}) {
 	const threshold = quotaThreshold(status);
 	const hasUpgradeKey = Object.prototype.hasOwnProperty.call(status || {}, "upgrade");
 	const upgrade = hasUpgradeKey ? status.upgrade : undefined;
@@ -74,7 +75,8 @@ export function quotaContent(status, personalLimit = null) {
 		? "You've used all of this month's credits"
 		: `You've used ${percentUsed(status)}% of this month's credits`;
 	const body = threshold === 100
-		? `FAC Chat is paused for your workspace.${resetLine} Upgrade or buy credits to keep going now.`
+		? `${flowOnFacCloud ? "Flow and FAC Chat are" : "FAC Chat is"} paused for your workspace.${resetLine} ` +
+			"Upgrade or buy credits to keep going now."
 		: `${fmt(status?.quota_remaining)} credits left on ${status?.plan || "your plan"}.${resetLine}`;
 
 	const topPlan = hasUpgradeKey && upgrade === null;

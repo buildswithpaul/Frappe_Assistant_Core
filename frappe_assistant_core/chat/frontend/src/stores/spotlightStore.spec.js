@@ -3,9 +3,11 @@ import { setActivePinia, createPinia } from "pinia";
 
 const getQuotaStatus = vi.fn();
 const dismissApi = vi.fn();
+const getFlowStatus = vi.fn();
 vi.mock("@/api/client", () => ({
 	api: {
 		billing: { getQuotaStatus: (...a) => getQuotaStatus(...a) },
+		flow: { getStatus: (...a) => getFlowStatus(...a) },
 		notifications: { dismiss: (...a) => dismissApi(...a), get: vi.fn() },
 	},
 }));
@@ -14,6 +16,7 @@ import { useSpotlightStore } from "./spotlightStore";
 import { useUserStore } from "./userStore";
 import { useNotificationStore } from "./notificationStore";
 import { useTourStore } from "./tourStore";
+import { resetFlowStatus } from "@/composables/useFlowStatus";
 
 const today = () => {
 	const d = new Date();
@@ -37,10 +40,34 @@ const modalN = { id: "n1", display_style: "modal", title: "Agents", action_label
 beforeEach(() => {
 	localStorage.clear();
 	getQuotaStatus.mockReset();
+	getFlowStatus.mockReset().mockResolvedValue({ flow: false });
+	resetFlowStatus();
 	dismissApi.mockReset().mockResolvedValue({});
 });
 
 describe("spotlightStore", () => {
+	it("names Flow as paused when Flow's models spend the same credits", async () => {
+		getFlowStatus.mockResolvedValue({ flow: true, using_fac_cloud: true });
+		const s = setup({ quota: { credits_exhausted: true, billing_cycle_start: "2026-09-24" } });
+		await s.evaluate();
+		expect(s.current.body).toContain("Flow and FAC Chat are paused");
+	});
+
+	it("says only FAC Chat is paused when Flow uses its own models", async () => {
+		getFlowStatus.mockResolvedValue({ flow: true, using_fac_cloud: false });
+		const s = setup({ quota: { credits_exhausted: true, billing_cycle_start: "2026-09-24" } });
+		await s.onQuotaExhausted();
+		expect(s.current.body).toContain("FAC Chat is paused");
+		expect(s.current.body).not.toContain("Flow");
+	});
+
+	it("asks about Flow only once the credits are spent", async () => {
+		const s = setup({ quota: { percentage_used: 85, billing_cycle_start: "2026-09-24" } });
+		await s.evaluate();
+		expect(s.current.kind).toBe("quota");
+		expect(getFlowStatus).not.toHaveBeenCalled();
+	});
+
 	it("quota moment wins over an announcement for admins", async () => {
 		const s = setup({ quota: { percentage_used: 85, billing_cycle_start: "2026-09-24", plan: "Free" }, notifications: [modalN] });
 		await s.evaluate();
