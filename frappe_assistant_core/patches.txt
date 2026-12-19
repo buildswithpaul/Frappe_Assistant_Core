@@ -115,3 +115,6 @@ frappe_assistant_core.patches.v3_5.seed_official_marketplace_repo
 
 # Version 3.5.0 - FAC Cloud tenants get the AR packs they had enabled from the official marketplace repo
 frappe_assistant_core.patches.v3_5.migrate_ar_packs_to_marketplace
+
+# Version 3.5.0 - FAC's Desktop Icon opens FAC Chat, not the FAC Admin page
+frappe_assistant_core.patches.v3_5.open_fac_chat_from_apps_screen
