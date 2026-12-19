@@ -174,6 +174,35 @@ class TestFacCloudInFlow(FrappeTestCase):
         self.assertFalse(frappe.db.get_single_value("Flow Settings", "small_model"))
         self.client.revoke_flow_key.assert_called_once()
 
+    def test_stopping_on_a_site_whose_first_model_was_fac_clouds_moves_fac_agents_too(self):
+        from frappe.flow.assistant.assistant import ASSISTANT_AGENT_NAME
+        from frappe.flow.doctype.flow_skill.flow_skill import sync_skills
+        from frappe.flow.lib.agent import sync_tools
+
+        # A new site: Flow's skills and tools are synced at install, and no chat model or FAC agent
+        # exists until an admin adds one, so FAC Cloud becomes the site's first model.
+        sync_skills()
+        sync_tools()
+        for agent in frappe.get_all("Flow Agent", filters={"name": ["like", "frappe_assistant_core/%"]}):
+            frappe.delete_doc("Flow Agent", agent.name, ignore_permissions=True, force=True)
+        frappe.db.set_value("Flow Agent", ASSISTANT_AGENT_NAME, "model", None)
+        frappe.db.set_value("Flow Model", {}, "enabled", 0)
+
+        fac_cloud.use_fac_cloud_in_flow()
+        # Flow Model's after_insert writes FAC's agents on the Assistant's model: FAC Cloud's.
+        self.assertTrue(frappe.db.exists("Flow Agent", {"name": ["like", "frappe_assistant_core/%"]}))
+        other = self.other_model()
+        fac_cloud.stop_using_fac_cloud_in_flow()
+
+        self.assertFalse(frappe.db.exists("Flow Provider", fac_cloud.PROVIDER))
+        self.assertEqual(self.our_models(), [])
+        self.assertEqual(
+            frappe.get_all(
+                "Flow Agent", filters={"name": ["like", "frappe_assistant_core/%"]}, pluck="model"
+            ),
+            [other] * 2,
+        )
+
     def test_using_it_again_is_refused_without_a_new_key(self):
         fac_cloud.use_fac_cloud_in_flow()
         with self.assertRaisesRegex(frappe.ValidationError, "already uses FAC Cloud"):
