@@ -70,6 +70,7 @@ import { FUI_SCOPE } from "@/constants/frappeUiScope";
 import { useFlowStatus } from "@/composables/useFlowStatus";
 import { useToast } from "@/composables/useToast";
 import { useUserStore } from "@/stores/userStore";
+import "@/styles/fui.js";
 import { __ } from "@/utils/i18n";
 import FlowUsageNotice from "./billing/FlowUsageNotice.vue";
 

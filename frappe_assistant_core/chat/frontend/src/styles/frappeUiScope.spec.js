@@ -324,7 +324,7 @@ describe("where frappe-ui's stylesheet loads", () => {
 		expect(order).toEqual([...order].sort((a, b) => a - b));
 	});
 
-	it("loads with what renders frappe-ui: Connections, the Marketplace, the chat view, the page write prompt, the widget panel", () => {
+	it("loads with what renders frappe-ui: Connections, the Flow settings, the Marketplace, the chat view, the page write prompt, the widget panel", () => {
 		const FUI_MODULE = /^\s*import\s+["']@\/styles\/fui\.js["']/m;
 		const importers = sources().filter((f) => FUI_MODULE.test(read(f)));
 		expect(importers.sort()).toEqual(
@@ -332,6 +332,7 @@ describe("where frappe-ui's stylesheet loads", () => {
 				join("views", "ChatView.vue"),
 				join("views", "ConnectionsView.vue"),
 				join("views", "MarketplaceView.vue"),
+				join("components", "settings", "FlowSettings.vue"),
 				join("components", "chat", "pages", "PageWritePrompt.vue"),
 				join("widget", "panel", "main.js"),
 			].sort()
