@@ -25,9 +25,14 @@ set produced a silently wrong total.
 Submittable DocTypes now default to docstatus=1. An explicit docstatus — including
 a bare list of values — is still honoured exactly as passed, and non-submittable
 DocTypes are untouched.
+
+A child-table filter expands the dict to a list of conditions first, where docstatus
+[0, 1] became a bare list operand (`docstatus`=[0,1], SQL 1064); list-style
+conditions are normalized to an `in` operator too.
 """
 
 from contextlib import ExitStack, contextmanager
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import frappe
@@ -35,6 +40,7 @@ import frappe
 from frappe_assistant_core.plugins.core.tools.list_documents import (
     DocumentList,
     apply_default_docstatus,
+    expand_child_table_filters,
     filters_reference_docstatus,
     is_submittable,
     normalize_docstatus_filter,
@@ -43,13 +49,18 @@ from frappe_assistant_core.tests.base_test import BaseAssistantTest
 
 
 @contextmanager
-def list_documents_harness(submittable=True, rows=None):
+def list_documents_harness(submittable=True, rows=None, table_fields=None):
     """Run DocumentList.execute() against mocked permissions and queries.
 
     Yields the patched frappe.get_list so the caller can assert on the filters
     that actually reached the database layer.
     """
     rows = [{"name": "REC-0001", "grand_total": 100}] if rows is None else rows
+    meta = MagicMock(is_submittable=1 if submittable else 0)
+    meta.get_table_fields.return_value = [
+        SimpleNamespace(options=child_doctype, fieldname=fieldname)
+        for fieldname, child_doctype in (table_fields or ())
+    ]
 
     with ExitStack() as stack:
         # frappe.get_meta and frappe.get_list are mocked globally here, which the field check
@@ -76,7 +87,7 @@ def list_documents_harness(submittable=True, rows=None):
         stack.enter_context(
             patch(
                 "frappe_assistant_core.plugins.core.tools.list_documents.frappe.get_meta",
-                return_value=MagicMock(is_submittable=1 if submittable else 0),
+                return_value=meta,
             )
         )
         get_list = stack.enter_context(
@@ -140,6 +151,63 @@ class TestDocstatusHelpers(BaseAssistantTest):
 
     def test_scalar_docstatus_left_alone(self):
         self.assertEqual(normalize_docstatus_filter({"docstatus": 2}), {"docstatus": 2})
+
+    def test_list_condition_with_bare_docstatus_list_becomes_in(self):
+        """A child-table filter expands the dict first; its docstatus condition is still normalized."""
+        expanded = [
+            ["Material Request Item", "project", "=", "PJS-1426038"],
+            ["docstatus", "=", [0, 1]],
+        ]
+        self.assertEqual(
+            normalize_docstatus_filter(expanded),
+            [
+                ["Material Request Item", "project", "=", "PJS-1426038"],
+                ["docstatus", "in", [0, 1]],
+            ],
+        )
+
+    def test_unwrapped_list_condition_with_bare_docstatus_list_becomes_in(self):
+        self.assertEqual(
+            normalize_docstatus_filter(["docstatus", "=", [0, 1]]),
+            ["docstatus", "in", [0, 1]],
+        )
+
+    def test_list_operator_conditions_left_alone(self):
+        filters = [["docstatus", "in", [0, 1]], ["status", "=", "Open"]]
+        self.assertEqual(normalize_docstatus_filter(filters), filters)
+
+    def test_caller_list_filters_are_not_mutated(self):
+        original = [["docstatus", "=", [0, 1]]]
+        normalized = normalize_docstatus_filter(original)
+
+        self.assertEqual(original, [["docstatus", "=", [0, 1]]])
+        self.assertEqual(normalized, [["docstatus", "in", [0, 1]]])
+
+    def test_child_table_filter_expansion_with_docstatus_list(self):
+        meta = MagicMock(is_submittable=1)
+        meta.get_table_fields.return_value = [
+            SimpleNamespace(options="Material Request Item", fieldname="items")
+        ]
+        filters = {
+            "Material Request Item.project": "PJS-1426038",
+            "docstatus": [0, 1],
+        }
+        with patch(
+            "frappe_assistant_core.plugins.core.tools.list_documents.frappe.get_meta",
+            return_value=meta,
+        ):
+            expanded = expand_child_table_filters("Material Request", filters)
+            defaulted, applied = apply_default_docstatus("Material Request", expanded)
+
+        self.assertEqual(
+            expanded,
+            [["Material Request Item", "project", "=", "PJS-1426038"], ["docstatus", "=", [0, 1]]],
+        )
+        self.assertFalse(applied)
+        self.assertEqual(
+            defaulted,
+            [["Material Request Item", "project", "=", "PJS-1426038"], ["docstatus", "in", [0, 1]]],
+        )
 
     def test_caller_filters_are_not_mutated(self):
         original = {"status": "Paid"}
@@ -255,3 +323,28 @@ class TestListDocumentsDocstatusDefault(BaseAssistantTest):
             DocumentList().execute({"doctype": "Customer"})
 
         self.assertEqual(data_call_filters(get_list), {})
+
+    def test_child_table_filter_with_docstatus_list_reaches_query_as_in(self):
+        """Material Request + child-table filter + docstatus [0, 1] used to fail with SQL 1064."""
+        with list_documents_harness(
+            submittable=True, table_fields=[("items", "Material Request Item")]
+        ) as get_list:
+            result = DocumentList().execute(
+                {
+                    "doctype": "Material Request",
+                    "filters": {
+                        "Material Request Item.project": "PJS-1426038",
+                        "docstatus": [0, 1],
+                    },
+                    "fields": ["name", "docstatus"],
+                    "limit": 5,
+                }
+            )
+
+        self.assertTrue(result.get("success"), result)
+        expected = [
+            ["Material Request Item", "project", "=", "PJS-1426038"],
+            ["docstatus", "in", [0, 1]],
+        ]
+        self.assertEqual(data_call_filters(get_list), expected)
+        self.assertEqual(count_call_filters(get_list), expected)
