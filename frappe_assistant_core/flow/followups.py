@@ -46,7 +46,19 @@ def overdue_invoices(*, ctx: ToolContext) -> list[dict]:
     ]
 
 
-@tool(requires_confirmation=True)
+def _follow_up_question(arguments: dict) -> str:
+    """The approval card in words: the arguments as JSON are unreadable to the person approving."""
+    question = _("Assign a follow-up of overdue invoice {0} to a person? Nothing is sent to the customer.")
+    reminder = arguments.get("reminder") or ""
+    return f"{question.format(arguments.get('invoice'))}\n\n{_('Suggested reminder')}:\n{reminder}"
+
+
+def _stock_question(arguments: dict) -> str:
+    question = _("Assign today's stock exceptions to you as a ToDo?")
+    return f"{question}\n\n{arguments.get('summary') or ''}"
+
+
+@tool(requires_confirmation=True, confirm_prompt=_follow_up_question)
 def assign_follow_up(invoice: str, reminder: str, *, ctx: ToolContext) -> str:
     """Assign the follow-up of the customer whose oldest overdue invoice is `invoice`, with
     `reminder` as the suggested message. Nothing is sent to the customer."""
@@ -88,7 +100,7 @@ def stock_exceptions(*, ctx: ToolContext) -> list[dict]:
     return _stock_exceptions()
 
 
-@tool(requires_confirmation=True)
+@tool(requires_confirmation=True, confirm_prompt=_stock_question)
 def assign_stock_exceptions(summary: str, *, ctx: ToolContext) -> str:
     """Assign today's stock exceptions, with `summary` above their table, to the person the
     trigger runs as."""

@@ -499,6 +499,21 @@ class TestFollowUpTools(FlowAgentsTestCase):
 
         self.assert_reads_well_in_desk(description, f"{STOCK_PREFIX} Fix the store first.")
 
+    def test_the_approval_cards_ask_in_words(self):
+        from frappe.flow.daemon.callback import confirm_prompt
+
+        tools = {t.name: t for t in frappe.get_doc("Flow Agent", FOLLOW_UPS).client_tools(self.session)}
+        for name, arguments, words in (
+            ("assign_follow_up", {"invoice": "SINV-1", "reminder": "Café bill: ₹500"}, "SINV-1"),
+            ("assign_stock_exceptions", {"summary": "Café store is short."}, "stock exceptions"),
+        ):
+            with self.subTest(tool=name):
+                tool = next(t for key, t in tools.items() if key.endswith(name))
+                card = confirm_prompt(tool, arguments)
+                self.assertIn(words, card)
+                self.assertIn("Café", card)
+                self.assertNotIn("{", card)
+
     def test_no_stock_exceptions_assigns_nothing(self):
         # A site with no negative stock and nothing at its reorder level.
         with patch("frappe_assistant_core.flow.followups._stock_exceptions", return_value=[]):
