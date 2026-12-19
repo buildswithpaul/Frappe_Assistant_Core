@@ -32,12 +32,31 @@ def get_flow_status() -> dict:
         return {"flow": False}
     server = _flow_server()
     ours = bool(server) and _is_fac_cloud(server.base_url)
+    using = ours and bool(server.enabled)
     return {
         "flow": True,
         "registered": _client() is not None,
-        "using_fac_cloud": ours and bool(server.enabled),
+        "using_fac_cloud": using,
         "other_server": bool(server) and not ours,
+        "models": _model_titles() if using else None,
     }
+
+
+def _model_titles() -> dict:
+    """The names Flow shows for FAC Cloud's models: the Assistant's and the Helper Model."""
+    from frappe.flow.assistant.assistant import ASSISTANT_AGENT_NAME
+
+    chat = frappe.db.get_value("Flow Agent", ASSISTANT_AGENT_NAME, "model")
+    helper = frappe.db.get_single_value("Flow Settings", "small_model")
+    titles = dict(
+        frappe.get_all(
+            "Flow Model",
+            filters={"provider": PROVIDER, "name": ["in", [chat or "", helper or ""]]},
+            fields=["name", "title"],
+            as_list=True,
+        )
+    )
+    return {"chat": titles.get(chat), "helper": titles.get(helper)}
 
 
 @frappe.whitelist(methods=["POST"])

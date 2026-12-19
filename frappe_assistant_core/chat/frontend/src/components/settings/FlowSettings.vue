@@ -1,70 +1,51 @@
 <template>
 	<div :class="['flow-settings', FUI_SCOPE]">
-		<h2 class="flow-title">{{ __("Flow") }}</h2>
+		<div class="flow-head">
+			<h2 class="flow-title">{{ __("Flow") }}</h2>
+			<Badge v-if="chip" :theme="chip.theme" size="md" data-test="flow-chip">{{ chip.label }}</Badge>
+		</div>
 
 		<p v-if="loading" class="flow-text" data-test="flow-loading">{{ __("Loading...") }}</p>
 
-		<template v-else-if="status?.flow">
-			<section v-if="notRegistered" class="flow-card" data-test="flow-unregistered">
-				<p class="flow-text">
-					{{ __("FAC Cloud powers Flow's models. Register this site with FAC Cloud first, then come back here to turn it on.") }}
-				</p>
-				<Button variant="solid" data-test="flow-register" @click="router.push('/chat')">
-					{{ __("Register this site") }}
-				</Button>
-			</section>
+		<section
+			v-else-if="status?.flow"
+			class="flow-card"
+			:data-test="CARD_TEST[state]"
+		>
+			<p class="flow-text">
+				{{ __("Run Flow's AI on FAC Cloud. Flow then shares this site's FAC credits, with nothing else to set up.") }}
+			</p>
 
-			<section v-else-if="status.using_fac_cloud" class="flow-card" data-test="flow-active">
-				<p class="flow-text">{{ __("Flow is using FAC Cloud for its models.") }}</p>
-				<FlowUsageNotice :flow="flowUsage" />
-				<p class="flow-note" data-test="flow-note">
-					{{ __("Everyone on this site uses the same credits. Connected apps in Flow need a FAC Chat seat.") }}
-				</p>
-				<div class="flow-actions">
-					<Button variant="solid" data-test="flow-buy" @click="router.push({ name: 'settings-billing' })">
-						{{ __("Buy credits / Choose a plan") }}
-					</Button>
-					<Button v-if="!confirmingStop" variant="subtle" theme="red" data-test="flow-stop" @click="confirmingStop = true">
-						{{ __("Stop using FAC Cloud in Flow") }}
-					</Button>
-				</div>
-				<div v-if="confirmingStop" class="flow-confirm" role="alertdialog" data-test="flow-stop-prompt">
-					<p class="flow-text">
-						{{ __("Stop using FAC Cloud in Flow? Flow loses FAC Cloud's models, and the key it was given is revoked.") }}
+			<FlowSetupSteps
+				:registered="state !== 'not_connected'"
+				:on="isOn"
+				:other-server="state === 'other_server'"
+				:busy="busy"
+				:models="status.models"
+				@register="router.push('/chat')"
+				@enable="enableFacCloud"
+			/>
+
+			<template v-if="isOn">
+				<div class="flow-usage">
+					<FlowUsageNotice :flow="flowUsage" />
+					<p class="flow-note" data-test="flow-note">
+						{{ __("Everyone on this site uses the same credits. Connected apps in Flow need a FAC Chat seat.") }}
 					</p>
-					<div class="flow-actions">
-						<Button variant="subtle" :disabled="busy" data-test="flow-stop-cancel" @click="confirmingStop = false">
-							{{ __("Cancel") }}
-						</Button>
-						<Button variant="solid" theme="red" :loading="busy" data-test="flow-stop-confirm" @click="stopUsing">
-							{{ __("Stop using FAC Cloud in Flow") }}
-						</Button>
-					</div>
+					<Button variant="ghost" data-test="flow-buy" @click="router.push({ name: 'settings-billing' })">
+						{{ __("Buy credits") }}
+					</Button>
 				</div>
-			</section>
-
-			<section v-else-if="status.other_server" class="flow-card" role="note" data-test="flow-other-server">
-				<p class="flow-text">
-					{{ __("Flow already uses another OpenAI-compatible server. Remove it in Flow's model settings first, then FAC Cloud can be turned on here.") }}
-				</p>
-			</section>
-
-			<section v-else class="flow-card" data-test="flow-ready">
-				<p class="flow-text">
-					{{ __("Turn on FAC Cloud in Flow and Flow's Assistant chats on FAC Cloud's auto model, while its fast model becomes Flow's Helper Model. Both use this site's FAC credits.") }}
-				</p>
-				<Button variant="solid" :loading="busy" data-test="flow-enable" @click="enableFacCloud">
-					{{ __("Enable FAC Cloud in Flow") }}
-				</Button>
-			</section>
-		</template>
+				<FlowStopAction :busy="busy" @stop="stopUsing" />
+			</template>
+		</section>
 	</div>
 </template>
 
 <script setup>
 import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
-import { Button } from "frappe-ui";
+import { Badge, Button } from "frappe-ui";
 import { api } from "@/api/client";
 import { FUI_SCOPE } from "@/constants/frappeUiScope";
 import { useFlowStatus } from "@/composables/useFlowStatus";
@@ -73,6 +54,18 @@ import { useUserStore } from "@/stores/userStore";
 import "@/styles/fui.js";
 import { __ } from "@/utils/i18n";
 import FlowUsageNotice from "./billing/FlowUsageNotice.vue";
+import FlowSetupSteps from "./flow/FlowSetupSteps.vue";
+import FlowStopAction from "./flow/FlowStopAction.vue";
+import { chipFor, flowState } from "./flow/flowState";
+
+// Each state's hook for the specs.
+const CARD_TEST = {
+	not_connected: "flow-unregistered",
+	ready: "flow-ready",
+	on: "flow-active",
+	paused: "flow-active",
+	other_server: "flow-other",
+};
 
 const router = useRouter();
 const userStore = useUserStore();
@@ -81,12 +74,14 @@ const { status, loadFlowStatus } = useFlowStatus();
 
 const loading = ref(true);
 const busy = ref(false);
-const confirmingStop = ref(false);
 const flowUsage = ref(null);
 
 const notRegistered = computed(
 	() => userStore.registrationStatus === "not_registered" || status.value?.registered === false
 );
+const state = computed(() => flowState(status.value, !notRegistered.value, flowUsage.value));
+const isOn = computed(() => state.value === "on" || state.value === "paused");
+const chip = computed(() => (loading.value || !status.value?.flow ? null : chipFor(state.value)));
 
 async function refresh() {
 	await loadFlowStatus({ force: true });
@@ -125,7 +120,6 @@ async function stopUsing() {
 	busy.value = true;
 	try {
 		await api.flow.stop();
-		confirmingStop.value = false;
 		showSuccess(__("Flow no longer uses FAC Cloud."));
 		await refresh();
 	} catch (e) {
@@ -144,6 +138,13 @@ async function stopUsing() {
 	max-width: 640px;
 }
 
+.flow-head {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 12px;
+	align-items: center;
+}
+
 .flow-title {
 	margin: 0;
 	font-size: 18px;
@@ -154,8 +155,8 @@ async function stopUsing() {
 .flow-card {
 	display: flex;
 	flex-direction: column;
-	gap: 12px;
-	padding: 16px;
+	gap: 20px;
+	padding: 20px;
 	border: 1px solid var(--ql-border);
 	border-radius: var(--ql-radius-lg);
 	background: var(--ql-bg);
@@ -169,17 +170,23 @@ async function stopUsing() {
 	color: var(--ql-text-secondary);
 }
 
-.flow-actions {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 8px;
-}
-
-.flow-confirm {
+.flow-usage {
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
-	padding-top: 12px;
+	align-items: flex-start;
+	padding-top: 16px;
 	border-top: 1px solid var(--ql-border);
+}
+
+.flow-usage :deep(.flow-notice) {
+	align-self: stretch;
+	margin-bottom: 0;
+}
+
+@media (max-width: 480px) {
+	.flow-card {
+		padding: 16px;
+	}
 }
 </style>
