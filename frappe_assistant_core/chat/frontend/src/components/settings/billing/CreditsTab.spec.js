@@ -8,6 +8,7 @@ const getMyCreditStatus = vi.fn();
 vi.mock("@/api/client", () => ({ api: { users: { getMyCreditStatus: (...a) => getMyCreditStatus(...a) } } }));
 
 import CreditsTab from "./CreditsTab.vue";
+import FlowUsageNotice from "./FlowUsageNotice.vue";
 import { useUserStore } from "@/stores/userStore";
 
 const stubs = { PrepaidCreditsCard: { template: "<div data-test='card' />" }, UsageChart: true };
@@ -39,5 +40,15 @@ describe("CreditsTab", () => {
 		await flushPromises();
 		expect(w.find('[data-test="personal-limit-notice"]').exists()).toBe(false);
 		expect(w.find('[data-test="card"]').exists()).toBe(true);
+	});
+
+	it("shows Flow's usage above the buy card", async () => {
+		getMyCreditStatus.mockResolvedValue({});
+		const flow = { connected: true, credits_used: 3200, paused: false };
+		const w = mount(CreditsTab, { props: { flow }, global: { stubs } });
+		await flushPromises();
+		const html = w.html();
+		expect(w.findComponent(FlowUsageNotice).props("flow")).toEqual(flow);
+		expect(html.indexOf("flow-usage")).toBeLessThan(html.indexOf("data-test=\"card\""));
 	});
 });

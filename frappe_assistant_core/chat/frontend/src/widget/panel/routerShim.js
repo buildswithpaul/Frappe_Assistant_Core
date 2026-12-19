@@ -27,6 +27,7 @@ const NAMED_ROUTES = [
 	["settings-memory", "/settings/memory"],
 	["settings-users", "/settings/users"],
 	["settings-billing", "/settings/billing"],
+	["settings-flow", "/settings/flow"],
 	["settings-workspace", "/settings/workspace"],
 ];
 
