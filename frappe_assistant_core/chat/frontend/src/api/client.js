@@ -20,6 +20,7 @@ import { capabilities } from "./domains/capabilities";
 import { chat } from "./domains/chat";
 import { connections } from "./domains/connections";
 import { documents } from "./domains/documents";
+import { embedApps } from "./domains/embedApps";
 import { facPage } from "./domains/facPage";
 import { files } from "./domains/files";
 import { init } from "./domains/init";
@@ -62,6 +63,7 @@ export const api = {
 	capabilities,
 	connections,
 	documents,
+	embedApps,
 	facPage,
 	memories,
 	profile,
