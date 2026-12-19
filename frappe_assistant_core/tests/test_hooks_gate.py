@@ -76,6 +76,23 @@ class TestHooksGate(BaseAssistantTest):
             f"Copilot SPA route must always be registered; got: {rules}",
         )
 
+    def test_the_apps_screen_opens_fac_chat(self):
+        """Desk's apps screen links FAC's tile to FAC Chat, shown only to whoever can use it."""
+        from frappe.utils import set_request
+        from frappe.website.page_renderers.template_page import TemplatePage
+        from frappe.website.path_resolver import PathResolver
+
+        (entry,) = frappe.get_hooks("add_to_apps_screen", app_name="frappe_assistant_core")
+        self.assertEqual(entry["route"], "/copilot")
+        self.assertEqual(
+            entry["has_permission"], "frappe_assistant_core.chat.api.settings.access.can_use_faco"
+        )
+        # The browser asks for the route as written; FAC Chat's page is the shell Vite builds.
+        set_request(method="GET", path=entry["route"])
+        _endpoint, renderer = PathResolver(entry["route"]).resolve()
+        self.assertIsInstance(renderer, TemplatePage)
+        self.assertTrue(renderer.template_path.endswith("www/copilot.html"), renderer.template_path)
+
     def test_runtime_gate_reflects_setting_off(self):
         frappe.db.set_single_value("Assistant Core Settings", "enable_fac_chat", 0)
         frappe.clear_cache()

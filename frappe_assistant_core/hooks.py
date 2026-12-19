@@ -426,13 +426,13 @@ website_route_rules = [
     {"from_route": "/copilot/<path:app_path>", "to_route": "copilot"},
 ]
 
-# Apps-screen entry. `can_use_faco` enforces the chat gate at request time.
+# Apps-screen entry: FAC Chat itself. `can_use_faco` enforces the chat gate at request time.
 add_to_apps_screen = [
     {
         "name": "FAC",
         "logo": "/assets/frappe_assistant_core/images/FAC_mark.svg",
         "title": "FAC",
-        "route": "/desk/fac-admin",
+        "route": "/copilot",
         "has_permission": "frappe_assistant_core.chat.api.settings.access.can_use_faco",
     }
 ]
