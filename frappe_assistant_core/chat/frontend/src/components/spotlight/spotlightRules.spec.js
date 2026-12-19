@@ -139,6 +139,12 @@ describe("quotaContent", () => {
 		expect(c.threshold).toBe(100);
 		expect(c.title).toBe("You've used all of this month's credits");
 	});
+	it("100% copy names Flow only when Flow uses FAC Cloud", () => {
+		const spent = { ...base, credits_exhausted: true, quota_remaining: 0 };
+		expect(quotaContent(spent).body).toMatch(/^FAC Chat is paused/);
+		expect(quotaContent(spent, null, { flowOnFacCloud: true }).body).toMatch(/^Flow and FAC Chat are paused/);
+		expect(quotaContent({ ...base, percentage_used: 85 }, null, { flowOnFacCloud: true }).body).not.toContain("Flow");
+	});
 });
 
 describe("announcementContent", () => {

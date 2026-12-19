@@ -8,6 +8,7 @@ import { useUserStore } from "@/stores/userStore";
 import { useTourStore } from "@/stores/tourStore";
 import { getSurface } from "@/stores/chat/surface";
 import { personalLimitBlock } from "@/utils/personalLimit";
+import { useFlowStatus } from "@/composables/useFlowStatus";
 import {
 	DAILY_KEY,
 	QUOTA_KEY,
@@ -41,6 +42,14 @@ export const useSpotlightStore = defineStore("spotlight", () => {
 		}
 	}
 
+	// Flow is named among what is paused when its models spend the same credits. Asked only once
+	// they are spent: the card names nothing otherwise.
+	async function quotaCard(status) {
+		const spent = quotaThreshold(status) === 100;
+		const flowOnFacCloud = spent && (await useFlowStatus().loadFlowStatus())?.using_fac_cloud === true;
+		return quotaContent(status, personalLimitBlock(useUserStore().myCreditStatus), { flowOnFacCloud });
+	}
+
 	async function evaluate() {
 		const user = useUserStore();
 		if (shownThisLoad || current.value || useTourStore().isOpen || user.registrationStatus !== "ready") return;
@@ -52,12 +61,15 @@ export const useSpotlightStore = defineStore("spotlight", () => {
 		if (user.isAdmin && quotaState === "idle") {
 			quotaState = "pending";
 			const status = await fetchQuota();
+			const threshold = quotaThreshold(status);
+			const card = threshold && !storage.get(QUOTA_KEY(who, cycleStart(status), threshold))
+				? await quotaCard(status)
+				: null;
 			quotaState = "done";
 			if (shownThisLoad || current.value) return;
 			quotaStatus = status;
-			const threshold = quotaThreshold(quotaStatus);
-			if (threshold && !storage.get(QUOTA_KEY(who, cycleStart(quotaStatus), threshold))) {
-				current.value = quotaContent(quotaStatus, personalLimitBlock(useUserStore().myCreditStatus));
+			if (card) {
+				current.value = card;
 				shownThisLoad = true;
 				return;
 			}
@@ -80,7 +92,7 @@ export const useSpotlightStore = defineStore("spotlight", () => {
 			is_fallback: false,
 			is_unlimited: false,
 		};
-		current.value = quotaContent(quotaStatus, personalLimitBlock(useUserStore().myCreditStatus));
+		current.value = await quotaCard(quotaStatus);
 		shownThisLoad = true;
 	}
 
