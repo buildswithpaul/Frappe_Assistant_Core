@@ -19,6 +19,7 @@ RUN_AS = "flow_triggers_run_as"
 READS = {OVERDUE_INVOICES: ("Sales Invoice",), STOCK_EXCEPTIONS: ("Bin", "Item")}
 SWITCHES = tuple(READS)
 AGENT = "Follow-ups"
+AGENT_DOC = f"frappe_assistant_core/{AGENT}"
 
 OVERDUE_INVOICES_PROMPT = (
     "Call overdue_invoices. For each customer it returns, call assign_follow_up with that customer's "
@@ -29,6 +30,31 @@ STOCK_EXCEPTIONS_PROMPT = (
     "Call stock_exceptions. If it returns anything, call assign_stock_exceptions once with a one-line "
     "summary of what needs attention first. If it returns nothing, stop."
 )
+
+
+def switched_on(settings: dict) -> list[str]:
+    """The trigger switches that are on, in `settings` (FAC Chat Settings as a dict)."""
+    return [field for field in SWITCHES if settings.get(field)]
+
+
+def follow_ups_wanted() -> bool:
+    """Whether the Follow-ups agent has any use: a trigger is switched on."""
+    return bool(switched_on(frappe.db.get_singles_dict("FAC Chat Settings", cast=True)))
+
+
+def set_follow_ups_enabled(enabled: bool) -> None:
+    """Enable or disable FAC's Follow-ups agent where it exists. Flow never removes an agent its
+    app stops declaring, and sessions and runs keep pointing at it, so it is disabled, not deleted."""
+    current = frappe.db.get_value("Flow Agent", AGENT_DOC, "enabled") if flow_installed() else None
+    if current is not None and bool(current) != enabled:
+        frappe.db.set_value("Flow Agent", AGENT_DOC, "enabled", int(enabled))
+
+
+def retire_follow_ups() -> None:
+    """after_migrate: an agent installed before Follow-ups became opt-in goes out of the picker
+    unless a trigger is on. Never enables, so a desk admin's own disable stands."""
+    if flow_installed() and not follow_ups_wanted():
+        set_follow_ups_enabled(False)
 
 
 def flow_triggers() -> list:
@@ -42,7 +68,8 @@ def flow_triggers() -> list:
     if not switched.get(RUN_AS):
         return []
     triggers = []
-    if switched.get(OVERDUE_INVOICES):
+    on = switched_on(switched)
+    if OVERDUE_INVOICES in on:
         triggers.append(
             Trigger(
                 title="Overdue Invoice Follow-up",
@@ -52,7 +79,7 @@ def flow_triggers() -> list:
                 run_as=switched[RUN_AS],
             )
         )
-    if switched.get(STOCK_EXCEPTIONS):
+    if STOCK_EXCEPTIONS in on:
         triggers.append(
             Trigger(
                 title="Daily Stock Exceptions",
@@ -85,13 +112,17 @@ def before_save(settings) -> None:
 
 
 def on_update(settings) -> None:
-    """Put a switched trigger in Flow, or take it out, at once rather than at the next migrate."""
+    """Put a switched trigger and the agent it runs on in Flow, or take them out, at once rather
+    than at the next migrate."""
     if not flow_installed() or not any(settings.has_value_changed(field) for field in SWITCHES):
         return
+    from frappe.flow.lib.agent import sync_agents
     from frappe.flow.lib.trigger import sync_triggers
 
+    wanted = follow_ups_wanted()
+    # The agent first: a trigger names it, and is skipped until it exists.
+    sync_agents()
+    set_follow_ups_enabled(wanted)
     sync_triggers()
-    if any(settings.get(field) for field in SWITCHES) and not frappe.db.exists(
-        "Flow Agent", f"frappe_assistant_core/{AGENT}"
-    ):
+    if wanted and not frappe.db.exists("Flow Agent", AGENT_DOC):
         frappe.msgprint(_("Flow has no model yet, so the trigger starts once it has one."), alert=True)
