@@ -50,7 +50,7 @@ describe("FlowSettings", () => {
 	it("sends a site without Flow away from the page", async () => {
 		getStatus.mockResolvedValue({ flow: false });
 		const w = await mountPage();
-		expect(replace).toHaveBeenCalledWith("/settings/profile");
+		expect(replace).toHaveBeenCalledWith({ name: "connections" });
 		expect(w.find('[data-test="flow-enable"]').exists()).toBe(false);
 	});
 

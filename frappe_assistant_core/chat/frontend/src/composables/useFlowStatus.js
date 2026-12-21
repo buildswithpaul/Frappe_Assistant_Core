@@ -1,14 +1,23 @@
 import { computed, ref } from "vue";
 import { api } from "@/api/client";
 
-// Shared by the settings sidebar (does this site get a Flow entry?) and the Flow page, so one
-// answer serves both and a change on the page updates the nav. Null until the first answer.
+// Shared by the Connections list (does this site get a Flow row?) and the Flow page, so one
+// answer serves both and a change on the page updates the row. Null until the first answer.
 const status = ref(null);
 let inflight = null;
 
 export function resetFlowStatus() {
 	status.value = null;
 	inflight = null;
+}
+
+// Flow's share of the credits (AR's usage.flow), or null when the billing dashboard cannot say.
+export async function loadFlowUsage() {
+	try {
+		return (await api.billing.getDashboard())?.usage?.flow ?? null;
+	} catch {
+		return null;
+	}
 }
 
 export function useFlowStatus() {
