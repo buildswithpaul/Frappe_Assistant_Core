@@ -322,6 +322,8 @@ flow_triggers = ["frappe_assistant_core.flow.triggers.flow_triggers"]
 doc_events.setdefault("Flow Model", {})["after_insert"] = "frappe_assistant_core.flow.agents.on_new_model"
 # Flow resets its Assistant's tools at each of these, before any other app's hook runs.
 after_migrate.append("frappe_assistant_core.flow.assistant.sync_assistant_tools")
+# Follow-ups is opt-in: an agent installed before that goes once no trigger is on.
+after_migrate.append("frappe_assistant_core.flow.triggers.retire_follow_ups")
 after_app_install = ["frappe_assistant_core.flow.assistant.sync_assistant_tools"]
 after_app_uninstall = ["frappe_assistant_core.flow.assistant.sync_assistant_tools"]
 

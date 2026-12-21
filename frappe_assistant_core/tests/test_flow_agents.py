@@ -13,8 +13,10 @@ import frappe
 from frappe.utils import add_days, strip_html, today
 
 from frappe_assistant_core.flow import flow_installed
+from frappe_assistant_core.flow.agents import on_new_model
 from frappe_assistant_core.flow.assistant import CONNECTED_APP_TOOLS, sync_assistant_tools
 from frappe_assistant_core.flow.skills import FLOW_SKILLS, IN_FLOW, SKILLS, rendered
+from frappe_assistant_core.flow.triggers import retire_follow_ups
 from frappe_assistant_core.tests.test_flow_tools import APP, FlowChatTestCase
 from frappe_assistant_core.tests.test_import_run import ImportRunCase
 
@@ -131,7 +133,13 @@ class TestFacAgentsInFlow(FlowAgentsTestCase):
 
     # -- the agents ------------------------------------------------------------------------
 
-    def test_migrate_writes_both_agents_on_the_assistants_model(self):
+    @staticmethod
+    def switch_on_directly(field: str):
+        # Production reaches this through FAC Chat Settings' Flow tab (switch(), below), which also
+        # records who the trigger runs as; the agent only reads the switch, so a write is enough.
+        frappe.db.set_single_value("FAC Chat Settings", field, 1)
+
+    def test_migrate_writes_the_agents_on_the_assistants_model(self):
         from frappe.flow.tools.builtins import bind_load_skill
 
         # A site with several models, its Assistant on an older one: Autopilot once FAC Cloud is in Flow.
@@ -163,6 +171,22 @@ class TestFacAgentsInFlow(FlowAgentsTestCase):
             f"{APP}/migrate-data", file="tools/dry-run-import-usage.md", ctx=None
         )
         self.assertTrue(page.startswith(IN_FLOW))
+        self.assertFalse(frappe.db.exists("Flow Agent", FOLLOW_UPS))
+
+    def test_follow_ups_is_written_on_the_assistants_model_with_only_its_own_tools(self):
+        autopilot = frappe.get_doc(
+            {
+                "doctype": "Flow Model",
+                "title": "FAC agents test follow-ups",
+                "model_id": "openai/gpt-4o",
+                "enabled": 1,
+            }
+        ).insert(ignore_permissions=True)
+        self.assistant_on(autopilot.name)
+        self.never_written()
+        self.switch_on_directly("flow_stock_exceptions")
+
+        self.migrate()
 
         follow_ups = frappe.get_doc("Flow Agent", FOLLOW_UPS)
         self.assertEqual(follow_ups.model, autopilot.name)
@@ -184,6 +208,7 @@ class TestFacAgentsInFlow(FlowAgentsTestCase):
         from frappe.flow.lib.agent import sync_agents
 
         self.never_written()
+        self.switch_on_directly("flow_stock_exceptions")
         # A site that has Flow but no model yet: Flow's Assistant was never written.
         with patch("frappe_assistant_core.flow.agents.ASSISTANT_AGENT_NAME", "frappe/No Such Agent"), patch(
             "frappe.flow.utils.system_generated.log_skipped"
@@ -213,7 +238,34 @@ class TestFacAgentsInFlow(FlowAgentsTestCase):
         ).insert(ignore_permissions=True)
 
         self.assertTrue(frappe.db.exists("Flow Agent", DATA_MIGRATION))
+        self.assertFalse(frappe.db.exists("Flow Agent", FOLLOW_UPS))
+
+    def test_a_sites_first_model_writes_follow_ups_too_when_a_trigger_is_on(self):
+        from frappe.flow.doctype.flow_skill.flow_skill import sync_skills
+
+        sync_skills()
+        self.never_written()
+        self.switch_on_directly("flow_stock_exceptions")
+
+        frappe.get_doc(
+            {
+                "doctype": "Flow Model",
+                "title": "FAC agents first model with a trigger",
+                "model_id": "openai/gpt-4o",
+                "enabled": 1,
+            }
+        ).insert(ignore_permissions=True)
+
         self.assertTrue(frappe.db.exists("Flow Agent", FOLLOW_UPS))
+
+    def test_a_site_whose_follow_ups_is_intentionally_absent_is_not_synced_on_every_model(self):
+        self.migrate()
+        self.assertFalse(frappe.db.exists("Flow Agent", FOLLOW_UPS))
+
+        with patch("frappe_assistant_core.flow.agents.sync_agents") as synced:
+            on_new_model(frappe._dict(embedding=0, enabled=1))
+
+        synced.assert_not_called()
 
     # -- triggers -----------------------------------------------------------------------
 
@@ -250,9 +302,59 @@ class TestFacAgentsInFlow(FlowAgentsTestCase):
         )
         self.assertIn("assign_follow_up", trigger.prompt_template)
         self.assertFalse(frappe.db.exists("Flow Trigger", STOCK))
+        self.assertEqual(frappe.db.get_value("Flow Agent", FOLLOW_UPS, "enabled"), 1)
 
         self.switch("flow_overdue_invoices", 0)
         self.assertFalse(frappe.db.exists("Flow Trigger", OVERDUE))
+        self.assertEqual(frappe.db.get_value("Flow Agent", FOLLOW_UPS, "enabled"), 0)
+
+    @NEEDS_ERPNEXT
+    def test_follow_ups_stays_while_one_trigger_is_on_and_comes_back_on_the_next_switch(self):
+        self.migrate()
+        self.switch("flow_overdue_invoices", 1)
+        self.switch("flow_stock_exceptions", 1)
+
+        self.switch("flow_overdue_invoices", 0)
+        self.assertEqual(frappe.db.get_value("Flow Agent", FOLLOW_UPS, "enabled"), 1)
+        self.switch("flow_stock_exceptions", 0)
+        self.assertEqual(frappe.db.get_value("Flow Agent", FOLLOW_UPS, "enabled"), 0)
+
+        self.switch("flow_stock_exceptions", 1)
+        self.assertEqual(frappe.db.get_value("Flow Agent", FOLLOW_UPS, "enabled"), 1)
+        self.assertTrue(frappe.db.exists("Flow Trigger", STOCK))
+
+    def test_a_site_that_had_follow_ups_before_it_was_opt_in_loses_it_at_migrate(self):
+        from frappe_assistant_core.flow.agents import follow_ups
+
+        self.migrate()
+        # An update on a site installed before this change: Flow wrote the agent then, enabled.
+        follow_ups().sync()
+        self.assertEqual(frappe.db.get_value("Flow Agent", FOLLOW_UPS, "enabled"), 1)
+
+        self.migrate()
+        retire_follow_ups()
+
+        self.assertEqual(frappe.db.get_value("Flow Agent", FOLLOW_UPS, "enabled"), 0)
+        self.assertTrue(frappe.db.exists("Flow Agent", DATA_MIGRATION))
+        retire_follow_ups()
+        self.assertEqual(frappe.db.get_value("Flow Agent", FOLLOW_UPS, "enabled"), 0)
+
+    def test_migrate_leaves_follow_ups_alone_while_a_trigger_is_on(self):
+        from frappe_assistant_core.flow.agents import follow_ups
+
+        self.switch_on_directly("flow_stock_exceptions")
+        follow_ups().sync()
+
+        retire_follow_ups()
+
+        self.assertEqual(frappe.db.get_value("Flow Agent", FOLLOW_UPS, "enabled"), 1)
+
+    def test_retiring_follow_ups_on_a_site_that_never_had_it_does_nothing(self):
+        self.never_written()
+
+        retire_follow_ups()
+
+        self.assertFalse(frappe.db.exists("Flow Agent", FOLLOW_UPS))
 
     @NEEDS_ERPNEXT
     def test_a_trigger_switched_on_stays_through_migrate(self):
@@ -295,7 +397,8 @@ class TestFacAgentsInFlow(FlowAgentsTestCase):
         self.never_written()
         frappe.clear_messages()
 
-        self.switch("flow_stock_exceptions", 1)
+        with patch("frappe_assistant_core.flow.agents.ASSISTANT_AGENT_NAME", "frappe/No Such Agent"):
+            self.switch("flow_stock_exceptions", 1)
 
         self.assertFalse(frappe.db.exists("Flow Trigger", STOCK))
         self.assertIn(

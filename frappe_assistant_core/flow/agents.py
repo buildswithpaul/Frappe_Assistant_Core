@@ -11,7 +11,7 @@ from frappe.flow.lib.agent import Agent, sync_agents
 from frappe.flow.lib.trigger import sync_triggers
 from frappe.flow.tools import builtins
 
-from frappe_assistant_core.flow import followups
+from frappe_assistant_core.flow import followups, triggers
 from frappe_assistant_core.flow import tools as fac_tools
 from frappe_assistant_core.flow.assistant import sync_assistant_tools
 from frappe_assistant_core.flow.offered_tools import FLOW_TOOLS
@@ -43,7 +43,8 @@ the request asks, with your tools, and stop."""
 
 
 def flow_agents() -> list[Agent]:
-    return [data_migration(), follow_ups()]
+    """Follow-ups only runs FAC's triggers, so it is declared once one is switched on."""
+    return [data_migration(), *([follow_ups()] if triggers.follow_ups_wanted() else [])]
 
 
 def data_migration() -> Agent:
@@ -94,10 +95,7 @@ def on_new_model(model, method=None) -> None:
     if model.embedding or not model.enabled:
         return
     sync_assistant_tools()
-    if all(
-        frappe.db.exists("Flow Agent", f"frappe_assistant_core/{name}")
-        for name in (DATA_MIGRATION, FOLLOW_UPS)
-    ):
+    if all(frappe.db.exists("Flow Agent", agent.name) for agent in flow_agents()):
         return
     sync_agents()
     sync_triggers()
