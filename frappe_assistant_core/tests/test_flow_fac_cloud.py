@@ -129,6 +129,9 @@ class TestFacCloudInFlow(FrappeTestCase):
         from frappe.flow.lib.agent import sync_agents
 
         # A site that chats on its own model: migrate writes FAC's agents on the Assistant's model.
+        # Follow-ups is written only while a trigger is on; production switches one on in FAC Chat
+        # Settings' Flow tab, and the agent only reads the switch.
+        frappe.db.set_single_value("FAC Chat Settings", "flow_stock_exceptions", 1)
         sync_skills()
         own = self.other_model()
         frappe.db.set_value("Flow Agent", ASSISTANT_AGENT_NAME, "model", own)
@@ -201,6 +204,9 @@ class TestFacCloudInFlow(FrappeTestCase):
 
         # A new site: Flow's skills and tools are synced at install, and no chat model or FAC agent
         # exists until an admin adds one, so FAC Cloud becomes the site's first model.
+        # Follow-ups is written only while a trigger is on; production switches one on in FAC Chat
+        # Settings' Flow tab, and the agent only reads the switch.
+        frappe.db.set_single_value("FAC Chat Settings", "flow_stock_exceptions", 1)
         sync_skills()
         sync_tools()
         for agent in frappe.get_all("Flow Agent", filters={"name": ["like", "frappe_assistant_core/%"]}):
