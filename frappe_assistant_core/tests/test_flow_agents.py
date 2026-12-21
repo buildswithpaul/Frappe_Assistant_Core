@@ -13,7 +13,6 @@ import frappe
 from frappe.utils import add_days, strip_html, today
 
 from frappe_assistant_core.flow import flow_installed
-from frappe_assistant_core.flow.agents import on_new_model
 from frappe_assistant_core.flow.assistant import CONNECTED_APP_TOOLS, sync_assistant_tools
 from frappe_assistant_core.flow.skills import FLOW_SKILLS, IN_FLOW, SKILLS, rendered
 from frappe_assistant_core.flow.triggers import retire_follow_ups
@@ -259,6 +258,8 @@ class TestFacAgentsInFlow(FlowAgentsTestCase):
         self.assertTrue(frappe.db.exists("Flow Agent", FOLLOW_UPS))
 
     def test_a_site_whose_follow_ups_is_intentionally_absent_is_not_synced_on_every_model(self):
+        from frappe_assistant_core.flow.agents import on_new_model
+
         self.migrate()
         self.assertFalse(frappe.db.exists("Flow Agent", FOLLOW_UPS))
 
