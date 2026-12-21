@@ -23,11 +23,11 @@ const NAMED_ROUTES = [
 	["MyTickets", "/settings/my-tickets"],
 	["settings-routing", "/settings/routing"],
 	["connections", "/connections"],
+	["connections-flow", "/connections/flow/setup"],
 	["connection", "/connections/:server"],
 	["settings-memory", "/settings/memory"],
 	["settings-users", "/settings/users"],
 	["settings-billing", "/settings/billing"],
-	["settings-flow", "/settings/flow"],
 	["settings-workspace", "/settings/workspace"],
 ];
 

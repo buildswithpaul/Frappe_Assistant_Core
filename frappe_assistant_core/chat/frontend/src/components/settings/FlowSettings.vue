@@ -1,5 +1,8 @@
 <template>
 	<div :class="['flow-settings', FUI_SCOPE]">
+		<router-link class="flow-back" data-test="flow-back" :to="{ name: 'connections' }">
+			&larr; {{ __("Connections") }}
+		</router-link>
 		<div class="flow-head">
 			<h2 class="flow-title">{{ __("Flow") }}</h2>
 			<Badge v-if="chip" :theme="chip.theme" size="md" data-test="flow-chip">{{ chip.label }}</Badge>
@@ -48,7 +51,7 @@ import { useRouter } from "vue-router";
 import { Badge, Button } from "frappe-ui";
 import { api } from "@/api/client";
 import { FUI_SCOPE } from "@/constants/frappeUiScope";
-import { useFlowStatus } from "@/composables/useFlowStatus";
+import { loadFlowUsage, useFlowStatus } from "@/composables/useFlowStatus";
 import { useToast } from "@/composables/useToast";
 import { useUserStore } from "@/stores/userStore";
 import "@/styles/fui.js";
@@ -86,13 +89,7 @@ const chip = computed(() => (loading.value || !status.value?.flow ? null : chipF
 async function refresh() {
 	await loadFlowStatus({ force: true });
 	// Credits and usage live in the billing dashboard (Flow's share is its `usage.flow`).
-	if (status.value?.using_fac_cloud) {
-		try {
-			flowUsage.value = (await api.billing.getDashboard())?.usage?.flow ?? null;
-		} catch {
-			flowUsage.value = null;
-		}
-	}
+	if (status.value?.using_fac_cloud) flowUsage.value = await loadFlowUsage();
 }
 
 onMounted(async () => {
@@ -100,7 +97,7 @@ onMounted(async () => {
 	await refresh();
 	loading.value = false;
 	// A site without Flow never sees this page, even by a typed address.
-	if (!status.value?.flow) router.replace("/settings/profile");
+	if (!status.value?.flow) router.replace({ name: "connections" });
 });
 
 async function enableFacCloud() {
@@ -136,6 +133,17 @@ async function stopUsing() {
 	flex-direction: column;
 	gap: 16px;
 	max-width: 640px;
+}
+
+.flow-back {
+	align-self: flex-start;
+	font-size: 13px;
+	color: var(--ql-text-secondary);
+	text-decoration: none;
+}
+
+.flow-back:hover {
+	color: var(--ql-accent);
 }
 
 .flow-head {

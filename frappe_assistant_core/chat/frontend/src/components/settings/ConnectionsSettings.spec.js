@@ -94,6 +94,27 @@ beforeEach(() => {
 	getConnectSession.mockReset().mockResolvedValue({ status: "Awaiting Auth", connector: null });
 });
 
+describe("ConnectionsSettings Flow row", () => {
+	it("lists Flow with the connected apps, below the list", async () => {
+		setActivePinia(createPinia());
+		list.mockReset().mockResolvedValue({ connections: [addedRow] });
+		const w = mount(ConnectionsSettings, {
+			global: {
+				stubs: {
+					ConnectWizard: true,
+					ConfirmDialog: true,
+					ExternalClientsPanel: true,
+					FlowConnectionRow: { template: '<div data-test="flow-row-stub" />' },
+				},
+			},
+		});
+		await flushPromises();
+		const main = w.get('[data-test="connected-view"] .connections-main');
+		expect(main.find('[data-test="flow-row-stub"]').exists()).toBe(true);
+		expect(main.html().indexOf("your-connections")).toBeLessThan(main.html().indexOf("flow-row-stub"));
+	});
+});
+
 describe("ConnectionsSettings add path", () => {
 	beforeEach(() => {
 		setActivePinia(createPinia());

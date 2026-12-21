@@ -43,25 +43,16 @@
 </template>
 
 <script setup>
-import { computed, h, watch } from "vue";
+import { computed, h } from "vue";
 import { useRouter } from "vue-router";
 import { useUserStore } from "@/stores/userStore";
 import { __ } from "@/utils/i18n";
 import { useTourStore } from "@/stores/tourStore";
 import { useDiscoveryStore } from "@/stores/discoveryStore";
-import { useFlowStatus } from "@/composables/useFlowStatus";
 
 const router = useRouter();
 const userStore = useUserStore();
 const tourStore = useTourStore();
-const { hasFlow, loadFlowStatus } = useFlowStatus();
-
-// Only admins can ask, and a site without Flow never gets the entry.
-watch(
-	() => userStore.isAdmin,
-	(isAdmin) => isAdmin && loadFlowStatus(),
-	{ immediate: true }
-);
 
 function goBack() {
 	if (window.history.length > 1) router.back();
@@ -92,14 +83,6 @@ const UsersIcon = () =>
 			"stroke-linecap": "round",
 			"stroke-linejoin": "round",
 			d: "M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z",
-		}),
-	]);
-const FlowIcon = () =>
-	h("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 2 }, [
-		h("path", {
-			"stroke-linecap": "round",
-			"stroke-linejoin": "round",
-			d: "M13 10V3L4 14h7v7l9-11h-7z",
 		}),
 	]);
 const MemoryIcon = () =>
@@ -230,9 +213,6 @@ const visibleGroups = computed(() => {
 		}
 		if (userStore.billingEnabled) {
 			workspaceItems.push({ to: "/settings/billing", label: "Billing", icon: BillingIcon });
-		}
-		if (hasFlow.value) {
-			workspaceItems.push({ to: "/settings/flow", label: "Flow", icon: FlowIcon });
 		}
 		workspaceItems.push({ to: "/settings/workspace", label: "Workspace", icon: AccountIcon });
 		groups.push({ id: "workspace", label: "Workspace", items: workspaceItems });

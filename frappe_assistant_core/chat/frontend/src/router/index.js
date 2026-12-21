@@ -123,6 +123,13 @@ const routes = [
 				name: "connections",
 				component: () => import("@/components/settings/ConnectionsSettings.vue"),
 			},
+			// Two segments, so no connection's name (one segment) can shadow it.
+			{
+				path: "flow/setup",
+				name: "connections-flow",
+				component: () => import("@/components/settings/FlowSettings.vue"),
+				beforeEnter: requireAdmin,
+			},
 			{
 				path: ":server",
 				name: "connection",
@@ -203,12 +210,8 @@ const routes = [
 				component: () => import("@/components/settings/BillingSettings.vue"),
 				beforeEnter: requireAdmin,
 			},
-			{
-				path: "flow",
-				name: "settings-flow",
-				component: () => import("@/components/settings/FlowSettings.vue"),
-				beforeEnter: requireAdmin,
-			},
+			// Flow's setup moved into Connections; old links and bookmarks land there.
+			{ path: "flow", redirect: { name: "connections-flow" } },
 			{
 				path: "workspace",
 				name: "settings-workspace",

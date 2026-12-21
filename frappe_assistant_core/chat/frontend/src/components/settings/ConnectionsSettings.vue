@@ -42,6 +42,8 @@
 					@retry="reload"
 				/>
 
+				<FlowConnectionRow />
+
 				<!-- Without a directory, the custom tile is the only way to add a connection. -->
 				<CustomUrlTile v-if="store.catalogSupported === false" class="connections-custom" @open="openWizard" />
 			</div>
@@ -102,6 +104,7 @@ import { useUserStore } from "@/stores/userStore";
 import ConnectionsHeader from "./connections/ConnectionsHeader.vue";
 import ConnectedList from "./connections/ConnectedList.vue";
 import ConnectedOverview from "./connections/ConnectedOverview.vue";
+import FlowConnectionRow from "./connections/FlowConnectionRow.vue";
 import ConnectionForm from "./connections/ConnectionForm.vue";
 import ConnectWizard from "./connections/ConnectWizard.vue";
 import ConfirmDialog from "./connections/ConfirmDialog.vue";
