@@ -38,7 +38,7 @@ FAC_DESCRIPTION = (
     "Frappe Assistant Core's agent. Use it to import data from a file or another system (Tally, "
     "QuickBooks, Excel): masters, chart of accounts, opening stock, invoices and balances. Also to "
     "build Desk dashboards, send emails, check what another user can access, find recent site errors, "
-    "extract text from site files, and set up fields, workflows and naming series step by step."
+    "and extract text from site files."
 )
 FAC_CLOUD_DESCRIPTION = (
     " Also to make PDF documents and, where those apps are installed, to read Insights dashboards, "

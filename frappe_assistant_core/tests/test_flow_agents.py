@@ -833,18 +833,22 @@ class TestFacAgent(FlowAgentsTestCase):
         self.assertEqual(frappe.db.get_value("Flow Agent", FAC_AGENT_DOC, "model"), new)
         self.assertEqual(len(self.assistant_config()), 1)
 
-    def test_it_follows_the_assistant_off_a_model_disabled_first(self):
+    def test_it_follows_the_assistant_off_a_model_disabled_while_it_was_the_only_one(self):
         from frappe.flow.assistant.assistant import ASSISTANT_AGENT_NAME
 
         old, new = self.new_model("old"), self.new_model("new")
         self.assistant_on(old)
         self.never_written()
         self.fac_migrate()
+        # An admin switched the site's models off one by one, this one last.
+        frappe.db.set_value("Flow Model", {"name": ["!=", old]}, "enabled", 0)
         model = frappe.get_doc("Flow Model", old)
         model.enabled = 0
         model.save()
         self.assertEqual(frappe.db.get_value("Flow Agent", FAC_AGENT_DOC, "model"), old)
 
+        # Flow's setup writes the switch straight to the table when a model is added again.
+        frappe.db.set_value("Flow Model", new, "enabled", 1)
         assistant = frappe.get_doc("Flow Agent", ASSISTANT_AGENT_NAME)
         assistant.model = new
         assistant.save()

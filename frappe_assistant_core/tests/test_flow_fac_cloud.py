@@ -287,12 +287,25 @@ class TestFacCloudInFlow(FrappeTestCase):
         )
 
     def test_resetting_registration_revokes_the_key_first(self):
+        from frappe.flow.assistant.assistant import ASSISTANT_AGENT_NAME
+        from frappe.flow.doctype.flow_skill.flow_skill import sync_skills
+        from frappe.flow.lib.agent import sync_agents
+
         from frappe_assistant_core.chat.api.settings.registration import reset_registration
 
+        # Registration writes this once FAC Cloud verifies the site.
+        frappe.db.set_single_value("FAC Chat Settings", "registration_status", "Registered")
+        sync_skills()
+        sync_agents()
+        self.other_model()
         fac_cloud.use_fac_cloud_in_flow()
         self.assertTrue(reset_registration()["success"])
         self.client.revoke_flow_key.assert_called_once()
         self.assertEqual(frappe.db.get_value("Flow Provider", fac_cloud.PROVIDER, "enabled"), 0)
+        # The Assistant stays on FAC Cloud's switched-off model, but a chat on another model starts:
+        # Flow builds its sub-agents first, and refuses the chat if one is on a disabled model.
+        assistant = frappe.get_doc("Flow Agent", ASSISTANT_AGENT_NAME)
+        self.assertEqual([c["name"] for c in assistant.subagent_configs(None, {})], [FAC_AGENT_DOC])
 
     def test_stopping_with_no_other_model_changes_nothing(self):
         fac_cloud.use_fac_cloud_in_flow()

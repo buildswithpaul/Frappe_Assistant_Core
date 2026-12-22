@@ -48,17 +48,22 @@ def sync_assistant(*_args) -> None:
 
 
 def keep_fac_agent_on_a_usable_model(*_args) -> None:
-    """Flow refuses every new Assistant chat while an enabled sub-agent's model is disabled. So when
-    FAC's is, FAC moves to the Assistant's. Also runs when a Flow Model or Flow Agent is saved."""
+    """Flow refuses every new Assistant chat while an enabled sub-agent's model is disabled, even a
+    chat on another model. So when FAC's is, FAC moves to the Assistant's, or to any enabled chat
+    model if the Assistant's is disabled too. Also runs when a Flow Model or Flow Agent is saved."""
     from frappe.flow.assistant.assistant import ASSISTANT_AGENT_NAME
 
     model = frappe.db.get_value("Flow Agent", FAC_AGENT_DOC, "model")
     if not model or _model_enabled(model):
         return
-    assistants = frappe.db.get_value("Flow Agent", ASSISTANT_AGENT_NAME, "model")
-    if assistants and _model_enabled(assistants):
+    usable = frappe.db.get_value("Flow Agent", ASSISTANT_AGENT_NAME, "model")
+    if not usable or not _model_enabled(usable):
+        usable = frappe.db.get_value(
+            "Flow Model", {"enabled": 1, "embedding": 0}, "name", order_by="creation asc"
+        )
+    if usable:
         # The agent may be open in Desk, or be the one just saved: leave its timestamp alone.
-        frappe.db.set_value("Flow Agent", FAC_AGENT_DOC, "model", assistants, update_modified=False)
+        frappe.db.set_value("Flow Agent", FAC_AGENT_DOC, "model", usable, update_modified=False)
 
 
 def _model_enabled(model: str) -> bool:
