@@ -14,7 +14,10 @@ from assistant_runtime_sdk import ARAPIError, ARConnectionError
 from frappe.tests.utils import FrappeTestCase
 
 from frappe_assistant_core.flow import fac_cloud, flow_installed
+from frappe_assistant_core.flow.assistant import DATA_MIGRATION_DOC, FAC_AGENT_DOC
+from frappe_assistant_core.flow.triggers import AGENT_DOC as FOLLOW_UPS_DOC
 
+FAC_AGENTS = (FAC_AGENT_DOC, FOLLOW_UPS_DOC, DATA_MIGRATION_DOC)
 CHAT, HELPER = "autopilot", "autopilot-lite"
 
 
@@ -98,6 +101,33 @@ class TestFacCloudInFlow(FrappeTestCase):
             .name
         )
 
+    @staticmethod
+    def fac_agent_models() -> dict[str, str]:
+        """The model of each of FAC's agents on the site."""
+        return dict(
+            frappe.get_all(
+                "Flow Agent",
+                filters={"name": ["like", "frappe_assistant_core/%"]},
+                fields=["name", "model"],
+                as_list=True,
+            )
+        )
+
+    @staticmethod
+    def data_migration_from_before(model: str):
+        """The agent earlier FAC versions installed, as migrate leaves it now: disabled."""
+        frappe.get_doc(
+            {
+                "doctype": "Flow Agent",
+                "title": DATA_MIGRATION_DOC,
+                "app": "frappe_assistant_core",
+                "is_system_generated": 1,
+                "model": model,
+                "instructions": "Migrate.",
+                "enabled": 0,
+            }
+        ).insert(ignore_permissions=True)
+
     def an_agent_on(self, model: str):
         """An agent of the site's own on FAC Cloud's model: Flow won't delete a model one names."""
         frappe.get_doc(
@@ -138,13 +168,16 @@ class TestFacCloudInFlow(FrappeTestCase):
         for agent in frappe.get_all("Flow Agent", filters={"name": ["like", "frappe_assistant_core/%"]}):
             frappe.delete_doc("Flow Agent", agent.name, ignore_permissions=True, force=True)
         sync_agents()
-        fac_agents = {"name": ["like", "frappe_assistant_core/%"]}
-        self.assertEqual(frappe.get_all("Flow Agent", filters=fac_agents, pluck="model"), [own] * 2)
+        self.data_migration_from_before(own)
+        self.assertEqual(self.fac_agent_models(), dict.fromkeys(FAC_AGENTS, own))
 
         result = fac_cloud.use_fac_cloud_in_flow()
-        self.assertEqual(
-            frappe.get_all("Flow Agent", filters=fac_agents, pluck="model"), [result["chat_model"]] * 2
-        )
+        self.assertEqual(self.fac_agent_models(), dict.fromkeys(FAC_AGENTS, result["chat_model"]))
+
+        # The retired agent too, or Flow would refuse to delete FAC Cloud's model.
+        fac_cloud.stop_using_fac_cloud_in_flow()
+        self.assertNotIn(result["chat_model"], self.fac_agent_models().values())
+        self.assertFalse(frappe.db.exists("Flow Provider", fac_cloud.PROVIDER))
 
     def test_a_site_with_its_own_server_is_left_alone(self):
         frappe.get_doc(
@@ -216,18 +249,13 @@ class TestFacCloudInFlow(FrappeTestCase):
 
         fac_cloud.use_fac_cloud_in_flow()
         # Flow Model's after_insert writes FAC's agents on the Assistant's model: FAC Cloud's.
-        self.assertTrue(frappe.db.exists("Flow Agent", {"name": ["like", "frappe_assistant_core/%"]}))
+        self.assertEqual(set(self.fac_agent_models()), {FAC_AGENT_DOC, FOLLOW_UPS_DOC})
         other = self.other_model()
         fac_cloud.stop_using_fac_cloud_in_flow()
 
         self.assertFalse(frappe.db.exists("Flow Provider", fac_cloud.PROVIDER))
         self.assertEqual(self.our_models(), [])
-        self.assertEqual(
-            frappe.get_all(
-                "Flow Agent", filters={"name": ["like", "frappe_assistant_core/%"]}, pluck="model"
-            ),
-            [other] * 2,
-        )
+        self.assertEqual(self.fac_agent_models(), dict.fromkeys((FAC_AGENT_DOC, FOLLOW_UPS_DOC), other))
 
     def test_using_it_again_is_refused_without_a_new_key(self):
         fac_cloud.use_fac_cloud_in_flow()
