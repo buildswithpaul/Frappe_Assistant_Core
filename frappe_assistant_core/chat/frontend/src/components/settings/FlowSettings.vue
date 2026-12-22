@@ -35,6 +35,13 @@
 				</FlowCard>
 
 				<FlowCapabilities :on="isOn" />
+
+				<FlowAutomations
+					v-if="showAutomations"
+					:states="status.automations"
+					:saving="saving"
+					@toggle="toggleAutomation"
+				/>
 			</div>
 
 			<aside class="flow-side">
@@ -72,6 +79,7 @@ import { useToast } from "@/composables/useToast";
 import { useUserStore } from "@/stores/userStore";
 import "@/styles/fui.js";
 import { __ } from "@/utils/i18n";
+import FlowAutomations from "./flow/FlowAutomations.vue";
 import FlowCapabilities from "./flow/FlowCapabilities.vue";
 import FlowCard from "./flow/FlowCard.vue";
 import FlowCreditsCard from "./flow/FlowCreditsCard.vue";
@@ -95,6 +103,7 @@ const { status, loadFlowStatus } = useFlowStatus();
 
 const loading = ref(true);
 const busy = ref(false);
+const saving = ref(null);
 const credits = ref({ flow: null, plan: null, bought: 0 });
 
 const notRegistered = computed(
@@ -103,6 +112,11 @@ const notRegistered = computed(
 const state = computed(() => flowState(status.value, !notRegistered.value, credits.value.flow));
 const isOn = computed(() => state.value === "on" || state.value === "paused");
 const chip = computed(() => (loading.value || !status.value?.flow ? null : chipFor(state.value)));
+// Also once FAC Cloud is stopped, while one is still on: otherwise only Desk could switch it off.
+const showAutomations = computed(() => {
+	const states = Object.values(status.value?.automations ?? {});
+	return states.length > 0 && (isOn.value || states.some(Boolean));
+});
 
 async function refresh() {
 	await loadFlowStatus({ force: true });
@@ -141,6 +155,19 @@ async function stopUsing() {
 		showError(e?.message || __("Could not stop using FAC Cloud in Flow."));
 	} finally {
 		busy.value = false;
+	}
+}
+
+async function toggleAutomation(field, enabled) {
+	saving.value = field;
+	try {
+		await api.flow.setTrigger(field, enabled);
+	} catch (e) {
+		showError(e?.message || __("Could not change that automation."));
+	} finally {
+		// The server's answer, whether or not the change was saved.
+		await loadFlowStatus({ force: true });
+		saving.value = null;
 	}
 }
 </script>

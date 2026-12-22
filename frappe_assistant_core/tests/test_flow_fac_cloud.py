@@ -16,6 +16,7 @@ from frappe.tests.utils import FrappeTestCase
 from frappe_assistant_core.flow import fac_cloud, flow_installed
 from frappe_assistant_core.flow.assistant import DATA_MIGRATION_DOC, FAC_AGENT_DOC
 from frappe_assistant_core.flow.triggers import AGENT_DOC as FOLLOW_UPS_DOC
+from frappe_assistant_core.flow.triggers import switches
 
 FAC_AGENTS = (FAC_AGENT_DOC, FOLLOW_UPS_DOC, DATA_MIGRATION_DOC)
 CHAT, HELPER = "autopilot", "autopilot-lite"
@@ -351,6 +352,7 @@ class TestFacCloudInFlow(FrappeTestCase):
                 "other_server": False,
                 "models": None,
                 "other_model": False,
+                "automations": switches(),
             },
         )
         result = fac_cloud.use_fac_cloud_in_flow()

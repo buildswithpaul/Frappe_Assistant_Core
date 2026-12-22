@@ -37,6 +37,28 @@ def switched_on(settings: dict) -> list[str]:
     return [field for field in SWITCHES if settings.get(field)]
 
 
+def switches() -> dict[str, bool]:
+    """Each trigger switch and whether it is on, for FAC Chat's Flow page. Empty without
+    ERPNext, which both triggers read."""
+    if "erpnext" not in frappe.get_installed_apps():
+        return {}
+    settings = frappe.db.get_singles_dict("FAC Chat Settings", cast=True)
+    return {field: bool(settings.get(field)) for field in SWITCHES}
+
+
+@frappe.whitelist(methods=["POST"])
+def set_flow_trigger(trigger: str, enabled: bool) -> dict[str, bool]:
+    """FAC Chat's Flow page switches a trigger. The settings document is saved, so the checks
+    below run and Flow changes at once, as from FAC Chat Settings in Desk."""
+    frappe.only_for("System Manager")
+    if trigger not in SWITCHES:
+        frappe.throw(_("There is no Flow trigger called {0}.").format(trigger))
+    settings = frappe.get_doc("FAC Chat Settings")
+    settings.set(trigger, int(enabled))
+    settings.save()
+    return switches()
+
+
 def follow_ups_wanted() -> bool:
     """Whether the Follow-ups agent has any use: a trigger is switched on."""
     return bool(switched_on(frappe.db.get_singles_dict("FAC Chat Settings", cast=True)))

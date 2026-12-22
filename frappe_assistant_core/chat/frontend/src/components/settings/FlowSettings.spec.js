@@ -8,6 +8,7 @@ const stop = vi.fn();
 const getDashboard = vi.fn();
 const push = vi.fn();
 const replace = vi.fn();
+const setTrigger = vi.fn();
 const listConnections = vi.fn();
 const showError = vi.fn();
 const showSuccess = vi.fn();
@@ -18,6 +19,7 @@ vi.mock("@/api/client", () => {
 			getStatus: (...a) => getStatus(...a),
 			enable: (...a) => enable(...a),
 			stop: (...a) => stop(...a),
+			setTrigger: (...a) => setTrigger(...a),
 		},
 		connections: { list: (...a) => listConnections(...a) },
 		billing: { getDashboard: (...a) => getDashboard(...a) },
@@ -46,7 +48,7 @@ describe("FlowSettings", () => {
 		const store = useUserStore();
 		store.registrationStatus = "ready";
 		store.isAdmin = true;
-		[getStatus, enable, stop, listConnections, getDashboard, push, replace, showError, showSuccess].forEach(
+		[getStatus, enable, stop, setTrigger, listConnections, getDashboard, push, replace, showError, showSuccess].forEach(
 			(m) => m.mockReset()
 		);
 		getDashboard.mockResolvedValue({ usage: {} });
@@ -95,6 +97,19 @@ describe("FlowSettings", () => {
 		expect(getStatus).toHaveBeenCalledTimes(2);
 		expect(w.find('[data-test="flow-enable"]').exists()).toBe(false);
 		expect(w.find('[data-test="flow-buy"]').exists()).toBe(true);
+	});
+
+	it("keeps an automation that is still on within reach after FAC Cloud is stopped", async () => {
+		// Production: the switch stays set on FAC Chat Settings when Flow stops using FAC Cloud.
+		getStatus.mockResolvedValue({
+			flow: true,
+			registered: true,
+			using_fac_cloud: false,
+			other_server: false,
+			automations: { flow_overdue_invoices: false, flow_stock_exceptions: true },
+		});
+		const w = await mountPage();
+		expect(w.find('[data-test="flow-auto-flow_stock_exceptions"]').exists()).toBe(true);
 	});
 
 	it("warns when Flow uses another server and offers no button", async () => {
@@ -167,6 +182,26 @@ describe("FlowSettings", () => {
 			const w = await mountPage();
 			expect(w.get('[data-test="flow-apps"]').text()).toBe("GitHub");
 			expect(w.text()).toContain("Each person uses their own, and needs a FAC Chat seat.");
+		});
+
+		it("switches an automation, then shows what the site says", async () => {
+			const automations = { flow_overdue_invoices: false, flow_stock_exceptions: false };
+			const on = { flow: true, registered: true, using_fac_cloud: true, other_server: false };
+			getStatus
+				.mockResolvedValueOnce({ ...on, automations })
+				.mockResolvedValueOnce({ ...on, automations: { ...automations, flow_stock_exceptions: true } });
+			setTrigger.mockResolvedValue({});
+			const w = await mountPage();
+			const toggle = () => w.get('[data-test="flow-auto-flow_stock_exceptions"] [role="switch"]');
+			await toggle().trigger("click");
+			await flushPromises();
+			expect(setTrigger).toHaveBeenCalledWith("flow_stock_exceptions", true);
+			expect(toggle().attributes("aria-checked")).toBe("true");
+		});
+
+		it("offers no automations on a site without ERPNext", async () => {
+			const w = await mountPage();
+			expect(w.find('[data-test="flow-auto-flow_stock_exceptions"]').exists()).toBe(false);
 		});
 
 		it("warns before a stop that would leave Flow without a model", async () => {
