@@ -40,4 +40,4 @@ class FACChatSettings(Document):
         clear_routes_cache()
         triggers.on_update(self)
         if self.has_value_changed("registration_status"):
-            assistant.sync_assistant_tools()
+            assistant.on_registration_change()

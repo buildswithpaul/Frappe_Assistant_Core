@@ -320,12 +320,18 @@ flow_agents = ["frappe_assistant_core.flow.agents.flow_agents"]
 flow_triggers = ["frappe_assistant_core.flow.triggers.flow_triggers"]
 # A site's first Flow model: write FAC's agents then, not at the next migrate.
 doc_events.setdefault("Flow Model", {})["after_insert"] = "frappe_assistant_core.flow.agents.on_new_model"
-# Flow resets its Assistant's tools at each of these, before any other app's hook runs.
-after_migrate.append("frappe_assistant_core.flow.assistant.sync_assistant_tools")
+# FAC is the Assistant's sub-agent, and one on a disabled model would stop every Assistant chat.
+for _doctype in ("Flow Model", "Flow Agent"):
+    doc_events.setdefault(_doctype, {})["on_update"] = (
+        "frappe_assistant_core.flow.assistant.keep_fac_agent_on_a_usable_model"
+    )
+# Flow resets its Assistant's tools and sub-agents at each of these, before any other app's hook runs.
+after_migrate.append("frappe_assistant_core.flow.assistant.sync_assistant")
 # Follow-ups is opt-in: an agent installed before that goes once no trigger is on.
 after_migrate.append("frappe_assistant_core.flow.triggers.retire_follow_ups")
-after_app_install = ["frappe_assistant_core.flow.assistant.sync_assistant_tools"]
-after_app_uninstall = ["frappe_assistant_core.flow.assistant.sync_assistant_tools"]
+after_migrate.append("frappe_assistant_core.flow.assistant.retire_data_migration")
+after_app_install = ["frappe_assistant_core.flow.assistant.sync_assistant"]
+after_app_uninstall = ["frappe_assistant_core.flow.assistant.sync_assistant"]
 
 # Tool configuration overrides
 assistant_tool_configs = {

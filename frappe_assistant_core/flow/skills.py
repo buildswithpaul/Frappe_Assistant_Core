@@ -58,7 +58,8 @@ IN_FLOW = f"""> **In Flow.** This comes from Frappe Assistant Core (FAC) and nam
 > `create`; `update_document` is `update`; `delete_document` is `delete`; `get_doctype_info` is
 > `describe`; `generate_report` is `run_report`; `document_action` and `run_workflow` are
 > `run_action`; `run_python_code` and `run_database_query` are `execute`. FAC's import tools are
-> `{APP}__<name>`; without them, tell the user to open a chat with the **Data Migration** agent.
+> `{APP}__<name>`; without them, hand the work to the `{APP}/FAC` agent with `subagent`,
+> and continue it by its `subagent_id`; if you can't, tell the user to open a chat with that agent.
 > `get_skill("<name>-usage")` is `load_skill("{APP}/migrate-data", file="{PAGES_FOLDER}/<name>-usage.md")`,
 > any other `get_skill("<name>")` is `load_skill("{APP}/<name>")`; skip one this site doesn't have.
 > Without `generate_document`, give links instead of a PDF. Where it says `ask_user` or an approval

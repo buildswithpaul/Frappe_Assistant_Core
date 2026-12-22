@@ -13,13 +13,18 @@ import frappe
 from frappe.utils import add_days, strip_html, today
 
 from frappe_assistant_core.flow import flow_installed
-from frappe_assistant_core.flow.assistant import CONNECTED_APP_TOOLS, sync_assistant_tools
+from frappe_assistant_core.flow.assistant import (
+    CONNECTED_APP_TOOLS,
+    DATA_MIGRATION_DOC,
+    FAC_AGENT_DOC,
+    retire_data_migration,
+)
+from frappe_assistant_core.flow.offered_tools import FLOW_TOOLS
 from frappe_assistant_core.flow.skills import FLOW_SKILLS, IN_FLOW, SKILLS, rendered
 from frappe_assistant_core.flow.triggers import retire_follow_ups
 from frappe_assistant_core.tests.test_flow_tools import APP, FlowChatTestCase
 from frappe_assistant_core.tests.test_import_run import ImportRunCase
 
-DATA_MIGRATION = f"{APP}/Data Migration"
 FOLLOW_UPS = f"{APP}/Follow-ups"
 OVERDUE = f"{APP}/Overdue Invoice Follow-up"
 STOCK = f"{APP}/Daily Stock Exceptions"
@@ -47,7 +52,8 @@ class TestFlowSkillFiles(unittest.TestCase):
         # This proves the imports only; the save path's refusal is test_a_trigger_cannot_be_switched_on_without_flow.
         code = (
             "import sys, frappe_assistant_core.hooks, frappe_assistant_core.flow.triggers,"
-            " frappe_assistant_core.flow.skills, frappe_assistant_core.flow.assistant;"
+            " frappe_assistant_core.flow.skills, frappe_assistant_core.flow.assistant,"
+            " frappe_assistant_core.flow.fac_cloud;"
             "sys.exit(any(m == 'frappe.flow' or m.startswith('frappe.flow.') for m in sys.modules))"
         )
         self.assertEqual(subprocess.run([sys.executable, "-c", code]).returncode, 0)
@@ -81,12 +87,29 @@ class FlowAgentsTestCase(FlowChatTestCase):
         sync_tools()
         sync_triggers()
 
+    def fac_migrate(self):
+        """Migrate on a site with FAC: Flow's hooks reset the Assistant, then FAC's own hooks run,
+        those hooks.py lists, in its order."""
+        self.migrate()
+        for path in frappe.get_hooks("after_migrate", app_name=APP):
+            if path.startswith(f"{APP}.flow."):
+                frappe.get_attr(path)()
+
+    @staticmethod
+    def assistant(table: str) -> list[str]:
+        """The Assistant's `tools` or `sub_agents`."""
+        from frappe.flow.assistant.assistant import ASSISTANT_AGENT_NAME
+
+        link = {"tools": "tool", "sub_agents": "agent"}[table]
+        return [row.get(link) for row in frappe.get_doc("Flow Agent", ASSISTANT_AGENT_NAME).get(table)]
+
     @staticmethod
     def never_written():
         """A site that had none of FAC's agents: one FAC was just installed or updated on."""
-        for agent in (DATA_MIGRATION, FOLLOW_UPS):
+        for agent in (FAC_AGENT_DOC, DATA_MIGRATION_DOC, FOLLOW_UPS):
             if frappe.db.exists("Flow Agent", agent):
-                frappe.delete_doc("Flow Agent", agent, ignore_permissions=True)
+                # The site's Assistant may name FAC as its sub-agent.
+                frappe.delete_doc("Flow Agent", agent, ignore_permissions=True, force=True)
 
     def system_manager(self, *roles: str) -> str:
         """A System Manager; with ERPNext's Accounts User and Stock User, one who can read what the
@@ -158,19 +181,17 @@ class TestFacAgentsInFlow(FlowAgentsTestCase):
 
         self.migrate()
 
-        migration = frappe.get_doc("Flow Agent", DATA_MIGRATION)
-        self.assertTrue(migration.is_system_generated)
-        self.assertEqual(migration.model, autopilot.name)
-        self.assertIn("# Migrate Data", migration.instructions)
-        tools = {row.tool for row in migration.tools}
-        self.assertLessEqual(
-            {f"{APP}/start_import_session", f"{APP}/start_import", "frappe/load_skill"}, tools
-        )
-        page = bind_load_skill(DATA_MIGRATION).func(
+        fac = frappe.get_doc("Flow Agent", FAC_AGENT_DOC)
+        self.assertTrue(fac.is_system_generated)
+        self.assertEqual(fac.model, autopilot.name)
+        self.assertLessEqual({f"{APP}/{name}" for name in FLOW_SKILLS}, {row.skill for row in fac.skills})
+        self.assertIn("# Migrate Data", bind_load_skill(FAC_AGENT_DOC).func(f"{APP}/migrate-data", ctx=None))
+        page = bind_load_skill(FAC_AGENT_DOC).func(
             f"{APP}/migrate-data", file="tools/dry-run-import-usage.md", ctx=None
         )
         self.assertTrue(page.startswith(IN_FLOW))
         self.assertFalse(frappe.db.exists("Flow Agent", FOLLOW_UPS))
+        self.assertFalse(frappe.db.exists("Flow Agent", DATA_MIGRATION_DOC))
 
     def test_follow_ups_is_written_on_the_assistants_model_with_only_its_own_tools(self):
         autopilot = frappe.get_doc(
@@ -214,9 +235,9 @@ class TestFacAgentsInFlow(FlowAgentsTestCase):
         ) as logged:
             sync_agents()
 
-        self.assertFalse(frappe.db.exists("Flow Agent", DATA_MIGRATION))
+        self.assertFalse(frappe.db.exists("Flow Agent", FAC_AGENT_DOC))
         skipped = [call.args[0] for call in logged.call_args_list]
-        self.assertIn(f"Flow Agent {DATA_MIGRATION} skipped", skipped)
+        self.assertIn(f"Flow Agent {FAC_AGENT_DOC} skipped", skipped)
         self.assertIn(f"Flow Agent {FOLLOW_UPS} skipped", skipped)
 
     def test_a_sites_first_model_writes_the_agents_at_once(self):
@@ -236,7 +257,7 @@ class TestFacAgentsInFlow(FlowAgentsTestCase):
             }
         ).insert(ignore_permissions=True)
 
-        self.assertTrue(frappe.db.exists("Flow Agent", DATA_MIGRATION))
+        self.assertTrue(frappe.db.exists("Flow Agent", FAC_AGENT_DOC))
         self.assertFalse(frappe.db.exists("Flow Agent", FOLLOW_UPS))
 
     def test_a_sites_first_model_writes_follow_ups_too_when_a_trigger_is_on(self):
@@ -336,7 +357,7 @@ class TestFacAgentsInFlow(FlowAgentsTestCase):
         retire_follow_ups()
 
         self.assertEqual(frappe.db.get_value("Flow Agent", FOLLOW_UPS, "enabled"), 0)
-        self.assertTrue(frappe.db.exists("Flow Agent", DATA_MIGRATION))
+        self.assertTrue(frappe.db.exists("Flow Agent", FAC_AGENT_DOC))
         retire_follow_ups()
         self.assertEqual(frappe.db.get_value("Flow Agent", FOLLOW_UPS, "enabled"), 0)
 
@@ -628,27 +649,247 @@ class TestFollowUpTools(FlowAgentsTestCase):
 
 
 @unittest.skipUnless(flow_installed(), "needs Frappe Flow (v16.60+)")
-class TestConnectedAppsOnTheAssistant(FlowAgentsTestCase):
+class TestFacAgent(FlowAgentsTestCase):
+    """The FAC agent: its tools, its place on Flow's Assistant, and the Data Migration agent it replaced."""
+
+    def setUp(self):
+        super().setUp()
+        self.never_written()
+
     @staticmethod
-    def on_fac_cloud(registered: bool):
-        # Registration writes this once FAC Cloud verifies the site, and a reset clears it.
-        frappe.db.set_single_value(
-            "FAC Chat Settings", "registration_status", "Registered" if registered else "Not Registered"
+    def fac_tools() -> set[str]:
+        """The FAC tools on the agent, by FAC's names."""
+        tools = [row.tool for row in frappe.get_doc("Flow Agent", FAC_AGENT_DOC).tools]
+        return {name.removeprefix(f"{APP}/") for name in tools if name.startswith(f"{APP}/")}
+
+    @staticmethod
+    def new_model(title: str) -> str:
+        return (
+            frappe.get_doc(
+                {
+                    "doctype": "Flow Model",
+                    "title": f"FAC agent test {title}",
+                    "model_id": "openai/gpt-4o",
+                    "enabled": 1,
+                }
+            )
+            .insert(ignore_permissions=True)
+            .name
         )
 
-    @staticmethod
-    def assistant_tools() -> list[str]:
+    def data_migration_from_before(self):
+        """The agent earlier FAC versions declared and Flow's sync wrote, enabled, on this site."""
+        frappe.get_doc(
+            {
+                "doctype": "Flow Agent",
+                "title": DATA_MIGRATION_DOC,
+                "app": APP,
+                "is_system_generated": 1,
+                "model": self.chat_model(),
+                "instructions": "Migrate.",
+            }
+        ).insert(ignore_permissions=True)
+
+    # -- its tools -----------------------------------------------------------------------
+
+    def test_off_fac_cloud_it_has_the_tools_that_work_without_it(self):
+        self.on_fac_cloud(False)
+
+        self.fac_migrate()
+
+        self.assertEqual(
+            self.fac_tools(),
+            {
+                *FLOW_TOOLS["migration"],
+                "create_dashboard",
+                "create_dashboard_chart",
+                "send_email",
+                "test_as_user",
+                "recent_errors",
+                "extract_file_content",
+            },
+        )
+        self.assertNotIn("Helpdesk", frappe.db.get_value("Flow Agent", FAC_AGENT_DOC, "description"))
+
+    def test_on_fac_cloud_it_has_the_apps_tools_only_where_the_app_is_installed(self):
+        self.on_fac_cloud(True)
+        # A site with these apps or without them: the checks FAC's registry makes of the installed apps.
+        checks = {
+            "frappe_assistant_core.plugins.faco.crm.tool.CrmTool": True,
+            "frappe_assistant_core.plugins.faco.helpdesk.tool.HelpdeskTool": False,
+            "frappe_assistant_core.plugins.faco.insights.tool.InsightsTool": True,
+        }
+        for path, installed in checks.items():
+            patcher = patch(f"{path}.validate_dependencies", return_value=(installed, None))
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+        self.fac_migrate()
+
+        tools = self.fac_tools()
+        self.assertLessEqual(set(FLOW_TOOLS["faco"]) - {"reply_to_helpdesk_ticket"}, tools)
+        self.assertNotIn("reply_to_helpdesk_ticket", tools)
+        self.assertFalse(set(CONNECTED_APP_TOOLS) & {f"{APP}/{name}" for name in tools})
+
+    def test_registering_adds_the_fac_cloud_tools_and_resetting_removes_them(self):
+        self.on_fac_cloud(False)
+        self.fac_migrate()
+        settings = frappe.get_single("FAC Chat Settings")
+
+        settings.registration_status = "Registered"
+        settings.save(ignore_permissions=True)
+        self.assertIn("generate_document", self.fac_tools())
+
+        settings.registration_status = "Not Registered"
+        settings.save(ignore_permissions=True)
+        self.assertNotIn("generate_document", self.fac_tools())
+        self.assertIn(FAC_AGENT_DOC, self.assistant("sub_agents"))
+
+    # -- on Flow's Assistant ---------------------------------------------------------------
+
+    def assistant_config(self) -> list[dict]:
+        """The sub-agents a new Assistant chat gets, as Flow sends them to its server."""
         from frappe.flow.assistant.assistant import ASSISTANT_AGENT_NAME
 
-        return [row.tool for row in frappe.get_doc("Flow Agent", ASSISTANT_AGENT_NAME).tools]
+        return frappe.get_doc("Flow Agent", ASSISTANT_AGENT_NAME).subagent_configs(None, {})
 
-    def fac_migrate(self):
-        """Migrate: Flow's hooks reset the Assistant's tools, then FAC's after_migrate runs."""
+    def test_the_assistant_can_hand_work_to_it_after_each_migrate(self):
+        self.fac_migrate()
+        self.assertEqual(self.assistant("sub_agents"), [FAC_AGENT_DOC])
+
+        # Flow's own rebuild drops it; FAC's hook adds it back.
         self.migrate()
-        sync_assistant_tools()
+        self.assertEqual(self.assistant("sub_agents"), [])
+        self.fac_migrate()
 
-    def test_fac_adds_the_tools_back_after_each_reset_flow_makes(self):
-        path = "frappe_assistant_core.flow.assistant.sync_assistant_tools"
+        self.assertEqual(self.assistant("sub_agents"), [FAC_AGENT_DOC])
+        (config,) = self.assistant_config()
+        self.assertEqual(config["name"], FAC_AGENT_DOC)
+        self.assertIn("import data", config["description"])
+        names = {tool["function"]["name"] for tool in config["client_tools"]}
+        self.assertLessEqual({f"{APP}__start_import", f"{APP}__send_email", "load_skill"}, names)
+        self.assertIn(f"{APP}__send_email", config["confirm_tools"])
+
+    def test_a_tool_it_runs_for_the_assistant_asks_a_person_as_in_its_own_chat(self):
+        from frappe.flow.assistant.assistant import ASSISTANT_AGENT_NAME
+        from frappe.flow.daemon.callback import tool_callback
+
+        self.fac_migrate()
+        chat = frappe.get_doc({"doctype": "Flow Session", "agent": ASSISTANT_AGENT_NAME}).insert(
+            ignore_permissions=True
+        )
+        email = {"recipients": ["ops@example.invalid"], "subject": "Stock", "message": "Hi"}
+
+        # What the Flow server sends for a sub-agent's call: the session is the Assistant's.
+        asked = tool_callback(
+            chat.name,
+            f"{APP}__send_email",
+            email,
+            mode="confirm",
+            user_context={"agent": FAC_AGENT_DOC},
+        )
+
+        self.assertIn("prompt", asked)
+        self.assertTrue(asked["needs_user"])
+
+    def test_a_sites_first_model_puts_it_on_the_assistant_at_once(self):
+        from frappe.flow.assistant.assistant import ASSISTANT_AGENT_NAME
+        from frappe.flow.doctype.flow_skill.flow_skill import sync_skills
+
+        sync_skills()
+        # A new site: Flow wrote no Assistant yet, so its own hook writes one for the first model.
+        frappe.db.delete("Flow Agent Sub Agent", {"parent": ASSISTANT_AGENT_NAME})
+        frappe.db.delete("Flow Agent", {"name": ASSISTANT_AGENT_NAME})
+
+        model = self.new_model("first")
+
+        self.assertEqual(self.assistant("sub_agents"), [FAC_AGENT_DOC])
+        self.assertEqual(frappe.db.get_value("Flow Agent", FAC_AGENT_DOC, "model"), model)
+
+    def test_an_admins_disable_stands_and_the_assistant_still_chats(self):
+        self.fac_migrate()
+        # The switch on the agent's form in Desk.
+        agent = frappe.get_doc("Flow Agent", FAC_AGENT_DOC)
+        agent.enabled = 0
+        agent.save()
+
+        self.fac_migrate()
+
+        self.assertEqual(frappe.db.get_value("Flow Agent", FAC_AGENT_DOC, "enabled"), 0)
+        self.assertEqual(self.assistant_config(), [])
+
+    def test_disabling_its_model_moves_it_to_the_assistants(self):
+        old, new = self.new_model("old"), self.new_model("new")
+        self.assistant_on(old)
+        self.never_written()
+        self.fac_migrate()
+        self.assertEqual(frappe.db.get_value("Flow Agent", FAC_AGENT_DOC, "model"), old)
+        self.assistant_on(new)
+
+        model = frappe.get_doc("Flow Model", old)
+        model.enabled = 0
+        model.save()
+
+        self.assertEqual(frappe.db.get_value("Flow Agent", FAC_AGENT_DOC, "model"), new)
+        self.assertEqual(len(self.assistant_config()), 1)
+
+    def test_it_follows_the_assistant_off_a_model_disabled_first(self):
+        from frappe.flow.assistant.assistant import ASSISTANT_AGENT_NAME
+
+        old, new = self.new_model("old"), self.new_model("new")
+        self.assistant_on(old)
+        self.never_written()
+        self.fac_migrate()
+        model = frappe.get_doc("Flow Model", old)
+        model.enabled = 0
+        model.save()
+        self.assertEqual(frappe.db.get_value("Flow Agent", FAC_AGENT_DOC, "model"), old)
+
+        assistant = frappe.get_doc("Flow Agent", ASSISTANT_AGENT_NAME)
+        assistant.model = new
+        assistant.save()
+
+        self.assertEqual(frappe.db.get_value("Flow Agent", FAC_AGENT_DOC, "model"), new)
+
+    def test_a_model_the_admin_picked_for_it_stays(self):
+        self.fac_migrate()
+        picked = self.new_model("picked")
+        agent = frappe.get_doc("Flow Agent", FAC_AGENT_DOC)
+        agent.model = picked
+        agent.save()
+
+        self.fac_migrate()
+
+        self.assertEqual(frappe.db.get_value("Flow Agent", FAC_AGENT_DOC, "model"), picked)
+
+    # -- Data Migration, which it replaced -----------------------------------------------------
+
+    def test_migrate_disables_data_migration_and_keeps_its_chats(self):
+        self.data_migration_from_before()
+        chat = frappe.get_doc({"doctype": "Flow Session", "agent": DATA_MIGRATION_DOC}).insert(
+            ignore_permissions=True
+        )
+
+        for _migrate in range(2):
+            self.fac_migrate()
+            self.assertEqual(frappe.db.get_value("Flow Agent", DATA_MIGRATION_DOC, "enabled"), 0)
+
+        self.assertTrue(frappe.db.exists("Flow Session", chat.name))
+        self.assertEqual(frappe.db.get_value("Flow Agent", FAC_AGENT_DOC, "enabled"), 1)
+
+    def test_data_migration_stays_until_the_fac_agent_is_written(self):
+        # Flow skips an app's agent it can't write, such as while the Assistant has no model.
+        self.data_migration_from_before()
+
+        retire_data_migration()
+
+        self.assertEqual(frappe.db.get_value("Flow Agent", DATA_MIGRATION_DOC, "enabled"), 1)
+
+
+@unittest.skipUnless(flow_installed(), "needs Frappe Flow (v16.60+)")
+class TestConnectedAppsOnTheAssistant(FlowAgentsTestCase):
+    def test_fac_adds_its_part_back_after_each_reset_flow_makes(self):
+        path = "frappe_assistant_core.flow.assistant.sync_assistant"
         for hook in ("after_migrate", "after_app_install", "after_app_uninstall"):
             # Frappe runs its own hooks, Flow's resets among them, before any other app's.
             self.assertIn(path, frappe.get_hooks(hook, app_name=APP), hook)
@@ -658,7 +899,7 @@ class TestConnectedAppsOnTheAssistant(FlowAgentsTestCase):
 
         self.fac_migrate()
 
-        tools = self.assistant_tools()
+        tools = self.assistant("tools")
         self.assertLessEqual(set(CONNECTED_APP_TOOLS), set(tools))
         self.assertIn("frappe/read_records", tools)  # Flow's own stay
 
@@ -667,7 +908,7 @@ class TestConnectedAppsOnTheAssistant(FlowAgentsTestCase):
 
         self.fac_migrate()
 
-        self.assertFalse(set(CONNECTED_APP_TOOLS) & set(self.assistant_tools()))
+        self.assertFalse(set(CONNECTED_APP_TOOLS) & set(self.assistant("tools")))
 
     def test_registering_adds_them_and_resetting_removes_them(self):
         self.on_fac_cloud(False)
@@ -676,11 +917,11 @@ class TestConnectedAppsOnTheAssistant(FlowAgentsTestCase):
 
         settings.registration_status = "Registered"
         settings.save(ignore_permissions=True)
-        self.assertLessEqual(set(CONNECTED_APP_TOOLS), set(self.assistant_tools()))
+        self.assertLessEqual(set(CONNECTED_APP_TOOLS), set(self.assistant("tools")))
 
         settings.registration_status = "Not Registered"
         settings.save(ignore_permissions=True)
-        self.assertFalse(set(CONNECTED_APP_TOOLS) & set(self.assistant_tools()))
+        self.assertFalse(set(CONNECTED_APP_TOOLS) & set(self.assistant("tools")))
 
     def test_the_assistant_flow_writes_for_a_first_model_gets_them(self):
         from frappe.flow.assistant.assistant import ASSISTANT_AGENT_NAME
@@ -699,7 +940,7 @@ class TestConnectedAppsOnTheAssistant(FlowAgentsTestCase):
             }
         ).insert(ignore_permissions=True)
 
-        self.assertLessEqual(set(CONNECTED_APP_TOOLS), set(self.assistant_tools()))
+        self.assertLessEqual(set(CONNECTED_APP_TOOLS), set(self.assistant("tools")))
 
     def setUp(self):
         super().setUp()
@@ -722,8 +963,8 @@ def unfenced(result: dict) -> dict:
 
 @unittest.skipUnless(flow_installed(), "needs Frappe Flow (v16.60+)")
 @unittest.skipUnless("erpnext" in frappe.get_installed_apps(), "needs ERPNext's Customer")
-class TestDataMigrationAgentImports(ImportRunCase):
-    """An import end to end in a chat with the Data Migration agent, each step through Flow's
+class TestFacAgentImports(ImportRunCase):
+    """An import end to end in a chat with the FAC agent, each step through Flow's
     own tool callback as the Flow server makes it."""
 
     def setUp(self):
@@ -731,13 +972,13 @@ class TestDataMigrationAgentImports(ImportRunCase):
         from frappe.flow.doctype.flow_skill.flow_skill import sync_skills
         from frappe.flow.lib.agent import sync_tools
 
-        from frappe_assistant_core.flow.agents import data_migration
+        from frappe_assistant_core.flow.agents import fac
 
         sync_skills()
         sync_tools()
         FlowAgentsTestCase.assistant_on(FlowChatTestCase.chat_model())
-        data_migration().sync()
-        session = frappe.get_doc({"doctype": "Flow Session", "agent": DATA_MIGRATION}).insert(
+        fac().sync()
+        session = frappe.get_doc({"doctype": "Flow Session", "agent": FAC_AGENT_DOC}).insert(
             ignore_permissions=True
         )
         self.flow_session = session.name

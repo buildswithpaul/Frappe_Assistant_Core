@@ -18,6 +18,8 @@ import frappe
 from frappe import _
 
 from frappe_assistant_core.flow import flow_installed
+from frappe_assistant_core.flow.assistant import DATA_MIGRATION_DOC, FAC_AGENT_DOC
+from frappe_assistant_core.flow.triggers import AGENT_DOC as FOLLOW_UPS_DOC
 
 # Flow saves an OpenAI-compatible server under this one provider name.
 PROVIDER = "custom_openai"
@@ -210,9 +212,8 @@ def _move_agents(names: list[str], model: str) -> None:
 def _assistant_and_fac_agents() -> list[str]:
     from frappe.flow.assistant.assistant import ASSISTANT_AGENT_NAME
 
-    from frappe_assistant_core.flow.agents import DATA_MIGRATION, FOLLOW_UPS
-
-    return [ASSISTANT_AGENT_NAME, *(f"frappe_assistant_core/{name}" for name in (DATA_MIGRATION, FOLLOW_UPS))]
+    # The retired Data Migration too: Flow won't delete a model that any agent still names.
+    return [ASSISTANT_AGENT_NAME, FAC_AGENT_DOC, FOLLOW_UPS_DOC, DATA_MIGRATION_DOC]
 
 
 def _flow_server():

@@ -130,6 +130,21 @@ def _usable_tool(plugin: str, name: str):
     return tool
 
 
+def usable_here() -> list:
+    """The offered tools that can work on this site, for the FAC agent: FAC Cloud's only once the
+    site is connected, and an app's only where it is installed."""
+    left_out = set() if site_on_fac_cloud() else _fac_cloud_only()
+    return [
+        globals()[name]
+        for plugin, names in FLOW_TOOLS.items()
+        for name in names
+        # One that could not be built has no attribute (_define_tools).
+        if name in globals()
+        and name not in left_out
+        and _fac_tool_class(plugin, name)().validate_dependencies()[0]
+    ]
+
+
 def _fac_cloud_only() -> set[str]:
     """Tools of plugins FAC offers only with FAC Cloud; in Flow they need the site connected. All
     the plugin declares, so one whose app is missing still says the site isn't connected first."""
