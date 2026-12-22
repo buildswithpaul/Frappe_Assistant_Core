@@ -21,7 +21,7 @@ from frappe_assistant_core.flow.assistant import (
 )
 from frappe_assistant_core.flow.offered_tools import FLOW_TOOLS
 from frappe_assistant_core.flow.skills import FLOW_SKILLS, IN_FLOW, SKILLS, rendered
-from frappe_assistant_core.flow.triggers import retire_follow_ups
+from frappe_assistant_core.flow.triggers import retire_follow_ups, set_flow_trigger
 from frappe_assistant_core.tests.test_flow_tools import APP, FlowChatTestCase
 from frappe_assistant_core.tests.test_import_run import ImportRunCase
 
@@ -406,6 +406,31 @@ class TestFacAgentsInFlow(FlowAgentsTestCase):
 
         with self.assertRaises(frappe.ValidationError):
             self.switch("flow_overdue_invoices", 1)
+
+    @NEEDS_ERPNEXT
+    def test_the_flow_page_switches_a_trigger_as_the_admin_who_pressed_it(self):
+        self.migrate()
+        admin = self.system_manager()
+        frappe.set_user(admin)
+        states = set_flow_trigger("flow_stock_exceptions", True)
+        frappe.set_user("Administrator")
+
+        self.assertEqual(states, {"flow_overdue_invoices": False, "flow_stock_exceptions": True})
+        self.assertEqual(frappe.db.get_value("Flow Trigger", STOCK, "run_as"), admin)
+
+        self.assertFalse(set_flow_trigger("flow_stock_exceptions", False)["flow_stock_exceptions"])
+        self.assertFalse(frappe.db.exists("Flow Trigger", STOCK))
+
+    def test_the_flow_page_switches_triggers_and_nothing_else(self):
+        with self.assertRaisesRegex(frappe.ValidationError, "no Flow trigger called"):
+            set_flow_trigger("flow_triggers_run_as", True)
+
+    def test_only_a_system_manager_may_switch_a_trigger_from_the_flow_page(self):
+        frappe.set_user("Guest")
+        # Refused before the settings are opened: saving them would refuse Guest too, but later.
+        with patch("frappe.get_doc") as get_doc, self.assertRaises(frappe.PermissionError):
+            set_flow_trigger("flow_stock_exceptions", True)
+        get_doc.assert_not_called()
 
     def test_a_trigger_cannot_be_switched_on_without_flow(self):
         # Frappe v15, or v16 before Flow: the tab is hidden, but the field can still be saved.

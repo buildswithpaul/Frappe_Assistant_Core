@@ -20,6 +20,7 @@ from frappe import _
 from frappe_assistant_core.flow import flow_installed
 from frappe_assistant_core.flow.assistant import DATA_MIGRATION_DOC, FAC_AGENT_DOC
 from frappe_assistant_core.flow.triggers import AGENT_DOC as FOLLOW_UPS_DOC
+from frappe_assistant_core.flow.triggers import switches
 
 # Flow saves an OpenAI-compatible server under this one provider name.
 PROVIDER = "custom_openai"
@@ -42,6 +43,7 @@ def get_flow_status() -> dict:
         "other_server": bool(server) and not ours,
         "models": _model_titles() if using else None,
         "other_model": using and bool(_other_model()),
+        "automations": switches(),
     }
 
 
