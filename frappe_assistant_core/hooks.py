@@ -322,9 +322,14 @@ flow_triggers = ["frappe_assistant_core.flow.triggers.flow_triggers"]
 doc_events.setdefault("Flow Model", {})["after_insert"] = "frappe_assistant_core.flow.agents.on_new_model"
 # FAC is the Assistant's sub-agent, and one on a disabled model would stop every Assistant chat.
 for _doctype in ("Flow Model", "Flow Agent"):
-    doc_events.setdefault(_doctype, {})["on_update"] = (
+    doc_events.setdefault(_doctype, {})["on_update"] = [
         "frappe_assistant_core.flow.assistant.keep_fac_agent_on_a_usable_model"
-    )
+    ]
+# After a stop with no other model, the next one takes over from FAC Cloud's; first, so that
+# FAC's agent is checked against where the Assistant ends up.
+doc_events["Flow Model"]["on_update"].insert(
+    0, "frappe_assistant_core.flow.fac_cloud.leave_stopped_fac_cloud"
+)
 # Flow resets its Assistant's tools and sub-agents at each of these, before any other app's hook runs.
 after_migrate.append("frappe_assistant_core.flow.assistant.sync_assistant")
 # Follow-ups is opt-in: an agent installed before that goes once no trigger is on.

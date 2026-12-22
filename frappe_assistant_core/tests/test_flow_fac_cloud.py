@@ -307,13 +307,39 @@ class TestFacCloudInFlow(FrappeTestCase):
         assistant = frappe.get_doc("Flow Agent", ASSISTANT_AGENT_NAME)
         self.assertEqual([c["name"] for c in assistant.subagent_configs(None, {})], [FAC_AGENT_DOC])
 
-    def test_stopping_with_no_other_model_changes_nothing(self):
+    def test_stopping_with_no_other_model_switches_fac_cloud_off(self):
         fac_cloud.use_fac_cloud_in_flow()
         self.only_fac_cloud_models()
-        with self.assertRaisesRegex(frappe.ValidationError, "no other model"):
-            fac_cloud.stop_using_fac_cloud_in_flow()
-        self.client.revoke_flow_key.assert_not_called()
-        self.assertCountEqual(self.our_models(), [CHAT, HELPER])
+        result = fac_cloud.stop_using_fac_cloud_in_flow()
+        # Nothing to move to: the Assistant keeps its record of the switched-off model.
+        self.assertIsNone(result["assistant_model"])
+        self.assertEqual(frappe.db.get_value("Flow Provider", fac_cloud.PROVIDER, "enabled"), 0)
+        self.assertEqual(
+            frappe.get_all("Flow Model", filters={"provider": fac_cloud.PROVIDER}, pluck="enabled"), [0, 0]
+        )
+        self.client.revoke_flow_key.assert_called_once()
+        self.assertFalse(fac_cloud.get_flow_status()["using_fac_cloud"])
+
+    def test_a_model_added_after_such_a_stop_takes_the_assistant_and_fac_agents(self):
+        fac_cloud.use_fac_cloud_in_flow()
+        self.only_fac_cloud_models()
+        fac_cloud.stop_using_fac_cloud_in_flow()
+        own = self.other_model()
+        self.assertEqual(self.assistant_model(), own)
+        self.assertEqual(self.fac_agent_models()[FAC_AGENT_DOC], own)
+
+    def test_a_model_added_while_flow_uses_fac_cloud_moves_nothing(self):
+        result = fac_cloud.use_fac_cloud_in_flow()
+        self.other_model()
+        self.assertEqual(self.assistant_model(), result["chat_model"])
+
+    def test_it_can_be_used_again_after_stopping_with_no_other_model(self):
+        fac_cloud.use_fac_cloud_in_flow()
+        self.only_fac_cloud_models()
+        fac_cloud.stop_using_fac_cloud_in_flow()
+        result = fac_cloud.use_fac_cloud_in_flow()
+        self.assertEqual(self.assistant_model(), result["chat_model"])
+        self.assertTrue(fac_cloud.get_flow_status()["using_fac_cloud"])
 
     def test_status_says_whether_flow_uses_fac_cloud(self):
         self.assertEqual(
@@ -324,6 +350,7 @@ class TestFacCloudInFlow(FrappeTestCase):
                 "using_fac_cloud": False,
                 "other_server": False,
                 "models": None,
+                "other_model": False,
             },
         )
         result = fac_cloud.use_fac_cloud_in_flow()
@@ -338,6 +365,13 @@ class TestFacCloudInFlow(FrappeTestCase):
             },
         )
         self.assertTrue(all(status["models"].values()))
+
+    def test_status_says_whether_a_stop_would_leave_flow_a_model(self):
+        fac_cloud.use_fac_cloud_in_flow()
+        self.only_fac_cloud_models()
+        self.assertFalse(fac_cloud.get_flow_status()["other_model"])
+        self.other_model()
+        self.assertTrue(fac_cloud.get_flow_status()["other_model"])
 
     def test_only_a_system_manager_may_change_flow(self):
         user = frappe.get_doc(
