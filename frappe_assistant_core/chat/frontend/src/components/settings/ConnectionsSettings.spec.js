@@ -11,6 +11,8 @@ const getConnectSession = vi.fn();
 const commitConnect = vi.fn();
 const replace = vi.fn();
 const push = vi.fn();
+const flowStatus = vi.fn();
+const user = { mcpEndpointUrl: "", isAdmin: false, registrationStatus: "ready" };
 const route = { query: {} };
 
 vi.mock("@/api/client", () => {
@@ -31,6 +33,8 @@ vi.mock("@/api/client", () => {
 			abandonConnect: vi.fn().mockResolvedValue({}),
 			beginReauth: vi.fn(),
 		},
+		flow: { getStatus: (...a) => flowStatus(...a) },
+		billing: { getDashboard: vi.fn().mockResolvedValue({}) },
 	};
 	// ConnectionsSettings imports the default export; ConnectWizard imports
 	// the named one. They are the same object in api/client.js.
@@ -40,7 +44,7 @@ vi.mock("@/composables/useToast", () => ({
 	useToast: () => ({ showError: vi.fn(), showSuccess: vi.fn() }),
 }));
 vi.mock("@/stores/userStore", () => ({
-	useUserStore: () => ({ mcpEndpointUrl: "" }),
+	useUserStore: () => user,
 }));
 vi.mock("vue-router", () => ({
 	useRoute: () => route,
@@ -50,6 +54,7 @@ vi.mock("vue-router", () => ({
 import ConnectionsSettings from "@/components/settings/ConnectionsSettings.vue";
 import { FUI_SCOPE } from "@/constants/frappeUiScope";
 import ConnectionsView from "@/views/ConnectionsView.vue";
+import { resetFlowStatus } from "@/composables/useFlowStatus";
 import { useConnectionsStore } from "@/stores/connectionsStore";
 
 // FAC chat/api/connectors.py:32 wraps AR's catalog._listing items (assistant_runtime
@@ -95,23 +100,37 @@ beforeEach(() => {
 });
 
 describe("ConnectionsSettings Flow row", () => {
-	it("lists Flow with the connected apps, below the list", async () => {
+	const mountAs = async (isAdmin) => {
 		setActivePinia(createPinia());
+		resetFlowStatus();
+		user.isAdmin = isAdmin;
 		list.mockReset().mockResolvedValue({ connections: [addedRow] });
-		const w = mount(ConnectionsSettings, {
-			global: {
-				stubs: {
-					ConnectWizard: true,
-					ConfirmDialog: true,
-					ExternalClientsPanel: true,
-					FlowConnectionRow: { template: '<div data-test="flow-row-stub" />' },
-				},
-			},
-		});
+		flowStatus.mockReset().mockResolvedValue({ flow: true, registered: true, using_fac_cloud: false });
+		const w = mountSettings();
 		await flushPromises();
-		const main = w.get('[data-test="connected-view"] .connections-main');
-		expect(main.find('[data-test="flow-row-stub"]').exists()).toBe(true);
-		expect(main.html().indexOf("your-connections")).toBeLessThan(main.html().indexOf("flow-row-stub"));
+		return w;
+	};
+	afterEach(() => {
+		user.isAdmin = false;
+		resetFlowStatus();
+	});
+
+	it("puts Flow above both views, under its own heading", async () => {
+		const w = await mountAs(true);
+		const section = w.get('[data-test="on-this-site"]');
+		expect(shown(section)).toBe(true);
+		expect(section.find('[data-test="flow-row"]').exists()).toBe(true);
+		// Not inside either view, so it shows whichever one the page opens on.
+		expect(w.get('[data-test="connected-view"]').find('[data-test="flow-row"]').exists()).toBe(false);
+		expect(w.html().indexOf("on-this-site")).toBeLessThan(w.html().indexOf("connected-view"));
+		expect(w.get('[data-test="connected-view"]').text()).toContain("Your apps");
+	});
+
+	it("shows neither heading to someone who is not an admin", async () => {
+		const w = await mountAs(false);
+		expect(shown(w.get('[data-test="on-this-site"]'))).toBe(false);
+		expect(w.get('[data-test="connected-view"]').text()).not.toContain("Your apps");
+		expect(flowStatus).not.toHaveBeenCalled();
 	});
 });
 

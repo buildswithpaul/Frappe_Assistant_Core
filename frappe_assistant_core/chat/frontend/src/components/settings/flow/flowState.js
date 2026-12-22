@@ -23,11 +23,3 @@ export function chipFor(state) {
 		other_server: { theme: "gray", label: __("Uses another server") },
 	}[state];
 }
-
-/** The line under step 3: the models by the names Flow shows, once Flow uses them. */
-export function modelsLine(models) {
-	if (models?.chat && models?.helper) {
-		return __("Flow's Assistant chats on {0}, and quick tasks use {1}.", [models.chat, models.helper]);
-	}
-	return __("Flow's Assistant chats on FAC Cloud's models, and quick tasks use its fast model.");
-}

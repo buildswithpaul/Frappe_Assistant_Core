@@ -50,6 +50,13 @@ describe("FlowConnectionRow", () => {
 		expect(w.get('[data-test="flow-row-chip"]').text()).toBe("Paused: out of credits");
 	});
 
+	it("says what Flow used this month once it runs on FAC Cloud", async () => {
+		getStatus.mockResolvedValue({ flow: true, registered: true, using_fac_cloud: true });
+		getDashboard.mockResolvedValue({ usage: { flow: { connected: true, credits_used: 412.5 } } });
+		const w = await mountRow();
+		expect(w.get('[data-test="flow-row-meta"]').text()).toBe("412.5 credits used this month");
+	});
+
 	it("is absent on a site without Flow", async () => {
 		getStatus.mockResolvedValue({ flow: false });
 		const w = await mountRow();
