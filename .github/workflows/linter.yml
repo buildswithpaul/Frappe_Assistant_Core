@@ -83,4 +83,6 @@ jobs:
         run: |
           pip install pip-audit
           cd ${GITHUB_WORKSPACE}
-          pip-audit --desc on .
+          # CVE-2026-137940 (Pillow ImageMath, low): fixed in 13.1.0, which is not on PyPI yet.
+          # Remove the ignore once 13.1.0 is released.
+          pip-audit --desc on --ignore-vuln CVE-2026-137940 .
