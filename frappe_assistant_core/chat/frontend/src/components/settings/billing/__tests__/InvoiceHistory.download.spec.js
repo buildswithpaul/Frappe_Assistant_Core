@@ -39,7 +39,7 @@ describe("InvoiceHistory download", () => {
 		await flushPromises();
 
 		expect(downloadInvoicePdf).toHaveBeenCalledWith("AR-INV-2026-00343");
-		expect(useToast().toasts.value.map((t) => [t.type, t.message])).toEqual([["success", NOT_READY]]);
+		expect(useToast().toasts.value.map((t) => [t.type, t.message])).toEqual([["info", NOT_READY]]);
 	});
 
 	it("shows any other failure as an error", async () => {

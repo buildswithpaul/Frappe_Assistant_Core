@@ -17,22 +17,16 @@ from .._helpers import (
     _log,
     _require_system_manager,
     _safe_error,
+    _user_message_for_ar_error,
 )
-
-
-def _invoice_not_ready_message() -> str:
-    return _(
-        "Almost there. Your invoice is being prepared, and we'll email it to you " "as soon as it's ready."
-    )
 
 
 @frappe.whitelist(methods=["GET"])
 def download_invoice_pdf(ar_invoice_name: str):
     """Stream the GST invoice PDF for an AR Invoice to the browser.
 
-    The SPA calls this via `window.open(...)` — the session cookie is
-    already attached (same-origin), so this endpoint just proxies the
-    SDK call and hands the bytes to Frappe's file-download response
+    The SPA fetches it with the same-origin session cookie, so this
+    endpoint just proxies the SDK call and hands the bytes to Frappe's file-download response
     shape. The AR backend enforces tenant ownership before returning.
     """
     _require_system_manager()
@@ -52,11 +46,11 @@ def download_invoice_pdf(ar_invoice_name: str):
     except ARBillingUnavailableError:
         return _billing_unavailable_response()
     except ARAPIError as e:
-        # FAC Cloud answers 417 when a paid invoice has no tax invoice PDF yet
-        # (its books posting still on the way). That is normal, not a failure:
-        # say so kindly. The customer clicked that row, so no invoice number.
+        # FAC Cloud answers 417 when it has no PDF to give: still being made, or none
+        # will be issued for this payment. That is not a failure, and only its own
+        # sentence says which it is.
         if getattr(e, "status_code", None) == 417:
-            return {"success": False, "not_ready": True, "error": _invoice_not_ready_message()}
+            return {"success": False, "not_ready": True, "error": _user_message_for_ar_error(e)}
         _log(
             title="FACO Billing Error",
             message=f"AR error downloading invoice PDF {ar_invoice_name}: {e}",
