@@ -3,45 +3,61 @@
 		<router-link class="flow-back" data-test="flow-back" :to="{ name: 'connections' }">
 			&larr; {{ __("Connections") }}
 		</router-link>
-		<div class="flow-head">
-			<h2 class="flow-title">{{ __("Flow") }}</h2>
-			<Badge v-if="chip" :theme="chip.theme" size="md" data-test="flow-chip">{{ chip.label }}</Badge>
-		</div>
+
+		<header class="flow-head">
+			<span class="flow-head__logo" aria-hidden="true"><span class="lucide-zap" /></span>
+			<div class="flow-head__text">
+				<div class="flow-head__line">
+					<h2 class="flow-head__name">{{ __("Frappe Flow") }}</h2>
+					<Badge v-if="chip" :theme="chip.theme" size="sm" data-test="flow-chip">{{ chip.label }}</Badge>
+				</div>
+				<p class="flow-text">{{ __("Run Flow's AI on this site's FAC Cloud credits.") }}</p>
+			</div>
+			<Button v-if="isOn" variant="solid" data-test="flow-buy" @click="router.push({ name: 'settings-billing' })">
+				{{ __("Buy credits") }}
+			</Button>
+		</header>
 
 		<p v-if="loading" class="flow-text" data-test="flow-loading">{{ __("Loading...") }}</p>
 
-		<section
-			v-else-if="status?.flow"
-			class="flow-card"
-			:data-test="CARD_TEST[state]"
-		>
-			<p class="flow-text">
-				{{ __("Run Flow's AI on FAC Cloud. Flow then shares this site's FAC credits, with nothing else to set up.") }}
-			</p>
+		<div v-else-if="status?.flow" class="flow-columns" :data-test="CARD_TEST[state]">
+			<div class="flow-main">
+				<FlowCreditsCard v-if="isOn" :flow="credits.flow" :plan="credits.plan" :bought="credits.bought" />
 
-			<FlowSetupSteps
-				:registered="state !== 'not_connected'"
-				:on="isOn"
-				:other-server="state === 'other_server'"
-				:busy="busy"
-				:models="status.models"
-				@register="router.push('/chat')"
-				@enable="enableFacCloud"
-			/>
+				<FlowCard v-else :title="__('Set it up')">
+					<FlowSetupSteps
+						:registered="state !== 'not_connected'"
+						:other-server="state === 'other_server'"
+						:busy="busy"
+						@register="router.push('/chat')"
+						@enable="enableFacCloud"
+					/>
+				</FlowCard>
 
-			<template v-if="isOn">
-				<div class="flow-usage">
-					<FlowUsageNotice :flow="flowUsage" />
-					<p class="flow-note" data-test="flow-note">
-						{{ __("Everyone on this site uses the same credits. Connected apps in Flow need a FAC Chat seat.") }}
+				<FlowCapabilities :on="isOn" />
+			</div>
+
+			<aside class="flow-side">
+				<template v-if="isOn">
+					<FlowCard :title="__('Models')">
+						<dl class="flow-models" data-test="flow-models">
+							<dt>{{ __("Assistant") }}</dt>
+							<dd>{{ status.models?.chat || __("FAC Cloud") }}</dd>
+							<dt>{{ __("Quick tasks") }}</dt>
+							<dd>{{ status.models?.helper || __("FAC Cloud") }}</dd>
+						</dl>
+					</FlowCard>
+					<FlowCard :title="__('Disconnect')">
+						<FlowStopAction :busy="busy" :other-model="Boolean(status.other_model)" @stop="stopUsing" />
+					</FlowCard>
+				</template>
+				<FlowCard v-else :title="__('Credits')">
+					<p class="flow-text">
+						{{ __("Flow shares this site's FAC credits. Everyone on this site uses the same ones.") }}
 					</p>
-					<Button variant="ghost" data-test="flow-buy" @click="router.push({ name: 'settings-billing' })">
-						{{ __("Buy credits") }}
-					</Button>
-				</div>
-				<FlowStopAction :busy="busy" @stop="stopUsing" />
-			</template>
-		</section>
+				</FlowCard>
+			</aside>
+		</div>
 	</div>
 </template>
 
@@ -51,12 +67,14 @@ import { useRouter } from "vue-router";
 import { Badge, Button } from "frappe-ui";
 import { api } from "@/api/client";
 import { FUI_SCOPE } from "@/constants/frappeUiScope";
-import { loadFlowUsage, useFlowStatus } from "@/composables/useFlowStatus";
+import { loadFlowCredits, useFlowStatus } from "@/composables/useFlowStatus";
 import { useToast } from "@/composables/useToast";
 import { useUserStore } from "@/stores/userStore";
 import "@/styles/fui.js";
 import { __ } from "@/utils/i18n";
-import FlowUsageNotice from "./billing/FlowUsageNotice.vue";
+import FlowCapabilities from "./flow/FlowCapabilities.vue";
+import FlowCard from "./flow/FlowCard.vue";
+import FlowCreditsCard from "./flow/FlowCreditsCard.vue";
 import FlowSetupSteps from "./flow/FlowSetupSteps.vue";
 import FlowStopAction from "./flow/FlowStopAction.vue";
 import { chipFor, flowState } from "./flow/flowState";
@@ -77,19 +95,19 @@ const { status, loadFlowStatus } = useFlowStatus();
 
 const loading = ref(true);
 const busy = ref(false);
-const flowUsage = ref(null);
+const credits = ref({ flow: null, plan: null, bought: 0 });
 
 const notRegistered = computed(
 	() => userStore.registrationStatus === "not_registered" || status.value?.registered === false
 );
-const state = computed(() => flowState(status.value, !notRegistered.value, flowUsage.value));
+const state = computed(() => flowState(status.value, !notRegistered.value, credits.value.flow));
 const isOn = computed(() => state.value === "on" || state.value === "paused");
 const chip = computed(() => (loading.value || !status.value?.flow ? null : chipFor(state.value)));
 
 async function refresh() {
 	await loadFlowStatus({ force: true });
 	// Credits and usage live in the billing dashboard (Flow's share is its `usage.flow`).
-	if (status.value?.using_fac_cloud) flowUsage.value = await loadFlowUsage();
+	if (status.value?.using_fac_cloud) credits.value = await loadFlowCredits();
 }
 
 onMounted(async () => {
@@ -131,13 +149,14 @@ async function stopUsing() {
 .flow-settings {
 	display: flex;
 	flex-direction: column;
-	gap: 16px;
-	max-width: 640px;
+	gap: var(--ql-space-4);
+	width: 100%;
+	padding: var(--ql-space-6);
 }
 
 .flow-back {
 	align-self: flex-start;
-	font-size: 13px;
+	font-size: 0.8125rem;
 	color: var(--ql-text-secondary);
 	text-decoration: none;
 }
@@ -149,52 +168,96 @@ async function stopUsing() {
 .flow-head {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 8px 12px;
 	align-items: center;
+	gap: var(--ql-space-3);
 }
 
-.flow-title {
+.flow-head__logo {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	width: 48px;
+	height: 48px;
+	border-radius: var(--ql-radius-md);
+	background: var(--ql-subtle);
+	color: var(--ql-text);
+	font-size: 24px;
+}
+
+.flow-head__text {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 12rem;
+}
+
+.flow-head__line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--ql-space-2);
+}
+
+.flow-head__name {
 	margin: 0;
-	font-size: 18px;
+	font-size: 1.125rem;
 	font-weight: 700;
 	color: var(--ql-text);
 }
 
-.flow-card {
-	display: flex;
-	flex-direction: column;
-	gap: 20px;
-	padding: 20px;
-	border: 1px solid var(--ql-border);
-	border-radius: var(--ql-radius-lg);
-	background: var(--ql-bg);
-}
-
-.flow-text,
-.flow-note {
+.flow-text {
 	margin: 0;
-	font-size: 13px;
+	font-size: 0.8125rem;
 	line-height: 1.5;
 	color: var(--ql-text-secondary);
 }
 
-.flow-usage {
+.flow-columns {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--ql-space-6);
+	align-items: start;
+}
+
+.flow-main,
+.flow-side {
 	display: flex;
 	flex-direction: column;
-	gap: 8px;
-	align-items: flex-start;
-	padding-top: 16px;
-	border-top: 1px solid var(--ql-border);
+	gap: var(--ql-space-4);
+	min-width: 0;
 }
 
-.flow-usage :deep(.flow-notice) {
-	align-self: stretch;
-	margin-bottom: 0;
+.flow-models {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	gap: var(--ql-space-2) var(--ql-space-4);
+	margin: 0;
+	font-size: 0.8125rem;
 }
 
-@media (max-width: 480px) {
-	.flow-card {
-		padding: 16px;
+.flow-models dt {
+	color: var(--ql-text-secondary);
+}
+
+.flow-models dd {
+	margin: 0;
+	text-align: right;
+	font-weight: 600;
+	color: var(--ql-text);
+}
+
+/* The same split as a connection's page: below 1100px the side column follows. */
+@media (min-width: 1100px) {
+	.flow-columns {
+		grid-template-columns: minmax(0, 1fr) 320px;
+	}
+}
+
+@media (max-width: 640px) {
+	.flow-settings {
+		padding: var(--ql-space-4);
 	}
 }
 </style>

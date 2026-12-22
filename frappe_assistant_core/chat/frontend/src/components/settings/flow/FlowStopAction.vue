@@ -1,18 +1,19 @@
 <template>
 	<div class="flow-stop">
-		<button v-if="!confirming" type="button" class="flow-stop-link" data-test="flow-stop" @click="confirming = true">
-			{{ __("Stop using FAC Cloud in Flow") }}
-		</button>
+		<template v-if="!confirming">
+			<p class="flow-stop-text">{{ __("Takes FAC Cloud out of Flow and revokes its key.") }}</p>
+			<Button variant="outline" theme="red" data-test="flow-stop" @click="confirming = true">
+				{{ __("Stop using FAC Cloud in Flow") }}
+			</Button>
+		</template>
 		<div v-else class="flow-stop-confirm" role="alertdialog" data-test="flow-stop-prompt">
-			<p class="flow-stop-text">
-				{{ __("Stop using FAC Cloud in Flow? Flow loses FAC Cloud's models, and the key it was given is revoked.") }}
-			</p>
+			<p class="flow-stop-text">{{ question }}</p>
 			<div class="flow-stop-actions">
 				<Button variant="subtle" :disabled="busy" data-test="flow-stop-cancel" @click="confirming = false">
 					{{ __("Cancel") }}
 				</Button>
 				<Button variant="solid" theme="red" :loading="busy" data-test="flow-stop-confirm" @click="emit('stop')">
-					{{ __("Stop using FAC Cloud in Flow") }}
+					{{ otherModel ? __("Stop using FAC Cloud in Flow") : __("Stop anyway") }}
 				</Button>
 			</div>
 		</div>
@@ -20,42 +21,34 @@
 </template>
 
 <script setup>
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { Button } from "frappe-ui";
 import { __ } from "@/utils/i18n";
 
-defineProps({
+const props = defineProps({
 	busy: { type: Boolean, default: false },
+	// Whether Flow has a model of its own for the Assistant to move to.
+	otherModel: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(["stop"]);
 // Once Flow has stopped, the page no longer shows this, so the prompt needs no closing.
 const confirming = ref(false);
+
+const question = computed(() =>
+	props.otherModel
+		? __("Stop using FAC Cloud in Flow? Flow's Assistant moves to your other model, and the key is revoked.")
+		: __("Stop using FAC Cloud in Flow? Flow has no other model, so its Assistant won't answer until you add one.")
+);
 </script>
 
 <style scoped>
-.flow-stop-link {
-	padding: 0;
-	border: 0;
-	background: none;
-	font-size: 13px;
-	color: var(--ql-text-muted);
-	text-decoration: underline;
-	text-underline-offset: 2px;
-	cursor: pointer;
-}
-
-.flow-stop-link:hover,
-.flow-stop-link:focus-visible {
-	color: var(--ql-danger);
-}
-
+.flow-stop,
 .flow-stop-confirm {
 	display: flex;
 	flex-direction: column;
-	gap: 8px;
-	padding-top: 12px;
-	border-top: 1px solid var(--ql-border);
+	align-items: flex-start;
+	gap: var(--ql-space-3);
 }
 
 .flow-stop-text {

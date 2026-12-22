@@ -9,6 +9,13 @@
 			@connect-url="openWizard"
 		/>
 
+		<!-- Flow is this site's own, not an app to connect, so it stands above both views.
+		     v-show: the row is what asks for Flow's status, so it has to be mounted to find out. -->
+		<section v-show="flowListed" class="connections-section" data-test="on-this-site">
+			<h3 class="connections-section__title">{{ __("On this site") }}</h3>
+			<FlowConnectionRow />
+		</section>
+
 		<div v-show="view === 'connected'" class="connections-columns" data-test="connected-view" data-layout="columns">
 			<div class="connections-main">
 				<ConnectionForm
@@ -21,28 +28,29 @@
 					@cancel="closeForm"
 				/>
 
-				<ConnectedList
-					:entries="entries"
-					:connectors="store.connectors"
-					:loading="loading"
-					:load-error="loadError"
-					:retrying="retrying"
-					:ar-unreachable="arUnreachable"
-					:browse-available="browseAvailable"
-					:is-busy="isBusy"
-					@open="openDetail"
-					@test="testConnection"
-					@toggle="toggleEnabled"
-					@remove="requestRemove"
-					@edit="openEditForm"
-					@reconnect="openReconnect"
-					@add="addToConnector"
-					@remove-group="requestRemoveGroup"
-					@browse="setView('browse')"
-					@retry="reload"
-				/>
-
-				<FlowConnectionRow />
+				<section class="connections-section">
+					<h3 v-if="flowListed" class="connections-section__title">{{ __("Your apps") }}</h3>
+					<ConnectedList
+						:entries="entries"
+						:connectors="store.connectors"
+						:loading="loading"
+						:load-error="loadError"
+						:retrying="retrying"
+						:ar-unreachable="arUnreachable"
+						:browse-available="browseAvailable"
+						:is-busy="isBusy"
+						@open="openDetail"
+						@test="testConnection"
+						@toggle="toggleEnabled"
+						@remove="requestRemove"
+						@edit="openEditForm"
+						@reconnect="openReconnect"
+						@add="addToConnector"
+						@remove-group="requestRemoveGroup"
+						@browse="setView('browse')"
+						@retry="reload"
+					/>
+				</section>
 
 				<!-- Without a directory, the custom tile is the only way to add a connection. -->
 				<CustomUrlTile v-if="store.catalogSupported === false" class="connections-custom" @open="openWizard" />
@@ -100,6 +108,7 @@ import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { FUI_SCOPE } from "@/constants/frappeUiScope";
 import { __ } from "@/utils/i18n";
+import { useFlowStatus } from "@/composables/useFlowStatus";
 import { useUserStore } from "@/stores/userStore";
 import ConnectionsHeader from "./connections/ConnectionsHeader.vue";
 import ConnectedList from "./connections/ConnectedList.vue";
@@ -121,6 +130,9 @@ import { useConnectionsView } from "./connections/useConnectionsView";
 
 const router = useRouter();
 const userStore = useUserStore();
+// The row asks Flow's status; this only decides whether the headings and their section show.
+const { hasFlow } = useFlowStatus();
+const flowListed = computed(() => userStore.isAdmin && hasFlow.value);
 const {
 	connections,
 	arUnreachable,
@@ -222,6 +234,19 @@ const removeMessage = computed(() => {
 	flex-direction: column;
 	gap: var(--ql-space-6);
 	min-width: 0;
+}
+
+.connections-section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ql-space-3);
+}
+
+.connections-section__title {
+	margin: 0;
+	font-size: 0.875rem;
+	font-weight: 600;
+	color: var(--ql-text-secondary);
 }
 
 .connections-custom {

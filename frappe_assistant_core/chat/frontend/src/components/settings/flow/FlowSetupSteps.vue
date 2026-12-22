@@ -13,16 +13,17 @@
 			</div>
 		</li>
 
-		<li :class="['flow-step', { 'is-done': on }]" data-test="flow-step-enable">
-			<span class="flow-step-mark" aria-hidden="true">{{ on ? "✓" : "2" }}</span>
+		<li class="flow-step" data-test="flow-step-enable">
+			<span class="flow-step-mark" aria-hidden="true">2</span>
 			<div class="flow-step-body">
 				<p class="flow-step-title">{{ __("Turn it on in Flow") }}</p>
-				<p v-if="on" class="flow-step-text">{{ __("Done. Flow uses FAC Cloud.") }}</p>
-				<p v-else-if="otherServer" class="flow-step-text" role="note" data-test="flow-other-server">
+				<p v-if="otherServer" class="flow-step-text" role="note" data-test="flow-other-server">
 					{{ __("Flow already uses another OpenAI-compatible server. Remove it in Flow's model settings, then come back.") }}
 				</p>
 				<template v-else>
-					<p class="flow-step-text">{{ __("One click. You can stop at any time.") }}</p>
+					<p class="flow-step-text">
+						{{ __("One click, no API keys. Flow's Assistant then chats on FAC Cloud's models.") }}
+					</p>
 					<Button
 						v-if="registered"
 						variant="solid"
@@ -36,28 +37,17 @@
 			</div>
 		</li>
 
-		<li :class="['flow-step', { 'is-done': on }]" data-test="flow-step-done">
-			<span class="flow-step-mark" aria-hidden="true">{{ on ? "✓" : "3" }}</span>
-			<div class="flow-step-body">
-				<p class="flow-step-title">{{ __("What Flow uses") }}</p>
-				<p class="flow-step-text" data-test="flow-models">{{ modelsLine(models) }}</p>
-			</div>
-		</li>
 	</ol>
 </template>
 
 <script setup>
 import { Button } from "frappe-ui";
 import { __ } from "@/utils/i18n";
-import { modelsLine } from "./flowState";
 
 defineProps({
 	registered: { type: Boolean, default: false },
-	on: { type: Boolean, default: false },
 	otherServer: { type: Boolean, default: false },
 	busy: { type: Boolean, default: false },
-	// get_flow_status's `models` ({chat, helper} titles), set once Flow uses FAC Cloud.
-	models: { type: Object, default: null },
 });
 
 const emit = defineEmits(["register", "enable"]);

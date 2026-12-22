@@ -8,6 +8,7 @@ const stop = vi.fn();
 const getDashboard = vi.fn();
 const push = vi.fn();
 const replace = vi.fn();
+const listConnections = vi.fn();
 const showError = vi.fn();
 const showSuccess = vi.fn();
 
@@ -18,6 +19,7 @@ vi.mock("@/api/client", () => {
 			enable: (...a) => enable(...a),
 			stop: (...a) => stop(...a),
 		},
+		connections: { list: (...a) => listConnections(...a) },
 		billing: { getDashboard: (...a) => getDashboard(...a) },
 	};
 	return { api, default: api };
@@ -29,8 +31,9 @@ import FlowSettings from "./FlowSettings.vue";
 import { useUserStore } from "@/stores/userStore";
 import { resetFlowStatus } from "@/composables/useFlowStatus";
 
+const RouterLink = { props: ["to"], template: '<a :href="JSON.stringify(to)"><slot /></a>' };
 const mountPage = async () => {
-	const w = mount(FlowSettings);
+	const w = mount(FlowSettings, { global: { stubs: { RouterLink } } });
 	await flushPromises();
 	return w;
 };
@@ -43,8 +46,11 @@ describe("FlowSettings", () => {
 		const store = useUserStore();
 		store.registrationStatus = "ready";
 		store.isAdmin = true;
-		[getStatus, enable, stop, getDashboard, push, replace, showError, showSuccess].forEach((m) => m.mockReset());
+		[getStatus, enable, stop, listConnections, getDashboard, push, replace, showError, showSuccess].forEach(
+			(m) => m.mockReset()
+		);
 		getDashboard.mockResolvedValue({ usage: {} });
+		listConnections.mockResolvedValue({ connections: [] });
 	});
 
 	it("sends a site without Flow away from the page", async () => {
@@ -65,11 +71,11 @@ describe("FlowSettings", () => {
 		expect(w.get('[data-test="flow-chip"]').text()).toBe("Not connected");
 	});
 
-	it("shows the three steps with step 1 done on a registered site", async () => {
+	it("shows the two setup steps with step 1 done on a registered site", async () => {
 		getStatus.mockResolvedValue({ flow: true, registered: true, using_fac_cloud: false, other_server: false });
 		const w = await mountPage();
 		expect(w.get('[data-test="flow-chip"]').text()).toBe("Ready");
-		expect(w.findAll('[data-test="flow-steps"] > li')).toHaveLength(3);
+		expect(w.findAll('[data-test="flow-steps"] > li')).toHaveLength(2);
 		expect(w.get('[data-test="flow-step-connect"]').classes()).toContain("is-done");
 		expect(w.get('[data-test="flow-step-enable"]').classes()).not.toContain("is-done");
 		expect(w.find('[data-test="flow-register"]').exists()).toBe(false);
@@ -113,22 +119,61 @@ describe("FlowSettings", () => {
 			});
 		});
 
-		it("shows usage, the paused notice and the shared-credits note", async () => {
+		it("shows Flow's usage, the paused notice and the site's plan credits", async () => {
+			getDashboard.mockResolvedValue({
+				usage: {
+					flow: { connected: true, credits_used: 3200, paused: true },
+					usage: { credit_quota: 5000, remaining: 1200, usage_percentage: 76, is_unlimited: false },
+				},
+				// The site's cached copy can lag FAC Cloud, so the page does not read it.
+				subscription: { quota_total: -1, quota_used: 0, is_unlimited: true },
+			});
 			const w = await mountPage();
 			expect(w.get('[data-test="flow-usage"]').text()).toContain("Flow used 3,200 credits this month");
 			expect(w.find('[data-test="flow-paused"]').exists()).toBe(true);
-			expect(w.text()).toContain(
-				"Everyone on this site uses the same credits. Connected apps in Flow need a FAC Chat seat."
-			);
+			expect(w.get('[data-test="flow-plan-credits"]').text()).toBe("1,200 of 5,000 plan credits left for this site.");
+			expect(w.get('[role="progressbar"]').attributes("aria-valuenow")).toBe("76");
+			expect(w.get('[data-test="flow-note"]').text()).toBe("Everyone on this site uses the same credits.");
+		});
+
+		it("adds bought credits to a used-up plan, and does not warn while Flow still runs", async () => {
+			getDashboard.mockResolvedValue({
+				usage: {
+					flow: { connected: true, credits_used: 40, paused: false },
+					usage: { credit_quota: 5000, remaining: 0, usage_percentage: 120, is_unlimited: false },
+					credit_balance: 750,
+				},
+			});
+			const w = await mountPage();
+			expect(w.get('[data-test="flow-plan-credits"]').text()).toBe("0 of 5,000 plan credits left for this site.");
+			expect(w.get('[data-test="flow-bought-credits"]').text()).toBe("Plus 750 bought credits.");
+			expect(w.get('[role="progressbar"] span').classes()).not.toContain("is-paused");
 		});
 
 		it("says it is paused, and names the models Flow now uses", async () => {
 			const w = await mountPage();
 			expect(w.get('[data-test="flow-chip"]').text()).toBe("Paused: out of credits");
-			expect(w.get('[data-test="flow-models"]').text()).toBe(
-				"Flow's Assistant chats on Autopilot, and quick tasks use Autopilot Lite."
-			);
-			expect(w.get('[data-test="flow-step-done"]').classes()).toContain("is-done");
+			expect(w.get('[data-test="flow-models"]').text()).toContain("Autopilot Lite");
+			expect(w.find('[data-test="flow-steps"]').exists()).toBe(false);
+		});
+
+		it("names the apps the admin connected, the ones that work", async () => {
+			listConnections.mockResolvedValue({
+				connections: [
+					{ server_name: "GitHub", enabled: 1, status: "Active" },
+					{ server_name: "Gmail", enabled: 0, status: "Active" },
+				],
+			});
+			const w = await mountPage();
+			expect(w.get('[data-test="flow-apps"]').text()).toBe("GitHub");
+			expect(w.text()).toContain("Each person uses their own, and needs a FAC Chat seat.");
+		});
+
+		it("warns before a stop that would leave Flow without a model", async () => {
+			const w = await mountPage();
+			await w.get('[data-test="flow-stop"]').trigger("click");
+			expect(w.get('[data-test="flow-stop-prompt"]').text()).toContain("Flow has no other model");
+			expect(w.get('[data-test="flow-stop-confirm"]').text()).toBe("Stop anyway");
 		});
 
 		it("says On while there are credits", async () => {

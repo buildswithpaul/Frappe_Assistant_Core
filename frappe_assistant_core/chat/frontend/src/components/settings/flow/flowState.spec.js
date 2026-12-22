@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chipFor, flowState, modelsLine } from "./flowState";
+import { chipFor, flowState } from "./flowState";
 
 describe("flowState", () => {
 	it("is not connected on an unregistered site, whatever Flow holds", () => {
@@ -17,14 +17,5 @@ describe("flowState", () => {
 		for (const state of ["not_connected", "ready", "on", "paused", "other_server"]) {
 			expect(chipFor(state).label).toBeTruthy();
 		}
-	});
-});
-
-describe("modelsLine", () => {
-	it("names the models Flow shows", () => {
-		expect(modelsLine({ chat: "Autopilot", helper: "Autopilot Lite" })).toContain("Autopilot Lite");
-	});
-	it("speaks of FAC Cloud's models before Flow has them", () => {
-		expect(modelsLine(null)).toContain("FAC Cloud's models");
 	});
 });

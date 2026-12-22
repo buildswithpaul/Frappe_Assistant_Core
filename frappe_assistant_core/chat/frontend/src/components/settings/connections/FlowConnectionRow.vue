@@ -9,11 +9,12 @@
 		<span class="flow-row__logo" aria-hidden="true"><span class="lucide-zap" /></span>
 		<span class="flow-row__text">
 			<span class="flow-row__identity">
-				<span class="flow-row__name">{{ __("Flow") }}</span>
+				<span class="flow-row__name">{{ __("Frappe Flow") }}</span>
 				<Badge v-if="chip" :theme="chip.theme" size="sm" data-test="flow-row-chip">{{ chip.label }}</Badge>
 			</span>
-			<span class="flow-row__meta">{{ __("Run Flow's AI on this site's FAC Cloud credits.") }}</span>
+			<span class="flow-row__meta" data-test="flow-row-meta">{{ meta }}</span>
 		</span>
+		<span class="flow-row__action">{{ state === "ready" ? __("Set up") : __("Manage") }}</span>
 		<span class="lucide-chevron-right flow-row__chevron" aria-hidden="true" />
 	</router-link>
 </template>
@@ -21,12 +22,12 @@
 <script setup>
 import { computed, ref, watch } from "vue";
 import { Badge } from "frappe-ui";
-import { loadFlowUsage, useFlowStatus } from "@/composables/useFlowStatus";
+import { loadFlowCredits, useFlowStatus } from "@/composables/useFlowStatus";
 import { useUserStore } from "@/stores/userStore";
 import { __ } from "@/utils/i18n";
 import { chipFor, flowState } from "../flow/flowState";
 
-// Flow sits among the connected apps, for the admins of a site where Flow is installed. The
+// Flow sits above the connected apps, for the admins of a site where Flow is installed. The
 // status endpoint is System Manager only, so no one else asks it.
 const userStore = useUserStore();
 const { status, hasFlow, loadFlowStatus } = useFlowStatus();
@@ -37,7 +38,7 @@ watch(
 	async (isAdmin) => {
 		if (!isAdmin) return;
 		await loadFlowStatus();
-		if (status.value?.using_fac_cloud) usage.value = await loadFlowUsage();
+		if (status.value?.using_fac_cloud) usage.value = (await loadFlowCredits()).flow;
 	},
 	{ immediate: true }
 );
@@ -48,6 +49,13 @@ const registered = computed(
 );
 const state = computed(() => flowState(status.value, registered.value, usage.value));
 const chip = computed(() => chipFor(state.value));
+const meta = computed(() =>
+	usage.value?.connected
+		? __("{0} credits used this month", [
+				Number(usage.value.credits_used || 0).toLocaleString(undefined, { maximumFractionDigits: 1 }),
+			])
+		: __("Run Flow's AI on this site's FAC Cloud credits.")
+);
 </script>
 
 <style scoped>
@@ -116,6 +124,13 @@ const chip = computed(() => chipFor(state.value));
 	font-size: 12.5px;
 	line-height: 1.45;
 	color: var(--ql-text-secondary);
+}
+
+.flow-row__action {
+	flex-shrink: 0;
+	font-size: 0.8125rem;
+	font-weight: 600;
+	color: var(--ql-accent);
 }
 
 .flow-row__chevron {

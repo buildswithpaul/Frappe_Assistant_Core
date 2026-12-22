@@ -11,12 +11,20 @@ export function resetFlowStatus() {
 	inflight = null;
 }
 
-// Flow's share of the credits (AR's usage.flow), or null when the billing dashboard cannot say.
-export async function loadFlowUsage() {
+// Flow's share of the credits (AR's usage.flow), the site's plan credits (usage.usage) and the
+// bought credits outside the plan, as far as the billing dashboard can say. All are FAC Cloud's
+// own figures: the site's cached `subscription` can lag them.
+export async function loadFlowCredits() {
 	try {
-		return (await api.billing.getDashboard())?.usage?.flow ?? null;
+		const dashboard = await api.billing.getDashboard();
+		const usage = dashboard?.usage;
+		return {
+			flow: usage?.flow ?? null,
+			plan: usage?.usage ?? null,
+			bought: Number(usage?.credit_balance) || 0,
+		};
 	} catch {
-		return null;
+		return { flow: null, plan: null, bought: 0 };
 	}
 }
 
