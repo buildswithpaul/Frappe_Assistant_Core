@@ -41,6 +41,7 @@ def get_flow_status() -> dict:
         "using_fac_cloud": using,
         "other_server": bool(server) and not ours,
         "models": _model_titles() if using else None,
+        "other_model": using and bool(_other_model()),
     }
 
 
@@ -132,7 +133,7 @@ def _remove_or_switch_off() -> None:
 
 def _switch_off() -> None:
     frappe.db.set_value("Flow Provider", PROVIDER, "enabled", 0)
-    for model in frappe.get_all("Flow Model", filters={"provider": PROVIDER}, pluck="name"):
+    for model in _our_models():
         frappe.db.set_value("Flow Model", model, "enabled", 0)
 
 
@@ -170,23 +171,43 @@ def _set_assistant_model(model: str) -> None:
 
 def _move_off_fac_cloud() -> str | None:
     """Point the Helper Model, the Assistant and FAC's own agents away from FAC Cloud's models,
-    so Flow can remove them. They move to another chat model the site has; with none, stop.
-    An agent the site made itself on FAC Cloud's model is left: that switches FAC Cloud off."""
+    so Flow can remove them. They move to another chat model the site has; with none they stay,
+    and FAC Cloud is switched off under them. An agent the site made itself on FAC Cloud's model
+    is left too: that also switches FAC Cloud off."""
     from frappe.flow.assistant.assistant import ASSISTANT_AGENT_NAME
 
-    ours = frappe.get_all("Flow Model", filters={"provider": PROVIDER}, pluck="name")
+    ours = _our_models()
     if frappe.db.get_single_value("Flow Settings", "small_model") in ours:
         frappe.db.set_single_value("Flow Settings", "small_model", None)
     # FAC's agents are written on the Assistant's model, so they follow it.
-    to_move = []
-    if ours:
-        to_move = frappe.get_all(
-            "Flow Agent",
-            filters={"model": ["in", ours], "name": ["in", _assistant_and_fac_agents()]},
-            pluck="name",
-        )
-    if not to_move:
+    to_move = _agents_on(ours)
+    other = _other_model()
+    if not to_move or not other:
         return None
+    _move_agents(to_move, other)
+    return other if ASSISTANT_AGENT_NAME in to_move else None
+
+
+def leave_stopped_fac_cloud(model, _event=None) -> None:
+    """Flow Model on_update. After a stop with no other model, the Assistant and FAC's agents are
+    still on FAC Cloud's switched-off models, and Flow only moves the Assistant once its model is
+    deleted. So the next model the site adds or switches on takes them."""
+    if model.provider == PROVIDER or model.embedding or not model.enabled:
+        return
+    server = _flow_server()
+    if not server or server.enabled or not _is_fac_cloud(server.base_url):
+        return
+    for name in _agents_on(_our_models()):
+        # The agent may be open in Desk: leave its timestamp alone.
+        frappe.db.set_value("Flow Agent", name, "model", model.name, update_modified=False)
+
+
+def _our_models() -> list[str]:
+    return frappe.get_all("Flow Model", filters={"provider": PROVIDER}, pluck="name")
+
+
+def _other_model() -> str | None:
+    """The chat model the Assistant would move to if Flow stopped using FAC Cloud."""
     other = frappe.get_all(
         "Flow Model",
         filters={"provider": ["!=", PROVIDER], "enabled": 1, "embedding": 0},
@@ -194,12 +215,18 @@ def _move_off_fac_cloud() -> str | None:
         order_by="creation asc",
         limit=1,
     )
-    if not other:
-        frappe.throw(
-            _("Flow's Assistant has no other model to use. Add one in Flow's model settings, then try again.")
-        )
-    _move_agents(to_move, other[0])
-    return other[0] if ASSISTANT_AGENT_NAME in to_move else None
+    return other[0] if other else None
+
+
+def _agents_on(models: list[str]) -> list[str]:
+    """Which of the Assistant and FAC's own agents chat on one of `models`."""
+    if not models:
+        return []
+    return frappe.get_all(
+        "Flow Agent",
+        filters={"model": ["in", models], "name": ["in", _assistant_and_fac_agents()]},
+        pluck="name",
+    )
 
 
 def _move_agents(names: list[str], model: str) -> None:
