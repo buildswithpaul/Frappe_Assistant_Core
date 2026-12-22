@@ -138,7 +138,7 @@ async function downloadInvoice(invoice) {
 		await api.billing.downloadInvoicePdf(invoice.id);
 	} catch (error) {
 		if (error?.notReady) {
-			showToast(error.message, "success", 7000);
+			showToast(error.message, "info", 7000);
 			return;
 		}
 		showError(error?.message || __("Could not download this invoice. Please try again."));

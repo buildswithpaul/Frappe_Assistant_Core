@@ -29,7 +29,7 @@ class TestBillingErrorMessages(BaseAssistantTest):
 
 
 class TestInvoiceNotReadyYet(BaseAssistantTest):
-    """FAC Cloud answers 417 when a paid invoice has no tax invoice PDF yet."""
+    """FAC Cloud answers 417 when it has no PDF to give, and says why."""
 
     def _download(self, error):
         from unittest.mock import MagicMock, patch
@@ -41,18 +41,18 @@ class TestInvoiceNotReadyYet(BaseAssistantTest):
         with patch("frappe_assistant_core.chat.fac_cloud_client.get_fac_cloud_client", return_value=client):
             return download_invoice_pdf("AR-INV-2026-00343")
 
-    def test_a_pdf_not_ready_yet_is_said_kindly_without_the_invoice_number(self):
+    def test_a_pdf_not_ready_yet_is_said_in_fac_clouds_words(self):
         result = self._download(ARAPIError(NOT_READY, status_code=417))
 
-        self.assertEqual(
-            result,
-            {
-                "success": False,
-                "not_ready": True,
-                "error": "Almost there. Your invoice is being prepared, and we'll email it to you "
-                "as soon as it's ready.",
-            },
-        )
+        self.assertEqual(result, {"success": False, "not_ready": True, "error": NOT_READY})
+
+    def test_an_invoice_that_will_never_exist_is_not_promised(self):
+        # A payment held for refund is marked Paid and gets no tax invoice.
+        never = "No tax invoice is issued for AR-INV-2026-00343: Held for refund."
+
+        result = self._download(ARAPIError(never, status_code=417))
+
+        self.assertEqual(result, {"success": False, "not_ready": True, "error": never})
 
     def test_any_other_refusal_keeps_its_own_words(self):
         result = self._download(
