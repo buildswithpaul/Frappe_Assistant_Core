@@ -112,6 +112,33 @@ class TestAnalyticsAdminOnly(BaseAssistantTest):
         self.assertEqual(res["by_user"][0]["full_name"], "Avery Lee")
         self.assertIsNone(res["by_user"][1]["full_name"])
 
+    def test_api_key_rows_are_left_out_of_by_user(self):
+        # A /v1 key (Flow's site key, or one made in FAC Cloud Admin) is billed as
+        # "api-key:<key name>". It is not a person, so "Usage by User" never shows
+        # it, even when FAC Cloud still sends it.
+        email = "analytics_keyrows@example.com"
+        if not frappe.db.exists("User", email):
+            frappe.get_doc(
+                {
+                    "doctype": "User",
+                    "email": email,
+                    "first_name": "Kai",
+                    "enabled": 1,
+                    "send_welcome_email": 0,
+                }
+            ).insert(ignore_permissions=True)
+
+        res = self._analytics_with_rows(
+            [
+                {"user_id": email, "credits_consumed": 5},
+                {"user_id": "api-key:e2e7vnfu8e", "credits_consumed": 3},
+                {"user_id": "API-KEY:0ikfo82m2u", "credits_consumed": 1},
+            ]
+        )
+
+        self.assertEqual([row["user_id"] for row in res["by_user"]], [email])
+        self.assertEqual(res["by_user"][0]["full_name"], "Kai")
+
     def test_administrator_row_resolves_by_email(self):
         # AR reports the user's email as user_id; the Administrator's User
         # name is "Administrator", so only an email lookup resolves it.

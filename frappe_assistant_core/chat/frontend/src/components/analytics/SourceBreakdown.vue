@@ -7,7 +7,7 @@
 						class="source-dot"
 						:style="{ background: getColor(source.source) }"
 					></span>
-					<span class="source-name">{{ source.source }}</span>
+					<span class="source-name">{{ sourceLabel(source.source) }}</span>
 				</div>
 				<div class="source-bar-wrapper">
 					<div
@@ -32,6 +32,7 @@
 import { computed } from "vue";
 import { useChartTheme } from "@/composables/useChartTheme";
 import { vizColor } from "@/composables/dataVizPalette";
+import { sourceLabel } from "./sourceLabel";
 
 const { colors } = useChartTheme();
 
