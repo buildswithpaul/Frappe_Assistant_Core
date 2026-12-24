@@ -34,6 +34,7 @@ import { logger } from "@/utils/logger";
 import { formatTokens } from "@/composables/useFormatters";
 import { useChartTheme } from "@/composables/useChartTheme";
 import { vizColor, vizSequence } from "@/composables/dataVizPalette";
+import { sourceLabel } from "@/components/analytics/sourceLabel";
 
 use([CanvasRenderer, BarChart, GridComponent, TooltipComponent, LegendComponent]);
 
@@ -147,7 +148,7 @@ const chartOption = computed(() => {
 			return m ? Number(m.credits) : 0;
 		});
 		return {
-			name: source,
+			name: sourceLabel(source),
 			type: "bar",
 			stack: "credits",
 			data: values,

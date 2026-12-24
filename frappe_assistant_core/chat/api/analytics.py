@@ -15,6 +15,11 @@ from ._helpers import (
 # Allowlist: only these AR keys reach a member; anything team-wide stays out.
 MY_USAGE_KEYS = ("period", "summary", "daily", "by_model", "by_source")
 
+# FAC Cloud bills a /v1 call (Flow's site key, or a key made in FAC Cloud Admin)
+# as user "api-key:<key name>". A key is not a person: "Usage by User" leaves it
+# out, and its credits still show in the total and under the "API" source.
+API_KEY_USER_PREFIX = "api-key:"
+
 
 def _get_client():
     """Get AR client, returning None if not registered."""
@@ -32,6 +37,11 @@ def _require_admin() -> None:
     """Reject non-admins. Usage analytics are team-wide and admin-only."""
     if not _is_admin():
         frappe.throw(_("Only administrators can view usage analytics."), frappe.PermissionError)
+
+
+def _people_only(rows: list[dict]) -> list[dict]:
+    """Drop API key rows from ``by_user``; FAC Cloud before this change still sends them."""
+    return [row for row in rows if not str(row.get("user_id") or "").lower().startswith(API_KEY_USER_PREFIX)]
 
 
 def _with_full_names(rows: list[dict]) -> list[dict]:
@@ -80,7 +90,7 @@ def get_analytics_data(days: int = 30):
             return {"error": _not_registered_error()}
 
         result = client.get_token_analytics(days=int(days), user_id=None)
-        result["by_user"] = _with_full_names(result.get("by_user") or [])
+        result["by_user"] = _with_full_names(_people_only(result.get("by_user") or []))
         result["is_admin"] = True
         return result
 

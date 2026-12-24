@@ -28,6 +28,7 @@ Slack or SMS message, or a job a controller enqueues straight away. A record und
 failed batch may already have sent those, as a single record that fails after saving would.
 """
 
+import re
 from contextlib import contextmanager
 from typing import Any, Callable, Dict, List, Optional
 
@@ -255,6 +256,7 @@ def write_all(
                 after(results)
     except Exception:
         frappe.db.rollback(save_point=SAVEPOINT)
+        _forget_cached_doctypes(guard.schema_change)
         _run_rollback_work(callbacks)
         _restore_commit_callbacks(callbacks)
         _restore_commit_queues(queues)
@@ -365,6 +367,13 @@ class _TransactionGuard:
             written=True,
             error_type=error_type,
         )
+
+
+def _forget_cached_doctypes(query: Optional[str]) -> None:
+    """A refused schema change can leave its doctype cached with the field it would have
+    added (seen on Frappe v16.68). The change is rolled back, so the doctype is read again."""
+    for doctype in set(re.findall(r"`tab([^`]+)`", cstr(query))):
+        frappe.clear_cache(doctype=doctype)
 
 
 def _statement(query: Any) -> str:
