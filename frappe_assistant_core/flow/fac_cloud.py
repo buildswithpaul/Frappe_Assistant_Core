@@ -10,8 +10,15 @@ OpenAI-compatible provider and add the auto model, which Flow's Assistant
 chats on, and the fast model, which becomes Flow's Helper Model. FAC keeps
 nothing: the key lives only in Flow's provider, and FAC Cloud keeps one such
 key per site, so stopping revokes it without FAC knowing its name.
+
+Frappe v16.68 changed how Flow saves a server of one's own: it now needs its own name
+and the API it speaks, and "custom_openai" is kept only for servers saved under it
+before. So on v16.68+ FAC Cloud is saved as "fac_cloud" (chat completions), and on
+earlier v16 as "custom_openai", as before. A site connected before it upgraded keeps
+its "custom_openai" server, which is still recognised as FAC Cloud's.
 """
 
+import inspect
 from urllib.parse import urlparse
 
 import frappe
@@ -22,8 +29,13 @@ from frappe_assistant_core.flow.assistant import DATA_MIGRATION_DOC, FAC_AGENT_D
 from frappe_assistant_core.flow.triggers import AGENT_DOC as FOLLOW_UPS_DOC
 from frappe_assistant_core.flow.triggers import switches
 
-# Flow saves an OpenAI-compatible server under this one provider name.
-PROVIDER = "custom_openai"
+# FAC Cloud's server in Flow on Frappe v16.68+, which names a server of one's own.
+PROVIDER = "fac_cloud"
+# What FAC Cloud's /v1 speaks, as Flow v16.68+ asks of such a server.
+SERVER_API = "chat_completions"
+# The one name earlier Flow saves an OpenAI-compatible server under. v16.68 keeps it
+# for servers saved then, so a site connected before it upgraded still has it.
+LEGACY_PROVIDER = "custom_openai"
 SAVEPOINT = "fac_cloud_in_flow"
 
 
@@ -56,7 +68,10 @@ def _model_titles() -> dict:
     titles = dict(
         frappe.get_all(
             "Flow Model",
-            filters={"provider": PROVIDER, "name": ["in", [chat or "", helper or ""]]},
+            filters={
+                "provider": ["in", _our_providers() or [""]],
+                "name": ["in", [chat or "", helper or ""]],
+            },
             fields=["name", "title"],
             as_list=True,
         )
@@ -125,16 +140,18 @@ def _remove_or_switch_off() -> None:
     switched off instead, and those records keep their history."""
     from frappe.flow.api.setup import remove_provider
 
-    frappe.db.savepoint(SAVEPOINT)
-    try:
-        remove_provider(PROVIDER)
-    except frappe.LinkExistsError:
-        frappe.db.rollback(save_point=SAVEPOINT)
-        _switch_off()
+    for provider in _our_providers():
+        frappe.db.savepoint(SAVEPOINT)
+        try:
+            remove_provider(provider)
+        except frappe.LinkExistsError:
+            frappe.db.rollback(save_point=SAVEPOINT)
+            _switch_off()
 
 
 def _switch_off() -> None:
-    frappe.db.set_value("Flow Provider", PROVIDER, "enabled", 0)
+    for provider in _our_providers():
+        frappe.db.set_value("Flow Provider", provider, "enabled", 0)
     for model in _our_models():
         frappe.db.set_value("Flow Model", model, "enabled", 0)
 
@@ -142,11 +159,13 @@ def _switch_off() -> None:
 def _connect(made: dict) -> tuple[str, str]:
     from frappe.flow.api.setup import add_model, connect
 
-    connected = connect(PROVIDER, made["key"], _v1_url())
+    provider = _new_provider()
+    named = {"api": SERVER_API} if provider == PROVIDER else {}
+    connected = connect(provider, made["key"], _v1_url(), **named)
     if not connected.get("ok"):
         frappe.throw(connected.get("message") or _("Flow could not connect to FAC Cloud."))
-    chat = _added(add_model(PROVIDER, made["auto_model"], for_chat=True))
-    helper = _added(add_model(PROVIDER, made["fast_model"]))
+    chat = _added(add_model(provider, made["auto_model"], for_chat=True))
+    helper = _added(add_model(provider, made["fast_model"]))
     frappe.db.set_single_value("Flow Settings", "small_model", helper)
     _set_assistant_model(chat)
     return chat, helper
@@ -194,7 +213,7 @@ def leave_stopped_fac_cloud(model, _event=None) -> None:
     """Flow Model on_update. After a stop with no other model, the Assistant and FAC's agents are
     still on FAC Cloud's switched-off models, and Flow only moves the Assistant once its model is
     deleted. So the next model the site adds or switches on takes them."""
-    if model.provider == PROVIDER or model.embedding or not model.enabled:
+    if model.provider in _our_providers() or model.embedding or not model.enabled:
         return
     server = _flow_server()
     if not server or server.enabled or not _is_fac_cloud(server.base_url):
@@ -205,14 +224,17 @@ def leave_stopped_fac_cloud(model, _event=None) -> None:
 
 
 def _our_models() -> list[str]:
-    return frappe.get_all("Flow Model", filters={"provider": PROVIDER}, pluck="name")
+    providers = _our_providers()
+    if not providers:
+        return []
+    return frappe.get_all("Flow Model", filters={"provider": ["in", providers]}, pluck="name")
 
 
 def _other_model() -> str | None:
     """The chat model the Assistant would move to if Flow stopped using FAC Cloud."""
     other = frappe.get_all(
         "Flow Model",
-        filters={"provider": ["!=", PROVIDER], "enabled": 1, "embedding": 0},
+        filters={"provider": ["not in", _our_providers() or [""]], "enabled": 1, "embedding": 0},
         pluck="name",
         order_by="creation asc",
         limit=1,
@@ -245,9 +267,42 @@ def _assistant_and_fac_agents() -> list[str]:
     return [ASSISTANT_AGENT_NAME, FAC_AGENT_DOC, FOLLOW_UPS_DOC, DATA_MIGRATION_DOC]
 
 
+def _flow_names_servers() -> bool:
+    """Frappe v16.68+: Flow saves a server of one's own under its own name, with its API."""
+    from frappe.flow.api.setup import connect
+
+    return "api" in inspect.signature(connect).parameters
+
+
+def _new_provider() -> str:
+    """The name FAC Cloud's server is saved under when it is connected now."""
+    return PROVIDER if _flow_names_servers() else LEGACY_PROVIDER
+
+
+def _our_providers() -> list[str]:
+    """FAC Cloud's servers in Flow: under either name, at FAC Cloud's address. A server of
+    the site's own called custom_openai is not one of them."""
+    rows = frappe.get_all(
+        "Flow Provider",
+        filters={"name": ["in", [PROVIDER, LEGACY_PROVIDER]]},
+        fields=["name", "base_url"],
+    )
+    return [row.name for row in rows if _is_fac_cloud(row.base_url)]
+
+
 def _flow_server():
-    """Flow's OpenAI-compatible server (its address and whether it's on), if it has one."""
-    return frappe.db.get_value("Flow Provider", PROVIDER, ["base_url", "enabled"], as_dict=True)
+    """FAC Cloud's server in Flow (its address and whether it's on), the one switched on
+    first. With none: on Flow before v16.68, the site's own server under the one name
+    both would need, which leaves no room for FAC Cloud."""
+    fields = ["name", "base_url", "enabled"]
+    ours = _our_providers()
+    if ours:
+        return frappe.get_all(
+            "Flow Provider", filters={"name": ["in", ours]}, fields=fields, order_by="enabled desc"
+        )[0]
+    if _flow_names_servers():
+        return None
+    return frappe.db.get_value("Flow Provider", LEGACY_PROVIDER, fields, as_dict=True)
 
 
 def _v1_url() -> str:
