@@ -62,6 +62,7 @@
 			:previous="isPrevious"
 			:conversations="conversations"
 			:conversations-loading="conversationsLoading"
+			:conversations-failed="Boolean(conversationsError)"
 			:has-more="conversationsPagination.has_more"
 			:person-conversations="personConversations"
 			:person-conversations-failed="personConversationsFailed"
@@ -72,6 +73,7 @@
 			@select-person="selectPerson"
 			@select-conversation="loadMessageCredits"
 			@load-more="loadMoreConversations"
+			@retry-conversations="retryConversations"
 		/>
 
 		<CreditPurchaseModal
@@ -136,8 +138,10 @@ const {
 	conversations,
 	conversationsPagination,
 	conversationsLoading,
+	conversationsError,
 	loadConversations,
 	loadMoreConversations,
+	retryConversations,
 	selectedConversation,
 	conversationMessages,
 	messagesLoading,
@@ -172,7 +176,7 @@ function selectPerson(userId) {
 	loadPersonConversations(userId, shownWindow.value);
 }
 
-// The window itself, not its dates: after Retry the same dates have to be asked for again.
+// The window itself, not its dates: a reload of the page asks again for the same ones.
 watch(shownWindow, (shown) => {
 	if (!shown) return;
 	loadConversations(shown);

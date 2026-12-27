@@ -9,16 +9,30 @@
 			/>
 
 			<!-- Every chat this site keeps: neither a chip nor the selected person narrows it. -->
-			<ConversationList
-				v-if="view === 'conversation'"
-				:conversations="conversations"
-				:is-admin="true"
-				:loading="conversationsLoading"
-				:has-more="hasMore"
-				:total-credits="0"
-				@select="emit('select-conversation', $event)"
-				@load-more="emit('load-more')"
-			/>
+			<template v-if="view === 'conversation'">
+				<!-- With no rows, the list would claim the period has no conversations. -->
+				<ConversationList
+					v-if="!conversationsFailed || conversations.length"
+					:conversations="conversations"
+					:is-admin="true"
+					:loading="conversationsLoading"
+					:has-more="hasMore && !conversationsFailed"
+					:total-credits="0"
+					@select="emit('select-conversation', $event)"
+					@load-more="emit('load-more')"
+				/>
+				<p v-if="conversationsFailed" class="spend-note">
+					{{ __("Couldn't load conversations.") }}
+					<button
+						type="button"
+						class="spend-retry"
+						data-test="retry-conversations"
+						@click="emit('retry-conversations')"
+					>
+						{{ __("Retry") }}
+					</button>
+				</p>
+			</template>
 			<p v-else-if="emptyText" class="spend-empty">{{ emptyText }}</p>
 			<table v-else class="spend-table">
 				<thead>
@@ -154,6 +168,8 @@ const props = defineProps({
 	previous: { type: Boolean, default: false },
 	conversations: { type: Array, default: () => [] },
 	conversationsLoading: { type: Boolean, default: false },
+	// The list, or its next page, could not be loaded.
+	conversationsFailed: { type: Boolean, default: false },
 	// The selected person's conversations, costliest first; null while they load.
 	personConversations: { type: Array, default: null },
 	personConversationsFailed: { type: Boolean, default: false },
@@ -166,7 +182,7 @@ const props = defineProps({
 	membersAtLimitIds: { type: Array, default: () => [] },
 });
 
-const emit = defineEmits(["select-person", "select-conversation", "load-more"]);
+const emit = defineEmits(["select-person", "select-conversation", "load-more", "retry-conversations"]);
 
 const { isMobile } = useIsMobile(PHONE_BELOW);
 const view = ref("spender");
@@ -430,6 +446,16 @@ const flowOffer = splitAround(
 .spend-link {
 	font-weight: 600;
 	color: var(--ql-accent);
+}
+
+.spend-retry {
+	padding: 0;
+	border: none;
+	background: none;
+	font: inherit;
+	font-weight: 600;
+	color: var(--ql-accent);
+	cursor: pointer;
 }
 
 @media (max-width: 520px) {

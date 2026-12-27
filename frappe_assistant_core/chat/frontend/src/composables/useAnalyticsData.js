@@ -1,5 +1,7 @@
 import { ref, computed } from "vue";
 import { api } from "@/api/client";
+import { useToast } from "@/composables/useToast";
+import { __ } from "@/utils/i18n";
 import { latestOnly } from "@/utils/latestOnly";
 
 const CONVERSATION_PAGE_SIZE = 50;
@@ -11,6 +13,7 @@ const noPage = () => ({ total: 0, limit: CONVERSATION_PAGE_SIZE, offset: 0, has_
  */
 export function useAnalyticsData({ scope = "workspace" } = {}) {
 	const isOwnScope = scope === "me";
+	const { showError } = useToast();
 	// --- Aggregate analytics state ---
 	const loading = ref(true);
 	const error = ref(null);
@@ -116,13 +119,18 @@ export function useAnalyticsData({ scope = "workspace" } = {}) {
 	const conversations = ref([]);
 	const conversationsPagination = ref(noPage());
 	const conversationsLoading = ref(false);
+	// The list's own failure: `error` is the page's, and would take everything else with it.
+	const conversationsError = ref(null);
 	const startListRequest = latestOnly();
 	let listDates = null;
+	let listOffset = 0;
 
 	/** The conversations of the dates `{start, end}`; a later offset appends the next page. */
 	async function loadConversations(dates, offset = 0) {
 		if (isOwnScope) return;
 		const isLatest = startListRequest();
+		listOffset = offset;
+		conversationsError.value = null;
 		if (offset === 0) {
 			listDates = dates;
 			conversations.value = [];
@@ -134,15 +142,12 @@ export function useAnalyticsData({ scope = "workspace" } = {}) {
 				limit: CONVERSATION_PAGE_SIZE,
 				offset,
 			});
+			if (result?.error) throw new Error(result.error);
 			if (!isLatest()) return;
-			if (result?.error) {
-				error.value = result.error;
-				return;
-			}
 			conversations.value = [...conversations.value, ...(result.conversations || [])];
 			conversationsPagination.value = result.pagination || conversationsPagination.value;
 		} catch (e) {
-			if (isLatest()) error.value = e.message || "Failed to load conversations";
+			if (isLatest()) conversationsError.value = e.message || "Failed to load conversations";
 		} finally {
 			if (isLatest()) conversationsLoading.value = false;
 		}
@@ -151,6 +156,11 @@ export function useAnalyticsData({ scope = "workspace" } = {}) {
 	function loadMoreConversations() {
 		const { has_more, limit, offset } = conversationsPagination.value;
 		if (has_more && !conversationsLoading.value) loadConversations(listDates, offset + limit);
+	}
+
+	/** Asks again for the page that failed. */
+	function retryConversations() {
+		loadConversations(listDates, listOffset);
 	}
 
 	// --- Conversation drill-down state ---
@@ -164,7 +174,7 @@ export function useAnalyticsData({ scope = "workspace" } = {}) {
 		try {
 			const result = await api.analytics.getMessageCredits(conversationId);
 			if (result?.error) {
-				error.value = result.error;
+				showError(result.error);
 				return;
 			}
 			selectedConversation.value = {
@@ -177,7 +187,7 @@ export function useAnalyticsData({ scope = "workspace" } = {}) {
 			};
 			conversationMessages.value = result.messages || [];
 		} catch (e) {
-			error.value = e.message || "Failed to load message credits";
+			showError(e.message || __("Failed to load message credits"));
 		} finally {
 			messagesLoading.value = false;
 		}
@@ -207,8 +217,10 @@ export function useAnalyticsData({ scope = "workspace" } = {}) {
 		conversations,
 		conversationsPagination,
 		conversationsLoading,
+		conversationsError,
 		loadConversations,
 		loadMoreConversations,
+		retryConversations,
 		// Drill-down
 		selectedConversation,
 		conversationMessages,

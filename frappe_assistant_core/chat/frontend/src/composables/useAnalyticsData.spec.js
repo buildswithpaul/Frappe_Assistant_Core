@@ -147,6 +147,23 @@ describe("useAnalyticsData conversations", () => {
 		await usage.loadConversations(PREVIOUS);
 		earlier.reject(new Error("late"));
 		await flushPromises();
+		expect(usage.conversationsError.value).toBeNull();
+	});
+
+	// `error` is the page's: it takes the plan section and the table with it.
+	it("keeps a failed list out of the page's error", async () => {
+		api.analytics.getConversations.mockRejectedValue(new Error("down"));
+		const usage = useAnalyticsData();
+		await usage.loadConversations(CYCLE);
+		expect(usage.conversationsError.value).toBe("down");
 		expect(usage.error.value).toBeNull();
+	});
+
+	it("forgets a failure as soon as the list is asked for again", async () => {
+		api.analytics.getConversations.mockRejectedValueOnce(new Error("down")).mockReturnValue(new Promise(() => {}));
+		const usage = useAnalyticsData();
+		await usage.loadConversations(CYCLE);
+		usage.loadConversations(PREVIOUS);
+		expect(usage.conversationsError.value).toBeNull();
 	});
 });
