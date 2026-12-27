@@ -576,6 +576,15 @@ function formatTime(isoStr) {
 	.drilldown-meta {
 		flex-basis: 100%;
 	}
+
+	/* The figures wrap here, where a separator would be left hanging. */
+	.drilldown-stats {
+		column-gap: 0.75rem;
+	}
+
+	.stat-sep {
+		display: none;
+	}
 }
 
 @media (max-width: 768px) {

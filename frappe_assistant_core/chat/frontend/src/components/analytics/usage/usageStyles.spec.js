@@ -49,6 +49,16 @@ describe("usage bars", () => {
 		expect(rule("ShareBar.vue", ".share-rest")).toContain("border-radius: 0 4px 4px 0;");
 	});
 
+	// A 0 is real: voice usage was once recorded without credits.
+	it("closes the whole track when there is nothing to draw on it", () => {
+		for (const [value, max] of [[0, 10], [0, 0]]) {
+			const bar = mount(ShareBar, { props: { max, segments: [{ key: "a", value, token: "--ql-accent" }] } });
+			expect(bar.find(".share-segment").exists()).toBe(false);
+			expect(bar.find(".share-rest:first-child").exists()).toBe(true);
+		}
+		expect(rule("ShareBar.vue", ".share-rest:first-child")).toContain(EDGE);
+	});
+
 	it("does not paint the phone's detail cell the colour of the track", () => {
 		expect(background(rule("SpendTable.vue", ".detail-row td"))).not.toBe(
 			background(rule("ShareBar.vue", ".share-rest")),
@@ -62,6 +72,12 @@ describe("conversation drill-down header", () => {
 	it("wraps between its figures, never inside the total or the date", () => {
 		expect(rule(drillDown, ".drilldown-stats")).toContain("flex-wrap: wrap;");
 		expect(rule(drillDown, ".stat")).toContain("white-space: nowrap;");
+	});
+
+	// Stacked figures wrap, and a separator would be left hanging at a line's end or start.
+	it("separates a phone's figures by space alone", () => {
+		const source = readFileSync(resolve(DIR, drillDown), "utf8");
+		expect(source).toMatch(/@media \(max-width: 520px\) \{[^@]*\.stat-sep \{\s*display: none;/);
 	});
 
 	// Beside Back a phone is narrower than the total, which would then run off the page.
