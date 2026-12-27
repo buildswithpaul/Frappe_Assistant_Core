@@ -125,6 +125,37 @@ describe("UsageHero", () => {
 		expect(wrapper({}).find('[data-test="legend-left"]').exists()).toBe(false);
 	});
 
+	it("counts a single extra credit in the singular", () => {
+		const banner = (props) =>
+			hero(win({ used: 5000 }), props)
+				.get('[data-test="banner"]')
+				.text();
+		const lead = "This cycle's plan credits are used up.";
+		expect(banner({ creditBalance: 1 })).toBe(`${lead} Chat is running on your 1 extra credit.`);
+		expect(banner({ creditBalance: 1.2, flowConnected: true })).toBe(
+			`${lead} Chat and Flow are running on your 1 extra credit.`,
+		);
+	});
+
+	// A repeat gateway sign-up, or a subscription made while the Free plan is off, has a quota of 0
+	// beside a cycle start, so FAC Cloud sends both the counter and the 0.
+	it("warns that a plan of 0 credits includes none, and what carries on", () => {
+		const wrapper = (props, over = {}) => hero(win({ used: 0, quota: 0, spenders: [], ...over }), props);
+		const banner = (props, over) => wrapper(props, over).get('[data-test="banner"]').text();
+		const lead = "Your plan includes no credits.";
+		expect(banner({ creditBalance: 0 })).toBe(`${lead} Add credits to carry on.`);
+		expect(banner({ creditBalance: 300 })).toBe(`${lead} Chat is running on your 300 extra credits.`);
+		expect(banner({ creditBalance: 300, flowConnected: true })).toBe(
+			`${lead} Chat and Flow are running on your 300 extra credits.`,
+		);
+		// Any balance above zero is still spent, so chat is not said to need more.
+		expect(banner({ creditBalance: 0.4 })).toBe(lead);
+		expect(banner({})).toBe(lead);
+		expect(banner({ creditBalance: 0 }, { start: "2026-10-14" })).toBe(lead);
+		expect(wrapper({}).text()).toContain("0 credits used");
+		expect(wrapper({}).text()).not.toContain(" of ");
+	});
+
 	it("shows no plan figure on an unlimited plan", () => {
 		const wrapper = hero(win({ quota: -1 }));
 		const text = wrapper.text();
@@ -167,6 +198,21 @@ describe("UsageHero", () => {
 		]);
 		expect(wrapper.text()).toContain("75%");
 		expect(wrapper.text()).not.toContain("975");
+	});
+
+	it("never reads a group with credits as 0%", () => {
+		const spenders = [mixed({ chat: 9962, workflows: 38 })];
+		const legendOf = (used) =>
+			hero(win({ used, spenders }), { flowConnected: true })
+				.findAll(".legend-item")
+				.map((el) => el.text().replace(/\s+/g, " "));
+		// The counter is below the rows, so the legend and the bar give shares only.
+		expect(legendOf(800)).toContain("Workflows<1%");
+		expect(segments(hero(win({ used: 800, spenders }))).map(([title]) => title)).toContain("Workflows: <1%");
+		// A connected Flow with no credits is still 0%.
+		expect(legendOf(800)).toContain("Flow0%");
+		// Credits and share side by side.
+		expect(legendOf(10000)).toContain("Workflows38<1%");
 	});
 
 	it("drops days left and the forecast once the cycle is overdue", () => {

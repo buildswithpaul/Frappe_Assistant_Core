@@ -10,7 +10,7 @@
 			/>
 		</div>
 		<BreakdownBars v-if="rows.length" :rows="rows" />
-		<p v-else class="my-spend-note">{{ noCreditsText(window, { previous }) }}</p>
+		<p v-else class="my-spend-note">{{ emptyText }}</p>
 		<p v-if="flow" class="my-spend-note">
 			{{ __("Flow is billed to the site, so it isn't counted here.") }}
 		</p>
@@ -21,6 +21,7 @@
 /** A member's own credits in one window, by what they were for or by model. */
 import { computed, ref } from "vue";
 import { sourceLabel } from "@/components/analytics/sourceLabel";
+import { formatResetDate } from "@/components/spotlight/spotlightRules";
 import { __ } from "@/utils/i18n";
 import { formatModelId } from "@/utils/modelLabel";
 import BreakdownBars from "./BreakdownBars.vue";
@@ -42,6 +43,13 @@ const props = defineProps({
 	// The site has Frappe Flow, whose credits no member's figures include.
 	flow: { type: Boolean, default: false },
 });
+
+// This cycle's band reads the plan's counter, which can hold credits no record does.
+const emptyText = computed(() =>
+	props.previous
+		? noCreditsText(props.window, { previous: true })
+		: __("No recorded credits since {0}", [formatResetDate(props.window.start)]),
+);
 
 const view = ref("sources");
 const rows = computed(() =>

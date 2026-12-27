@@ -48,6 +48,8 @@ const payload = ({ cycle = CYCLE, previous = PREVIOUS, ...over } = {}) => ({
 	...over,
 });
 
+const EMPTY_STATE = /No (recorded )?credits/;
+
 async function mountUsage({ period = "cycle" } = {}) {
 	const wrapper = mount(MyUsage, { props: { period }, global: { plugins: [testRouter()] } });
 	await flushPromises();
@@ -81,7 +83,7 @@ describe("MyUsage", () => {
 		expect(wrapper.text()).toContain("AR is unreachable");
 		expect(band(wrapper).text()).toContain("This month");
 		// A failed load says nothing about what was used.
-		expect(wrapper.text()).not.toContain("No credits used");
+		expect(wrapper.text()).not.toMatch(EMPTY_STATE);
 
 		await button(wrapper, "Retry").trigger("click");
 		await flushPromises();
@@ -159,7 +161,8 @@ describe("MyUsage", () => {
 	});
 
 	it.each([
-		["cycle", "No credits used since Dec 14, 2026"],
+		// The band above reads the plan's counter, which can hold credits no record does.
+		["cycle", "No recorded credits since Dec 14, 2026"],
 		["previous", "No credits used between Nov 14, 2026 and Dec 13, 2026"],
 	])("says nothing was used with the dates of the %s window", async (period, sentence) => {
 		const empty = payload({
@@ -182,7 +185,7 @@ describe("MyUsage", () => {
 		expect(wrapper.text()).toContain(NOTICE);
 		expect(band(wrapper).exists()).toBe(true);
 		expect(card(wrapper).exists()).toBe(false);
-		expect(wrapper.text()).not.toContain("No credits used");
+		expect(wrapper.text()).not.toMatch(EMPTY_STATE);
 		expect(wrapper.text()).not.toContain(FLOW_LINE);
 	});
 });

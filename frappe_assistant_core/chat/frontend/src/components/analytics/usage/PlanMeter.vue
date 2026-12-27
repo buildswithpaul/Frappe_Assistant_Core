@@ -63,11 +63,15 @@ const left = computed(() => {
 
 // "Not itemised" is no group: it takes the stylesheet's .ql-hatched instead of a colour.
 const fill = (part) => (part.token ? { backgroundColor: `var(${part.token})` } : {});
-const percent = (part) => __("{0}%", [Math.round(part.share * 100)]);
+// Credits too few to round to 1% must not read as none.
+const percent = (part) => {
+	const rounded = Math.round(part.share * 100);
+	return !rounded && part.credits > 0 ? __("<1%") : __("{0}%", [rounded]);
+};
 const title = (part) =>
 	showCredits.value
 		? __("{0}: {1} credits", [part.label, formatCredits(part.credits)])
-		: __("{0}: {1}%", [part.label, Math.round(part.share * 100)]);
+		: __("{0}: {1}", [part.label, percent(part)]);
 </script>
 
 <style scoped>
@@ -86,7 +90,9 @@ const title = (part) =>
 
 .meter-rest {
 	flex: 1 1 0;
+	border-radius: var(--ql-radius-sm);
 	background: var(--ql-subtle);
+	box-shadow: inset 0 0 0 1px var(--ql-edge);
 }
 
 .legend {

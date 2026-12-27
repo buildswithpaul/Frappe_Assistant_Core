@@ -170,6 +170,21 @@ describe("SpendTable totals", () => {
 		expect(wrapper.text()).not.toContain(OVER_NOTE);
 	});
 
+	it("explains Not itemised in a line under the table, not only on hover", async () => {
+		const note = "Not itemised: credits your plan was charged that FAC Cloud's usage records don't break down.";
+		const wrapper = table(win({ used: 1440 }));
+		expect(wrapper.text()).toContain(note);
+		await show(wrapper, "model");
+		expect(wrapper.text()).toContain(note);
+		await show(wrapper, "conversation");
+		expect(wrapper.text()).not.toContain(note);
+		await show(wrapper, "spender");
+		// A chip hides the row, and its line goes with it.
+		await chip(wrapper, "Chat").trigger("click");
+		expect(wrapper.text()).not.toContain(note);
+		for (const used of [800, 1300]) expect(table(win({ used })).text()).not.toContain(note);
+	});
+
 	it("shows what the counter holds when no row accounts for it", () => {
 		const wrapper = table(win({ used: 50, spenders: [] }));
 		expect(wrapper.text()).toContain("Not itemised");

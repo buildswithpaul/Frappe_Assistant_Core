@@ -48,6 +48,8 @@ const emit = defineEmits(["buy-credits"]);
 // Last month has no counter: its total is its rows'.
 const counted = computed(() => (props.previous ? { spenders: props.window.spenders } : props.window));
 const used = computed(() => headlineCredits(counted.value));
+// A plan of 0 credits is not "no limit" (that is -1, or no quota): only extra credits can be spent.
+const noPlanCredits = computed(() => counted.value.quota === 0);
 // An unlimited plan reports -1.
 const limit = computed(() => {
 	const { used, quota } = counted.value;
@@ -91,6 +93,11 @@ const paceText = computed(() =>
 /** What happens once the plan credits are gone, as far as the balance is known. */
 function usedUpNext(balance) {
 	if (balance >= 1) {
+		if (Math.round(balance) === 1) {
+			return props.flowConnected
+				? __("Chat and Flow are running on your 1 extra credit.")
+				: __("Chat is running on your 1 extra credit.");
+		}
 		const extra = formatCredits(balance);
 		return props.flowConnected
 			? __("Chat and Flow are running on your {0} extra credits.", [extra])
@@ -125,6 +132,12 @@ function runningOutNext(balance, shortfall) {
 
 /** The warning's two sentences, or null when there is nothing to warn about. */
 const banner = computed(() => {
+	if (noPlanCredits.value) {
+		// A balance under one credit still admits a request, so nothing is said about carrying on.
+		const fraction = props.creditBalance > 0 && props.creditBalance < 1;
+		const next = dates.value.overdue || fraction ? "" : usedUpNext(props.creditBalance);
+		return [__("Your plan includes no credits."), next];
+	}
 	if (limit.value === null) return null;
 	if (used.value >= limit.value) {
 		// An overdue cycle may be unpaid, and payments can refuse such a subscription even its extra

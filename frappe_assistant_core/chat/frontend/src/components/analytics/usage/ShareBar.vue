@@ -30,5 +30,7 @@ defineProps({
 	border-radius: 4px;
 	overflow: hidden;
 	background: var(--ql-subtle);
+	/* Shows where the unused track ends; the segments paint over it. */
+	box-shadow: inset 0 0 0 1px var(--ql-edge);
 }
 </style>

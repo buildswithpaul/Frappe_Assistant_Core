@@ -88,10 +88,7 @@
 							</td>
 						</tr>
 					</template>
-					<tr
-						v-if="gap"
-						:title="__('Credits your plan was charged that FAC Cloud\'s usage records don\'t break down.')"
-					>
+					<tr v-if="gap">
 						<th scope="row" class="cell-name">
 							<div class="name-line">
 								<span class="dot ql-hatched" aria-hidden="true"></span>
@@ -109,6 +106,11 @@
 				</tfoot>
 			</table>
 
+			<p v-if="gap && view !== 'conversation'" class="spend-note">
+				{{
+					__("Not itemised: credits your plan was charged that FAC Cloud's usage records don't break down.")
+				}}
+			</p>
 			<p v-if="isOver && !emptyText && view !== 'conversation'" class="spend-note">
 				{{
 					__("Includes usage the plan's counter does not, such as usage from before an upgrade or a late payment.")
@@ -416,8 +418,9 @@ const flowOffer = splitAround(
 	cursor: pointer;
 }
 
+/* Not --ql-subtle, which is the colour of the bars' tracks. */
 .detail-row td {
-	background: var(--ql-subtle);
+	background: var(--ql-bg);
 }
 
 .dot {
