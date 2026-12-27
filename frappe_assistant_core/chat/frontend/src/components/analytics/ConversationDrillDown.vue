@@ -16,9 +16,7 @@
 			<div class="drilldown-meta">
 				<h3 class="drilldown-title">{{ conversation?.title || "Untitled" }}</h3>
 				<div class="drilldown-stats">
-					<span class="stat"
-						>{{ formatCredits(conversation?.total_credits) }} credits</span
-					>
+					<span class="stat" data-test="conversation-total">{{ totalText }}</span>
 					<span class="stat-sep">&middot;</span>
 					<span class="stat">{{ conversation?.total_messages || 0 }} messages</span>
 					<span class="stat-sep" v-if="conversation?.created_at">&middot;</span>
@@ -153,6 +151,7 @@
 
 <script setup>
 import { computed, ref } from "vue";
+import { __ } from "@/utils/i18n";
 import MessageModelBreakdown from "./MessageModelBreakdown.vue";
 
 const props = defineProps({
@@ -221,6 +220,14 @@ function formatCredits(val) {
 	if (val < 1) return val.toFixed(2);
 	return Math.round(val).toLocaleString();
 }
+
+// The list this was opened from counts only the shown period, so this total says what it covers.
+const totalText = computed(() => {
+	const figure = formatCredits(props.conversation?.total_credits);
+	return figure === "1"
+		? __("{0} credit in the whole conversation", [figure])
+		: __("{0} credits in the whole conversation", [figure]);
+});
 
 function shortenModel(modelId) {
 	if (!modelId) return "";

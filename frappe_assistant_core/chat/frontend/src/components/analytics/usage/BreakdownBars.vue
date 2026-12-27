@@ -24,7 +24,11 @@ const max = computed(() => Math.max(...props.rows.map((row) => row.value)));
 </script>
 
 <style scoped>
+/* One grid for the whole list: its tracks are then the same length, and the bars compare. */
 .bar-list {
+	display: grid;
+	grid-template-columns: minmax(0, 8rem) minmax(0, 1fr) auto;
+	column-gap: 0.625rem;
 	list-style: none;
 	margin: 0;
 	padding: 0;
@@ -32,8 +36,8 @@ const max = computed(() => Math.max(...props.rows.map((row) => row.value)));
 
 .bar-row {
 	display: grid;
-	grid-template-columns: minmax(0, 8rem) minmax(0, 1fr) auto;
-	gap: 0.625rem;
+	grid-column: 1 / -1;
+	grid-template-columns: subgrid;
 	align-items: center;
 	padding: 0.25rem 0;
 }
