@@ -61,6 +61,24 @@ describe("cycleStart / nextResetDate", () => {
 			expect(nextResetDate({ billing_cycle_start: "2026-01-31" }, new Date(2026, 10, 15))).toBe("2026-11-30");
 		});
 	});
+	// A scheduled downgrade stamps the current period's end as the cycle start, a month or a year ahead.
+	describe("when the cycle start is stamped ahead", () => {
+		beforeEach(() => vi.setSystemTime(new Date(2026, 11, 27, 12)));
+		const reset = (start) => nextResetDate({ billing_cycle_start: start });
+
+		it("counts back to the next reset from today", () => {
+			expect(reset("2027-01-10")).toBe("2027-01-10");
+			expect(reset("2027-12-10")).toBe("2027-01-10");
+		});
+		it("returns a later day of this month as it stands", () => {
+			expect(reset("2026-12-30")).toBe("2026-12-30");
+		});
+		it("gives the Spotlight the same date", () => {
+			expect(quotaContent({ percentage_used: 85, billing_cycle_start: "2027-01-10" }).body).toContain(
+				"Credits reset on Jan 10, 2027.",
+			);
+		});
+	});
 	it("formats the reset date for the body copy", () => {
 		expect(formatResetDate("2026-10-26")).toBe("Oct 26, 2026");
 		expect(quotaContent({ percentage_used: 85, billing_cycle_start: "2026-09-26" }).body).toContain(
