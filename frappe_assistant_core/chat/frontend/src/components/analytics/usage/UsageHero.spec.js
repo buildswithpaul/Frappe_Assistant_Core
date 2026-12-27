@@ -88,6 +88,29 @@ describe("UsageHero", () => {
 		expect(banner({}, { quota: 1450 })).toBe("At this pace the plan credits run out in about a day.");
 	});
 
+	it("does not let extra credits that fall short of the pace read as enough", () => {
+		// 2,000 plan credits and a projection of 3,200: 1,200 short.
+		const banner = (creditBalance) =>
+			hero(win({ quota: 2000 }), { creditBalance })
+				.get('[data-test="banner"]')
+				.text();
+		const lead = "At this pace the plan credits run out in about 6 days.";
+		const short = "used after that, but won't cover the rest of the cycle at this pace.";
+		expect(banner(50)).toBe(`${lead} Your 50 extra credits are ${short}`);
+		expect(banner(1199)).toBe(`${lead} Your 1,199 extra credits are ${short}`);
+		expect(banner(1200)).toBe(`${lead} Your 1,200 extra credits are used after that.`);
+		expect(banner(1)).toBe(`${lead} Your 1 extra credit is ${short}`);
+	});
+
+	it("promises nothing about extra credits once a used-up cycle is overdue", () => {
+		// An unpaid cycle does not roll, and payments may refuse such a subscription its prepaid balance.
+		for (const creditBalance of [3200, 0]) {
+			const overdue = win({ start: "2026-10-14", used: 5000 });
+			const wrapper = hero(overdue, { creditBalance, flowConnected: true });
+			expect(wrapper.get('[data-test="banner"]').text()).toBe("This cycle's plan credits are used up.");
+		}
+	});
+
 	it("says when the plan credits are used up", () => {
 		const wrapper = (props) => hero(win({ used: 5000 }), props);
 		const banner = (props) => wrapper(props).get('[data-test="banner"]').text();

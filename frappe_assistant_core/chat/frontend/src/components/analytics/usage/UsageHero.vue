@@ -99,20 +99,38 @@ function usedUpNext(balance) {
 	return balance === null ? "" : __("Add credits to carry on.");
 }
 
-function runningOutNext(balance) {
-	if (balance >= 1) return __("Your {0} extra credits are used after that.", [formatCredits(balance)]);
+/** The same before they are gone. `shortfall` is what the pace needs beyond the plan this cycle. */
+function runningOutNext(balance, shortfall) {
 	if (balance === null) return "";
-	const reset = formatResetDate(dates.value.reset);
-	return props.flowConnected
-		? __("Chat and Flow stop until {0} unless you add credits.", [reset])
-		: __("Chat stops until {0} unless you add credits.", [reset]);
+	if (balance < 1) {
+		const reset = formatResetDate(dates.value.reset);
+		return props.flowConnected
+			? __("Chat and Flow stop until {0} unless you add credits.", [reset])
+			: __("Chat stops until {0} unless you add credits.", [reset]);
+	}
+	const extra = formatCredits(balance);
+	const single = Math.round(balance) === 1;
+	if (balance >= shortfall) {
+		return single
+			? __("Your 1 extra credit is used after that.")
+			: __("Your {0} extra credits are used after that.", [extra]);
+	}
+	return single
+		? __("Your 1 extra credit is used after that, but won't cover the rest of the cycle at this pace.")
+		: __(
+				"Your {0} extra credits are used after that, but won't cover the rest of the cycle at this pace.",
+				[extra],
+			);
 }
 
 /** The warning's two sentences, or null when there is nothing to warn about. */
 const banner = computed(() => {
 	if (limit.value === null) return null;
 	if (used.value >= limit.value) {
-		return [__("This cycle's plan credits are used up."), usedUpNext(props.creditBalance)];
+		// An overdue cycle may be unpaid, and payments can refuse such a subscription even its extra
+		// credits, so nothing is said about what carries on.
+		const next = dates.value.overdue ? "" : usedUpNext(props.creditBalance);
+		return [__("This cycle's plan credits are used up."), next];
 	}
 	const days = pace.value?.daysToOut;
 	if (!days) return null;
@@ -120,7 +138,7 @@ const banner = computed(() => {
 		days === 1
 			? __("At this pace the plan credits run out in about a day.")
 			: __("At this pace the plan credits run out in about {0} days.", [days]);
-	return [lead, runningOutNext(props.creditBalance)];
+	return [lead, runningOutNext(props.creditBalance, pace.value.projected - limit.value)];
 });
 </script>
 
