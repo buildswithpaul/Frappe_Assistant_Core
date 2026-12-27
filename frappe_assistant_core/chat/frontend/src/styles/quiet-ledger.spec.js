@@ -93,3 +93,19 @@ describe("data-viz palette is teal-anchored (spec §2.4)", () => {
     }
   });
 });
+
+describe("usage chart colours", () => {
+  // Declared once in :root, so dark and high contrast inherit them.
+  const expected = {
+    "--ql-chart-chat": "#00806A",
+    "--ql-chart-flow": "#B8791A",
+    "--ql-chart-keys": "#6B6FB5",
+    "--ql-chart-workflows": "#B4537A",
+    "--ql-chart-background": "#A8A29A",
+  };
+  for (const [name, value] of Object.entries(expected)) {
+    it(`${name} === ${value}`, () => {
+      expect(firstValue(name)).toBe(value);
+    });
+  }
+});

@@ -103,6 +103,34 @@ export function reconcile(window) {
 	return { kind, gap, total: kind === "over" ? recorded : window.used, recorded };
 }
 
+/** What the period used: the plan's counter, or the rows' total when there is no counter. */
+export const headlineCredits = (window) => window.used ?? groupTotals(window.spenders).total;
+
+/**
+ * The plan bar's parts in legend order: each group with credits (Flow also when connected), then
+ * the credits no row accounts for. `share` is of what the spend table totals; `width` is of the bar,
+ * which ends at the plan's `limit` or else at what was used. So when the rows exceed the counter,
+ * their proportions are drawn across the counter's length.
+ */
+export function meterParts(window, { limit = null, flowConnected = false } = {}) {
+	const { kind, gap, total } = reconcile(window);
+	const totals = groupTotals(window.spenders);
+	const used = headlineCredits(window);
+	const scale = Math.max(limit ?? 0, used);
+	const shown = GROUPS.filter((group) => totals[group] > 0 || (group === "flow" && flowConnected));
+	const parts = shown.map((group) => ({
+		key: group,
+		label: GROUP_META[group].label(),
+		token: GROUP_META[group].token,
+		credits: totals[group],
+	}));
+	if (kind === "gap") parts.push({ key: "gap", label: __("Not itemised"), credits: gap });
+	return parts.map((part) => {
+		const share = total ? part.credits / total : 0;
+		return { ...part, share, width: scale ? (share * used) / scale : 0 };
+	});
+}
+
 /** One row per spender with credits under `filter` (a group, or null for all), biggest first. */
 export function spenderRows(spenders, filter) {
 	return spenders

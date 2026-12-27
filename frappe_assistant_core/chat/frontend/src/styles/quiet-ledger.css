@@ -88,6 +88,14 @@
   --ql-viz-7: #1E7A52; /* success green */
   --ql-viz-8: #B4453A; /* danger clay */
 
+  /* ---- Usage: one colour per spender group, the same in every theme. The grey is
+     under 3:1 on white, so a segment in it is always named beside the chart. ---- */
+  --ql-chart-chat: #00806A;
+  --ql-chart-flow: #B8791A;
+  --ql-chart-keys: #6B6FB5;
+  --ql-chart-workflows: #B4537A;
+  --ql-chart-background: #A8A29A;
+
   /* Chat reading column (Quiet Ledger §3.1) — single source of truth */
   --ql-read-width: 720px;        /* centered reading column max-width */
   --ql-read-pad-x: 24px;         /* horizontal padding of the column */
