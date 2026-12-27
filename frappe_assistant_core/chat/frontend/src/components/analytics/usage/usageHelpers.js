@@ -1,5 +1,6 @@
 import { formatResetDate, nextResetDate } from "@/components/spotlight/spotlightRules";
 import { percentUsed } from "@/utils/creditPercent";
+import { __ } from "@/utils/i18n";
 import { personalLimitBlock } from "@/utils/personalLimit";
 
 /**
@@ -49,4 +50,25 @@ export function membersAtLimitLabel(result) {
 /** Whole credits in the browser locale, the same way the rest of the Usage page prints numbers. */
 export function formatCredits(value) {
 	return Math.round(Number(value) || 0).toLocaleString();
+}
+
+/** `{name: credits}` as labelled rows for BreakdownBars, biggest first. */
+export function creditRows(totals, label) {
+	return Object.entries(totals)
+		.map(([key, value]) => ({ key, value, label: label(key), text: formatCredits(value) }))
+		.sort((a, b) => b.value - a.value);
+}
+
+/** Says a `breakdown` window had no spending, with its dates; `group` is a chip's label. */
+export function noCreditsText(window, { previous = false, group = null } = {}) {
+	const start = formatResetDate(window.start);
+	if (!previous) {
+		return group
+			? __("No {0} credits used since {1}", [group, start])
+			: __("No credits used since {0}", [start]);
+	}
+	const end = formatResetDate(window.end);
+	return group
+		? __("No {0} credits used between {1} and {2}", [group, start, end])
+		: __("No credits used between {0} and {1}", [start, end]);
 }

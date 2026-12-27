@@ -144,7 +144,7 @@ import ShareBar from "./ShareBar.vue";
 import Sparkline from "./Sparkline.vue";
 import SpenderDetail from "./SpenderDetail.vue";
 import SpendToolbar from "./SpendToolbar.vue";
-import { formatCredits } from "./usageHelpers";
+import { formatCredits, noCreditsText } from "./usageHelpers";
 import {
 	dailySeries,
 	GROUP_META,
@@ -281,17 +281,8 @@ const totalLabel = computed(() => {
 
 const emptyText = computed(() => {
 	if (rows.value.length || gap.value) return null;
-	const start = formatResetDate(props.window.start);
 	const group = groupFilter.value && GROUP_META[groupFilter.value].label();
-	if (!props.previous) {
-		return group
-			? __("No {0} credits used since {1}", [group, start])
-			: __("No credits used since {0}", [start]);
-	}
-	const end = formatResetDate(props.window.end);
-	return group
-		? __("No {0} credits used between {1} and {2}", [group, start, end])
-		: __("No credits used between {0} and {1}", [start, end]);
+	return noCreditsText(props.window, { previous: props.previous, group });
 });
 
 // The last column is the credits; a phone has only the name beside it.

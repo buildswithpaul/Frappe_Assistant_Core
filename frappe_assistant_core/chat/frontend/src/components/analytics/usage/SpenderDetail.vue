@@ -12,16 +12,7 @@
 				{{ section.title }} <span v-if="section.hint" class="detail-muted">{{ section.hint }}</span>
 			</h3>
 			<p v-if="!section.rows.length" class="detail-muted">{{ section.empty }}</p>
-			<ul v-else class="detail-list">
-				<li v-for="row in section.rows" :key="row.key" class="detail-bar">
-					<span class="detail-label">{{ row.label }}</span>
-					<ShareBar
-						:segments="[{ key: row.key, value: row.value, token: section.token }]"
-						:max="section.max"
-					/>
-					<b class="detail-value">{{ row.text }}</b>
-				</li>
-			</ul>
+			<BreakdownBars v-else :rows="section.rows" :token="section.token" />
 		</template>
 
 		<template v-if="spender.kind === 'person'">
@@ -75,8 +66,8 @@ import { computed } from "vue";
 import { sourceLabel } from "@/components/analytics/sourceLabel";
 import { __ } from "@/utils/i18n";
 import { formatModelId } from "@/utils/modelLabel";
-import ShareBar from "./ShareBar.vue";
-import { formatCredits, TOP_CONVERSATIONS } from "./usageHelpers";
+import BreakdownBars from "./BreakdownBars.vue";
+import { creditRows, formatCredits, TOP_CONVERSATIONS } from "./usageHelpers";
 import { GROUP_META, GROUPS } from "./usageMath";
 
 // A key's usage has this one source, which says nothing about what it was for.
@@ -103,20 +94,7 @@ const props = defineProps({
 
 const emit = defineEmits(["select-conversation"]);
 
-const barSection = (id, title, token, rows, extra = {}) => ({
-	id,
-	title,
-	token,
-	rows,
-	max: Math.max(...rows.map((row) => row.value)),
-	...extra,
-});
-
-/** `{name: credits}` as labelled rows, biggest first. */
-const creditRows = (totals, label) =>
-	Object.entries(totals)
-		.map(([key, value]) => ({ key, value, label: label(key), text: formatCredits(value) }))
-		.sort((a, b) => b.value - a.value);
+const barSection = (id, title, token, rows, extra = {}) => ({ id, title, token, rows, ...extra });
 
 const runRows = (runs) =>
 	runs.map(({ agent, runs: count }) => ({
@@ -228,19 +206,6 @@ const atLimit = computed(() => {
 	list-style: none;
 	margin: 0;
 	padding: 0;
-}
-
-.detail-bar {
-	display: grid;
-	grid-template-columns: minmax(0, 8rem) minmax(0, 1fr) auto;
-	gap: 0.625rem;
-	align-items: center;
-	padding: 0.25rem 0;
-}
-
-.detail-label {
-	color: var(--ql-text-secondary);
-	overflow-wrap: anywhere;
 }
 
 .detail-value {

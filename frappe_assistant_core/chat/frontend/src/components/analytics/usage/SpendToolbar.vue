@@ -17,26 +17,20 @@
 				</button>
 			</template>
 		</div>
-		<div class="view-toggle" role="group" :aria-label="__('Show spending by')">
-			<button
-				v-for="option in VIEWS"
-				:key="option.value"
-				type="button"
-				class="view-btn"
-				:class="{ active: view === option.value }"
-				:aria-pressed="view === option.value"
-				:data-test="`view-${option.value}`"
-				@click="emit('update:view', option.value)"
-			>
-				{{ option.label }}
-			</button>
-		</div>
+		<SegmentedToggle
+			class="view-toggle"
+			:model-value="view"
+			:options="VIEWS"
+			:label="__('Show spending by')"
+			@update:model-value="emit('update:view', $event)"
+		/>
 	</div>
 </template>
 
 <script setup>
 /** The spend table's group chips and its Spender, Model or Conversation toggle. */
 import { __ } from "@/utils/i18n";
+import SegmentedToggle from "./SegmentedToggle.vue";
 
 const VIEWS = [
 	{ value: "spender", label: __("Spender") },
@@ -70,16 +64,12 @@ const emit = defineEmits(["update:filter", "update:view"]);
 	gap: 0.5rem;
 }
 
-.chip,
-.view-btn {
+.chip {
 	font: inherit;
 	font-size: 0.8125rem;
 	font-weight: 600;
 	color: var(--ql-text-secondary);
 	cursor: pointer;
-}
-
-.chip {
 	padding: 0.3125rem 0.8125rem;
 	background: var(--ql-surface);
 	border: 1px solid var(--ql-border-hover);
@@ -92,24 +82,8 @@ const emit = defineEmits(["update:filter", "update:view"]);
 	border-color: var(--ql-accent);
 }
 
+/* Stays at the end of its line when the chips are gone or have wrapped above it. */
 .view-toggle {
-	display: flex;
 	margin-left: auto;
-	padding: 2px;
-	background: var(--ql-subtle);
-	border: 1px solid var(--ql-border);
-	border-radius: var(--ql-radius-md);
-}
-
-.view-btn {
-	padding: 0.25rem 0.75rem;
-	background: transparent;
-	border: none;
-	border-radius: var(--ql-radius-sm);
-}
-
-.view-btn.active {
-	color: var(--ql-accent);
-	background: var(--ql-surface);
 }
 </style>

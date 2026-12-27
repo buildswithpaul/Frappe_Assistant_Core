@@ -144,14 +144,21 @@ export function spenderRows(spenders, filter) {
 		.sort(byCredits);
 }
 
-export function modelRows(spenders) {
-	const totals = new Map();
+/** `{name: credits}` summed over the spenders' `field`, "models" or "sources". */
+export function totalsBy(spenders, field) {
+	const totals = {};
 	for (const spender of spenders) {
-		for (const [model, credits] of Object.entries(spender.models)) {
-			totals.set(model, (totals.get(model) || 0) + credits);
+		for (const [name, credits] of Object.entries(spender[field])) {
+			totals[name] = (totals[name] || 0) + credits;
 		}
 	}
-	return Array.from(totals, ([model, credits]) => ({ model, credits })).sort(byCredits);
+	return totals;
+}
+
+export function modelRows(spenders) {
+	return Object.entries(totalsBy(spenders, "models"))
+		.map(([model, credits]) => ({ model, credits }))
+		.sort(byCredits);
 }
 
 /** A spender's credits for each day of the window, for its sparkline. */
