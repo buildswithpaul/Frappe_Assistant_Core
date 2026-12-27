@@ -148,6 +148,13 @@ class TestFacCloudInFlow(FrappeTestCase):
         run = {"doctype": "Flow Run", "session": session.name, "input": "Hi", "status": "Running"}
         return [frappe.get_doc(run).insert(ignore_permissions=True).name for _ in range(count)]
 
+    @staticmethod
+    def set_chat_model(run: str, model: str | None):
+        """Set the model on the chat of `run`. An admin does this by saving the chat in Desk,
+        which also tells Flow's server, so only the column is written here."""
+        session = frappe.db.get_value("Flow Run", run, "session")
+        frappe.db.set_value("Flow Session", session, "model", model)
+
     def test_one_click_puts_fac_cloud_in_flow(self):
         result = fac_cloud.use_fac_cloud_in_flow()
         provider = frappe.get_doc("Flow Provider", self.provider)
@@ -451,6 +458,22 @@ class TestFacCloudInFlow(FrappeTestCase):
         # Insert stamps creation with now: a site has an older run because it was made then.
         yesterday = f"{add_days(today(), -1)} 23:59:59"
         frappe.db.set_value("Flow Run", old, "creation", yesterday, update_modified=False)
+
+        self.assertEqual(fac_cloud.get_flow_runs(today(), today()), [{"agent": agent, "runs": 2}])
+
+    def test_flow_runs_of_a_chat_without_a_model_count_under_its_agents(self):
+        ours = fac_cloud.use_fac_cloud_in_flow()["chat_model"]
+        own = self.other_model()
+        agent = self.an_agent_on(ours)
+        [cleared] = self.a_chat_with_runs(agent, 1)
+        [blanked] = self.a_chat_with_runs(agent, 1)
+        [switched] = self.a_chat_with_runs(agent, 1)
+        [elsewhere] = self.a_chat_with_runs(self.an_agent_on(own, "Own Helper"), 1)
+        # A chat whose Model was cleared runs on its agent's; one given another model, on that.
+        self.set_chat_model(cleared, None)
+        self.set_chat_model(blanked, "")
+        self.set_chat_model(switched, own)
+        self.set_chat_model(elsewhere, None)
 
         self.assertEqual(fac_cloud.get_flow_runs(today(), today()), [{"agent": agent, "runs": 2}])
 

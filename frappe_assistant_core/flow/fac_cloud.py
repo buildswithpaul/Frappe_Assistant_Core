@@ -24,7 +24,7 @@ from urllib.parse import urlparse
 import frappe
 from frappe import _
 from frappe.query_builder import Order
-from frappe.query_builder.functions import Count
+from frappe.query_builder.functions import Coalesce, Count, NullIf
 
 from frappe_assistant_core.flow import flow_installed
 from frappe_assistant_core.flow.assistant import DATA_MIGRATION_DOC, FAC_AGENT_DOC
@@ -97,15 +97,20 @@ def get_flow_runs(start_date: str, end_date: str) -> list[dict]:
     if not models:
         return []
 
+    agent = frappe.qb.DocType("Flow Agent")
     run = frappe.qb.DocType("Flow Run")
     session = frappe.qb.DocType("Flow Session")
+    # A chat whose model was cleared runs on its agent's.
+    model = Coalesce(NullIf(session.model, ""), agent.model)
     runs = Count(run.name)
     return (
         frappe.qb.from_(run)
         .join(session)
         .on(run.session == session.name)
+        .left_join(agent)
+        .on(session.agent == agent.name)
         .select(session.agent, runs.as_("runs"))
-        .where(session.model.isin(models) & run.creation.between(*window))
+        .where(model.isin(models) & run.creation.between(*window))
         .groupby(session.agent)
         .orderby(runs, order=Order.desc)
         .orderby(session.agent)
