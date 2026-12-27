@@ -23,6 +23,7 @@ needs one, with a test on both versions.
 from typing import Any, Dict, Optional
 
 import frappe
+from frappe.integrations.doctype.oauth_bearer_token import oauth_bearer_token
 
 # Keys of a chart node that describe the account, not a child account. v15 lists the first seven
 # in create_charts; v16 reads them from get_chart_metadata_fields(), which adds account_category.
@@ -51,6 +52,16 @@ def _major(version: Optional[str]) -> Optional[int]:
 def frappe_major() -> int:
     """15 or 16: the Frappe major version this site runs."""
     return _major(frappe.__version__) or 0
+
+
+def stored_oauth_token(token: str) -> str:
+    """The form ``token`` takes in the OAuth Bearer Token table.
+
+    Frappe 17 stores the SHA-256 of a token, and backports to 15 and 16 are open. A release
+    without ``get_oauth_token_hash`` stores the token itself.
+    """
+    hasher = getattr(oauth_bearer_token, "get_oauth_token_hash", None)
+    return hasher(token) if hasher else token
 
 
 def count_documents(doctype: str, filters: Any) -> int:

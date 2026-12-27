@@ -34,6 +34,8 @@ from typing import Optional
 
 import frappe
 
+from frappe_assistant_core.utils.compat import stored_oauth_token
+
 # The OAuth Client FAC Cloud authenticates with when it calls this site's MCP
 # endpoint. Pinned as the docname so that `name == client_id`; see
 # `_get_or_create_ar_oauth_client` for why that pinning is load-bearing.
@@ -96,7 +98,7 @@ def _token_is_fac_clouds(token: Optional[str], user: str) -> bool:
     try:
         row = frappe.db.get_value(
             "OAuth Bearer Token",
-            {"access_token": token},
+            {"access_token": stored_oauth_token(token)},
             ["client", "user", "status"],
             as_dict=True,
         )
