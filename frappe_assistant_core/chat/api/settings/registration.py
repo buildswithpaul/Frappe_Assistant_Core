@@ -10,6 +10,7 @@ import json
 
 import frappe
 from frappe import _
+from frappe.utils import add_to_date, get_datetime, now_datetime
 
 from ...cloud_url import get_fac_cloud_url
 from .._helpers import _not_registered_error, _safe_error
@@ -18,6 +19,9 @@ from .._rate_limits import ip_only, rate_limit
 # FAC always registers under the "faco" AR Application — the application never
 # changes, so it is hardcoded rather than exposed as a settings field.
 AR_APPLICATION_ID = "faco"
+
+# AR gives the owner 15 minutes to confirm a rebind, then holds the new secret for 30.
+REBIND_PICKUP_MINUTES = 45
 
 
 def _translate_registration_error(raw: str) -> str:
@@ -224,6 +228,7 @@ def register_with_ar(
             }
 
         settings = frappe.get_single("FAC Chat Settings")
+        _forget_rebind(settings)
         site_url = frappe.utils.get_url()
 
         # Derived above, never taken from the caller: a supplied value would
@@ -501,6 +506,7 @@ def reset_registration() -> dict:
         settings.tenant_id = None
         settings.tenant_secret = None
         settings.pending_verification_token = None
+        _forget_rebind(settings)
         settings.registration_status = "Not Registered"
         settings.save(ignore_permissions=True)
         from frappe_assistant_core.chat.quota_cache import clear as clear_quota
@@ -652,6 +658,7 @@ def complete_email_verification(verification_token: str) -> dict:
         settings.tenant_id = verified_tenant_id
     settings.tenant_secret = "*" * len(result["tenant_secret"])
     settings.pending_verification_token = None
+    _forget_rebind(settings)
     settings.registration_status = "Registered"
     settings.save(ignore_permissions=True)
     _report_site_to_ar()
@@ -772,45 +779,35 @@ def accept_updated_terms(terms_version: str) -> dict:
         return {"success": False, "error": _safe_error(e, "FACO Terms Acceptance Error")}
 
 
-@frappe.whitelist(methods=["POST"])
-def request_site_rebind(new_site_url: str) -> dict:
-    """Request a site rebind — notify AR that this tenant is moving to a new URL.
-    AR sends a confirmation email to the owner; on click AR rotates the secret.
-    FACO stores the rebind_token for subsequent polling."""
-    frappe.only_for("System Manager")
-    settings = frappe.get_single("FAC Chat Settings")
-    if not settings.tenant_id or not settings.tenant_secret:
-        return {"success": False, "error": _("Site is not registered.")}
-
-    from frappe_assistant_core.chat.fac_cloud_client import get_fac_cloud_client
-
-    client = get_fac_cloud_client()
-    if not client:
-        return {"success": False, "error": _("AR client unavailable.")}
-    result = client.request_rebind(new_site_url=new_site_url)
-    if "rebind_token" in result:
-        settings.pending_rebind_token = result["rebind_token"]
-        settings.save(ignore_permissions=True)
-        return {"success": True, "expires_at": result["expires_at"]}
-    return {"success": False, "error": result.get("error") or _("Failed to request rebind.")}
+def _forget_rebind(settings) -> None:
+    """Drop the pending rebind. The caller saves ``settings``."""
+    settings.pending_rebind_token = None
+    settings.rebind_requested_at = None
 
 
-@frappe.whitelist(methods=["POST"])
-def poll_for_rotated_secret() -> dict:
-    """Called by the SPA after the admin reports having clicked the rebind email link."""
-    frappe.only_for("System Manager")
-    settings = frappe.get_single("FAC Chat Settings")
-    if not settings.pending_rebind_token:
-        return {"success": False, "error": _("No pending rebind.")}
+def _rebind_is_recent(settings) -> bool:
+    """Whether FAC Cloud could still be holding the last rebind's secret."""
+    requested_at = settings.rebind_requested_at
+    if not requested_at:
+        return False
+    return now_datetime() < add_to_date(get_datetime(requested_at), minutes=REBIND_PICKUP_MINUTES)
 
-    fac_cloud_url = get_fac_cloud_url()
+
+def _collect_rotated_secret(settings) -> dict:
+    """Store the secret of a confirmed rebind. FAC Cloud hands it out only once."""
     from assistant_runtime_sdk.client import get_rotated_secret
 
-    result = get_rotated_secret(ar_url=fac_cloud_url, rebind_token=settings.pending_rebind_token)
+    from frappe_assistant_core.chat.tenant_credentials import store_tenant_secret
+
+    if settings.registration_status != "Registered":
+        # The registration this rebind belonged to is gone: its secret must not replace the next one.
+        _forget_rebind(settings)
+        settings.save(ignore_permissions=True)
+        return {"success": False, "error": _("No pending rebind.")}
+
+    result = get_rotated_secret(ar_url=get_fac_cloud_url(), rebind_token=settings.pending_rebind_token)
     if "tenant_secret" not in result:
         return {"success": False, "error": result.get("error") or _("Secret not yet available")}
-
-    from frappe_assistant_core.chat.tenant_credentials import store_tenant_secret
 
     try:
         store_tenant_secret(result["tenant_secret"])
@@ -819,9 +816,67 @@ def poll_for_rotated_secret() -> dict:
 
     settings.tenant_secret = "*" * len(result["tenant_secret"])
     settings.pending_rebind_token = None
-    settings.registration_status = "Registered"
     settings.save(ignore_permissions=True)
     return {"success": True}
+
+
+def collect_pending_rebind_secret() -> None:
+    """Scheduled: the owner may confirm a rebind after the wizard that asked for it has closed."""
+    settings = frappe.get_single("FAC Chat Settings")
+    if not settings.pending_rebind_token or _collect_rotated_secret(settings)["success"]:
+        return
+
+    if not _rebind_is_recent(settings):
+        _forget_rebind(settings)
+        settings.save(ignore_permissions=True)
+
+
+@frappe.whitelist(methods=["POST"])
+def request_site_rebind(new_site_url: str) -> dict:
+    """Request a site rebind — notify AR that this tenant is moving to a new URL.
+    AR sends a confirmation email to the owner; on click AR rotates the secret.
+    FACO stores the rebind_token for subsequent polling."""
+    frappe.only_for("System Manager")
+    settings = frappe.get_single("FAC Chat Settings")
+    # An earlier rebind the owner confirmed has already changed the secret: collect it first, or
+    # FAC Cloud refuses the signature on this request.
+    if settings.pending_rebind_token:
+        _collect_rotated_secret(settings)
+        settings = frappe.get_single("FAC Chat Settings")
+
+    if not settings.tenant_id or not settings.tenant_secret:
+        return {"success": False, "error": _("Site is not registered.")}
+
+    from frappe_assistant_core.chat.fac_cloud_client import get_fac_cloud_client
+
+    # Answer with an error rather than raise: raising rolls back a secret collected above, and
+    # FAC Cloud does not hand it out twice.
+    try:
+        client = get_fac_cloud_client()
+        if not client:
+            return {"success": False, "error": _("AR client unavailable.")}
+        result = client.request_rebind(new_site_url=new_site_url)
+        if "rebind_token" in result:
+            settings.pending_rebind_token = result["rebind_token"]
+            settings.rebind_requested_at = now_datetime()
+            settings.save(ignore_permissions=True)
+            return {"success": True, "expires_at": result["expires_at"]}
+        return {"success": False, "error": result.get("error") or _("Failed to request rebind.")}
+    except Exception as e:
+        return {"success": False, "error": _safe_error(e, "FACO Rebind Request Error")}
+
+
+@frappe.whitelist(methods=["POST"])
+def poll_for_rotated_secret() -> dict:
+    """Called by the SPA after the admin reports having clicked the rebind email link."""
+    frappe.only_for("System Manager")
+    settings = frappe.get_single("FAC Chat Settings")
+    if settings.pending_rebind_token:
+        return _collect_rotated_secret(settings)
+    # The scheduled pickup may have collected it between two polls.
+    if _rebind_is_recent(settings):
+        return {"success": True}
+    return {"success": False, "error": _("No pending rebind.")}
 
 
 @frappe.whitelist(methods=["POST"])

@@ -12,6 +12,7 @@
   "tenant_secret",
   "pending_verification_token",
   "pending_rebind_token",
+  "rebind_requested_at",
   "ui_settings_tab",
   "max_context_tokens",
   "enable_dom_extraction",
@@ -90,6 +91,15 @@
    "fieldname": "pending_rebind_token",
    "fieldtype": "Data",
    "hidden": 1,
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "description": "When the last site rebind was requested; bounds how long its new secret is looked for.",
+   "fieldname": "rebind_requested_at",
+   "fieldtype": "Datetime",
+   "hidden": 1,
+   "label": "Rebind Requested At",
    "no_copy": 1,
    "read_only": 1
   },
@@ -270,7 +280,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-18 19:51:19.571133",
+ "modified": "2026-12-27 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Chat",
  "name": "FAC Chat Settings",
