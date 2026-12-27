@@ -12,6 +12,7 @@ from unittest.mock import MagicMock, patch
 import frappe
 from assistant_runtime_sdk import ARAPIError, ARConnectionError
 from frappe.tests.utils import FrappeTestCase
+from frappe.utils import add_days, today
 
 from frappe_assistant_core.flow import fac_cloud, flow_installed
 from frappe_assistant_core.flow.assistant import DATA_MIGRATION_DOC, FAC_AGENT_DOC
@@ -131,11 +132,21 @@ class TestFacCloudInFlow(FrappeTestCase):
             }
         ).insert(ignore_permissions=True)
 
-    def an_agent_on(self, model: str):
-        """An agent of the site's own on FAC Cloud's model: Flow won't delete a model one names."""
-        frappe.get_doc(
-            {"doctype": "Flow Agent", "title": "Stock Helper", "model": model, "instructions": "Help."}
-        ).insert()
+    def an_agent_on(self, model: str, title: str = "Stock Helper") -> str:
+        """An agent of the site's own on `model`: Flow won't delete a model one names."""
+        return (
+            frappe.get_doc({"doctype": "Flow Agent", "title": title, "model": model, "instructions": "Help."})
+            .insert()
+            .name
+        )
+
+    @staticmethod
+    def a_chat_with_runs(agent: str, count: int) -> list[str]:
+        """A chat of `agent` with `count` runs, saved as Flow's new_session and chat() save them,
+        without the calls to its flow server. The session copies its agent's model on insert."""
+        session = frappe.get_doc({"doctype": "Flow Session", "agent": agent}).insert(ignore_permissions=True)
+        run = {"doctype": "Flow Run", "session": session.name, "input": "Hi", "status": "Running"}
+        return [frappe.get_doc(run).insert(ignore_permissions=True).name for _ in range(count)]
 
     def test_one_click_puts_fac_cloud_in_flow(self):
         result = fac_cloud.use_fac_cloud_in_flow()
@@ -431,3 +442,44 @@ class TestFacCloudInFlow(FrappeTestCase):
             with self.subTest(action=action.__name__), self.assertRaises(frappe.PermissionError):
                 action()
         self.client.create_flow_key.assert_not_called()
+
+    def test_flow_runs_count_only_fac_cloud_models(self):
+        agent = self.an_agent_on(fac_cloud.use_fac_cloud_in_flow()["chat_model"])
+        self.a_chat_with_runs(agent, 2)
+        self.a_chat_with_runs(self.an_agent_on(self.other_model(), "Own Helper"), 1)
+        [old] = self.a_chat_with_runs(agent, 1)
+        # Insert stamps creation with now: a site has an older run because it was made then.
+        yesterday = f"{add_days(today(), -1)} 23:59:59"
+        frappe.db.set_value("Flow Run", old, "creation", yesterday, update_modified=False)
+
+        self.assertEqual(fac_cloud.get_flow_runs(today(), today()), [{"agent": agent, "runs": 2}])
+
+    def test_flow_runs_list_the_busiest_agent_first(self):
+        model = fac_cloud.use_fac_cloud_in_flow()["chat_model"]
+        # The quieter agent's name sorts first, so ordering by name alone would fail.
+        quiet = self.an_agent_on(model, "Accounts Helper")
+        busy = self.an_agent_on(model)
+        self.a_chat_with_runs(quiet, 1)
+        self.a_chat_with_runs(busy, 1)
+        self.a_chat_with_runs(busy, 1)
+
+        self.assertEqual(
+            fac_cloud.get_flow_runs(today(), today()),
+            [{"agent": busy, "runs": 2}, {"agent": quiet, "runs": 1}],
+        )
+
+    def test_flow_runs_are_empty_without_fac_cloud_or_flow(self):
+        self.assertEqual(fac_cloud.get_flow_runs(today(), today()), [])
+        self.a_chat_with_runs(self.an_agent_on(fac_cloud.use_fac_cloud_in_flow()["chat_model"]), 1)
+        # Frappe before v16.60 ships no Flow. Patched, as this class only runs where it does.
+        with patch.object(fac_cloud, "flow_installed", return_value=False):
+            self.assertEqual(fac_cloud.get_flow_runs(today(), today()), [])
+
+    def test_flow_runs_need_both_dates(self):
+        with self.assertRaisesRegex(frappe.ValidationError, "are required"):
+            fac_cloud.get_flow_runs("", today())
+
+    def test_flow_runs_need_a_system_manager(self):
+        frappe.set_user("Guest")
+        with self.assertRaises(frappe.PermissionError):
+            fac_cloud.get_flow_runs(today(), today())
