@@ -33,15 +33,17 @@
 					</div>
 					<div class="top-bar-actions" v-if="!drilling">
 						<UsageViewSwitch v-if="userStore.isAdmin" :model-value="view" @update:model-value="setView" />
-						<div class="range-selector">
+						<div class="period-selector" role="group" :aria-label="__('Period')">
 							<button
-								v-for="r in ranges"
-								:key="r"
-								class="range-btn"
-								:class="{ active: range === r }"
-								@click="range = r"
+								v-for="option in periods"
+								:key="option.value"
+								type="button"
+								class="period-btn"
+								:class="{ active: period === option.value }"
+								:aria-pressed="period === option.value"
+								@click="period = option.value"
 							>
-								{{ r }}D
+								{{ option.label }}
 							</button>
 						</div>
 					</div>
@@ -50,8 +52,8 @@
 
 			<!-- Members reach this route too; resolveUsageView never gives them the workspace view. -->
 			<div class="analytics-content">
-				<WorkspaceUsage v-if="view === 'workspace'" :range="range" @drilling="drilling = $event" />
-				<MyUsage v-else :range="range" />
+				<WorkspaceUsage v-if="view === 'workspace'" :period="period" @drilling="drilling = $event" />
+				<MyUsage v-else :period="period" />
 			</div>
 		</main>
 	</div>
@@ -67,14 +69,18 @@ import UsageViewSwitch from "@/components/analytics/usage/UsageViewSwitch.vue";
 import { resolveUsageView } from "@/components/analytics/usage/usageView";
 import { useUserStore } from "@/stores/userStore";
 import { useNavToggle } from "@/composables/useNavToggle";
+import { __ } from "@/utils/i18n";
 
 const route = useRoute();
 const router = useRouter();
 const userStore = useUserStore();
 const { isDrawerWidth, onHamburger } = useNavToggle();
 
-const ranges = [7, 30, 90];
-const range = ref(30);
+const periods = [
+	{ value: "cycle", label: __("This cycle") },
+	{ value: "previous", label: __("Previous month") },
+];
+const period = ref("cycle");
 const drilling = ref(false);
 
 const view = computed(() => resolveUsageView(userStore.isAdmin, route.query));
@@ -85,7 +91,7 @@ function setView(next) {
 	router.replace({ query: { ...rest, view: next === "me" ? "me" : undefined } });
 }
 
-// The drill-down only exists in the workspace view; leaving it must not strand the range picker.
+// The drill-down only exists in the workspace view; leaving it must not strand the period picker.
 watch(view, () => {
 	drilling.value = false;
 });
@@ -157,8 +163,7 @@ watch(view, () => {
 	gap: 0.5rem;
 }
 
-/* Date Range Selector */
-.range-selector {
+.period-selector {
 	display: flex;
 	background: var(--ql-bg);
 	border: 1px solid var(--ql-border);
@@ -166,7 +171,8 @@ watch(view, () => {
 	overflow: hidden;
 }
 
-.range-btn {
+.period-btn {
+	white-space: nowrap;
 	padding: 0.375rem 0.75rem;
 	font-size: 0.8rem;
 	font-weight: 600;
@@ -177,12 +183,12 @@ watch(view, () => {
 	transition: all 0.15s ease;
 }
 
-.range-btn:hover {
+.period-btn:hover {
 	color: var(--ql-text);
 	background: var(--ql-subtle);
 }
 
-.range-btn.active {
+.period-btn.active {
 	color: white;
 	background: var(--ql-accent);
 }
@@ -197,6 +203,21 @@ watch(view, () => {
 @media (max-width: 768px) {
 	.analytics-content {
 		padding: 1rem;
+	}
+}
+
+/* The title, view switch and period picker do not fit one line of a phone. */
+@media (max-width: 520px) {
+	.top-bar {
+		height: auto;
+		min-height: var(--ql-topbar-height, 56px);
+		padding: 0.5rem 1rem;
+	}
+
+	.top-bar-content,
+	.top-bar-actions {
+		flex-wrap: wrap;
+		gap: 0.5rem;
 	}
 }
 </style>
