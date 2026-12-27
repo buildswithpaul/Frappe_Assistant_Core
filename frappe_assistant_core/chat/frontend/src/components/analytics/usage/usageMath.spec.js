@@ -51,9 +51,33 @@ describe("cycleDates", () => {
 	});
 
 	it("is overdue from a calendar month after the start, short months included", () => {
-		expect(cycleDates(win(), new Date(2027, 0, 13)).overdue).toBe(false);
-		expect(cycleDates(win(), new Date(2027, 0, 14)).overdue).toBe(true);
-		expect(cycleDates(win({ start: "2027-01-31" }), new Date(2027, 1, 28)).overdue).toBe(true);
+		// AR ends the cycle window on its own today, so `end` moves with the date.
+		expect(cycleDates(win({ end: "2027-01-13" }), new Date(2027, 0, 13)).overdue).toBe(false);
+		expect(cycleDates(win({ end: "2027-01-14" }), new Date(2027, 0, 14)).overdue).toBe(true);
+		const january = win({ start: "2027-01-31", end: "2027-02-28" });
+		expect(cycleDates(january, new Date(2027, 1, 28)).overdue).toBe(true);
+	});
+
+	it("counts from FAC Cloud's today when the browser is a day ahead", () => {
+		// A browser east of the site is on the next date while FAC Cloud is still on `end`.
+		const dayAhead = new Date(2026, 11, 28, 12);
+		expect(cycleDates(win(), dayAhead)).toEqual(cycleDates(win(), NOW));
+		expect(forecast(win(), dayAhead)).toEqual(forecast(win(), NOW));
+	});
+
+	it("does not roll to the next cycle before FAC Cloud reaches the reset", () => {
+		const eve = win({ end: "2027-01-13" });
+		expect(cycleDates(eve, new Date(2027, 0, 14))).toEqual({
+			reset: "2027-01-14",
+			daysElapsed: 30,
+			daysLeft: 1,
+			overdue: false,
+		});
+	});
+
+	it("counts from the browser's date when the window has no end", () => {
+		// FAC copies `end` into a member's window by name, so it is null if FAC Cloud sends none.
+		expect(cycleDates(win({ end: null }), NOW)).toEqual(cycleDates(win(), NOW));
 	});
 });
 
@@ -64,6 +88,11 @@ describe("reconcile", () => {
 		expect(reconcile(win({ used: 800 }))).toMatchObject({ kind: "over", total: 1300 });
 		expect(reconcile(win({ used: 1300.4 })).kind).toBe("even");
 		expect(reconcile(win({ used: undefined }))).toMatchObject({ kind: "none", total: 1300 });
+	});
+
+	it("totals the counter when it differs from the rows by less than a credit", () => {
+		// So the table's total and the figure above it round to the same number.
+		expect(reconcile(win({ used: 1300.6 }))).toMatchObject({ kind: "even", total: 1300.6 });
 	});
 });
 
