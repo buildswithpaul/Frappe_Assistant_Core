@@ -8,6 +8,7 @@ import {
 	modelRows,
 	reconcile,
 	spenderRows,
+	totalsBy,
 } from "./usageMath";
 import { NOW, person, win } from "./usageFixtures";
 
@@ -142,5 +143,11 @@ describe("rows and totals", () => {
 			{ model: "small", credits: 35 },
 			{ model: "large", credits: 20 },
 		]);
+	});
+
+	it("totals a spender field by name across spenders", () => {
+		const spenders = [person({ sources: { Chat: 5 } }), person({ sources: { Chat: 2, Embedding: 1 } })];
+		expect(totalsBy(spenders, "sources")).toEqual({ Chat: 7, Embedding: 1 });
+		expect(totalsBy([], "sources")).toEqual({});
 	});
 });

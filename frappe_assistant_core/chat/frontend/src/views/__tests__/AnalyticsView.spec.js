@@ -29,10 +29,6 @@ import AnalyticsView from "../AnalyticsView.vue";
 const EMPTY = { summary: {}, daily: [], by_source: [], by_model: [], by_user: [] };
 const stubs = {
 	NavigationSidebar: true,
-	DailyTrendChart: true,
-	SourceBreakdown: true,
-	UserBreakdown: true,
-	ModelBreakdown: true,
 	ConversationList: true,
 	CreditPurchaseModal: true,
 };

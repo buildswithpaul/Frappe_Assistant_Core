@@ -1,4 +1,4 @@
-import { ref, computed } from "vue";
+import { ref } from "vue";
 import { api } from "@/api/client";
 import { useToast } from "@/composables/useToast";
 import { __ } from "@/utils/i18n";
@@ -18,95 +18,16 @@ export function useAnalyticsData({ scope = "workspace" } = {}) {
 	const loading = ref(true);
 	const error = ref(null);
 	const data = ref(null);
-	const selectedRange = ref(30);
-	const isAdmin = ref(false);
 
-	const summary = computed(
-		() =>
-			data.value?.summary || {
-				tokens_input: 0,
-				tokens_output: 0,
-				tokens_actual: 0,
-				request_count: 0,
-				active_users: 0,
-				credits_consumed: 0,
-			}
-	);
-	const daily = computed(() => data.value?.daily || []);
-	const byModel = computed(() => data.value?.by_model || []);
-	const bySource = computed(() => data.value?.by_source || []);
-	const period = computed(() => data.value?.period || {});
-
-	// --- Period deltas ---------------------------------------------------
-	// Split the current daily series in half and compare second-half vs
-	// first-half to surface a "trend within period" signal without a second
-	// API call. This answers "is usage accelerating or decelerating?" — a
-	// true period-over-period (previous 30d vs current 30d) would need a
-	// backend tweak to accept a date offset.
-	//
-	// Noise guard: when the prior half is tiny (new user, just onboarded,
-	// brief dev testing spike at the end) the percentage explodes — "24
-	// credits vs 5,122" renders as +21,000% which is technically true and
-	// completely useless. We fall back to a "new" badge when the prior
-	// baseline is below a minimum threshold, passed in by the caller.
-	//
-	// Returns an object with:
-	//   recent    – sum over the second half
-	//   prior     – sum over the first half
-	//   percent   – signed integer percentage change, null when we chose
-	//               not to compute one (no data, or prior below threshold)
-	//   direction – 'up' | 'down' | 'flat' | 'new'
-	function trendSplit(values, minBaseline = 0) {
-		if (!values.length) return { recent: 0, prior: 0, percent: null, direction: "flat" };
-		const mid = Math.floor(values.length / 2);
-		const prior = values.slice(0, mid).reduce((a, b) => a + b, 0);
-		const recent = values.slice(mid).reduce((a, b) => a + b, 0);
-		if (prior === 0 && recent === 0) {
-			return { recent: 0, prior: 0, percent: null, direction: "flat" };
-		}
-		// Prior is effectively zero (absolute) or tiny compared to recent —
-		// percentage change is mathematically huge but meaningless. Render
-		// as "new" so the user sees signal without a misleading number.
-		if (prior < minBaseline) {
-			return { recent, prior, percent: null, direction: "new" };
-		}
-		const pct = Math.round(((recent - prior) / prior) * 100);
-		const direction = pct > 2 ? "up" : pct < -2 ? "down" : "flat";
-		return { recent, prior, percent: pct, direction };
-	}
-
-	// Thresholds tuned to everyday FACO usage. 100 credits ≈ one non-trivial
-	// chat turn with tools, so a prior half below that is genuinely "no
-	// meaningful baseline". 10 requests is one light session.
-	const CREDITS_BASELINE_MIN = 100;
-	const REQUESTS_BASELINE_MIN = 10;
-
-	const creditsTrend = computed(() =>
-		trendSplit(
-			daily.value.map((d) => d.credits_consumed || 0),
-			CREDITS_BASELINE_MIN
-		)
-	);
-	const requestsTrend = computed(() =>
-		trendSplit(
-			daily.value.map((d) => d.request_count || 0),
-			REQUESTS_BASELINE_MIN
-		)
-	);
-
-	async function loadData(days = null) {
-		const range = days ?? selectedRange.value;
+	async function loadData() {
 		loading.value = true;
 		error.value = null;
 		try {
-			const result = await (isOwnScope
-				? api.analytics.getMyUsage(range)
-				: api.analytics.getData(range));
+			const result = await (isOwnScope ? api.analytics.getMyUsage() : api.analytics.getData());
 			if (result?.error) {
 				error.value = result.error;
 			} else {
 				data.value = result;
-				if (!isOwnScope) isAdmin.value = !!result.is_admin;
 			}
 		} catch (e) {
 			error.value = e.message || "Failed to load analytics data";
@@ -203,15 +124,6 @@ export function useAnalyticsData({ scope = "workspace" } = {}) {
 		loading,
 		error,
 		data,
-		selectedRange,
-		isAdmin,
-		summary,
-		daily,
-		byModel,
-		bySource,
-		period,
-		creditsTrend,
-		requestsTrend,
 		loadData,
 		// Conversations
 		conversations,
