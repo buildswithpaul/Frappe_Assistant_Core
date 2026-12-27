@@ -13,6 +13,15 @@ describe("monthAllowance", () => {
 		).toEqual({ used: 2500, total: 10000, percent: 25, unlimited: false, unknown: false, resetDate: "Nov 5, 2026" });
 	});
 
+	// BillingHero and both credit bands print this date. A scheduled downgrade stamps the start ahead.
+	it("gives the next reset for a cycle start stamped ahead", () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(new Date(2026, 11, 27));
+		expect(monthAllowance({ quota_total: 100, billing_cycle_start: "2027-01-10" }).resetDate).toBe(
+			"Jan 10, 2027",
+		);
+	});
+
 	it("flags an unlimited plan from a total of -1", () => {
 		expect(monthAllowance({ quota_used: 5, quota_total: -1, percentage_used: 0 }).unlimited).toBe(true);
 	});

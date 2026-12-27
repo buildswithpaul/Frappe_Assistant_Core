@@ -25,15 +25,17 @@ export function cycleStart(status, now = new Date()) {
 }
 
 /**
- * The first cycle date strictly after today. AR only moves `billing_cycle_start` when the cycle
- * rolls, so a stale start is walked forward month by month (clamping to short months).
+ * The first cycle date strictly after today, month by month from `billing_cycle_start` (clamping
+ * to short months). The search starts at this month: AR only moves the start when the cycle rolls,
+ * so it can be months stale, and a scheduled downgrade stamps it months ahead.
  */
 export function nextResetDate(status, now = new Date()) {
 	const raw = status?.billing_cycle_start;
 	if (!raw) return null;
 	const [y, m, d] = String(raw).slice(0, 10).split("-").map(Number);
 	const today = localDate(now);
-	for (let step = 1; ; step++) {
+	const thisMonth = (now.getFullYear() - y) * 12 + now.getMonth() - (m - 1);
+	for (let step = thisMonth; ; step++) {
 		const last = new Date(y, m - 1 + step + 1, 0).getDate();
 		const candidate = localDate(new Date(y, m - 1 + step, Math.min(d, last)));
 		if (candidate > today) return candidate;
