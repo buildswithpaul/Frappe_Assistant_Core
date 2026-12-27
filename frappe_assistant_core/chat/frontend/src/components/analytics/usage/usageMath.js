@@ -43,24 +43,30 @@ export function groupTotals(spenders) {
 	return { ...totals, total: sum(Object.values(totals)) };
 }
 
-/** `daysElapsed` counts complete days, so today is one of the `daysLeft`. */
+/**
+ * FAC Cloud's today, which ends the cycle window and dates the usage rows; a browser in another time
+ * zone can be a day either side. `now` covers a window sent without an `end`.
+ */
+const cycleToday = (window, now) => toDate(window.end || localDate(now));
+
+/** For the current cycle's window. `daysElapsed` counts complete days, so today is in `daysLeft`. */
 export function cycleDates(window, now) {
 	const cycle = { billing_cycle_start: window.start };
 	const start = toDate(window.start);
-	const today = toDate(localDate(now));
-	const reset = nextResetDate(cycle, now);
+	const today = cycleToday(window, now);
+	const reset = nextResetDate(cycle, today);
 	return {
 		reset,
 		daysElapsed: Math.max(0, daysBetween(start, today)),
 		daysLeft: daysBetween(today, toDate(reset)),
 		// An unpaid cycle does not roll. Asked as of the start, the next reset is a month after it.
-		overdue: localDate(now) >= nextResetDate(cycle, start),
+		overdue: localDate(today) >= nextResetDate(cycle, start),
 	};
 }
 
-/** Recorded credits a day over the `days` complete days before `now`. */
-function recentPace(spenders, days, now) {
-	const recent = Array.from({ length: days }, (_, i) => localDate(addDays(now, -(i + 1))));
+/** Recorded credits a day over the `days` complete days before `today`. */
+function recentPace(spenders, days, today) {
+	const recent = Array.from({ length: days }, (_, i) => localDate(addDays(today, -(i + 1))));
 	const credits = spenders.flatMap((spender) =>
 		recent.flatMap((day) => Object.values(spender.daily[day] || {})),
 	);
@@ -77,7 +83,8 @@ export function forecast(window, now) {
 	if (!(quota > 0 && used < quota)) return null;
 	const { daysElapsed, daysLeft, overdue } = cycleDates(window, now);
 	if (overdue || daysElapsed < MIN_FORECAST_DAYS) return null;
-	const perDay = recentPace(window.spenders, Math.min(PACE_DAYS, daysElapsed), now);
+	const days = Math.min(PACE_DAYS, daysElapsed);
+	const perDay = recentPace(window.spenders, days, cycleToday(window, now));
 	const projected = used + perDay * daysLeft;
 	const daysToOut = projected > quota ? Math.ceil((quota - used) / perDay) : null;
 	return { projected, perDay, daysToOut };
@@ -85,14 +92,15 @@ export function forecast(window, now) {
 
 /**
  * How the plan's counter compares with the recorded rows: `gap` is credits no row accounts for,
- * `over` is rows the counter does not include. `total` is what the spend table adds up to.
+ * `over` is rows the counter does not include. `total` is what the spend table adds up to: the
+ * counter, or the rows when they exceed it or there is no counter.
  */
 export function reconcile(window) {
 	const recorded = groupTotals(window.spenders).total;
 	if (window.used === undefined) return { kind: "none", gap: 0, total: recorded, recorded };
 	const gap = window.used - recorded;
 	const kind = gap >= 1 ? "gap" : gap <= -1 ? "over" : "even";
-	return { kind, gap, total: kind === "gap" ? window.used : recorded, recorded };
+	return { kind, gap, total: kind === "over" ? recorded : window.used, recorded };
 }
 
 /** One row per spender with credits under `filter` (a group, or null for all), biggest first. */
