@@ -23,6 +23,8 @@ from urllib.parse import urlparse
 
 import frappe
 from frappe import _
+from frappe.query_builder import Order
+from frappe.query_builder.functions import Count
 
 from frappe_assistant_core.flow import flow_installed
 from frappe_assistant_core.flow.assistant import DATA_MIGRATION_DOC, FAC_AGENT_DOC
@@ -77,6 +79,38 @@ def _model_titles() -> dict:
         )
     )
     return {"chat": titles.get(chat), "helper": titles.get(helper)}
+
+
+@frappe.whitelist(methods=["GET"])
+def get_flow_runs(start_date: str, end_date: str) -> list[dict]:
+    """How many runs each Flow agent had on FAC Cloud's models from start_date to end_date,
+    both days included, the busiest agent first. Runs only: FAC Cloud bills Flow as one."""
+    from frappe_assistant_core.chat.api.analytics import _creation_window
+
+    frappe.only_for("System Manager")
+    if not flow_installed():
+        return []
+    window = _creation_window(start_date, end_date)
+    if not window:
+        frappe.throw(_("Start date and end date are required."))
+    models = _our_models()
+    if not models:
+        return []
+
+    run = frappe.qb.DocType("Flow Run")
+    session = frappe.qb.DocType("Flow Session")
+    runs = Count(run.name)
+    return (
+        frappe.qb.from_(run)
+        .join(session)
+        .on(run.session == session.name)
+        .select(session.agent, runs.as_("runs"))
+        .where(session.model.isin(models) & run.creation.between(*window))
+        .groupby(session.agent)
+        .orderby(runs, order=Order.desc)
+        .orderby(session.agent)
+        .run(as_dict=True)
+    )
 
 
 @frappe.whitelist(methods=["POST"])
