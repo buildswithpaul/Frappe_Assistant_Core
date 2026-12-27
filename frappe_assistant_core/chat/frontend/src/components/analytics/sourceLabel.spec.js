@@ -6,9 +6,16 @@ describe("sourceLabel", () => {
 		expect(sourceLabel("API")).toBe("Flow & API keys");
 	});
 
+	it("gives background work plain names", () => {
+		expect(sourceLabel("Classifier")).toBe("Choosing a model");
+		expect(sourceLabel("Memory Extraction")).toBe("Memory");
+		expect(sourceLabel("Embedding")).toBe("Search indexing");
+		expect(sourceLabel("Document Summary")).toBe("Document summaries");
+	});
+
 	it("keeps every other source as AR names it", () => {
 		expect(sourceLabel("Chat")).toBe("Chat");
-		expect(sourceLabel("Memory Extraction")).toBe("Memory Extraction");
+		expect(sourceLabel("Web Search")).toBe("Web Search");
 	});
 
 	it("never throws on an empty source", () => {

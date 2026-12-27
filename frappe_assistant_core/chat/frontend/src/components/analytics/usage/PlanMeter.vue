@@ -6,7 +6,7 @@
 				v-for="part in segments"
 				:key="part.key"
 				class="meter-part"
-				:class="{ 'is-gap': part.key === 'gap' }"
+				:class="{ 'ql-hatched': part.key === 'gap' }"
 				:style="{ width: `${part.width * 100}%`, ...fill(part) }"
 				:title="title(part)"
 				data-test="segment"
@@ -17,7 +17,7 @@
 			<li v-for="part in parts" :key="part.key" class="legend-item">
 				<span
 					class="swatch"
-					:class="{ 'is-gap': part.key === 'gap' }"
+					:class="{ 'ql-hatched': part.key === 'gap' }"
 					:style="fill(part)"
 					aria-hidden="true"
 				></span>
@@ -61,7 +61,7 @@ const left = computed(() => {
 	return props.limit !== null && used < props.limit ? props.limit - used : null;
 });
 
-// "Not itemised" is no group: it takes the stylesheet's hatching instead of a colour.
+// "Not itemised" is no group: it takes the stylesheet's .ql-hatched instead of a colour.
 const fill = (part) => (part.token ? { backgroundColor: `var(${part.token})` } : {});
 const percent = (part) => __("{0}%", [Math.round(part.share * 100)]);
 const title = (part) =>
@@ -87,14 +87,6 @@ const title = (part) =>
 .meter-rest {
 	flex: 1 1 0;
 	background: var(--ql-subtle);
-}
-
-.is-gap {
-	background: repeating-linear-gradient(
-		45deg,
-		var(--ql-border-hover) 0 4px,
-		var(--ql-text-muted) 4px 6px
-	);
 }
 
 .legend {

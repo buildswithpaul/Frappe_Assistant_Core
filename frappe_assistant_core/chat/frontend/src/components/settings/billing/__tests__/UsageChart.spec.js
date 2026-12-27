@@ -60,7 +60,8 @@ describe("UsageChart", () => {
 			{ date: "2026-09-08", source: "Chat", credits: 5 },
 			{ date: "2026-09-08", source: "Memory Extraction", credits: 5 },
 		]);
-		expect(seriesNames(wrapper)).toEqual(["Chat", "Memory Extraction", "Workflow"]);
+		// In AR's order, under the plain names the Usage page also uses.
+		expect(seriesNames(wrapper)).toEqual(["Chat", "Memory", "Workflow"]);
 	});
 
 	it("gives every source its own colour, unknown ones included", async () => {
