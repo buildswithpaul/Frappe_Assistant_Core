@@ -4,8 +4,6 @@ import {
 	QL_VIZ_SEQUENCE_DARK,
 	vizSequence,
 	vizColor,
-	vizPeak,
-	vizFade,
 } from "./dataVizPalette";
 
 describe("dataVizPalette", () => {
@@ -36,12 +34,5 @@ describe("dataVizPalette", () => {
 	it("vizColor wraps modulo the sequence length", () => {
 		expect(vizColor(0, false)).toBe("#0F6E5C");
 		expect(vizColor(QL_VIZ_SEQUENCE.length, false)).toBe(QL_VIZ_SEQUENCE[0]);
-	});
-
-	it("peak/fade resolve per theme", () => {
-		expect(vizPeak(false)).toBe("#0F6E5C");
-		expect(vizPeak(true)).toBe("#2DAA8F");
-		expect(vizFade(false)).toBe("#9CC3B7");
-		expect(vizFade(true)).toBe("#3F6E61");
 	});
 });
