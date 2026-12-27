@@ -10,13 +10,18 @@ vi.mock("@/api/client", () => ({
 			getMyUsage: vi.fn(),
 			getConversations: vi.fn(),
 			getMessageCredits: vi.fn(),
+			getFlowRuns: vi.fn(),
 		},
+		flow: { getStatus: vi.fn() },
 		billing: { getQuotaStatus: vi.fn(), getAvailableGateways: vi.fn() },
 		users: { list: vi.fn(), getMyCreditStatus: vi.fn() },
 	},
 }));
 
 import { api } from "@/api/client";
+import MyUsage from "@/components/analytics/usage/MyUsage.vue";
+import WorkspaceUsage from "@/components/analytics/usage/WorkspaceUsage.vue";
+import { resetFlowStatus } from "@/composables/useFlowStatus";
 import { useUserStore } from "@/stores/userStore";
 import CreditPurchaseModal from "@/components/settings/CreditPurchaseModal.vue";
 import AnalyticsView from "../AnalyticsView.vue";
@@ -49,6 +54,8 @@ describe("AnalyticsView", () => {
 	beforeEach(() => {
 		setActivePinia(createPinia());
 		vi.clearAllMocks();
+		resetFlowStatus();
+		api.flow.getStatus.mockResolvedValue({ flow: false });
 		api.analytics.getData.mockResolvedValue({ ...EMPTY, is_admin: true });
 		api.analytics.getMyUsage.mockResolvedValue(EMPTY);
 		api.analytics.getConversations.mockResolvedValue({ conversations: [], summary: {}, pagination: {} });
@@ -67,19 +74,19 @@ describe("AnalyticsView", () => {
 		expect(wrapper.find(".usage-view-switch").exists()).toBe(false);
 	});
 
-	it("an admin switches to Mine and back", async () => {
+	it("an admin switches to Me and back", async () => {
 		const { wrapper, router } = await mountAt("/analytics", { isAdmin: true });
 		expect(wrapper.find(".usage-view-switch").exists()).toBe(true);
 		expect(api.analytics.getMyUsage).not.toHaveBeenCalled();
 
 		const button = (name) => wrapper.findAll(".usage-view-switch button").find((b) => b.text() === name);
 		expect(button("Workspace").attributes("aria-pressed")).toBe("true");
-		expect(button("Mine").attributes("aria-pressed")).toBe("false");
-		await button("Mine").trigger("click");
+		expect(button("Me").attributes("aria-pressed")).toBe("false");
+		await button("Me").trigger("click");
 		await flushPromises();
 		expect(router.currentRoute.value.query.view).toBe("me");
 		expect(api.analytics.getMyUsage).toHaveBeenCalled();
-		expect(button("Mine").attributes("aria-pressed")).toBe("true");
+		expect(button("Me").attributes("aria-pressed")).toBe("true");
 		expect(button("Workspace").attributes("aria-pressed")).toBe("false");
 		expect(wrapper.find(".workspace-usage").exists()).toBe(false);
 		api.analytics.getData.mockClear();
@@ -89,6 +96,23 @@ describe("AnalyticsView", () => {
 		expect(router.currentRoute.value.query.view).toBeUndefined();
 		expect(api.analytics.getData).toHaveBeenCalled();
 		expect(wrapper.find(".workspace-usage").exists()).toBe(true);
+	});
+
+	it("offers this cycle and the previous month to both views", async () => {
+		const { wrapper } = await mountAt("/analytics", { isAdmin: true });
+		const buttons = wrapper.findAll(".period-selector button");
+		expect(buttons.map((b) => b.text())).toEqual(["This cycle", "Previous month"]);
+		expect(buttons[0].attributes("aria-pressed")).toBe("true");
+		expect(wrapper.findComponent(WorkspaceUsage).props("period")).toBe("cycle");
+
+		await buttons[1].trigger("click");
+		expect(buttons[1].attributes("aria-pressed")).toBe("true");
+		expect(buttons[0].attributes("aria-pressed")).toBe("false");
+		expect(wrapper.findComponent(WorkspaceUsage).props("period")).toBe("previous");
+
+		await wrapper.findAll(".usage-view-switch button")[1].trigger("click");
+		await flushPromises();
+		expect(wrapper.findComponent(MyUsage).props("period")).toBe("previous");
 	});
 
 	it("does not carry a purchase link into the workspace view", async () => {

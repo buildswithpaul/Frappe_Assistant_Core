@@ -20,9 +20,20 @@ export function monthAllowance(quota) {
 	};
 }
 
+/** How many of a member's costliest conversations the spend table's panel lists. */
+export const TOP_CONVERSATIONS = 3;
+
 /** Members who have used their whole personal monthly limit (rows from users.list). */
+const membersWithNoneLeft = (users) => (users || []).filter((u) => personalLimitBlock(u));
+
 export function countMembersAtLimit(users) {
-	return (users || []).filter((u) => personalLimitBlock(u)).length;
+	return membersWithNoneLeft(users).length;
+}
+
+export function memberIdsAtLimit(users) {
+	return membersWithNoneLeft(users)
+		.map((u) => u.user_id)
+		.filter(Boolean);
 }
 
 /**

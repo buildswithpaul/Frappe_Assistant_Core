@@ -1,10 +1,19 @@
 <template>
 	<div class="workspace-usage">
-		<!-- Credits are the one thing here that does not depend on the analytics call, so the band
-		     stays put while the rest loads, fails or reloads for a new range. -->
+		<!-- Buy credits must not depend on the analytics call: without a window to show, the band
+		     stands in for the plan section. -->
 		<template v-if="!selectedConversation">
+			<UsageHero
+				v-if="shownWindow"
+				:window="shownWindow"
+				:previous="isPrevious"
+				:flow-connected="Boolean(flowState?.using_fac_cloud)"
+				:credit-balance="creditBalance"
+				:members-at-limit="membersAtLimit"
+				@buy-credits="openCreditPurchase"
+			/>
 			<CreditsBand
-				v-if="quotaInfo"
+				v-else-if="quotaInfo"
 				:quota="quotaInfo"
 				:members-at-limit="membersAtLimit"
 				@buy-credits="openCreditPurchase"
@@ -29,7 +38,7 @@
 				/>
 			</svg>
 			<p>{{ error }}</p>
-			<button class="retry-btn" @click="loadData(range)">{{ __("Retry") }}</button>
+			<button class="retry-btn" @click="loadData()">{{ __("Retry") }}</button>
 		</div>
 
 		<!-- Drill-Down View -->
@@ -41,63 +50,29 @@
 			@back="clearDrillDown"
 		/>
 
-		<!-- Dashboard Content -->
-		<template v-else>
-			<!-- Summary Cards -->
-			<SummaryCards
-				:summary="summary"
-				:days="range"
-				mode="admin"
-				:conversation-count="conversationsSummary.total_conversations"
-				:credits-trend="creditsTrend"
-				:requests-trend="requestsTrend"
-			/>
+		<p v-else-if="!shownWindow" class="usage-notice">
+			{{ __("Usage details aren't available from FAC Cloud right now") }}
+		</p>
 
-			<!-- Daily Trend Chart -->
-			<div class="section">
-				<h3 class="section-title">{{ __("Daily Usage Trend") }}</h3>
-				<DailyTrendChart :daily="daily" :by-source="bySource" />
-			</div>
-
-			<div class="breakdown-grid">
-				<div class="section">
-					<h3 class="section-title">{{ __("Usage by Source") }}</h3>
-					<SourceBreakdown :sources="bySource" />
-				</div>
-				<div class="section">
-					<h3 class="section-title">{{ __("Usage by User") }}</h3>
-					<UserBreakdown
-						:users="byUser"
-						:total-credits="summary.credits_consumed"
-					/>
-				</div>
-			</div>
-
-			<!-- Usage by Model — which models are burning credits. Rendered
-			     below the source/user grid so the 1-row bar chart gets the
-			     full horizontal width it needs for long model IDs. -->
-			<div v-if="byModel.length" class="section">
-				<h3 class="section-title">{{ __("Usage by Model") }}</h3>
-				<ModelBreakdown
-					:models="byModel"
-					:total-credits="summary.credits_consumed"
-				/>
-			</div>
-
-			<!-- Conversation List -->
-			<div class="section">
-				<h3 class="section-title">{{ __("Conversations") }}</h3>
-				<ConversationList
-					:conversations="conversations"
-					:is-admin="true"
-					:loading="conversationsLoading"
-					:has-more="conversationsPagination.has_more"
-					:total-credits="conversationsSummary.total_credits"
-					@select="onConversationSelect"
-					@load-more="loadMoreConversations"
-				/>
-			</div>
-		</template>
+		<!-- Hidden, not removed, under the drill-down: Back returns to the view and row left. -->
+		<SpendTable
+			v-if="shownWindow"
+			v-show="!selectedConversation"
+			:window="shownWindow"
+			:previous="isPrevious"
+			:conversations="conversations"
+			:conversations-loading="conversationsLoading"
+			:has-more="conversationsPagination.has_more"
+			:person-conversations="personConversations"
+			:person-conversations-failed="personConversationsFailed"
+			:flow-state="flowState"
+			:flow-runs="flowRuns"
+			:flow-runs-failed="flowRunsFailed"
+			:members-at-limit-ids="membersAtLimitIds"
+			@select-person="selectPerson"
+			@select-conversation="loadMessageCredits"
+			@load-more="loadMoreConversations"
+		/>
 
 		<CreditPurchaseModal
 			:is-open="showCreditPurchase"
@@ -110,28 +85,27 @@
 </template>
 
 <script setup>
-import { onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { storeToRefs } from "pinia";
 import { api } from "@/api/client";
 import { useUserStore } from "@/stores/userStore";
-import SummaryCards from "@/components/analytics/SummaryCards.vue";
-import DailyTrendChart from "@/components/analytics/DailyTrendChart.vue";
-import SourceBreakdown from "@/components/analytics/SourceBreakdown.vue";
-import UserBreakdown from "@/components/analytics/UserBreakdown.vue";
-import ModelBreakdown from "@/components/analytics/ModelBreakdown.vue";
-import ConversationList from "@/components/analytics/ConversationList.vue";
 import ConversationDrillDown from "@/components/analytics/ConversationDrillDown.vue";
 import CreditPurchaseModal from "@/components/settings/CreditPurchaseModal.vue";
 import CreditsBand from "./CreditsBand.vue";
-import { membersAtLimitLabel } from "./usageHelpers";
+import SpendTable from "./SpendTable.vue";
+import UsageHero from "./UsageHero.vue";
+import { memberIdsAtLimit, membersAtLimitLabel } from "./usageHelpers";
 import { useAnalyticsData } from "@/composables/useAnalyticsData";
 import { useBillingData } from "@/composables/useBillingData";
+import { useFlowStatus } from "@/composables/useFlowStatus";
+import { useSpenderDetails } from "@/composables/useSpenderDetails";
 import { logger } from "@/utils/logger";
 import { __ } from "@/utils/i18n";
 
 const props = defineProps({
-	range: { type: Number, default: 30 },
+	// "cycle" or "previous": which of the breakdown's two windows the page shows.
+	period: { type: String, default: "cycle" },
 });
 
 const emit = defineEmits(["drilling"]);
@@ -143,6 +117,7 @@ const route = useRoute();
 const router = useRouter();
 const userStore = useUserStore();
 const { quotaInfo } = storeToRefs(userStore);
+const { status: flowState, loadFlowStatus } = useFlowStatus();
 
 const {
 	openCreditPurchase,
@@ -156,17 +131,9 @@ const {
 const {
 	loading,
 	error,
-	selectedRange,
-	summary,
-	daily,
-	byUser,
-	byModel,
-	bySource,
-	creditsTrend,
-	requestsTrend,
+	data,
 	loadData,
 	conversations,
-	conversationsSummary,
 	conversationsPagination,
 	conversationsLoading,
 	loadConversations,
@@ -178,21 +145,39 @@ const {
 	clearDrillDown,
 } = useAnalyticsData();
 
-const membersAtLimit = ref(null);
+const {
+	personConversations,
+	personConversationsFailed,
+	loadPersonConversations,
+	flowRuns,
+	flowRunsFailed,
+	loadFlowRuns,
+} = useSpenderDetails();
 
-function onConversationSelect(conversationId) {
-	loadMessageCredits(conversationId);
+const membersAtLimit = ref(null);
+const membersAtLimitIds = ref([]);
+
+const isPrevious = computed(() => props.period === "previous");
+// Null while loading, on error and when FAC Cloud sends no breakdown.
+const shownWindow = computed(() =>
+	loading.value || error.value ? null : (data.value?.breakdown?.[props.period] ?? null),
+);
+// A fallback snapshot reports an unknown balance as 0, which the plan section would take as none.
+const creditBalance = computed(() =>
+	quotaInfo.value?.is_fallback ? null : (quotaInfo.value?.credit_balance ?? null),
+);
+
+// The table asks on mount, on another selection and for another window.
+function selectPerson(userId) {
+	loadPersonConversations(userId, shownWindow.value);
 }
 
-watch(
-	() => props.range,
-	(days) => {
-		selectedRange.value = days;
-		loadData(days);
-		loadConversations(days);
-	},
-	{ immediate: true },
-);
+// The window itself, not its dates: after Retry the same dates have to be asked for again.
+watch(shownWindow, (shown) => {
+	if (!shown) return;
+	loadConversations(shown);
+	loadFlowRuns(shown);
+});
 
 watch(selectedConversation, (conversation) => emit("drilling", Boolean(conversation)));
 
@@ -200,9 +185,11 @@ async function loadMembersAtLimit() {
 	try {
 		const result = await api.users.list("Active", MEMBER_PAGE_SIZE, 0);
 		membersAtLimit.value = membersAtLimitLabel(result);
+		membersAtLimitIds.value = memberIdsAtLimit(result?.users);
 	} catch (err) {
 		logger.error("Failed to load members at limit:", err);
 		membersAtLimit.value = null;
+		membersAtLimitIds.value = [];
 	}
 }
 
@@ -214,37 +201,27 @@ async function openPurchaseFromLink() {
 	await openCreditPurchase();
 }
 
+loadData();
+
 onMounted(() => {
 	// Boot may have seeded quotaInfo, but it can be stale; always refresh.
 	userStore.loadQuota();
-	// Members never reach this page, but do not spend the call if one does.
-	if (userStore.isAdmin) loadMembersAtLimit();
+	// Members never reach this page, but do not spend the calls if one does.
+	if (userStore.isAdmin) {
+		loadMembersAtLimit();
+		loadFlowStatus({ force: true });
+	}
 	openPurchaseFromLink();
 });
 </script>
 
 <style scoped>
-.section {
-	margin-bottom: 1.5rem;
-}
-
-.section-title {
-	font-size: 0.9rem;
-	font-weight: 600;
-	color: var(--ql-text);
-	margin-bottom: 0.75rem;
-}
-
-.breakdown-grid {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
-	gap: 1.5rem;
-	margin-bottom: 1.5rem;
-}
-
-/* A grid child sizes to its content by default, so a wide row would push the page sideways. */
-.breakdown-grid > .section {
-	min-width: 0;
+.usage-notice {
+	margin: 0;
+	padding: 2rem 1rem;
+	text-align: center;
+	font-size: 0.875rem;
+	color: var(--ql-text-secondary);
 }
 
 /* States */

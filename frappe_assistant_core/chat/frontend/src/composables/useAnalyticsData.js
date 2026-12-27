@@ -1,5 +1,9 @@
 import { ref, computed } from "vue";
 import { api } from "@/api/client";
+import { latestOnly } from "@/utils/latestOnly";
+
+const CONVERSATION_PAGE_SIZE = 50;
+const noPage = () => ({ total: 0, limit: CONVERSATION_PAGE_SIZE, offset: 0, has_more: false });
 
 /**
  * @param {{ scope?: "workspace" | "me" }} options  "me" reads only the session user's own usage
@@ -26,7 +30,6 @@ export function useAnalyticsData({ scope = "workspace" } = {}) {
 			}
 	);
 	const daily = computed(() => data.value?.daily || []);
-	const byUser = computed(() => data.value?.by_user || []);
 	const byModel = computed(() => data.value?.by_model || []);
 	const bySource = computed(() => data.value?.by_source || []);
 	const period = computed(() => data.value?.period || {});
@@ -109,52 +112,45 @@ export function useAnalyticsData({ scope = "workspace" } = {}) {
 		}
 	}
 
-	function setRange(days) {
-		selectedRange.value = days;
-		loadData(days);
-		loadConversations(days);
-	}
-
 	// --- Conversation list state ---
 	const conversations = ref([]);
-	const conversationsSummary = ref({
-		total_conversations: 0,
-		total_credits: 0,
-		total_messages: 0,
-	});
-	const conversationsPagination = ref({ total: 0, limit: 50, offset: 0, has_more: false });
+	const conversationsPagination = ref(noPage());
 	const conversationsLoading = ref(false);
+	const startListRequest = latestOnly();
+	let listDates = null;
 
-	async function loadConversations(days = null, limit = 50, offset = 0) {
+	/** The conversations of the dates `{start, end}`; a later offset appends the next page. */
+	async function loadConversations(dates, offset = 0) {
 		if (isOwnScope) return;
-		const range = days ?? selectedRange.value;
+		const isLatest = startListRequest();
+		if (offset === 0) {
+			listDates = dates;
+			conversations.value = [];
+			conversationsPagination.value = noPage();
+		}
 		conversationsLoading.value = true;
 		try {
-			const result = await api.analytics.getConversations(range, limit, offset);
+			const result = await api.analytics.getConversations(dates.start, dates.end, {
+				limit: CONVERSATION_PAGE_SIZE,
+				offset,
+			});
+			if (!isLatest()) return;
 			if (result?.error) {
 				error.value = result.error;
 				return;
 			}
-			if (offset === 0) {
-				conversations.value = result.conversations || [];
-			} else {
-				conversations.value = [...conversations.value, ...(result.conversations || [])];
-			}
-			conversationsSummary.value = result.summary || conversationsSummary.value;
+			conversations.value = [...conversations.value, ...(result.conversations || [])];
 			conversationsPagination.value = result.pagination || conversationsPagination.value;
 		} catch (e) {
-			error.value = e.message || "Failed to load conversations";
+			if (isLatest()) error.value = e.message || "Failed to load conversations";
 		} finally {
-			conversationsLoading.value = false;
+			if (isLatest()) conversationsLoading.value = false;
 		}
 	}
 
 	function loadMoreConversations() {
-		if (isOwnScope) return;
-		const p = conversationsPagination.value;
-		if (p.has_more) {
-			loadConversations(selectedRange.value, p.limit, p.offset + p.limit);
-		}
+		const { has_more, limit, offset } = conversationsPagination.value;
+		if (has_more && !conversationsLoading.value) loadConversations(listDates, offset + limit);
 	}
 
 	// --- Conversation drill-down state ---
@@ -201,17 +197,14 @@ export function useAnalyticsData({ scope = "workspace" } = {}) {
 		isAdmin,
 		summary,
 		daily,
-		byUser,
 		byModel,
 		bySource,
 		period,
 		creditsTrend,
 		requestsTrend,
 		loadData,
-		setRange,
 		// Conversations
 		conversations,
-		conversationsSummary,
 		conversationsPagination,
 		conversationsLoading,
 		loadConversations,

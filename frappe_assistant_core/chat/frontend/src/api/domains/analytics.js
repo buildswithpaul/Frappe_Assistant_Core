@@ -11,15 +11,21 @@ export const analytics = {
 			days,
 		}),
 
-	getConversations: (days = 30, limit = 50, offset = 0) =>
-		getCall(
-			"frappe_assistant_core.chat.api.get_conversation_analytics",
-			{
-				days,
-				limit,
-				offset,
-			}
-		),
+	// Dates are YYYY-MM-DD, both included. Without `user`, everyone's conversations.
+	getConversations: (startDate, endDate, { user = null, limit = 50, offset = 0 } = {}) =>
+		getCall("frappe_assistant_core.chat.api.get_conversation_analytics", {
+			start_date: startDate,
+			end_date: endDate,
+			user,
+			limit,
+			offset,
+		}),
+
+	getFlowRuns: (startDate, endDate) =>
+		getCall("frappe_assistant_core.flow.fac_cloud.get_flow_runs", {
+			start_date: startDate,
+			end_date: endDate,
+		}),
 
 	getMessageCredits: (conversationId) =>
 		getCall("frappe_assistant_core.chat.api.get_message_credits", {

@@ -53,6 +53,7 @@ import { __ } from "@/utils/i18n";
 
 const props = defineProps({
 	range: { type: Number, default: 30 },
+	period: { type: String, default: "cycle" },
 });
 
 const userStore = useUserStore();

@@ -25,7 +25,7 @@ const emit = defineEmits(["update:modelValue"]);
 
 const options = [
 	{ value: "workspace", label: __("Workspace") },
-	{ value: "me", label: __("Mine") },
+	{ value: "me", label: __("Me") },
 ];
 </script>
 

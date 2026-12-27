@@ -76,10 +76,9 @@ import { sourceLabel } from "@/components/analytics/sourceLabel";
 import { __ } from "@/utils/i18n";
 import { formatModelId } from "@/utils/modelLabel";
 import ShareBar from "./ShareBar.vue";
-import { formatCredits } from "./usageHelpers";
+import { formatCredits, TOP_CONVERSATIONS } from "./usageHelpers";
 import { GROUP_META, GROUPS } from "./usageMath";
 
-const TOP_CONVERSATIONS = 3;
 // A key's usage has this one source, which says nothing about what it was for.
 const KEY_SOURCE = "API";
 // Flow names an app's agent "<app>/<title>".
