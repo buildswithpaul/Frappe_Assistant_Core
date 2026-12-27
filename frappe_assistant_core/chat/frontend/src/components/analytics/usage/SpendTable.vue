@@ -69,7 +69,6 @@
 							<td :colspan="columns">
 								<SpenderDetail
 									v-bind="detail"
-									:show-total="Boolean(groupFilter)"
 									@select-conversation="emit('select-conversation', $event)"
 								/>
 							</td>
@@ -96,7 +95,7 @@
 				</tfoot>
 			</table>
 
-			<p v-if="isOver && view !== 'conversation'" class="spend-note">
+			<p v-if="isOver && !emptyText && view !== 'conversation'" class="spend-note">
 				{{
 					__("Includes usage the plan's counter does not, such as usage from before an upgrade or a late payment.")
 				}}
@@ -157,10 +156,13 @@ const props = defineProps({
 	conversationsLoading: { type: Boolean, default: false },
 	// The selected person's conversations, costliest first; null while they load.
 	personConversations: { type: Array, default: null },
+	personConversationsFailed: { type: Boolean, default: false },
 	hasMore: { type: Boolean, default: false },
 	// get_flow_status, or null while unknown.
 	flowState: { type: Object, default: null },
-	flowRuns: { type: Array, default: () => [] },
+	// From get_flow_runs; null while they load.
+	flowRuns: { type: Array, default: null },
+	flowRunsFailed: { type: Boolean, default: false },
 	membersAtLimitIds: { type: Array, default: () => [] },
 });
 
@@ -235,8 +237,11 @@ const detail = computed(
 		selected.value && {
 			spender: selected.value.spender,
 			previous: props.previous,
+			filtered: Boolean(groupFilter.value),
 			conversations: props.personConversations,
+			conversationsFailed: props.personConversationsFailed,
 			flowRuns: props.flowRuns,
+			flowRunsFailed: props.flowRunsFailed,
 			membersAtLimitIds: props.membersAtLimitIds,
 		},
 );
@@ -246,7 +251,8 @@ const books = computed(() =>
 );
 // A filtered table is compared with nothing: the counter has no groups.
 const gap = computed(() => (!groupFilter.value && books.value.kind === "gap" ? books.value.gap : 0));
-const isOver = computed(() => !groupFilter.value && books.value.kind === "over");
+// Rows are recorded credits under a chip too, so this is said with or without one.
+const isOver = computed(() => books.value.kind === "over");
 
 const total = computed(() =>
 	groupFilter.value ? rows.value.reduce((sum, row) => sum + row.credits, 0) : books.value.total,
