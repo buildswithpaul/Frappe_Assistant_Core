@@ -1,19 +1,22 @@
 <template>
 	<div class="conversation-list">
 		<p class="scope-note">
-			Chat credits only — suggestions and other assistant activity are listed under
-			Usage by Source.
+			{{
+				__(
+					"Chat credits only, from conversations kept on this site. Suggestions and other assistant activity are counted in the Spender view.",
+				)
+			}}
 		</p>
 
 		<div class="conversation-list-card" v-if="conversations.length || loading">
 			<table class="conv-table">
 				<thead>
 					<tr>
-						<th class="col-title">Conversation</th>
-						<th class="col-user" v-if="isAdmin">User</th>
-						<th class="col-num">Credits</th>
-						<th class="col-num">Messages</th>
-						<th class="col-date">Last Active</th>
+						<th class="col-title">{{ __("Conversation") }}</th>
+						<th class="col-user" v-if="isAdmin">{{ __("User") }}</th>
+						<th class="col-num">{{ __("Credits") }}</th>
+						<th class="col-num col-messages">{{ __("Messages") }}</th>
+						<th class="col-date">{{ __("Last Active") }}</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -24,21 +27,24 @@
 						@click="$emit('select', conv.conversation_id)"
 					>
 						<td class="col-title">
-							<span class="conv-title">{{ conv.title || "Untitled" }}</span>
+							<!-- The row takes the click; the button lets the keyboard reach it. -->
+							<button type="button" class="conv-title">
+								{{ conv.title || __("Untitled") }}
+							</button>
 						</td>
 						<td class="col-user" v-if="isAdmin">
 							<span class="user-id">{{ shortenUser(conv.user_id) }}</span>
 						</td>
 						<td class="col-num">
 							<div class="credit-cell">
-								<div class="credit-bar-bg">
+								<div v-if="totalCredits" class="credit-bar-bg">
 									<div
 										class="credit-bar"
 										:class="{ 'is-outlier': isOutlier(conv) }"
 										:style="{ width: getCreditPercent(conv) + '%' }"
 										:title="
 											isOutlier(conv)
-												? 'Top 10% of conversations by credit spend'
+												? __('Top 10% of conversations by credit spend')
 												: ''
 										"
 									></div>
@@ -50,7 +56,7 @@
 								>
 							</div>
 						</td>
-						<td class="col-num">{{ conv.message_count }}</td>
+						<td class="col-num col-messages">{{ conv.message_count }}</td>
 						<td class="col-date">{{ formatDate(conv.last_message_at) }}</td>
 					</tr>
 				</tbody>
@@ -61,15 +67,16 @@
 			</div>
 
 			<button v-else-if="hasMore" class="load-more-btn" @click="$emit('load-more')">
-				Load more conversations
+				{{ __("Load more conversations") }}
 			</button>
 		</div>
-		<p v-else class="empty-text">No conversation data available for this period</p>
+		<p v-else class="empty-text">{{ __("No conversation data available for this period") }}</p>
 	</div>
 </template>
 
 <script setup>
 import { computed } from "vue";
+import { __ } from "@/utils/i18n";
 
 const props = defineProps({
 	conversations: { type: Array, default: () => [] },
@@ -127,9 +134,9 @@ function formatDate(isoStr) {
 	if (diffDays === 0) {
 		return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 	} else if (diffDays === 1) {
-		return "Yesterday";
+		return __("Yesterday");
 	} else if (diffDays < 7) {
-		return `${diffDays}d ago`;
+		return __("{0}d ago", [diffDays]);
 	}
 	return d.toLocaleDateString([], { month: "short", day: "numeric" });
 }
@@ -190,11 +197,20 @@ function formatDate(isoStr) {
 	border-bottom: none;
 }
 
+/* Takes what the other columns leave, and truncates there instead of widening the table. */
 .col-title {
-	max-width: 300px;
+	width: 100%;
+	max-width: 0;
 }
 
 .conv-title {
+	width: 100%;
+	padding: 0;
+	border: none;
+	background: none;
+	cursor: pointer;
+	text-align: left;
+	font: inherit;
 	font-weight: 500;
 	color: var(--ql-text);
 	display: block;
@@ -322,6 +338,25 @@ function formatDate(isoStr) {
 
 	.credit-bar-bg {
 		display: none;
+	}
+}
+
+/* A phone has no room for the message count, and a long user name would crowd out the title. */
+@media (max-width: 520px) {
+	.col-messages {
+		display: none;
+	}
+
+	.conv-table th {
+		letter-spacing: 0;
+	}
+
+	.user-id {
+		display: block;
+		max-width: 6.5rem;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 }
 </style>

@@ -23,7 +23,7 @@ const mountList = (props = {}) =>
  * has to say which one it is — otherwise the gap reads as a bug, which is how
  * it was first reported. Deliberately no figures: the non-chat spend has no
  * user or admin toggle, so quoting a gap nobody can act on invites "what am I
- * being charged for?" without answering it. Usage by Source, directly above,
+ * being charged for?" without answering it. The spend table's Spender view
  * already carries the breakdown.
  */
 describe("ConversationList credit scope", () => {
@@ -31,8 +31,9 @@ describe("ConversationList credit scope", () => {
 		expect(mountList().text()).toMatch(/chat credits only/i);
 	});
 
-	it("points at the panel that accounts for the rest", () => {
-		expect(mountList().text()).toMatch(/usage by source/i);
+	it("points at the view that accounts for the rest", () => {
+		expect(mountList().text()).toMatch(/spender view/i);
+		expect(mountList().text()).not.toMatch(/usage by source/i);
 	});
 
 	it("explains the scope even when nothing is listed", () => {
@@ -50,5 +51,29 @@ describe("ConversationList credit scope", () => {
 
 	it("still lists the conversations", () => {
 		expect(mountList().text()).toContain("List the 15 most recent Sales Orders");
+	});
+
+	it("draws share bars only against a total", () => {
+		expect(mountList({ totalCredits: 70 }).find(".credit-bar").exists()).toBe(true);
+		expect(mountList({ totalCredits: 0 }).find(".credit-bar-bg").exists()).toBe(false);
+	});
+
+	it("passes every string it writes itself through translation", () => {
+		window.__ = (text) => `~${text}`;
+		const untitled = { ...CONVERSATIONS[0], title: "" };
+		const listed = mountList({ conversations: [untitled], hasMore: true }).text();
+		const empty = mountList({ conversations: [] }).text();
+		delete window.__;
+		const headings = ["Conversation", "User", "Credits", "Messages", "Last Active"];
+		for (const text of [...headings, "Untitled", "Load more conversations"]) {
+			expect(listed).toContain(`~${text}`);
+		}
+		expect(empty).toContain("~No conversation data available for this period");
+	});
+
+	it("opens a conversation from a button, so the keyboard reaches it", async () => {
+		const wrapper = mountList();
+		await wrapper.get(".conv-row button").trigger("click");
+		expect(wrapper.emitted("select")).toEqual([["s1"]]);
 	});
 });

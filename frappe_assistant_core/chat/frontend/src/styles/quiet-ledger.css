@@ -273,6 +273,15 @@ body {
   }
 }
 
+/* Usage credits no record accounts for: hatched, as they belong to no --ql-chart-* group. */
+.ql-hatched {
+  background: repeating-linear-gradient(
+    45deg,
+    var(--ql-border-hover) 0 4px,
+    var(--ql-text-muted) 4px 6px
+  );
+}
+
 /* Jump-to-message flash (Ledger Index) */
 .ql-jump-flash {
   animation: ql-jump-flash 1.2s ease-out;
