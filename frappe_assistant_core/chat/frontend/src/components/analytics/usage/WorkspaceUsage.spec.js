@@ -32,6 +32,7 @@ import { api } from "@/api/client";
 import ConversationDrillDown from "@/components/analytics/ConversationDrillDown.vue";
 import CreditPurchaseModal from "@/components/settings/CreditPurchaseModal.vue";
 import { resetFlowStatus } from "@/composables/useFlowStatus";
+import { useToast } from "@/composables/useToast";
 import { useUserStore } from "@/stores/userStore";
 import CreditsBand from "./CreditsBand.vue";
 import SpendTable from "./SpendTable.vue";
@@ -102,6 +103,20 @@ const showPrevious = async (wrapper) => {
 /** The calls that asked for one person's conversations. */
 const personCalls = () => api.analytics.getConversations.mock.calls.filter(([, , options]) => options.user);
 const titles = (list) => list.map((conversation) => conversation.title);
+const openConversationView = (wrapper) =>
+	wrapper
+		.findAll(".spend button")
+		.find((button) => button.text() === "Conversation")
+		.trigger("click");
+const retryList = async (wrapper) => {
+	await wrapper.get('[data-test="retry-conversations"]').trigger("click");
+	await flushPromises();
+};
+/** Everyone's list answers from `list`; a person's own always succeeds. */
+const mockList = (list) =>
+	api.analytics.getConversations.mockImplementation(async (start, end, options) =>
+		options.user ? page("theirs") : list(options),
+	);
 
 describe("WorkspaceUsage", () => {
 	beforeEach(() => {
@@ -407,6 +422,102 @@ describe("WorkspaceUsage", () => {
 		});
 	});
 
+	describe("a conversation list that fails", () => {
+		const down = () => Promise.reject(new Error("Conversations are down"));
+
+		it.each([
+			["a rejected call", down],
+			["an error reply", () => Promise.resolve({ error: "Conversations are down" })],
+		])("leaves the plan section and the table in place after %s", async (_, failure) => {
+			mockList(failure);
+			const { wrapper } = await mountUsage();
+			expect(hero(wrapper).exists()).toBe(true);
+			expect(table(wrapper).props("window")).toEqual(CYCLE);
+			expect(table(wrapper).props("conversationsFailed")).toBe(true);
+			expect(wrapper.find(".retry-btn").exists()).toBe(false);
+		});
+
+		it("asks again from the Conversation view", async () => {
+			let attempts = 0;
+			mockList(() => (attempts++ ? Promise.resolve(page("back")) : down()));
+			const { wrapper } = await mountUsage();
+			await openConversationView(wrapper);
+			expect(wrapper.text()).toContain("Couldn't load conversations.");
+
+			await retryList(wrapper);
+			expect(wrapper.text()).not.toContain("Couldn't load conversations.");
+			expect(titles(table(wrapper).props("conversations"))).toEqual(["back"]);
+			expect(api.analytics.getData).toHaveBeenCalledTimes(1);
+		});
+
+		it("keeps the rows when a further page fails, and asks for that page again", async () => {
+			let failNext = true;
+			mockList(({ offset }) => {
+				if (offset && failNext) {
+					failNext = false;
+					return down();
+				}
+				return Promise.resolve({ ...page(`page ${offset}`), pagination: { limit: 50, offset, has_more: !offset } });
+			});
+			const { wrapper } = await mountUsage();
+			await openConversationView(wrapper);
+			table(wrapper).vm.$emit("load-more");
+			await flushPromises();
+			expect(titles(table(wrapper).props("conversations"))).toEqual(["page 0"]);
+			expect(table(wrapper).props("conversationsFailed")).toBe(true);
+			expect(hero(wrapper).exists()).toBe(true);
+
+			await retryList(wrapper);
+			expect(titles(table(wrapper).props("conversations"))).toEqual(["page 0", "page 50"]);
+			expect(table(wrapper).props("conversationsFailed")).toBe(false);
+		});
+
+		it("is forgotten when another period is shown", async () => {
+			let attempts = 0;
+			mockList(() => (attempts++ ? new Promise(() => {}) : down()));
+			const { wrapper } = await mountUsage();
+			await showPrevious(wrapper);
+			expect(table(wrapper).props("conversationsFailed")).toBe(false);
+		});
+
+		it("leaves an open conversation and its Back usable", async () => {
+			// The person's panel offers their conversations while everyone's list is still loading.
+			const list = deferred();
+			mockList(() => list.promise);
+			api.analytics.getMessageCredits.mockResolvedValue({ conversation_id: "theirs", messages: [] });
+			const { wrapper } = await mountUsage();
+			await wrapper.get('[data-test="conversation"]').trigger("click");
+			await flushPromises();
+
+			list.reject(new Error("Conversations are down"));
+			await flushPromises();
+			expect(wrapper.find(".retry-btn").exists()).toBe(false);
+
+			wrapper.findComponent(ConversationDrillDown).vm.$emit("back");
+			await flushPromises();
+			expect(table(wrapper).element.style.display).toBe("");
+			expect(hero(wrapper).exists()).toBe(true);
+		});
+	});
+
+	describe("a conversation that cannot be opened", () => {
+		it.each([
+			["a rejected call", () => Promise.reject(new Error("Not found"))],
+			["an error reply", () => Promise.resolve({ error: "Not found" })],
+		])("is reported and leaves the page in place after %s", async (_, failure) => {
+			api.analytics.getMessageCredits.mockImplementation(failure);
+			const { toasts } = useToast();
+			toasts.value = [];
+			const { wrapper } = await mountUsage();
+			await wrapper.get('[data-test="conversation"]').trigger("click");
+			await flushPromises();
+			expect(toasts.value.map((toast) => toast.message)).toEqual(["Not found"]);
+			expect(hero(wrapper).exists()).toBe(true);
+			expect(table(wrapper).exists()).toBe(true);
+			expect(wrapper.find(".retry-btn").exists()).toBe(false);
+		});
+	});
+
 	describe("states", () => {
 		it("keeps the band, with Buy credits, while loading", async () => {
 			api.analytics.getData.mockReturnValue(new Promise(() => {}));
@@ -429,18 +540,6 @@ describe("WorkspaceUsage", () => {
 			await flushPromises();
 			expect(api.analytics.getData).toHaveBeenCalledTimes(2);
 			expect(table(wrapper).props("window")).toEqual(CYCLE);
-		});
-
-		it("asks for the conversations again on Retry when they were what failed", async () => {
-			api.analytics.getConversations.mockImplementationOnce(async () => ({ error: "Conversations are down" }));
-			const { wrapper } = await mountUsage();
-			expect(wrapper.text()).toContain("Conversations are down");
-			expect(wrapper.find(".credits-band").exists()).toBe(true);
-			expect(hero(wrapper).exists()).toBe(false);
-
-			await wrapper.get(".retry-btn").trigger("click");
-			await flushPromises();
-			expect(titles(table(wrapper).props("conversations"))).toEqual([`all from ${CYCLE.start}`]);
 		});
 
 		it("says so when FAC Cloud sends no breakdown", async () => {

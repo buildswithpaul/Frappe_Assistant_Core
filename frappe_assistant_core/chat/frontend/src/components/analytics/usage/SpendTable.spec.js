@@ -321,6 +321,29 @@ describe("SpendTable detail panel", () => {
 		expect(wrapper.emitted("select-conversation")).toEqual([["s1"]]);
 	});
 
+	const listView = async (props) => {
+		const wrapper = table(mixed(), props);
+		await wrapper.findAll("button").find((b) => b.text() === "Conversation").trigger("click");
+		return wrapper;
+	};
+	const kept = [{ conversation_id: "c1", title: "Kept", total_credits: 5 }];
+
+	it("says the list failed, never that the period has no conversations", async () => {
+		const wrapper = await listView({ conversationsFailed: true });
+		expect(wrapper.text()).toContain("Couldn't load conversations.");
+		expect(wrapper.text()).not.toContain("No conversation data");
+
+		await wrapper.get('[data-test="retry-conversations"]').trigger("click");
+		expect(wrapper.emitted("retry-conversations")).toHaveLength(1);
+	});
+
+	it("keeps the rows already listed beside the failure, with Retry in place of Load more", async () => {
+		const wrapper = await listView({ conversations: kept, hasMore: true, conversationsFailed: true });
+		expect(wrapper.text()).toContain("Kept");
+		expect(wrapper.text()).toContain("Couldn't load conversations.");
+		expect(wrapper.text()).not.toContain("Load more conversations");
+	});
+
 	it("tells loading, none in the period and a failed load of conversations apart", () => {
 		expect(panel(only(ravi())).text()).toContain("Loading conversations...");
 		const none = panel(only(ravi(), { personConversations: [] })).text();
