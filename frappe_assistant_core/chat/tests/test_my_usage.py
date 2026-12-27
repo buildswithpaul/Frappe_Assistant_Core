@@ -9,9 +9,12 @@ from unittest.mock import create_autospec, patch
 import frappe
 from assistant_runtime_sdk import AssistantRuntimeClient
 
+from frappe_assistant_core.flow import flow_installed
 from frappe_assistant_core.tests.base_test import BaseAssistantTest
 
 CLIENT_PATH = "frappe_assistant_core.chat.api.analytics._get_client"
+FLOW_PATH = "frappe_assistant_core.chat.api.analytics.flow_installed"
+MY_PAGE_KEYS = ("period", "summary", "daily", "by_model", "by_source")
 
 
 class TestMyUsage(BaseAssistantTest):
@@ -54,13 +57,71 @@ class TestMyUsage(BaseAssistantTest):
         self._as_member()
         res = self._call()
         self.assertNotIn("by_user", res)
-        self.assertEqual(set(res), {"period", "summary", "daily", "by_model", "by_source"})
+        self.assertEqual(set(res), {*MY_PAGE_KEYS, "breakdown", "flow"})
+        self.assertIsNone(res["breakdown"])
 
     def test_a_missing_reply_gives_an_empty_page(self):
         self._as_member()
         self.client.get_token_analytics.return_value = None
         res = self._call()
-        self.assertEqual(res, dict.fromkeys(("period", "summary", "daily", "by_model", "by_source")))
+        self.assertEqual(res, {**dict.fromkeys(MY_PAGE_KEYS), "breakdown": None, "flow": flow_installed()})
+
+    def test_member_breakdown_is_rebuilt_field_by_field(self):
+        email = self._as_member()
+        mine = {
+            "kind": "person",
+            "user_id": email,
+            "credits": 3,
+            "groups": {"chat": 3},
+            "sources": {"Chat": 3},
+            "models": {"m": 3},
+            "daily": {},
+        }
+        other = {**mine, "user_id": "someone-else@example.com"}
+        window = {
+            "start": "2026-12-14",
+            "end": "2026-12-27",
+            "used": 900,
+            "quota": 5000,
+            "team": "leak",
+            "spenders": [mine, other],
+        }
+        self.client.get_token_analytics.return_value = {"breakdown": {"cycle": window, "previous": window}}
+        cycle = self._call()["breakdown"]["cycle"]
+        self.assertEqual(set(cycle), {"start", "end", "spenders"})
+        self.assertEqual(cycle["spenders"], [mine])
+
+    def test_member_breakdown_drops_every_unnamed_field(self):
+        email = self._as_member()
+        # AR keeps the casing stored on the usage row, which may differ from the User's.
+        mine = {
+            "kind": "person",
+            "user_id": email.upper(),
+            "credits": 3,
+            "groups": {"chat": 3},
+            "sources": {"Chat": 3},
+            "models": {"m": 3},
+            "daily": {"2026-12-20": {"chat": 3}},
+        }
+        flow = {**mine, "kind": "flow", "user_id": None}
+        window = {
+            "start": "2026-11-14",
+            "end": "2026-12-13",
+            "spenders": [{**mine, "team": "leak"}, flow],
+        }
+        self.client.get_token_analytics.return_value = {
+            "breakdown": {"cycle": window, "previous": window, "workspace": window},
+        }
+        breakdown = self._call()["breakdown"]
+        own = {"start": "2026-11-14", "end": "2026-12-13", "spenders": [mine]}
+        self.assertEqual(breakdown, {"cycle": own, "previous": own})
+
+    def test_flow_says_whether_flow_is_installed(self):
+        self._as_member()
+        # flow_installed() follows the Frappe version: Flow ships with v16.60+ only.
+        for installed in (True, False):
+            with patch(FLOW_PATH, return_value=installed):
+                self.assertIs(self._call()["flow"], installed)
 
     def test_days_are_clamped(self):
         self._as_member()
