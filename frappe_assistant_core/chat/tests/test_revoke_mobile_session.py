@@ -66,10 +66,14 @@ def _access_accepted(access_token: str) -> bool:
     return bool(OAuthWebRequestValidator().validate_bearer_token(access_token, ["all"], SimpleNamespace()))
 
 
-def _refresh_accepted(refresh_token: str) -> bool:
+def _refresh_accepted(refresh_token: str, client: str) -> bool:
     """False when Frappe refuses the refresh token: v16 raises DoesNotExistError (HTTP 404)."""
     try:
-        return bool(OAuthWebRequestValidator().validate_refresh_token(refresh_token, None, SimpleNamespace()))
+        # The token endpoint always passes the authenticated client, and Frappe 17 refuses without it.
+        authenticated = SimpleNamespace(client_id=client)
+        return bool(
+            OAuthWebRequestValidator().validate_refresh_token(refresh_token, authenticated, SimpleNamespace())
+        )
     except frappe.DoesNotExistError:
         return False
 
@@ -169,21 +173,25 @@ class TestRevokeMobileSession(BaseAssistantTest):
     def test_every_token_of_the_calling_device_stops_working(self):
         for token in (self.before_refresh, self.current):
             self.assertTrue(_access_accepted(token.access), "premise: Frappe keeps pre-refresh tokens Active")
-            self.assertTrue(_refresh_accepted(token.refresh), "premise: a rotated refresh token still works")
+            self.assertTrue(
+                _refresh_accepted(token.refresh, self.client), "premise: a rotated refresh token still works"
+            )
 
         result = self._revoke()
 
         self.assertEqual(result["revoked_tokens"], 2)
         for token in (self.before_refresh, self.current):
             self.assertFalse(_access_accepted(token.access), "a revoked access token must get a 401")
-            self.assertFalse(_refresh_accepted(token.refresh), "a revoked refresh token must be refused")
+            self.assertFalse(
+                _refresh_accepted(token.refresh, self.client), "a revoked refresh token must be refused"
+            )
 
     def test_other_devices_and_other_users_keep_their_tokens(self):
         self._revoke()
 
-        for token in (self.other_device, self.bystander_token):
+        for token, client in ((self.other_device, self.other_client), (self.bystander_token, self.client)):
             self.assertTrue(_access_accepted(token.access))
-            self.assertTrue(_refresh_accepted(token.refresh))
+            self.assertTrue(_refresh_accepted(token.refresh, client))
 
     def test_create_web_session_records_the_session_it_mints(self):
         self._open_web_session()
@@ -294,7 +302,7 @@ class TestRevokeMobileSession(BaseAssistantTest):
                 for token in tokens:
                     self.assertFalse(_access_accepted(token.access), "a revoked access token must get a 401")
                     self.assertFalse(
-                        _refresh_accepted(token.refresh), "a revoked refresh token must be refused"
+                        _refresh_accepted(token.refresh, client), "a revoked refresh token must be refused"
                     )
                 logged = frappe.get_all(
                     "Error Log", filters={"reference_name": client}, pluck="error", limit=1

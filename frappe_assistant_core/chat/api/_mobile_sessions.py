@@ -19,6 +19,7 @@ import redis
 from frappe import _
 from frappe.sessions import delete_session, get_expiry_in_seconds
 
+from frappe_assistant_core.utils.compat import stored_oauth_token
 from frappe_assistant_core.utils.mcp_caller import presented_bearer_token
 
 MOBILE_APP_NAME = "FACO Mobile"
@@ -46,7 +47,7 @@ def mobile_client_of_request(require_active: bool = True) -> str:
     """
     token = frappe.db.get_value(
         "OAuth Bearer Token",
-        {"access_token": _presented_bearer()},
+        {"access_token": stored_oauth_token(_presented_bearer())},
         ["client", "user", "status"],
         as_dict=True,
     )

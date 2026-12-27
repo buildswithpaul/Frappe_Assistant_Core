@@ -28,6 +28,7 @@ from frappe import _
 
 from frappe_assistant_core.mcp import tasks
 from frappe_assistant_core.mcp.server import MCPServer
+from frappe_assistant_core.utils.compat import stored_oauth_token
 from frappe_assistant_core.utils.mcp_caller import forget_fac_cloud_caller
 
 
@@ -224,7 +225,7 @@ def _authenticate_mcp_request():
         token = auth_header[7:]  # Remove "Bearer " prefix
         try:
             # Validate token using Frappe's OAuth Bearer Token doctype
-            bearer_token = frappe.get_doc("OAuth Bearer Token", {"access_token": token})
+            bearer_token = frappe.get_doc("OAuth Bearer Token", {"access_token": stored_oauth_token(token)})
 
             # Check if token is active
             if bearer_token.status != "Active":
