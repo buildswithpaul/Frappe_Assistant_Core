@@ -2,7 +2,7 @@
 	<!-- The figure beside the bar says what it draws. -->
 	<div class="share-bar" aria-hidden="true">
 		<span
-			v-for="segment in segments"
+			v-for="segment in drawn"
 			:key="segment.key"
 			class="share-segment"
 			:style="{
@@ -24,7 +24,11 @@ const props = defineProps({
 	max: { type: Number, required: true },
 });
 
-const hasRest = computed(() => props.segments.reduce((total, { value }) => total + value, 0) < props.max);
+// A 0 draws nothing, so the track after it is the whole bar.
+const drawn = computed(() => props.segments.filter((segment) => segment.value > 0));
+const hasRest = computed(
+	() => !props.max || drawn.value.reduce((total, { value }) => total + value, 0) < props.max,
+);
 </script>
 
 <style scoped>
@@ -48,5 +52,11 @@ const hasRest = computed(() => props.segments.reduce((total, { value }) => total
 		inset 0 1px var(--ql-edge),
 		inset 0 -1px var(--ql-edge),
 		inset -1px 0 var(--ql-edge);
+}
+
+.share-rest:first-child {
+	margin-left: 0;
+	border-radius: 4px;
+	box-shadow: inset 0 0 0 1px var(--ql-edge);
 }
 </style>
