@@ -4,8 +4,13 @@
 
 """Usage analytics — admin-only team-wide dashboards and conversation drill-down."""
 
+from datetime import datetime, time
+
 import frappe
 from frappe import _
+from frappe.utils import add_days, getdate, today
+
+from frappe_assistant_core.flow import flow_installed
 
 from ._helpers import (
     _not_registered_error,
@@ -13,7 +18,12 @@ from ._helpers import (
 )
 
 # Allowlist: only these AR keys reach a member; anything team-wide stays out.
+# ``breakdown`` is not one of them: it is rebuilt field by field in ``_own_breakdown``.
 MY_USAGE_KEYS = ("period", "summary", "daily", "by_model", "by_source")
+BREAKDOWN_WINDOWS = ("cycle", "previous")
+# A window's "used" and "quota" are workspace totals, so a member gets neither.
+MY_WINDOW_KEYS = ("start", "end")
+MY_SPENDER_KEYS = ("kind", "user_id", "credits", "groups", "sources", "models", "daily")
 
 # FAC Cloud bills a /v1 call (Flow's site key, or a key made in FAC Cloud Admin)
 # as user "api-key:<key name>". A key is not a person: "Usage by User" leaves it
@@ -71,6 +81,56 @@ def _with_full_names(rows: list[dict]) -> list[dict]:
     return rows
 
 
+def _with_spender_names(breakdown: dict) -> None:
+    """Add ``full_name`` to the person spenders of every window."""
+    _with_full_names(
+        [
+            spender
+            for window in breakdown.values()
+            for spender in window.get("spenders") or []
+            if spender.get("kind") == "person"
+        ]
+    )
+
+
+def _own_window(window: dict, user_id: str) -> dict:
+    """One member's copy of a breakdown window, built from named fields only."""
+    own = {key: window.get(key) for key in MY_WINDOW_KEYS}
+    # AR keeps the casing stored on the usage row. ``user_id`` is never empty here.
+    own["spenders"] = [
+        {key: spender.get(key) for key in MY_SPENDER_KEYS}
+        for spender in window.get("spenders") or []
+        if str(spender.get("user_id") or "").lower() == user_id.lower()
+    ]
+    return own
+
+
+def _own_breakdown(breakdown: dict | None, user_id: str) -> dict | None:
+    """One member's copy of the breakdown, or None when AR sends none."""
+    if not breakdown:
+        return None
+    return {name: _own_window(breakdown.get(name) or {}, user_id) for name in BREAKDOWN_WINDOWS}
+
+
+def _creation_window(start_date: str | None, end_date: str | None) -> list[datetime] | None:
+    """First and last instant of the two dates, or None unless both are sent."""
+    if not (start_date and end_date):
+        return None
+    start, end = getdate(start_date), getdate(end_date)
+    if start > end:
+        frappe.throw(_("Start date cannot be after end date."))
+    return [datetime.combine(start, time.min), datetime.combine(end, time.max)]
+
+
+def _user_docnames(user: str) -> list[str]:
+    """The ``FAC Chat Message.user`` values for an AR user id: a User docname or email.
+
+    An id that matches no User is returned as it is, so the filter is never dropped.
+    """
+    names = frappe.get_all("User", or_filters={"name": user, "email": user}, pluck="name")
+    return names or [user]
+
+
 @frappe.whitelist(methods=["GET"])
 def get_analytics_data(days: int = 30):
     """
@@ -80,7 +140,8 @@ def get_analytics_data(days: int = 30):
         days: Time range in days (7, 30, or 90)
 
     Returns:
-        dict with period, summary, daily, by_user (each with full_name), by_model, by_source, is_admin
+        dict with period, summary, daily, by_user (each with full_name), by_model, by_source,
+        breakdown (when FAC Cloud sends it; person spenders carry full_name), is_admin
     """
     _require_admin()
 
@@ -91,6 +152,7 @@ def get_analytics_data(days: int = 30):
 
         result = client.get_token_analytics(days=int(days), user_id=None)
         result["by_user"] = _with_full_names(_people_only(result.get("by_user") or []))
+        _with_spender_names(result.get("breakdown") or {})
         result["is_admin"] = True
         return result
 
@@ -106,13 +168,14 @@ def get_my_usage(days: int | None = 30) -> dict:
 
     The scope is set here from the session, never from a request parameter, so a
     member cannot read anyone else's usage. ``by_user`` is dropped: it only holds
-    team-wide rows.
+    team-wide rows. ``breakdown`` is cut down to the member's own spender.
 
     Args:
         days: Time range in days (7, 30, or 90; anything else becomes 30)
 
     Returns:
-        dict with period, summary, daily, by_model, by_source
+        dict with period, summary, daily, by_model, by_source, breakdown (None when FAC Cloud
+        sends none), flow (True when this site's Frappe ships Flow)
     """
     from .auth import _ar_user_id
 
@@ -132,8 +195,11 @@ def get_my_usage(days: int | None = 30) -> dict:
         if not client:
             return {"error": _not_registered_error()}
 
-        result = client.get_token_analytics(days=days, user_id=user_id)
-        return {key: (result or {}).get(key) for key in MY_USAGE_KEYS}
+        result = client.get_token_analytics(days=days, user_id=user_id) or {}
+        usage = {key: result.get(key) for key in MY_USAGE_KEYS}
+        usage["breakdown"] = _own_breakdown(result.get("breakdown"), user_id)
+        usage["flow"] = flow_installed()
+        return usage
 
     except Exception as e:
         frappe.log_error(title="FACO Analytics Error", message=f"Error fetching my usage: {e!s}")
@@ -141,34 +207,50 @@ def get_my_usage(days: int | None = 30) -> dict:
 
 
 @frappe.whitelist(methods=["GET"])
-def get_conversation_analytics(days: int = 30, limit: int = 50, offset: int = 0):
+def get_conversation_analytics(
+    days: int = 30,
+    limit: int = 50,
+    offset: int = 0,
+    start_date: str | None = None,
+    end_date: str | None = None,
+    user: str | None = None,
+):
     """
     Get team-wide per-conversation credit breakdown.
 
     Sourced from local FAC Chat Message rows, which are authoritative under
     zero retention — AR stores no conversations, so the SDK has nothing to
     return. FAC mirrors every turn locally regardless of the app's retention
-    mode, so this works uniformly. Aggregates across all users (admin view).
+    mode, so this works uniformly. Aggregates across all users (admin view)
+    unless ``user`` is given.
 
     Args:
-        days: Time range in days (7, 30, or 90)
+        days: Time range in days (7, 30, or 90), used unless both dates are sent
         limit: Page size (default: 50)
         offset: Pagination offset (default: 0)
+        start_date: First day of the window (YYYY-MM-DD)
+        end_date: Last day of the window, included
+        user: Only this user's conversations (User docname or email)
 
     Returns:
-        dict with conversations, summary, pagination
+        dict with conversations (most credits first), summary, pagination
     """
     _require_admin()
+    # Outside the try: a reversed window is the caller's mistake, not an analytics failure.
+    window = _creation_window(start_date, end_date)
 
     try:
-        from frappe.utils import add_days, today
-
         from ._conversation_analytics_local import build_conversation_list
 
-        days = int(days)
-        if days not in (7, 30, 90):
-            days = 30
-        start = add_days(today(), -days)
+        if window:
+            filters = {"creation": ["between", window]}
+        else:
+            days = int(days)
+            if days not in (7, 30, 90):
+                days = 30
+            filters = {"creation": [">=", add_days(today(), -days)]}
+        if user:
+            filters["user"] = ["in", _user_docnames(user)]
 
         # Archived conversations are included on purpose. Archiving hides a
         # conversation from the user's chat list; it is not erasure (GDPR
@@ -178,7 +260,7 @@ def get_conversation_analytics(days: int = 30, limit: int = 50, offset: int = 0)
         # filtered on it either, so the drill-down already returned them.
         rows = frappe.get_all(
             "FAC Chat Message",
-            filters={"creation": [">=", start]},
+            filters=filters,
             fields=[
                 "session_id",
                 "role",

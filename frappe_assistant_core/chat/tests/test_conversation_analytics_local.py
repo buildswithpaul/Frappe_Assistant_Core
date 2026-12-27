@@ -79,11 +79,6 @@ class TestBuildConversationList(unittest.TestCase):
         self.assertEqual(out["summary"]["total_credits"], 20)
         self.assertEqual(out["summary"]["total_messages"], 4)
 
-    def test_orders_by_last_activity_desc(self):
-        out = build_conversation_list(self._rows(), limit=50, offset=0)
-        ids = [c["conversation_id"] for c in out["conversations"]]
-        self.assertEqual(ids, ["s2", "s1"])  # s2 is newer
-
     def test_pagination_limit_offset(self):
         out = build_conversation_list(self._rows(), limit=1, offset=0)
         self.assertEqual(len(out["conversations"]), 1)
@@ -250,7 +245,8 @@ class TestAnalyticsEndpointsLocal(BaseAssistantTest):
             ).insert(ignore_permissions=True)
 
     def test_conversation_analytics_lists_local_session_with_credits(self):
-        out = analytics.get_conversation_analytics(days=90, limit=50, offset=0)
+        # Most credits first: page wide enough to reach this session past the site's own chats.
+        out = analytics.get_conversation_analytics(days=90, limit=1000, offset=0)
         ids = [c["conversation_id"] for c in out["conversations"]]
         self.assertIn(self.sid, ids)
         conv = next(c for c in out["conversations"] if c["conversation_id"] == self.sid)
@@ -288,10 +284,76 @@ class TestAnalyticsEndpointsLocal(BaseAssistantTest):
                 }
             ).insert(ignore_permissions=True)
 
-        out = analytics.get_conversation_analytics(days=90, limit=50, offset=0)
+        # Most credits first: page wide enough to reach this session past the site's own chats.
+        out = analytics.get_conversation_analytics(days=90, limit=1000, offset=0)
         conv = next((c for c in out["conversations"] if c["conversation_id"] == archived_sid), None)
         self.assertIsNotNone(conv, "archived conversation missing from usage analytics")
         self.assertEqual(conv["total_credits"], 9)
+
+    def _insert_message(self, session_id, user, created):
+        message = frappe.get_doc(
+            {
+                "doctype": "FAC Chat Message",
+                "session_id": session_id,
+                "role": "assistant",
+                "content": "Answer",
+                "user": user,
+                "timestamp": created,
+                "credits_used": 1,
+                "idx": 1,
+            }
+        ).insert(ignore_permissions=True)
+        # Production reaches this by the message having been written at that time.
+        frappe.db.set_value("FAC Chat Message", message.name, "creation", created, update_modified=False)
+
+    def _conversation_ids(self, **kwargs):
+        out = analytics.get_conversation_analytics(limit=1000, **kwargs)
+        return {c["conversation_id"] for c in out["conversations"]}
+
+    def test_conversations_filter_by_window_and_user(self):
+        other = self.make_throwaway_user("conversation-filter")
+        for session_id, user, created in [
+            ("test-window-first", "Administrator", "2001-03-10 00:00:00"),
+            ("test-window-last", "Administrator", "2001-03-20 23:59:59"),
+            ("test-window-before", "Administrator", "2001-03-09 23:59:59"),
+            ("test-window-after", "Administrator", "2001-03-21 00:00:00"),
+            ("test-window-other", other, "2001-03-15 12:00:00"),
+        ]:
+            self._insert_message(session_id, user, created)
+        # AR reports the Administrator by email, while the message rows hold the docname.
+        email = frappe.db.get_value("User", "Administrator", "email")
+        window = {"days": 7, "start_date": "2001-03-10", "end_date": "2001-03-20"}
+
+        self.assertEqual(
+            self._conversation_ids(**window),
+            {"test-window-first", "test-window-last", "test-window-other"},
+        )
+        self.assertEqual(
+            self._conversation_ids(**window, user=email), {"test-window-first", "test-window-last"}
+        )
+        self.assertEqual(self._conversation_ids(**window, user=other), {"test-window-other"})
+        self.assertEqual(self._conversation_ids(**window, user="nobody@example.com"), set())
+
+    def test_one_date_alone_leaves_days_in_charge(self):
+        self.assertIn(self.sid, self._conversation_ids(days=7, end_date="2001-03-20"))
+        self.assertIn(self.sid, self._conversation_ids(days=7, start_date="2001-03-10", end_date=""))
+
+    def test_reversed_window_is_refused(self):
+        with self.assertRaises(frappe.ValidationError):
+            analytics.get_conversation_analytics(start_date="2001-03-20", end_date="2001-03-10")
+
+    def test_conversations_sorted_by_credits(self):
+        rows = [
+            {"session_id": "newer", "credits_used": 8, "timestamp": "2026-06-11 09:00:00"},
+            {"session_id": "costly", "credits_used": 12, "timestamp": "2026-06-10 10:00:00"},
+            {"session_id": "tied-old", "credits_used": 0, "timestamp": "2026-06-08 10:00:00"},
+            {"session_id": "tied-new", "credits_used": 0, "timestamp": "2026-06-09 10:00:00"},
+        ]
+        result = build_conversation_list(rows)
+        self.assertEqual(
+            [c["conversation_id"] for c in result["conversations"]],
+            ["costly", "newer", "tied-new", "tied-old"],
+        )
 
     def test_message_credits_returns_local_messages(self):
         out = analytics.get_message_credits(conversation_id=self.sid)

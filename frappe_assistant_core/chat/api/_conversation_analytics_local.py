@@ -70,8 +70,8 @@ def build_conversation_list(rows: list, limit: int = 50, offset: int = 0) -> dic
         c["created_at"] = str(c["created_at"]) if c["created_at"] else None
         c["last_message_at"] = str(c["last_message_at"]) if c["last_message_at"] else None
 
-    # Newest activity first.
-    convs.sort(key=lambda c: c["last_message_at"] or "", reverse=True)
+    # Most credits first; newest activity breaks ties.
+    convs.sort(key=lambda c: (c["total_credits"], c["last_message_at"] or ""), reverse=True)
 
     total = len(convs)
     page = convs[offset : offset + limit]

@@ -71,7 +71,7 @@ class TestAnalyticsAdminOnly(BaseAssistantTest):
         self.assertIsInstance(res, dict)
         self.assertIn("error", res)
 
-    def _analytics_with_rows(self, rows):
+    def _analytics_with_rows(self, rows, breakdown=None):
         from frappe_assistant_core.chat.api.analytics import get_analytics_data
 
         client = create_autospec(AssistantRuntimeClient, instance=True)
@@ -82,11 +82,30 @@ class TestAnalyticsAdminOnly(BaseAssistantTest):
             "by_source": [],
             "by_user": rows,
         }
+        if breakdown is not None:
+            client.get_token_analytics.return_value["breakdown"] = breakdown
         with patch(
             "frappe_assistant_core.chat.api.analytics._get_client",
             return_value=client,
         ):
             return get_analytics_data()
+
+    def test_admin_person_spenders_get_full_names(self):
+        email = self.make_throwaway_user("analytics-spender")
+        spenders = [
+            {"kind": "person", "user_id": email},
+            {"kind": "flow", "user_id": None},
+            {"kind": "keys", "user_id": None},
+            {"kind": "unassigned", "user_id": None},
+        ]
+        windows = {name: {"spenders": [dict(row) for row in spenders]} for name in ("cycle", "previous")}
+
+        res = self._analytics_with_rows([], breakdown=windows)
+
+        for name in ("cycle", "previous"):
+            person, *others = res["breakdown"][name]["spenders"]
+            self.assertEqual(person["full_name"], "analytics-spender")
+            self.assertEqual(others, spenders[1:])
 
     def test_by_user_rows_carry_full_names(self):
         email = "analytics_named@example.com"
