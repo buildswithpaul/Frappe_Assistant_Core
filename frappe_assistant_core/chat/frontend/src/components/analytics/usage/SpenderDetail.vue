@@ -1,11 +1,10 @@
 <template>
 	<div class="spender-detail" data-test="detail">
 		<h2 v-if="name" class="detail-name">{{ name }}</h2>
-		<template v-if="name || showTotal">
+		<!-- Under a chip the row shows only part, so the whole is stated on a phone too. -->
+		<template v-if="name || filtered">
 			<p class="detail-total" data-test="detail-total">{{ formatCredits(spender.credits) }}</p>
-			<p class="detail-muted">
-				{{ previous ? __("credits in the previous month") : __("credits this cycle") }}
-			</p>
+			<p class="detail-muted" data-test="detail-caption">{{ totalCaption }}</p>
 		</template>
 
 		<template v-for="section in sections" :key="section.id">
@@ -27,10 +26,7 @@
 
 		<template v-if="spender.kind === 'person'">
 			<h3 class="detail-heading">{{ __("Most expensive conversations") }}</h3>
-			<p v-if="conversations === null" class="detail-muted">{{ __("Loading conversations...") }}</p>
-			<p v-else-if="!conversations.length" class="detail-muted">
-				{{ __("No conversations saved on this site.") }}
-			</p>
+			<p v-if="conversationsNote" class="detail-muted">{{ conversationsNote }}</p>
 			<ul v-else class="detail-list">
 				<li
 					v-for="conversation in conversations.slice(0, TOP_CONVERSATIONS)"
@@ -93,14 +89,16 @@ const props = defineProps({
 	spender: { type: Object, required: true },
 	// Given where the panel stands apart from the spender's row, to head it with their total.
 	name: { type: String, default: null },
-	// The total alone, where the row above shows only part of it.
-	showTotal: { type: Boolean, default: false },
+	// A chip is on, so the row shows only the spender's credits in that group.
+	filtered: { type: Boolean, default: false },
 	// Last month's window.
 	previous: { type: Boolean, default: false },
 	// This person's conversations, costliest first; null while they load.
 	conversations: { type: Array, default: null },
-	// [{agent, runs}] for the window, from get_flow_runs.
-	flowRuns: { type: Array, default: () => [] },
+	conversationsFailed: { type: Boolean, default: false },
+	// [{agent, runs}] for the window, from get_flow_runs; null while they load.
+	flowRuns: { type: Array, default: null },
+	flowRunsFailed: { type: Boolean, default: false },
 	membersAtLimitIds: { type: Array, default: () => [] },
 });
 
@@ -129,6 +127,38 @@ const runRows = (runs) =>
 		text: count === 1 ? __("1 run") : __("{0} runs", [count.toLocaleString()]),
 	}));
 
+// Each is a whole sentence for the translator, one credit and many.
+function captionFor(previous, filtered, one) {
+	if (previous && filtered) {
+		return one
+			? __("credit in the previous month, across all groups")
+			: __("credits in the previous month, across all groups");
+	}
+	if (previous) return one ? __("credit in the previous month") : __("credits in the previous month");
+	if (filtered) {
+		return one ? __("credit this cycle, across all groups") : __("credits this cycle, across all groups");
+	}
+	return one ? __("credit this cycle") : __("credits this cycle");
+}
+
+const totalCaption = computed(() =>
+	captionFor(props.previous, props.filtered, Math.round(props.spender.credits) === 1),
+);
+
+// What stands in for the list, so nothing is called empty while it loads or after it fails.
+const conversationsNote = computed(() => {
+	if (props.conversationsFailed) return __("Couldn't load conversations.");
+	if (props.conversations === null) return __("Loading conversations...");
+	return props.conversations.length ? null : __("No saved conversations in this period.");
+});
+
+// The runs are those on the FAC Cloud models Flow is connected to now, within the window.
+function noRunsNote() {
+	if (props.flowRunsFailed) return __("Couldn't load runs.");
+	if (props.flowRuns === null) return __("Loading runs...");
+	return __("No runs on FAC Cloud found for this period.");
+}
+
 const sections = computed(() => {
 	const { kind, groups, sources, models } = props.spender;
 	const token = GROUP_META[GROUPS.find((group) => groups[group])]?.token;
@@ -138,10 +168,11 @@ const sections = computed(() => {
 	}
 	list.push(barSection("models", __("By model"), token, creditRows(models, formatModelId)));
 	if (kind === "flow") {
+		const runs = props.flowRunsFailed ? [] : runRows(props.flowRuns ?? []);
 		list.push(
-			barSection("runs", __("Runs by agent"), GROUP_META.background.token, runRows(props.flowRuns), {
+			barSection("runs", __("Runs by agent"), GROUP_META.background.token, runs, {
 				hint: __("(runs, not credits)"),
-				empty: __("No runs recorded on this site."),
+				empty: noRunsNote(),
 			}),
 		);
 	}

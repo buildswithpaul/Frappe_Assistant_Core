@@ -150,6 +150,26 @@ describe("SpendTable totals", () => {
 		expect(total(wrapper)).toContain("1,300");
 	});
 
+	const OVER_NOTE = "Includes usage the plan's counter does not";
+
+	it("keeps explaining recorded figures under a chip", async () => {
+		const wrapper = table(win({ used: 800 }));
+		await chip(wrapper, "Chat").trigger("click");
+		expect(total(wrapper)).toContain("Chat total");
+		expect(total(wrapper)).toContain("1,300");
+		expect(wrapper.text()).toContain(OVER_NOTE);
+		await show(wrapper, "conversation");
+		expect(wrapper.text()).not.toContain(OVER_NOTE);
+	});
+
+	it("explains nothing where a chip leaves no figure", async () => {
+		const flowState = { flow: true, using_fac_cloud: true };
+		const wrapper = table(win({ used: 800 }), { flowState });
+		await chip(wrapper, "Flow").trigger("click");
+		expect(wrapper.text()).toContain("No Flow credits used since");
+		expect(wrapper.text()).not.toContain(OVER_NOTE);
+	});
+
 	it("shows what the counter holds when no row accounts for it", () => {
 		const wrapper = table(win({ used: 50, spenders: [] }));
 		expect(wrapper.text()).toContain("Not itemised");
@@ -265,11 +285,30 @@ describe("SpendTable detail panel", () => {
 		expect(text).toContain("Sonnet 5");
 	});
 
-	it("keeps the person's whole credits in the panel under a filter", async () => {
+	const caption = (wrapper) => panel(wrapper).get('[data-test="detail-caption"]').text();
+
+	it("says the panel's figure covers every group while a chip is on", async () => {
 		const wrapper = only(ravi());
+		expect(caption(wrapper)).toBe("credits this cycle");
 		await chip(wrapper, "Chat").trigger("click");
 		expect(rows(wrapper)[0].text()).toContain("500");
 		expect(panel(wrapper).get('[data-test="detail-total"]').text()).toBe("700");
+		expect(caption(wrapper)).toBe("credits this cycle, across all groups");
+	});
+
+	it("says the same of the previous month", async () => {
+		const wrapper = only(ravi(), { previous: true });
+		expect(caption(wrapper)).toBe("credits in the previous month");
+		await chip(wrapper, "Chat").trigger("click");
+		expect(caption(wrapper)).toBe("credits in the previous month, across all groups");
+	});
+
+	it("counts one credit in the singular", async () => {
+		const one = () => only(spender("person", { chat: 1.2 }, { user_id: "a@example.com" }));
+		expect(caption(one())).toBe("credit this cycle");
+		const filtered = one();
+		await chip(filtered, "Chat").trigger("click");
+		expect(caption(filtered)).toBe("credit this cycle, across all groups");
 	});
 
 	it("lists their three costliest conversations and opens one", async () => {
@@ -282,10 +321,17 @@ describe("SpendTable detail panel", () => {
 		expect(wrapper.emitted("select-conversation")).toEqual([["s1"]]);
 	});
 
-	it("tells loading apart from no conversations", () => {
+	it("tells loading, none in the period and a failed load of conversations apart", () => {
 		expect(panel(only(ravi())).text()).toContain("Loading conversations...");
 		const none = panel(only(ravi(), { personConversations: [] })).text();
-		expect(none).toContain("No conversations saved on this site.");
+		expect(none).toContain("No saved conversations in this period.");
+		for (const personConversations of [null, []]) {
+			const props = { personConversations, personConversationsFailed: true };
+			const failed = panel(only(ravi(), props)).text();
+			expect(failed).toContain("Couldn't load conversations.");
+			expect(failed).not.toContain("Loading");
+			expect(failed).not.toContain("No saved conversations");
+		}
 	});
 
 	it("offers to raise the limit of a member who has reached it", () => {
@@ -316,8 +362,18 @@ describe("SpendTable detail panel", () => {
 		expect(links(wrapper)).toContainEqual(["Open Flow settings", "/connections/flow/setup"]);
 	});
 
-	it("says when this site has no record of runs", () => {
-		expect(panel(only(flow())).text()).toContain("No runs recorded on this site.");
+	it("tells loading, none in the period and a failed load of runs apart", () => {
+		const loading = panel(only(flow())).text();
+		expect(loading).toContain("Loading runs...");
+		expect(loading).not.toContain("No runs");
+		const none = panel(only(flow(), { flowRuns: [] })).text();
+		expect(none).toContain("No runs on FAC Cloud found for this period.");
+		for (const flowRuns of [null, []]) {
+			const failed = panel(only(flow(), { flowRuns, flowRunsFailed: true })).text();
+			expect(failed).toContain("Couldn't load runs.");
+			expect(failed).not.toContain("Loading");
+			expect(failed).not.toContain("No runs");
+		}
 	});
 
 	it("breaks API keys down by model, as their only source says nothing", () => {
@@ -390,6 +446,9 @@ describe("SpendTable on a phone", () => {
 		await chip(wrapper, "Chat").trigger("click");
 		expect(rows(wrapper)[0].text()).toContain("500");
 		expect(panel(wrapper).get('[data-test="detail-total"]').text()).toBe("700");
+		expect(panel(wrapper).get('[data-test="detail-caption"]').text()).toBe(
+			"credits this cycle, across all groups",
+		);
 		expect(panel(wrapper).find("h2").exists()).toBe(false);
 	});
 });
