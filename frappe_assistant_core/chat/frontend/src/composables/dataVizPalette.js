@@ -23,20 +23,10 @@ export const QL_VIZ_SEQUENCE_DARK = [
 	"#C7AE63",
 ];
 
-// Single-series highlight (e.g. peak day bar): full accent vs faded same-hue.
-export const QL_VIZ_PEAK = { light: "#0F6E5C", dark: "#2DAA8F" };
-export const QL_VIZ_FADE = { light: "#9CC3B7", dark: "#3F6E61" };
-
 export function vizSequence(isDark) {
 	return isDark ? QL_VIZ_SEQUENCE_DARK : QL_VIZ_SEQUENCE;
 }
 export function vizColor(index, isDark) {
 	const seq = vizSequence(isDark);
 	return seq[index % seq.length];
-}
-export function vizPeak(isDark) {
-	return isDark ? QL_VIZ_PEAK.dark : QL_VIZ_PEAK.light;
-}
-export function vizFade(isDark) {
-	return isDark ? QL_VIZ_FADE.dark : QL_VIZ_FADE.light;
 }

@@ -441,13 +441,15 @@ class TestFacCloudInFlow(FrappeTestCase):
             {"doctype": "User", "email": "flow-not-admin@example.invalid", "first_name": "Not Admin"}
         ).insert(ignore_permissions=True)
         frappe.set_user(user.name)
-        for action in (
-            fac_cloud.get_flow_status,
-            fac_cloud.use_fac_cloud_in_flow,
-            fac_cloud.stop_using_fac_cloud_in_flow,
-        ):
+        actions = {
+            fac_cloud.get_flow_status: (),
+            fac_cloud.use_fac_cloud_in_flow: (),
+            fac_cloud.stop_using_fac_cloud_in_flow: (),
+            fac_cloud.get_flow_runs: (today(), today()),
+        }
+        for action, args in actions.items():
             with self.subTest(action=action.__name__), self.assertRaises(frappe.PermissionError):
-                action()
+                action(*args)
         self.client.create_flow_key.assert_not_called()
 
     def test_flow_runs_count_only_fac_cloud_models(self):
