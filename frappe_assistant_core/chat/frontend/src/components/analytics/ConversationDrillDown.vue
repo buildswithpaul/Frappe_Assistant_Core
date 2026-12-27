@@ -306,11 +306,17 @@ function formatTime(isoStr) {
 
 .drilldown-stats {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 0.375rem;
 	margin-top: 0.25rem;
 	font-size: 0.8125rem;
 	color: var(--ql-text-muted);
+}
+
+/* The line breaks between the figures, not inside one. */
+.stat {
+	white-space: nowrap;
 }
 
 .stat-sep {
@@ -558,6 +564,18 @@ function formatTime(isoStr) {
 	color: var(--ql-text-muted);
 	text-align: center;
 	padding: 2rem;
+}
+
+/* Beside Back there is less room than the total needs, so the figures go under it. */
+@media (max-width: 520px) {
+	.drilldown-header {
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+
+	.drilldown-meta {
+		flex-basis: 100%;
+	}
 }
 
 @media (max-width: 768px) {

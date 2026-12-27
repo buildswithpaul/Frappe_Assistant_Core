@@ -37,10 +37,16 @@ const hasRest = computed(() => props.segments.reduce((total, { value }) => total
 	overflow: hidden;
 }
 
+/* Joined to the last segment (the flex gap taken back, no left edge), so that a very small one
+   does not stand alone like a tick. */
 .share-rest {
 	flex: 1 1 0;
-	border-radius: 4px;
+	margin-left: -2px;
+	border-radius: 0 4px 4px 0;
 	background: var(--ql-subtle);
-	box-shadow: inset 0 0 0 1px var(--ql-edge);
+	box-shadow:
+		inset 0 1px var(--ql-edge),
+		inset 0 -1px var(--ql-edge),
+		inset -1px 0 var(--ql-edge);
 }
 </style>
