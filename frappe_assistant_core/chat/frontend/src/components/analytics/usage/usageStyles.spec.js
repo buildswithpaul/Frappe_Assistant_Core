@@ -25,7 +25,10 @@ describe("usage bars", () => {
 	});
 
 	it("gives every unused track an edge", () => {
-		expect(rule("ShareBar.vue", ".share-rest")).toContain(EDGE);
+		// A share bar's track has no left edge: there it continues from the last segment.
+		for (const side of ["inset 0 1px", "inset 0 -1px", "inset -1px 0"]) {
+			expect(rule("ShareBar.vue", ".share-rest")).toContain(`${side} var(--ql-edge)`);
+		}
 		expect(rule("PlanMeter.vue", ".meter-rest")).toContain(EDGE);
 	});
 
@@ -40,9 +43,30 @@ describe("usage bars", () => {
 		expect(rule("ShareBar.vue", ".share-bar")).not.toContain("box-shadow");
 	});
 
+	// Set apart from its track, a segment under a pixel wide reads as a stray tick.
+	it("joins a share bar's unused part to its last segment", () => {
+		expect(rule("ShareBar.vue", ".share-rest")).toContain("margin-left: -2px;");
+		expect(rule("ShareBar.vue", ".share-rest")).toContain("border-radius: 0 4px 4px 0;");
+	});
+
 	it("does not paint the phone's detail cell the colour of the track", () => {
 		expect(background(rule("SpendTable.vue", ".detail-row td"))).not.toBe(
 			background(rule("ShareBar.vue", ".share-rest")),
 		);
+	});
+});
+
+describe("conversation drill-down header", () => {
+	const drillDown = "../ConversationDrillDown.vue";
+
+	it("wraps between its figures, never inside the total or the date", () => {
+		expect(rule(drillDown, ".drilldown-stats")).toContain("flex-wrap: wrap;");
+		expect(rule(drillDown, ".stat")).toContain("white-space: nowrap;");
+	});
+
+	// Beside Back a phone is narrower than the total, which would then run off the page.
+	it("gives the figures the full width of a phone", () => {
+		const source = readFileSync(resolve(DIR, drillDown), "utf8");
+		expect(source).toMatch(/@media \(max-width: 520px\) \{[^@]*\.drilldown-meta \{\s*flex-basis: 100%;/);
 	});
 });
