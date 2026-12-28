@@ -48,6 +48,9 @@ INTERNAL_TOOLS = frozenset(
 APP_REASON_KEYS = ("app", "app_tool", "required", "ar_kind", "allow_label", "deny_label", "allow_value")
 
 MAX_EMIT_RESULT_CHARS = 8000
+# A `delegate` result holds each helper's findings, which the card opens row by row and cannot
+# read from a preview. The runtime bounds these results itself, well under this.
+MAX_EMIT_HELPER_RESULT_CHARS = 64000
 _TRUNCATION_SUFFIX = "\n\n…[truncated — full result available on reload]"
 # Keys that drive client-side rendering (tool_call block result + generated-document
 # footer). Never truncate these — the socket copy must stay renderable.
@@ -156,14 +159,20 @@ def _truncate_str(value: str) -> str:
     return value[:MAX_EMIT_RESULT_CHARS] + _TRUNCATION_SUFFIX
 
 
-def truncate_result_for_emit(result: Any) -> Any:
+def truncate_result_for_emit(result: Any, tool_name: str | None = None) -> Any:
     """Bound the size of a tool result BEFORE it is emitted over Socket.IO.
 
     A large single frame delays the client's engine.io PONG past the ping
     timeout and drops the socket. This caps the emitted copy only — the
     PERSISTED block keeps the full result, so a reload / reconnect re-read
     renders the complete output. Structural keys are preserved verbatim.
+    A ``delegate`` result has a larger limit of its own.
     """
+    if tool_name == "delegate":
+        size = _json_size(result)
+        if size is not None and size <= MAX_EMIT_HELPER_RESULT_CHARS:
+            return result
+
     if isinstance(result, str):
         return _truncate_str(result)
 

@@ -144,7 +144,7 @@ def clear(session_id: str, turn: str | None = None) -> None:
 def _trimmed(blocks: list[dict]) -> list[dict]:
     for block in blocks:
         if block.get("type") == "tool_call" and block.get("result") is not None:
-            block["result"] = truncate_result_for_emit(block["result"])
+            block["result"] = truncate_result_for_emit(block["result"], block.get("tool_name"))
     return blocks
 
 

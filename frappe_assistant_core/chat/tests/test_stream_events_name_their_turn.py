@@ -18,12 +18,12 @@ Frappe context, the cancel flag, the socket and the quota cache are stubbed.
 """
 
 import json
-from contextlib import ExitStack
-from unittest.mock import MagicMock, patch
 
 import frappe
 
 from frappe_assistant_core.chat.api.chat import relay
+from frappe_assistant_core.chat.tests.relay_loop_harness import event as _event
+from frappe_assistant_core.chat.tests.relay_loop_harness import run_relay_loop
 from frappe_assistant_core.tests.base_test import BaseAssistantTest
 
 NO_KEY = "<no message_id key>"
@@ -42,10 +42,6 @@ PLAN = {
     "status": "running",
     "tasks": [{"id": "t1", "title": "Find the overdue invoices", "status": "running"}],
 }
-
-
-def _event(name: str, **data) -> dict:
-    return {"event": name, "data": data}
 
 
 def _named_events(message_id: str) -> list[dict]:
@@ -114,38 +110,7 @@ class TestEveryStreamEventNamesItsTurn(BaseAssistantTest):
         super().tearDown()
 
     def _relay(self, relay_loop, events, **kwargs) -> list[dict]:
-        """Run ``relay_loop`` over AR ``events``; return the socket payloads it emitted."""
-        client = MagicMock()
-        client.stream_chat.return_value = iter(events)
-        emitted = []
-        with ExitStack() as stack:
-            enter = stack.enter_context
-            enter(
-                patch(
-                    "frappe_assistant_core.chat.fac_cloud_client.get_fac_cloud_client",
-                    return_value=client,
-                )
-            )
-            # The relay opens and tears down a worker-thread Frappe context; here it
-            # runs inside the test's. set_user is stubbed because the real one resets
-            # the running session.
-            for name in ("init", "connect", "set_user", "destroy"):
-                enter(patch(f"frappe.{name}"))
-            enter(patch.object(relay, "is_cancelled", return_value=False))
-            enter(patch.object(relay, "_update_subscription_cache"))
-            enter(
-                patch(
-                    "frappe_assistant_core.chat.quota_cache.get_quota_snapshot",
-                    return_value={"quota_used": 0, "quota_total": 100},
-                )
-            )
-            enter(
-                patch.object(
-                    relay, "_emit_socket_event", side_effect=lambda _sid, payload: emitted.append(payload)
-                )
-            )
-            relay_loop(session_id=self.sid, user=self.user, site=frappe.local.site, **kwargs)
-        return emitted
+        return run_relay_loop(relay_loop, events, self.sid, self.user, **kwargs)
 
     def test_the_send_loop_names_its_turn_on_every_event(self):
         emitted = self._relay(

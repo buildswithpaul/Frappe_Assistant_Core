@@ -1287,7 +1287,7 @@ def _relay_ar_interrupt_resume(
                         "message_id": ar_message_id,
                         "tool_id": tool_id,
                         "tool_name": data.get("tool_name"),
-                        "result": truncate_result_for_emit(data.get("result")),
+                        "result": truncate_result_for_emit(data.get("result"), data.get("tool_name")),
                         "status": data.get("status", "success"),
                     },
                 )
@@ -1972,7 +1972,7 @@ def _relay_ar_stream(
                         "message_id": ar_message_id,
                         "tool_id": tool_id,
                         "tool_name": data.get("tool_name"),
-                        "result": truncate_result_for_emit(data.get("result")),
+                        "result": truncate_result_for_emit(data.get("result"), data.get("tool_name")),
                         "status": data.get("status", "success"),
                         "duration_ms": data.get("duration_ms"),
                     },
