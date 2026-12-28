@@ -1,9 +1,10 @@
 <template>
 	<div :class="{ 'processing-indicator': visible }">
 		<div class="processing-status">
-			<span v-if="visible" class="processing-dot"></span>
 			<!-- Always in the DOM, so a screen reader hears each new line -->
-			<span class="processing-text" aria-live="polite">{{ shownLine }}</span>
+			<span class="processing-text" aria-live="polite">
+				<ShimmerText :active="visible">{{ shownLine }}</ShimmerText>
+			</span>
 			<span v-if="seconds >= SECONDS_FROM" class="processing-seconds" aria-hidden="true">
 				{{ __("{0}s", [seconds]) }}
 			</span>
@@ -21,6 +22,7 @@
 import { computed, onUnmounted, ref, watch } from "vue";
 import { useChatStore } from "@/stores/chatStore";
 import { __ } from "@/utils/i18n";
+import ShimmerText from "./processing/ShimmerText.vue";
 import { waitingLine, waitingTip } from "./processing/waitingLine";
 
 // Seconds into one line before the count, then the tip, appear.
@@ -99,14 +101,6 @@ onUnmounted(() => clearInterval(timer));
 	gap: 0.5rem;
 }
 
-.processing-dot {
-	width: 0.5rem;
-	height: 0.5rem;
-	background-color: var(--ql-accent);
-	border-radius: 50%;
-	animation: processing-pulse 1.5s ease-in-out infinite;
-}
-
 .processing-text {
 	font-size: 0.875rem;
 	color: var(--ql-text-muted);
@@ -125,19 +119,6 @@ onUnmounted(() => clearInterval(timer));
 	padding-left: 1rem;
 	border-left: 2px solid var(--ql-border);
 	line-height: 1.5;
-}
-
-/* Animation */
-@keyframes processing-pulse {
-	0%,
-	100% {
-		opacity: 0.4;
-		transform: scale(0.9);
-	}
-	50% {
-		opacity: 1;
-		transform: scale(1.1);
-	}
 }
 
 /* The tip fades in; it goes at once when the line changes. */

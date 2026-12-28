@@ -52,7 +52,9 @@
 			</div>
 
 			<!-- Summary Text -->
-			<span v-if="block.isStreaming" class="thinking-summary">Thinking...</span>
+			<span v-if="block.isStreaming" class="thinking-summary">
+				<ShimmerText :active="streaming">{{ __("Thinking...") }}</ShimmerText>
+			</span>
 			<span v-else class="thinking-summary" v-html="summaryHtml"></span>
 
 			<!-- Duration -->
@@ -87,11 +89,18 @@ import { computed } from "vue";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 import { thinkingHeaderHtml } from "./thinkingHeader";
+import ShimmerText from "./processing/ShimmerText.vue";
+import { __ } from "@/utils/i18n";
 
 const props = defineProps({
 	block: {
 		type: Object,
 		required: true,
+	},
+	// False once the turn has stopped: a turn that failed mid-thought leaves the block streaming.
+	streaming: {
+		type: Boolean,
+		default: true,
 	},
 });
 
