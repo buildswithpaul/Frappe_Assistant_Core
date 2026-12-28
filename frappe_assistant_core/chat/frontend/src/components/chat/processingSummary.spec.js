@@ -14,10 +14,15 @@ const finishedDelegate = {
 	status: "success",
 	result: "## t-1 · Look it up — done\nfindings",
 };
+const secondDelegate = {
+	...finishedDelegate,
+	input: { tasks: [{ task_id: "t-2", instructions: "Count it" }] },
+	result: "## t-2 · Count it — done\nfindings",
+};
 
 describe("processingSummary — live", () => {
 	it("shows clear activity while a delegate subtask runs", () => {
-		expect(processingSummary([runningDelegate], true)).toBe("Delegating subtask…");
+		expect(processingSummary([runningDelegate], true)).toBe("Helper working");
 	});
 
 	it("falls back to Preparing... for other internal tools", () => {
@@ -34,32 +39,37 @@ describe("processingSummary — live", () => {
 describe("processingSummary — completed", () => {
 	it("reads a finished delegate as deliberate activity", () => {
 		const block = finishedDelegate;
-		expect(processingSummary([block], false)).toBe("Delegated 1 subtask");
+		expect(processingSummary([block], false)).toBe("1 helper finished");
 	});
 
 	it("pluralizes multiple delegated subtasks", () => {
-		const blocks = [
-			finishedDelegate,
-			finishedDelegate,
-		];
-		expect(processingSummary(blocks, false)).toBe("Delegated 2 subtasks");
+		const blocks = [finishedDelegate, secondDelegate];
+		expect(processingSummary(blocks, false)).toBe("2 helpers finished");
 	});
 
-	it("surfaces delegate failures", () => {
+	it("claims no outcome for a delegate that errored", () => {
 		const blocks = [
 			finishedDelegate,
-			{ ...runningDelegate, status: "error" },
+			{ ...secondDelegate, status: "error", result: null },
 		];
-		// The failed call ran none of its subtasks.
-		expect(processingSummary(blocks, false)).toBe("Delegated 1 of 2 subtasks");
+		// The errored call may have run its subtask all the same.
+		expect(processingSummary(blocks, false)).toBe("Handed to 2 helpers");
+		expect(processingStatus(blocks, false)).toBe("neutral");
 	});
 
-	it("lets the external step win when external tools also ran", () => {
+	it("names the helpers and then the model's own step", () => {
 		const blocks = [
 			finishedDelegate,
 			{ type: "tool_call", tool_name: "search_link", isInternal: false, status: "success" },
 		];
-		expect(processingSummary(blocks, false)).toBe("Used Search Link");
+		expect(processingSummary(blocks, false)).toBe("1 helper finished · Used Search Link");
+	});
+
+	it("does not call a card stopped for a delegate whose helpers have all finished", () => {
+		const row = { id: "t-1", title: "Look it up", status: "done", note: null, helper: true };
+		const turn = [runningDelegate, { type: "plan", id: "p1", tasks: [row] }];
+		expect(processingSummary([runningDelegate], false, false, false, turn)).toBe("1 helper finished");
+		expect(processingStatus([runningDelegate], false, false, turn)).toBe("complete");
 	});
 
 	it("keeps get_skill phrasing untouched", () => {
@@ -105,7 +115,7 @@ describe("processingSummary — thinking", () => {
 
 	it("still lets delegation win — it names work worth seeing", () => {
 		const blocks = [thinking, finishedDelegate];
-		expect(processingSummary(blocks, false)).toBe("Delegated 1 subtask");
+		expect(processingSummary(blocks, false)).toBe("1 helper finished");
 	});
 
 	it("leaves the internal-prep labels alone when no thinking happened", () => {
@@ -204,7 +214,7 @@ describe("processingSummary — the current step", () => {
 	// With Thinking on, an open card holds the finished thought and then the running delegate.
 	it("names the delegation even while its card is open", () => {
 		const thought = { type: "thinking", content: "Splitting it up" };
-		expect(processingSummary([thought, runningDelegate], true, true, true)).toBe("Delegating subtask…");
+		expect(processingSummary([thought, runningDelegate], true, true, true)).toBe("Helper working");
 	});
 
 	// Two gated calls decided together: the resume streams with both still `running`, and the
@@ -219,6 +229,6 @@ describe("processingSummary — the current step", () => {
 
 	// The same parallel shape, with the delegation started first.
 	it("still names the delegation when a call beside it returns first", () => {
-		expect(processingSummary([runningDelegate, done], true)).toBe("Delegating subtask…");
+		expect(processingSummary([runningDelegate, done], true)).toBe("Helper working");
 	});
 });

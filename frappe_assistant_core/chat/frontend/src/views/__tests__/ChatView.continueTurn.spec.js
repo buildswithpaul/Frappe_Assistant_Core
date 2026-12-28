@@ -40,3 +40,21 @@ describe("ChatView Continue after the turn credit limit", () => {
 		expect(modelId).toBe("claude-sonnet-4-6");
 	});
 });
+
+describe("ChatView helpers' live labels", () => {
+	beforeEach(() => {
+		setActivePinia(createPinia());
+	});
+
+	it("hands them to the stage picker", async () => {
+		const chatStore = useChatStore();
+		const wrapper = shallowMount(ChatView);
+		// As the task_activity stream event fills it.
+		chatStore.handleTaskActivity({ task_id: "t-1", label: "Reading Item list…" });
+		await flushPromises();
+
+		expect(wrapper.findComponent(ChatStagePicker).props("taskActivity")).toEqual({
+			"t-1": "Reading Item list…",
+		});
+	});
+});

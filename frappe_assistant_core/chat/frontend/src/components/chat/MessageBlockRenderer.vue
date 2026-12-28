@@ -10,6 +10,7 @@
 				:waiting-on="waitingOn"
 				:is-expanded="processingGroupExpanded[segment.id] ?? (isStreaming && !userCollapsed)"
 				:message-index="messageIndex"
+				:task-activity="taskActivity"
 				@toggle="toggleProcessingGroup(segment.id)"
 				@toggle-block="(msgIdx, blockId) => $emit('toggleBlock', msgIdx, blockId)"
 			/>
@@ -221,6 +222,11 @@ const props = defineProps({
 	busyRetrying: {
 		type: Boolean,
 		default: false,
+	},
+	// Latest live label per running task id, for the helpers' rows.
+	taskActivity: {
+		type: Object,
+		default: () => ({}),
 	},
 });
 

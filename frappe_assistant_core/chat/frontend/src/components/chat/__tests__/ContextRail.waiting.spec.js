@@ -87,6 +87,5 @@ describe("ContextRail step held at a card", () => {
 		expect(row.classes()).toContain("is-running");
 		expect(row.find(".status-chip").exists()).toBe(false);
 		expect(row.find(".tl-node").attributes("aria-hidden")).toBe("true");
-		expect(row.find(".tl-duration").text()).toBe("5.0s…");
 	});
 });

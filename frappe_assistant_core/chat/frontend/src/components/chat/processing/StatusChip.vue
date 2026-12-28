@@ -2,7 +2,7 @@
 	<span class="status-chip" :class="`chip-${status}`" v-bind="labelling">
 		<svg
 			v-if="status === 'running'"
-			class="chip-spinner"
+			:class="{ 'chip-spinner': spinning }"
 			viewBox="0 0 24 24"
 			fill="none"
 		>
@@ -25,6 +25,12 @@
 		<svg v-else-if="status === 'waiting'" viewBox="0 0 24 24" fill="none" stroke="currentColor">
 			<circle cx="12" cy="12" r="9" stroke-width="3" />
 			<path stroke-linecap="round" stroke-width="3" d="M12 7v5l3 2" />
+		</svg>
+		<svg v-else-if="status === 'queued'" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+			<circle cx="12" cy="12" r="8" stroke-width="3" />
+		</svg>
+		<svg v-else-if="status === 'unknown'" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+			<path stroke-linecap="round" stroke-width="3" d="M6 12h12" />
 		</svg>
 		<svg
 			v-else-if="status === 'error'"
@@ -64,12 +70,28 @@ import { computed } from "vue";
 import { __ } from "@/utils/i18n";
 
 const props = defineProps({
-	// "running" | "waiting" | "success" | "error" | "declined" | "stopped" | "cancelled"
+	// "running" | "waiting" | "queued" | "success" | "error" | "declined" | "stopped" |
+	// "cancelled" | "unknown"
 	status: { type: String, required: true },
+	// The status word a screen reader hears, where the row does not already say it.
+	label: { type: String, default: "" },
+	// False draws `running` as a still arc, for a step nothing is known to be moving.
+	spinning: { type: Boolean, default: true },
 });
 
-// The waiting icon is named: nothing else on a row says that the step has not started.
-const labelling = computed(() => (props.status === "waiting" ? { role: "img", "aria-label": __("Waiting") } : {}));
+// Named even without a label: nothing else on a row need say that the step has not started, or
+// that its outcome is not known.
+function ownWord(status) {
+	if (status === "waiting") return __("Waiting");
+	if (status === "queued") return __("Queued");
+	if (status === "unknown") return __("Outcome unknown");
+	return "";
+}
+
+const labelling = computed(() => {
+	const word = props.label || ownWord(props.status);
+	return word ? { role: "img", "aria-label": word } : {};
+});
 </script>
 
 <style scoped>
@@ -100,6 +122,8 @@ const labelling = computed(() => (props.status === "waiting" ? { role: "img", "a
 	color: var(--ql-gold, #c9a227);
 }
 
+.chip-queued,
+.chip-unknown,
 .chip-stopped,
 .chip-declined {
 	background: color-mix(in srgb, var(--ql-text-muted) 16%, transparent);

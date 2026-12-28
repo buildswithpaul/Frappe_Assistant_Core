@@ -17,6 +17,7 @@
 				:is-latest="index === lastAssistantIndex"
 				:is-resuming="isResuming && index === lastAssistantIndex"
 				:can-retry="!isStreaming && index === retry?.index"
+				:task-activity="isStreaming && index === lastAssistantIndex ? taskActivity : NO_ACTIVITY"
 				@toggle-block="(msgIdx, blockId) => $emit('toggleBlock', msgIdx, blockId)"
 				@approve="(blockId, responses) => $emit('approve', blockId, responses)"
 				@reject="(blockId, responses) => $emit('reject', blockId, responses)"
@@ -70,7 +71,15 @@ const props = defineProps({
 		type: Boolean,
 		default: false,
 	},
+	// Latest live label per running task id (chatStore.taskActivity).
+	taskActivity: {
+		type: Object,
+		default: () => ({}),
+	},
 });
+
+// One object for every message with nothing running, so a new label redraws only the live one.
+const NO_ACTIVITY = Object.freeze({});
 
 defineEmits([
 	"toggleBlock",

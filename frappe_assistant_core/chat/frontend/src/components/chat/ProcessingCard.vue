@@ -107,6 +107,12 @@
 						:live="live"
 						:streaming="isStreaming"
 					/>
+					<HelperRows
+						v-else-if="entry.kind === 'helpers'"
+						:rows="entry.rows"
+						:activity="taskActivity"
+						:streaming="isStreaming"
+					/>
 				</template>
 			</div>
 		</div>
@@ -118,9 +124,11 @@ import { computed } from "vue";
 import ThinkingBlock from "./ThinkingBlock.vue";
 import InteractionCard from "./InteractionCard.vue";
 import ProcessingToolRow from "./processing/ProcessingToolRow.vue";
+import HelperRows from "./processing/HelperRows.vue";
 import ShimmerText from "./processing/ShimmerText.vue";
 import { toolRowFrom } from "@/composables/useActivityTimeline";
-import { isActiveCard, processingStatus, processingSummary } from "./processingSummary";
+import { helperRows } from "./delegationOutcome";
+import { isActiveCard, isDelegate, processingStatus, processingSummary } from "./processingSummary";
 import { WAITING_LABELS } from "@/utils/turnState";
 
 const props = defineProps({
@@ -152,6 +160,11 @@ const props = defineProps({
 		type: Number,
 		required: true,
 	},
+	// Latest live label per running task id, for the helpers' rows.
+	taskActivity: {
+		type: Object,
+		default: () => ({}),
+	},
 });
 
 defineEmits(["toggle", "toggleBlock"]);
@@ -179,8 +192,13 @@ const RENDERED_TYPES = new Set(["thinking", "interaction"]);
 
 const stream = computed(() => {
 	const entries = [];
+	// One list holds the helpers of every delegate call, where the first one sits.
+	const delegates = (props.blocks || []).filter(isDelegate);
+	const helpers = helperRows(delegates, turn.value, live.value);
 	for (const block of props.blocks || []) {
-		if (block.type === "tool_call") {
+		if (helpers.length && block === delegates[0]) {
+			entries.push({ kind: "helpers", key: block.id, rows: helpers });
+		} else if (block.type === "tool_call") {
 			const row = toolRowFrom(block, turn.value, live.value);
 			// Internal tools (get_skill, delegate, workspace_*) stay invisible.
 			if (row) entries.push({ kind: "tool", key: block.id, row });
@@ -321,7 +339,7 @@ const summaryText = computed(() => {
 
 /* Expanded content — clean, borderless */
 .processing-card-content {
-	padding: 0.125rem 0 0.125rem 1.25rem;
+	padding: 0.125rem 0.5rem 0.125rem 1.25rem;
 	max-height: 500px;
 	overflow-y: auto;
 }

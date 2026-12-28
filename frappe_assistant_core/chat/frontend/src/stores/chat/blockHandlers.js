@@ -79,6 +79,7 @@ export function createBlockHandlers({
 		const plan = data?.plan;
 		if (!plan || !Array.isArray(plan.tasks) || plan.tasks.length === 0) return;
 
+		keepRunningActivity(plan.tasks);
 		const msg = getOrCreateStreamingMessage();
 		const block = {
 			type: "plan",
@@ -106,6 +107,15 @@ export function createBlockHandlers({
 	function clearTaskActivity() {
 		taskActivity.value = {};
 		lastActivityTaskId.value = null;
+	}
+	// A later plan may reuse a task id, so a label lives only while the plan has its task running.
+	// The running row arrives before the task's first label: no live label is lost.
+	function keepRunningActivity(tasks) {
+		const running = new Set(tasks.filter((task) => task.status === "running").map((task) => task.id));
+		taskActivity.value = Object.fromEntries(
+			Object.entries(taskActivity.value).filter(([id]) => running.has(id))
+		);
+		if (!running.has(lastActivityTaskId.value)) lastActivityTaskId.value = null;
 	}
 	watch(
 		isStreaming,

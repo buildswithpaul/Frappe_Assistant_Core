@@ -91,5 +91,29 @@ describe("task activity labels", () => {
 		store.clearSessions();
 		expect(store.lastActivityTaskId).toBeNull();
 	});
+
+	// A second plan in the turn may reuse a task id: the earlier task's label is not the new one's.
+	it.each(["done", "pending"])("drops the label of a task the plan holds as %s", async (status) => {
+		await store.sendMessage("Compare customers A and B", [], null, "m1");
+		const plan = (t1) =>
+			store.handlePlanEvent({
+				plan: {
+					id: "p1",
+					tasks: [
+						{ id: "t-1", title: "One", status: t1 },
+						{ id: "t-2", title: "Two", status: "running" },
+					],
+				},
+			});
+
+		plan("running");
+		store.handleTaskActivity({ task_id: "t-2", label: "y" });
+		store.handleTaskActivity({ task_id: "t-1", label: "x" });
+		plan(status);
+		plan("running");
+
+		expect(store.taskActivity).toEqual({ "t-2": "y" });
+		expect(store.lastActivityTaskId).toBeNull();
+	});
 });
 

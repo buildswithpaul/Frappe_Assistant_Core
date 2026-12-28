@@ -78,6 +78,7 @@
 				:messages="chatStore.messages"
 				:is-streaming="chatStore.isStreaming"
 				:is-resuming="chatStore.isSubmittingInterrupts"
+				:task-activity="chatStore.taskActivity"
 				@toggle-block="chatStore.toggleBlockExpansion"
 				@approve="onDecision"
 				@reject="onDecision"
