@@ -62,7 +62,7 @@ describe("ContextRail on a turn paused at a card", () => {
 			props: { artifacts: deriveArtifacts(blocks), live: false, paused: true },
 		});
 
-		expect(wrapper.find(".tl-row.is-running").exists()).toBe(true);
+		expect(wrapper.find(".tl-row.is-waiting").exists()).toBe(true);
 		expect(wrapper.find(".tl-row.is-stopped").exists()).toBe(false);
 	});
 });

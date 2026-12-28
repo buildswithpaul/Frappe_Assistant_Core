@@ -3,7 +3,7 @@
 		<button class="timeline-line" @click="expanded = !expanded" :aria-expanded="expanded">
 			<StatusChip :status="status" />
 			<span class="timeline-label">
-				<ShimmerText :active="streaming && status === 'running' && !row.waiting"
+				<ShimmerText :active="streaming && status === 'running'"
 					>{{ row.labelPrefix }}<strong v-if="row.hasTarget">{{ row.target }}</strong
 					>{{ row.labelSuffix }}</ShimmerText
 				>
@@ -39,6 +39,7 @@
 
 <script setup>
 import { computed, ref } from "vue";
+import { rowIconStatus } from "@/composables/useActivityTimeline";
 import { __ } from "@/utils/i18n";
 import ToolDetails from "../toolblock/ToolDetails.vue";
 import { stepMeta } from "../toolblock/toolView";
@@ -54,9 +55,7 @@ const props = defineProps({
 	streaming: { type: Boolean, default: false },
 });
 
-const status = computed(() =>
-	!props.live && props.row.status === "running" ? "stopped" : props.row.status
-);
+const status = computed(() => rowIconStatus(props.row, props.live));
 
 const expanded = ref(false);
 

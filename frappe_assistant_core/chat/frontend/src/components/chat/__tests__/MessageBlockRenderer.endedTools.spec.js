@@ -39,7 +39,7 @@ describe("MessageBlockRenderer tool rows once the message stops streaming", () =
 	it("keeps a turn paused at a card from reading as stopped", async () => {
 		const row = await toolRow([GATED_TOOL, PENDING_CARD]);
 
-		expect(row.classes()).toContain("timeline-running");
+		expect(row.classes()).toContain("timeline-waiting");
 		expect(row.classes()).not.toContain("timeline-stopped");
 	});
 

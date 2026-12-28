@@ -6,8 +6,10 @@
 		</button>
 		<ul v-else class="tl-list">
 			<li v-for="row in displayRows" :key="row.id" class="tl-row" :class="`is-${row.status}`">
-				<span class="tl-node" aria-hidden="true">
-					<template v-if="row.status === 'success'">✓</template>
+				<!-- Only a waiting node is read aloud: its chip carries the name. -->
+				<span class="tl-node" :aria-hidden="row.status === 'waiting' ? undefined : 'true'">
+					<StatusChip v-if="row.status === 'waiting'" status="waiting" />
+					<template v-else-if="row.status === 'success'">✓</template>
 					<template v-else-if="row.status === 'error'">✗</template>
 					<template v-else-if="row.status === 'cancelled' || row.status === 'stopped' || row.status === 'declined'">⊘</template>
 				</span>
@@ -21,7 +23,8 @@
 
 <script setup>
 import { ref, computed, watch, onUnmounted } from "vue";
-import { toolDurationMs } from "@/composables/useActivityTimeline.js";
+import { rowIconStatus, toolDurationMs } from "@/composables/useActivityTimeline.js";
+import StatusChip from "../processing/StatusChip.vue";
 
 const props = defineProps({
 	rows: { type: Array, default: () => [] },
@@ -36,11 +39,12 @@ const now = ref(Date.now());
 let ticker = null;
 let compressTimer = null;
 
-const displayRows = computed(() =>
-	props.rows.map((r) => (!props.live && r.status === "running" ? { ...r, status: "stopped" } : r))
-);
+const displayRows = computed(() => props.rows.map((r) => ({ ...r, status: rowIconStatus(r, props.live) })));
 
-const anyRunning = computed(() => displayRows.value.some((r) => r.status === "running"));
+// A step held at a card has not finished either, so the list stays open for it.
+const anyUnfinished = computed(() =>
+	displayRows.value.some((r) => r.status === "running" || r.status === "waiting")
+);
 
 function fmt(ms) {
 	if (ms == null) return "";
@@ -67,14 +71,14 @@ const totalLabel = computed(() => {
 	return fmt(Math.max(...ends) - Math.min(...starts));
 });
 
-watch(anyRunning, (running, wasRunning) => {
-	if (running) {
+watch(anyUnfinished, (unfinished, wasUnfinished) => {
+	if (unfinished) {
 		compressed.value = false;
 		if (compressTimer) clearTimeout(compressTimer);
 		if (!ticker) ticker = setInterval(() => { now.value = Date.now(); }, 1000);
 	} else {
 		if (ticker) { clearInterval(ticker); ticker = null; }
-		if (wasRunning) compressTimer = setTimeout(() => { compressed.value = true; }, 2500);
+		if (wasUnfinished) compressTimer = setTimeout(() => { compressed.value = true; }, 2500);
 	}
 }, { immediate: true });
 
