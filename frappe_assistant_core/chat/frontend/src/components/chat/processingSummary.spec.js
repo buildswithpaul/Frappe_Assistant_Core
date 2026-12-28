@@ -201,6 +201,12 @@ describe("processingSummary — the current step", () => {
 		expect(processingSummary([done, thought], true)).toBe("Thinking...");
 	});
 
+	// With Thinking on, an open card holds the finished thought and then the running delegate.
+	it("names the delegation even while its card is open", () => {
+		const thought = { type: "thinking", content: "Splitting it up" };
+		expect(processingSummary([thought, runningDelegate], true, true, true)).toBe("Delegating subtask…");
+	});
+
 	// The same parallel shape, with the delegation started first.
 	it("still names the delegation when a call beside it returns first", () => {
 		expect(processingSummary([runningDelegate, done], true)).toBe("Delegating subtask…");
