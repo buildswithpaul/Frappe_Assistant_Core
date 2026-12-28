@@ -207,6 +207,16 @@ describe("processingSummary — the current step", () => {
 		expect(processingSummary([thought, runningDelegate], true, true, true)).toBe("Delegating subtask…");
 	});
 
+	// Two gated calls decided together: the resume streams with both still `running`, and the
+	// rejected one, started last, never runs.
+	it("names the call that really runs, not a rejected one after it", () => {
+		const gated = (id, tool_name) => ({ type: "tool_call", id, tool_name, input: {}, status: "running" });
+		const card = (id, status) => ({ type: "interaction", id, interactionType: "approval", status, decision: { resolution: status } });
+		const blocks = [gated("a", "run_script"), gated("b", "send_email"), card("a", "approved"), card("b", "rejected")];
+
+		expect(processingSummary(blocks, true)).toBe("Running a script");
+	});
+
 	// The same parallel shape, with the delegation started first.
 	it("still names the delegation when a call beside it returns first", () => {
 		expect(processingSummary([runningDelegate, done], true)).toBe("Delegating subtask…");

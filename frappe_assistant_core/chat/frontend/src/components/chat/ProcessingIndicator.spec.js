@@ -30,9 +30,13 @@ describe("ProcessingIndicator", () => {
 	it("shows seconds from three and one tip from ten, and starts over when the line changes", async () => {
 		const wrapper = render();
 		expect(wrapper.text()).toBe("Reading your question");
-		await vi.advanceTimersByTimeAsync(3000);
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(wrapper.find(".processing-seconds").exists()).toBe(false);
+		await vi.advanceTimersByTimeAsync(1000);
 		expect(wrapper.text()).toContain("3s");
-		await vi.advanceTimersByTimeAsync(7000);
+		await vi.advanceTimersByTimeAsync(6000);
+		expect(wrapper.find(".processing-tip").exists()).toBe(false);
+		await vi.advanceTimersByTimeAsync(1000);
 		const tip = wrapper.find(".processing-tip").text();
 		await vi.advanceTimersByTimeAsync(20000);
 		expect(wrapper.find(".processing-tip").text()).toBe(tip);

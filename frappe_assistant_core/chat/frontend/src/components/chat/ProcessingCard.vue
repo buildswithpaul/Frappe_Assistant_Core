@@ -128,6 +128,12 @@ const props = defineProps({
 		type: Array,
 		required: true,
 	},
+	// The whole turn's blocks, to look up a call's card: a pending or batched card renders outside
+	// this one. Defaults to `blocks`.
+	turnBlocks: {
+		type: Array,
+		default: null,
+	},
 	isStreaming: {
 		type: Boolean,
 		default: false,
@@ -151,16 +157,19 @@ const props = defineProps({
 defineEmits(["toggle", "toggleBlock"]);
 
 // Derived state
+const turn = computed(() => props.turnBlocks ?? props.blocks);
 // The turn is still in flight while it streams or waits on the user.
 const live = computed(() => props.isStreaming || Boolean(props.waitingOn));
-// A gated tool waits for its card: neither running nor done.
+const isActive = computed(() => isActiveCard(props.blocks, props.isStreaming, turn.value));
+// A gated tool waits for its card: neither running nor done. A card can arrive while the turn
+// still streams.
 const isWaiting = computed(
 	() =>
-		!props.isStreaming &&
+		!isActive.value &&
 		Boolean(WAITING_LABELS[props.waitingOn]) &&
 		props.blocks.some((b) => b.type === "tool_call" && b.status === "running")
 );
-const status = computed(() => processingStatus(props.blocks, props.isStreaming, live.value));
+const status = computed(() => processingStatus(props.blocks, props.isStreaming, live.value, turn.value));
 
 // One render list in the order the blocks arrived. The array is already
 // chronological, so rendering it straight through is what makes the card read
@@ -172,7 +181,7 @@ const stream = computed(() => {
 	const entries = [];
 	for (const block of props.blocks || []) {
 		if (block.type === "tool_call") {
-			const row = toolRowFrom(block, props.blocks, live.value);
+			const row = toolRowFrom(block, turn.value, live.value);
 			// Internal tools (get_skill, delegate, workspace_*) stay invisible.
 			if (row) entries.push({ kind: "tool", key: block.id, row });
 		} else if (RENDERED_TYPES.has(block.type)) {
@@ -182,7 +191,6 @@ const stream = computed(() => {
 	return entries;
 });
 
-const isActive = computed(() => isActiveCard(props.blocks, props.isStreaming));
 const rowsShown = computed(() => props.isExpanded && stream.value.length > 0);
 
 const statusIconClass = computed(() => {
@@ -195,7 +203,7 @@ const statusIconClass = computed(() => {
 // live/completed phrasing (incl. delegate activity) is unit testable.
 const summaryText = computed(() => {
 	if (isWaiting.value) return WAITING_LABELS[props.waitingOn];
-	return processingSummary(props.blocks, props.isStreaming, live.value, rowsShown.value);
+	return processingSummary(props.blocks, props.isStreaming, live.value, rowsShown.value, turn.value);
 });
 </script>
 
