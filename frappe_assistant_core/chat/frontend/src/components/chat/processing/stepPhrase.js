@@ -85,7 +85,6 @@ const WRITES = {
 		preparing,
 		(block) => DOCUMENT_ACTIONS[String(block.input?.action || "submit").trim().toLowerCase()]?.(),
 		prepared,
-		{ checked },
 	),
 	delete_document: write(
 		() => __("Preparing to delete {0}", [MARK]),

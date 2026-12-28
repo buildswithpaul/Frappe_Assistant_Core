@@ -22,7 +22,9 @@ import { useChatStore } from "@/stores/chatStore";
 // A Stop or a dropped stream leaves the call `running` in the message.
 const LEFT_RUNNING = { type: "tool_call", id: "r1", tool_name: "list_documents", input: { doctype: "Item" }, status: "running" };
 
-async function railLabel(isStreaming) {
+async function railLabel(isStreaming, { resuming = false } = {}) {
+	// Set while the resume an answered card started has not landed yet.
+	useChatStore().isSubmittingInterrupts = resuming;
 	useChatStore().messages = [{ id: "a1", role: "assistant", isStreaming, blocks: [LEFT_RUNNING] }];
 	const wrapper = shallowMount(ChatView);
 	await nextTick();
@@ -38,5 +40,9 @@ describe("ChatView step wording on the context rail", () => {
 	it("says a step is happening only while its turn is in flight", async () => {
 		expect(await railLabel(true)).toBe("Looking up Item");
 		expect(await railLabel(false)).toBe("Looked up Item");
+	});
+
+	it("counts a turn waiting on its resume as in flight", async () => {
+		expect(await railLabel(false, { resuming: true })).toBe("Looking up Item");
 	});
 });
