@@ -144,6 +144,26 @@ describe("ProcessingCard on a turn that has ended", () => {
 	});
 });
 
+describe("ProcessingCard header while streaming", () => {
+	const running = (tool_name, extra) => ({ type: "tool_call", id: "s1", tool_name, status: "running", ...extra });
+	const header = (block, isExpanded) =>
+		mount(ProcessingCard, {
+			props: { blocks: [block], isExpanded, isStreaming: true, messageIndex: 0 },
+		}).find(".processing-summary");
+
+	it("names the step while collapsed and leaves it to the rows once open", () => {
+		const block = running("list_documents", { input: { doctype: "Item" } });
+
+		expect(header(block, false).text()).toBe("Looking up Item");
+		expect(header(block, true).text()).toBe("Working");
+	});
+
+	// An expanded card with only internal tools has no body, so "Working" would point at nothing.
+	it("keeps naming the work when there are no rows to open", () => {
+		expect(header(running("get_skill", { isInternal: true }), true).text()).toBe("Preparing...");
+	});
+});
+
 describe("ProcessingCard failed step", () => {
 	it("failed step shows the plain reason", () => {
 		const wrapper = mountCard([
