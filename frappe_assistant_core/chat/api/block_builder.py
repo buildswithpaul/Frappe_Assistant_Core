@@ -49,7 +49,7 @@ APP_REASON_KEYS = ("app", "app_tool", "required", "ar_kind", "allow_label", "den
 
 MAX_EMIT_RESULT_CHARS = 8000
 # A `delegate` result holds each helper's findings, which the card opens row by row and cannot
-# read from a preview. The runtime bounds these results itself, well under this.
+# read from a preview. The runtime normally bounds these results well under this.
 MAX_EMIT_HELPER_RESULT_CHARS = 64000
 _TRUNCATION_SUFFIX = "\n\n…[truncated — full result available on reload]"
 # Keys that drive client-side rendering (tool_call block result + generated-document
@@ -285,8 +285,12 @@ class BlockBuilder:
         status: str = "success",
         duration_ms: int | None = None,
         tool_name: str | None = None,
-    ) -> None:
-        """Update a tool call block with its result, or set userResponse on an ask_user interaction."""
+    ) -> str | None:
+        """Update a tool call block with its result, or set userResponse on an ask_user interaction.
+
+        Returns the call's tool name, from ``tool_name`` or else from its block: a resumed
+        stream may send a result without one.
+        """
         # ask_user result → set userResponse on the interaction block
         if tool_id in self._ask_user_tool_ids:
             for block in reversed(self.blocks):
@@ -294,7 +298,7 @@ class BlockBuilder:
                     block["userResponse"] = _extract_text_result(result)
                     block["status"] = "answered"
                     break
-            return
+            return tool_name
 
         # Regular tool result → update the tool_call block
         resolved_tool_name = tool_name
@@ -313,6 +317,7 @@ class BlockBuilder:
         # snapshot matches what the live UI renders during streaming.
         if status == "success" and resolved_tool_name == "generate_document":
             self._maybe_attach_generated_document(result)
+        return resolved_tool_name
 
     def set_suggested_replies(self, replies: list[str]) -> None:
         """Put the reply's suggested answers on it (``replies`` cleaned by

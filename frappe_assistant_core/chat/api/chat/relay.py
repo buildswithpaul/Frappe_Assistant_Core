@@ -1272,7 +1272,7 @@ def _relay_ar_interrupt_resume(
                         "input": current_tool_input.pop(tool_id, {}),
                     }
                 )
-                block_builder.add_tool_call_result(
+                tool_name = block_builder.add_tool_call_result(
                     tool_id,
                     data.get("result"),
                     data.get("status", "success"),
@@ -1287,7 +1287,7 @@ def _relay_ar_interrupt_resume(
                         "message_id": ar_message_id,
                         "tool_id": tool_id,
                         "tool_name": data.get("tool_name"),
-                        "result": truncate_result_for_emit(data.get("result"), data.get("tool_name")),
+                        "result": truncate_result_for_emit(data.get("result"), tool_name),
                         "status": data.get("status", "success"),
                     },
                 )
@@ -1957,7 +1957,7 @@ def _relay_ar_stream(
                     "input": current_tool_input.pop(tool_id, {}),
                 }
                 collected_tool_calls.append(tool_call_record)
-                block_builder.add_tool_call_result(
+                tool_name = block_builder.add_tool_call_result(
                     tool_id,
                     data.get("result"),
                     data.get("status", "success"),
@@ -1972,7 +1972,7 @@ def _relay_ar_stream(
                         "message_id": ar_message_id,
                         "tool_id": tool_id,
                         "tool_name": data.get("tool_name"),
-                        "result": truncate_result_for_emit(data.get("result"), data.get("tool_name")),
+                        "result": truncate_result_for_emit(data.get("result"), tool_name),
                         "status": data.get("status", "success"),
                         "duration_ms": data.get("duration_ms"),
                     },
