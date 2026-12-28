@@ -1,7 +1,7 @@
 <template>
 	<div :class="{ 'processing-indicator': visible }">
 		<div class="processing-status">
-			<!-- Always in the DOM, so a screen reader hears each new line -->
+			<!-- In the DOM for the whole stream, so a screen reader hears each new line -->
 			<span class="processing-text" aria-live="polite">
 				<ShimmerText :active="visible">{{ shownLine }}</ShimmerText>
 			</span>

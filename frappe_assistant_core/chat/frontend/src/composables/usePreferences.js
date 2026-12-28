@@ -32,7 +32,6 @@ function load() {
 			// Ignore corrupt localStorage
 		}
 	}
-	applyAccessibility();
 }
 
 function save() {
@@ -47,7 +46,19 @@ function applyAccessibility() {
 	root.classList.toggle("large-text", preferences.largeText);
 }
 
+/** The saved preferences, without touching the page: for a component the Desk widget also mounts. */
+export function storedPreferences() {
+	load();
+	return preferences;
+}
+
+let applied = false;
+
 export function usePreferences() {
 	load();
+	if (!applied) {
+		applied = true;
+		applyAccessibility();
+	}
 	return { preferences, savePreferences: save };
 }

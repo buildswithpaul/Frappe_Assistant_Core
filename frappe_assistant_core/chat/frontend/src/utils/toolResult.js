@@ -97,13 +97,23 @@ export function failureReason(block, maxLength = REASON_MAX) {
 	return sentence.length > maxLength ? `${sentence.slice(0, maxLength - 1)}…` : sentence;
 }
 
+/** The card a call was held at: the interaction block with the tool's id, in the same message. */
+export function cardOf(block, blocks = []) {
+	return blocks.find((b) => b.type === "interaction" && b.id === block?.id);
+}
+
+/** Whether a call marked `running` has not started: its card is still unanswered. */
+export function awaitsCard(block, blocks = []) {
+	return block?.status === "running" && cardOf(block, blocks)?.status === "pending";
+}
+
 /**
- * Whether the person turned this tool call down: its card (the interaction block with the tool's
- * id, in the same message) was rejected, or was an app's own confirmation answered "don't allow".
- * The runtime reports both as a failed tool, but nothing went wrong.
+ * Whether the person turned this tool call down: its card was rejected, or was an app's own
+ * confirmation answered "don't allow". The runtime reports both as a failed tool, but nothing
+ * went wrong.
  */
 export function toolDeclined(block, blocks = []) {
-	const card = blocks.find((b) => b.type === "interaction" && b.id === block?.id);
+	const card = cardOf(block, blocks);
 	if (!card) return false;
 	if ((card.decision?.resolution ?? card.status) === "rejected") return true;
 	const answer = card.decision?.response ?? card.userResponse;

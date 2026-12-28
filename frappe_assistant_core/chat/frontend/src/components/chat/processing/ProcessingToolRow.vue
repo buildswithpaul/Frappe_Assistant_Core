@@ -3,7 +3,7 @@
 		<button class="timeline-line" @click="expanded = !expanded" :aria-expanded="expanded">
 			<StatusChip :status="status" />
 			<span class="timeline-label">
-				<ShimmerText :active="streaming && status === 'running'"
+				<ShimmerText :active="streaming && status === 'running' && !row.waiting"
 					>{{ row.labelPrefix }}<strong v-if="row.hasTarget">{{ row.target }}</strong
 					>{{ row.labelSuffix }}</ShimmerText
 				>
@@ -122,6 +122,7 @@ const meta = computed(() => (status.value === "success" ? stepMeta(props.row.blo
 
 .timeline-reason {
 	margin: 2px 0 0 21px;
+	overflow-wrap: anywhere;
 	font-size: 11px;
 	line-height: 1.4;
 	color: var(--ql-danger);

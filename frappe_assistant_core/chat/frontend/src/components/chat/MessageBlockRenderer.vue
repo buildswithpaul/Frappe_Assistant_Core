@@ -5,6 +5,7 @@
 			<ProcessingCard
 				v-if="segment.type === 'processing_group'"
 				:blocks="segment.blocks"
+				:turn-blocks="blocks"
 				:is-streaming="isStreaming"
 				:waiting-on="waitingOn"
 				:is-expanded="processingGroupExpanded[segment.id] ?? (isStreaming && !userCollapsed)"

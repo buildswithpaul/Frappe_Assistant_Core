@@ -1,12 +1,17 @@
 <template>
-	<span class="shimmer-text" :class="{ 'is-active': active }"><slot /></span>
+	<span class="shimmer-text" :class="{ 'is-active': active && !preferences.reduceMotion }"><slot /></span>
 </template>
 
 <script setup>
-// Text that shimmers while what it names is happening.
+// Text that shimmers while what it names is happening. It stays still for Settings > Appearance >
+// Reduce motion: read here, as a class on <html> cannot be matched from the widget's shadow root.
+import { storedPreferences } from "@/composables/usePreferences";
+
 defineProps({
 	active: { type: Boolean, default: true },
 });
+
+const preferences = storedPreferences();
 </script>
 
 <!-- Scoped: `is-active` is used by other components, and the widget ships one stylesheet. -->

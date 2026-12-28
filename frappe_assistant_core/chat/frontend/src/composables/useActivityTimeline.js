@@ -7,7 +7,7 @@
 
 import { stepPhrase } from "@/components/chat/processing/stepPhrase";
 import { isInternalTool } from "@/utils/internalTools";
-import { appliesTo, failureReason, toolDeclined, toolFailed } from "@/utils/toolResult";
+import { appliesTo, awaitsCard, cardOf, failureReason, toolDeclined, toolFailed } from "@/utils/toolResult";
 
 // A card in one of these states never got an answer here that would run its call.
 const UNANSWERED_CARD_STATUSES = new Set(["expired", "resolved_elsewhere"]);
@@ -16,9 +16,8 @@ const UNANSWERED_CARD_STATUSES = new Set(["expired", "resolved_elsewhere"]);
 // reads that. A call declined, or never allowed, did not run, so nothing overrides that.
 function wordingStatus(block, blocks, status, live) {
 	if (block.status !== "running" || status === "declined") return status;
-	const card = blocks.find((b) => b.type === "interaction" && b.id === block.id);
-	if (card?.status === "pending") return "waiting";
-	if (UNANSWERED_CARD_STATUSES.has(card?.status)) return "declined";
+	if (awaitsCard(block, blocks)) return "waiting";
+	if (UNANSWERED_CARD_STATUSES.has(cardOf(block, blocks)?.status)) return "declined";
 	return live ? status : "stopped";
 }
 
@@ -41,11 +40,14 @@ export function toolRowFrom(block, blocks = [], live = true) {
 	const declined = toolDeclined(block, blocks);
 	// "running" | "success" | "error" | "declined" | "cancelled"
 	const status = declined ? "declined" : toolFailed(block) ? "error" : block.status;
-	const phrase = stepPhrase(block, { status: wordingStatus(block, blocks, status, live) });
+	const words = wordingStatus(block, blocks, status, live);
+	const phrase = stepPhrase(block, { status: words });
 
 	return {
 		id: block.id,
 		status,
+		// Held at an unanswered card: `status` still says running, but nothing is under way.
+		waiting: words === "waiting",
 		label: phrase.text,
 		labelPrefix: phrase.prefix,
 		target: phrase.target,
