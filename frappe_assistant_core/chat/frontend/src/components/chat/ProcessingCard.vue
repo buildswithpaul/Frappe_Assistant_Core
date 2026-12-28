@@ -115,7 +115,7 @@ import ThinkingBlock from "./ThinkingBlock.vue";
 import InteractionCard from "./InteractionCard.vue";
 import ProcessingToolRow from "./processing/ProcessingToolRow.vue";
 import { toolRowFrom } from "@/composables/useActivityTimeline";
-import { processingStatus, processingSummary } from "./processingSummary";
+import { isActiveCard, processingStatus, processingSummary } from "./processingSummary";
 import { WAITING_LABELS } from "@/utils/turnState";
 
 const props = defineProps({
@@ -177,14 +177,7 @@ const stream = computed(() => {
 	return entries;
 });
 
-const isActive = computed(() => {
-	if (!props.isStreaming) return false;
-	return props.blocks.some(
-		(b) =>
-			(b.type === "thinking" && b.isStreaming) ||
-			(b.type === "tool_call" && b.status === "running")
-	);
-});
+const isActive = computed(() => isActiveCard(props.blocks, props.isStreaming));
 
 const statusIconClass = computed(() => {
 	if (isActive.value) return "status-active";
@@ -194,11 +187,11 @@ const statusIconClass = computed(() => {
 
 // Smart summary generation — pure logic lives in processingSummary.js so the
 // live/completed phrasing (incl. delegate activity) is unit testable.
-const summaryText = computed(() =>
-	isWaiting.value
-		? WAITING_LABELS[props.waitingOn]
-		: processingSummary(props.blocks, props.isStreaming, live.value)
-);
+const summaryText = computed(() => {
+	if (isWaiting.value) return WAITING_LABELS[props.waitingOn];
+	const open = props.isExpanded && stream.value.length > 0;
+	return processingSummary(props.blocks, props.isStreaming, live.value, open);
+});
 </script>
 
 <style scoped>

@@ -102,7 +102,7 @@ describe("MessageBlockRenderer header while a turn waits on a card", () => {
 			{ ...PENDING_CARD, status: "approved" },
 		]);
 
-		expect(w.find(".processing-summary").text()).toBe("Used Create Document");
+		expect(w.find(".processing-summary").text()).toBe("Created Quotation");
 		expect(w.find(".processing-status-icon").classes()).toContain("status-complete");
 	});
 });

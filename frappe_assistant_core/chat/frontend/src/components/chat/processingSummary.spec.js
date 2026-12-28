@@ -27,7 +27,7 @@ describe("processingSummary — live", () => {
 
 	it("names external tools while running", () => {
 		const block = { type: "tool_call", tool_name: "search_link", status: "running" };
-		expect(processingSummary([block], true)).toBe("Running Search Link...");
+		expect(processingSummary([block], true)).toBe("Using Search Link");
 	});
 });
 
@@ -54,7 +54,7 @@ describe("processingSummary — completed", () => {
 		expect(processingSummary(blocks, false)).toBe("Delegated 1 of 2 subtasks");
 	});
 
-	it("lets the external Used... line win when external tools also ran", () => {
+	it("lets the external step win when external tools also ran", () => {
 		const blocks = [
 			finishedDelegate,
 			{ type: "tool_call", tool_name: "search_link", isInternal: false, status: "success" },
@@ -118,14 +118,14 @@ describe("processingSummary with failed steps", () => {
 
 	it("collapsed header carries the first failed step's reason", () => {
 		const block = create({ status: "error", result: { success: false, error: "Server scripts are disabled. Ask an admin." } });
-		expect(processingSummary([block], false)).toBe("Used Create Document (1 failed: Server scripts are disabled.)");
+		expect(processingSummary([block], false)).toBe("Create Document (1 failed: Server scripts are disabled.)");
 	});
 
 	it("counts a failure payload on a step marked successful, and keeps the bare count without a reason", () => {
 		expect(processingSummary([create({ status: "success", result: { success: false, error: "Name taken" } })], false)).toBe(
-			"Used Create Document (1 failed: Name taken)",
+			"Create Document (1 failed: Name taken)",
 		);
-		expect(processingSummary([create({ status: "error", result: '{"su' })], false)).toBe("Used Create Document (1 failed)");
+		expect(processingSummary([create({ status: "error", result: '{"su' })], false)).toBe("Create Document (1 failed)");
 	});
 
 	it("shortens a long reason", () => {
@@ -143,15 +143,15 @@ describe("processingSummary with declined steps", () => {
 
 	it("test_rejected_is_declined_not_failed", () => {
 		const blocks = [tool("t1"), rejected("t1")];
-		expect(processingSummary(blocks, false)).toBe("Used Create Document (1 declined)");
+		expect(processingSummary(blocks, false)).toBe("Create Document (1 declined)");
 		expect(processingStatus(blocks, false)).toBe("complete");
 	});
 
 	it("test_failed_and_declined_counted_apart", () => {
 		const blocks = [tool("t1"), rejected("t1"), failedTool];
-		expect(processingSummary(blocks, false)).toBe("Used Create Document (1 failed, 1 declined: Name taken)");
+		expect(processingSummary(blocks, false)).toBe("2 steps (1 failed, 1 declined: Name taken)");
 		expect(processingStatus(blocks, false)).toBe("error");
-		expect(processingSummary([failedTool], false)).toBe("Used Create Document (1 failed: Name taken)");
+		expect(processingSummary([failedTool], false)).toBe("Create Document (1 failed: Name taken)");
 	});
 
 	it("counts an app's own refused confirmation as declined, not an allowed one", () => {
@@ -161,9 +161,48 @@ describe("processingSummary with declined steps", () => {
 			allow_label: "Allow once", deny_label: "Don't allow", status: "answered", decision: { resolution: "answered", response },
 		});
 		const denied = tool("t1", { result: [{ text: "The user chose not to allow this in Tally; nothing was done." }] });
-		expect(processingSummary([denied, card("Don't allow")], false)).toBe("Used Create Document (1 declined)");
+		expect(processingSummary([denied, card("Don't allow")], false)).toBe("Create Document (1 declined)");
 		expect(processingSummary([denied, card("Allow once")], false)).toBe(
-			"Used Create Document (1 failed: The user chose not to allow this in Tally; nothing was done.)",
+			"Create Document (1 failed: The user chose not to allow this in Tally; nothing was done.)",
 		);
+	});
+});
+
+describe("processingSummary — the current step", () => {
+	const list = { type: "tool_call", tool_name: "list_documents", input: { doctype: "Item" }, status: "running" };
+	const done = { ...list, status: "success" };
+
+	it("shows the current step while collapsed and only 'Working' while open", () => {
+		expect(processingSummary([list], true, true, false)).toBe("Looking up Item");
+		expect(processingSummary([list], true, true, true)).toBe("Working");
+	});
+
+	it("counts steps once there is more than one, even of the same tool", () => {
+		expect(processingSummary([done], false)).toBe("Looked up Item");
+		expect(processingSummary([done, done], false)).toBe("2 steps");
+	});
+
+	it("never says a step is happening on a turn that has ended", () => {
+		expect(processingSummary([list], false, false, true)).toBe("Looked up Item");
+	});
+
+	it("says Working only on the card that is still working", () => {
+		expect(processingSummary([done], true, true, true)).toBe("Looked up Item");
+	});
+
+	// Two calls in parallel: the second returns first, so the running one is not the last block.
+	it("names the step still running, wherever it is", () => {
+		const quick = { type: "tool_call", tool_name: "list_documents", input: { doctype: "Customer" }, status: "success" };
+		expect(processingSummary([list, quick], true, true, false)).toBe("Looking up Item");
+	});
+
+	it("says it is thinking while the thought streams into a collapsed card", () => {
+		const thought = { type: "thinking", content: "Weighing it up", isStreaming: true };
+		expect(processingSummary([done, thought], true)).toBe("Thinking...");
+	});
+
+	// The same parallel shape, with the delegation started first.
+	it("still names the delegation when a call beside it returns first", () => {
+		expect(processingSummary([runningDelegate, done], true)).toBe("Delegating subtask…");
 	});
 });

@@ -2,11 +2,12 @@
  * Pure summary-text logic for ProcessingCard's status line. Kept side-effect
  * free so the live/completed phrasing can be unit tested without mounting the
  * component. Mirrors the live SSE block shape produced by blockHandlers.js.
+ * A single step is worded as its row is (toolRowFrom).
  */
 
+import { toolRowFrom } from "@/composables/useActivityTimeline";
 import { isInternalTool } from "@/utils/internalTools";
 import { describeDelegation } from "./delegationOutcome";
-import { formatToolName } from "@/utils/toolLabel";
 import { __ } from "@/utils/i18n";
 import { failureReason, toolDeclined, toolFailed } from "@/utils/toolResult";
 
@@ -29,62 +30,64 @@ function outcomeSuffix(failed, declined) {
 	return ` (${counts}${reason ? `: ${reason}` : ""})`;
 }
 
-// `live` is false once the turn has ended: not streaming and not paused on a card.
-export function processingSummary(blocks, isStreaming, live = isStreaming) {
-	const list = blocks || [];
-	const lastBlock = list[list.length - 1];
+const isRunningTool = (b) => b.type === "tool_call" && b.status === "running";
 
-	// Active streaming states
-	if (isStreaming && lastBlock) {
-		if (lastBlock.type === "thinking" && lastBlock.isStreaming) {
-			return "Thinking...";
-		}
-		if (lastBlock.type === "tool_call" && lastBlock.status === "running") {
-			if (lastBlock.tool_name === "delegate") return "Delegating subtask…";
-			if (isInternalTool(lastBlock)) return "Preparing...";
-			return `Running ${formatToolName(lastBlock.tool_name)}...`;
-		}
+/** Whether these blocks hold work still in flight: the card's spinner and its header wording. */
+export function isActiveCard(blocks, isStreaming) {
+	if (!isStreaming) return false;
+	return (blocks || []).some(
+		(b) => isRunningTool(b) || (b.type === "thinking" && b.isStreaming)
+	);
+}
+
+// The header while the turn streams, or "" when these blocks have nothing in flight. `open` is
+// true when the card's rows are on screen, so the header need not repeat them.
+function liveSummary(list, live, open) {
+	if (!isActiveCard(list, true)) return "";
+	// Calls run in parallel, so the one still running need not be the last block.
+	const running = list.findLast(isRunningTool);
+	if (running?.tool_name === "delegate") return __("Delegating subtask…");
+	if (open) return __("Working");
+	const lastBlock = list[list.length - 1];
+	if (lastBlock.type === "thinking" && lastBlock.isStreaming) return __("Thinking...");
+	if (!running) return "";
+	return isInternalTool(running) ? __("Preparing...") : toolRowFrom(running, list, live).label;
+}
+
+// The header for a turn where only internal tools ran, if any.
+function internalSummary(list, internal, live) {
+	const delegated = delegateBlocks(internal);
+	if (delegated.length > 0) return describeDelegation(delegated, live).text;
+	// Thinking outranks the internal-prep labels below it. A gpt-5.x turn
+	// with Thinking on typically emits thinking + one internal get_skill,
+	// which used to collapse to "Loaded skill documentation" and hid the
+	// only visible sign that the toggle did anything. Delegation keeps
+	// priority above this — it names real work the user should see.
+	if (internal.length === 0 || list.some((b) => b.type === "thinking")) {
+		return __("Thought about the request");
 	}
+	if (internal.length === 1 && internal[0].tool_name === "get_skill") {
+		return __("Loaded skill documentation");
+	}
+	return __("Prepared for the task");
+}
+
+// `live` is false once the turn has ended: not streaming and not paused on a card.
+export function processingSummary(blocks, isStreaming, live = isStreaming, open = false) {
+	const list = blocks || [];
+
+	const current = isStreaming ? liveSummary(list, live, open) : "";
+	if (current) return current;
 
 	const toolBlocks = list.filter((b) => b.type === "tool_call");
 	const ext = toolBlocks.filter((b) => !isInternalTool(b));
-	const internal = toolBlocks.filter((b) => isInternalTool(b));
+	if (ext.length === 0) return internalSummary(list, toolBlocks, live);
 
 	const declined = ext.filter((b) => toolDeclined(b, list));
 	const failed = ext.filter((b) => !declined.includes(b) && toolFailed(b));
-	const errorSuffix = outcomeSuffix(failed, declined);
-
-	if (ext.length === 0) {
-		const delegated = delegateBlocks(internal);
-		if (delegated.length > 0) {
-			return describeDelegation(delegated, live).text;
-		}
-		if (internal.length === 0) return "Thought about the request";
-		// Thinking outranks the internal-prep labels below it. A gpt-5.x turn
-		// with Thinking on typically emits thinking + one internal get_skill,
-		// which used to collapse to "Loaded skill documentation" and hid the
-		// only visible sign that the toggle did anything. Delegation keeps
-		// priority above this — it names real work the user should see.
-		if (list.some((b) => b.type === "thinking")) return "Thought about the request";
-		if (internal.length === 1 && internal[0].tool_name === "get_skill") {
-			return "Loaded skill documentation";
-		}
-		return "Prepared for the task";
-	}
-
-	const uniqueNames = [...new Set(ext.map((b) => b.tool_name))];
-
-	if (uniqueNames.length === 1) {
-		return `Used ${formatToolName(uniqueNames[0])}${errorSuffix}`;
-	}
-
-	if (uniqueNames.length <= 3) {
-		const formatted = uniqueNames.map(formatToolName);
-		const last = formatted.pop();
-		return `Used ${formatted.join(", ")} and ${last}${errorSuffix}`;
-	}
-
-	return `Used ${ext.length} tools${errorSuffix}`;
+	const steps =
+		ext.length === 1 ? toolRowFrom(ext[0], list, live).label : __("{0} steps", [ext.length]);
+	return `${steps}${outcomeSuffix(failed, declined)}`;
 }
 
 /**
