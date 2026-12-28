@@ -9,12 +9,16 @@ import { stepPhrase } from "@/components/chat/processing/stepPhrase";
 import { isInternalTool } from "@/utils/internalTools";
 import { appliesTo, failureReason, toolDeclined, toolFailed } from "@/utils/toolResult";
 
+// A card in one of these states never got an answer here that would run its call.
+const UNANSWERED_CARD_STATUSES = new Set(["expired", "resolved_elsewhere"]);
+
 // What the words may claim about a call. The row's own status stays as the block has it: the chip
-// reads that. A declined call never ran, so nothing overrides that.
+// reads that. A call declined, or never allowed, did not run, so nothing overrides that.
 function wordingStatus(block, blocks, status, live) {
 	if (block.status !== "running" || status === "declined") return status;
-	const awaitsCard = blocks.some((b) => b.type === "interaction" && b.id === block.id && b.status === "pending");
-	if (awaitsCard) return "waiting";
+	const card = blocks.find((b) => b.type === "interaction" && b.id === block.id);
+	if (card?.status === "pending") return "waiting";
+	if (UNANSWERED_CARD_STATUSES.has(card?.status)) return "declined";
 	return live ? status : "stopped";
 }
 
