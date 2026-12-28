@@ -70,10 +70,11 @@ describe("ProcessingIndicator", () => {
 	it("keeps only an empty live region while hidden, and starts over when shown again", async () => {
 		const wrapper = render();
 		await vi.advanceTimersByTimeAsync(10000);
+		expect(wrapper.find('[aria-live="polite"] .is-active').exists()).toBe(true);
 		await wrapper.setProps({ visible: false });
 		expect(wrapper.find('[aria-live="polite"]').exists()).toBe(true);
 		expect(wrapper.text()).toBe("");
-		expect(wrapper.find(".processing-dot").exists()).toBe(false);
+		expect(wrapper.find(".is-active").exists()).toBe(false);
 		expect(wrapper.classes()).not.toContain("processing-indicator");
 		await vi.advanceTimersByTimeAsync(10000);
 		await wrapper.setProps({ visible: true });

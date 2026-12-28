@@ -2,9 +2,12 @@
 	<div class="timeline-row" :class="`timeline-${status}`">
 		<button class="timeline-line" @click="expanded = !expanded" :aria-expanded="expanded">
 			<StatusChip :status="status" />
-			<span class="timeline-label"
-				>{{ row.labelPrefix }}<strong v-if="row.hasTarget">{{ row.target }}</strong>{{ row.labelSuffix }}</span
-			>
+			<span class="timeline-label">
+				<ShimmerText :active="streaming && status === 'running'"
+					>{{ row.labelPrefix }}<strong v-if="row.hasTarget">{{ row.target }}</strong
+					>{{ row.labelSuffix }}</ShimmerText
+				>
+			</span>
 			<span v-if="meta" class="timeline-meta">{{ meta }}</span>
 			<svg
 				class="timeline-chevron"
@@ -39,6 +42,7 @@ import { computed, ref } from "vue";
 import { __ } from "@/utils/i18n";
 import ToolDetails from "../toolblock/ToolDetails.vue";
 import { stepMeta } from "../toolblock/toolView";
+import ShimmerText from "./ShimmerText.vue";
 import StatusChip from "./StatusChip.vue";
 
 const props = defineProps({
@@ -46,6 +50,8 @@ const props = defineProps({
 	// False once the turn is over: a tool whose result never arrived is
 	// persisted as `running`, and must not keep spinning on an ended turn.
 	live: { type: Boolean, default: true },
+	// False while the turn waits on the person: the step is unfinished but nothing is moving.
+	streaming: { type: Boolean, default: false },
 });
 
 const status = computed(() =>
@@ -82,6 +88,11 @@ const meta = computed(() => (status.value === "success" ? stepMeta(props.row.blo
 	min-width: 0;
 	overflow-wrap: anywhere;
 	line-height: 1.35;
+}
+
+/* A still label keeps the row's own colour, hover included. */
+.shimmer-text:not(.is-active) {
+	color: inherit;
 }
 
 /* The record the tool touched is the scannable part of the row (spec §3.2). */

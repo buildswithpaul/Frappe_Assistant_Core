@@ -95,3 +95,19 @@ describe("ProcessingToolRow summary", () => {
 		expect(wrapper.find(".tool-details th").text()).toBe("Name");
 	});
 });
+
+describe("ProcessingToolRow shimmer", () => {
+	const row = { id: "a", status: "running", labelPrefix: "Looking up ", target: "Item", labelSuffix: "", hasTarget: true, block: {} };
+	const active = (props) => mount(ProcessingToolRow, { props: { row, ...props } }).find(".is-active").exists();
+
+	it("keeps a step still unless the turn is streaming", () => {
+		expect(active({ live: true, streaming: true })).toBe(true);
+		expect(active({ live: true, streaming: false })).toBe(false);
+	});
+
+	it("keeps a step still once it is no longer running", () => {
+		expect(active({ row: { ...row, status: "success" }, streaming: true })).toBe(false);
+		// The turn is over, so a result that never arrived reads as stopped.
+		expect(active({ live: false, streaming: true })).toBe(false);
+	});
+});

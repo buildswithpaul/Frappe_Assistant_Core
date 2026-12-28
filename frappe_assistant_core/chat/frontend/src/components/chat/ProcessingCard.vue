@@ -63,7 +63,9 @@
 			</div>
 
 			<!-- Summary Text -->
-			<span class="processing-summary">{{ summaryText }}</span>
+			<span class="processing-summary">
+				<ShimmerText :active="isActive && !rowsShown">{{ summaryText }}</ShimmerText>
+			</span>
 
 			<!-- Chevron — omitted when there is no body to reveal -->
 			<svg
@@ -92,6 +94,7 @@
 					<ThinkingBlock
 						v-if="entry.kind === 'thinking'"
 						:block="entry.block"
+						:streaming="isStreaming"
 						@toggle="(blockId) => $emit('toggleBlock', messageIndex, blockId)"
 					/>
 					<InteractionCard
@@ -102,6 +105,7 @@
 						v-else-if="entry.kind === 'tool'"
 						:row="entry.row"
 						:live="live"
+						:streaming="isStreaming"
 					/>
 				</template>
 			</div>
@@ -114,6 +118,7 @@ import { computed } from "vue";
 import ThinkingBlock from "./ThinkingBlock.vue";
 import InteractionCard from "./InteractionCard.vue";
 import ProcessingToolRow from "./processing/ProcessingToolRow.vue";
+import ShimmerText from "./processing/ShimmerText.vue";
 import { toolRowFrom } from "@/composables/useActivityTimeline";
 import { isActiveCard, processingStatus, processingSummary } from "./processingSummary";
 import { WAITING_LABELS } from "@/utils/turnState";
@@ -178,6 +183,7 @@ const stream = computed(() => {
 });
 
 const isActive = computed(() => isActiveCard(props.blocks, props.isStreaming));
+const rowsShown = computed(() => props.isExpanded && stream.value.length > 0);
 
 const statusIconClass = computed(() => {
 	if (isActive.value) return "status-active";
@@ -189,8 +195,7 @@ const statusIconClass = computed(() => {
 // live/completed phrasing (incl. delegate activity) is unit testable.
 const summaryText = computed(() => {
 	if (isWaiting.value) return WAITING_LABELS[props.waitingOn];
-	const open = props.isExpanded && stream.value.length > 0;
-	return processingSummary(props.blocks, props.isStreaming, live.value, open);
+	return processingSummary(props.blocks, props.isStreaming, live.value, rowsShown.value);
 });
 </script>
 
@@ -285,6 +290,11 @@ const summaryText = computed(() => {
 
 .processing-active .processing-summary {
 	color: var(--ql-text-secondary);
+}
+
+/* A still header keeps its own colour, hover included. */
+.shimmer-text:not(.is-active) {
+	color: inherit;
 }
 
 /* Chevron */

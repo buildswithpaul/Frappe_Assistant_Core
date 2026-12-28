@@ -178,3 +178,39 @@ describe("ProcessingCard failed step", () => {
 	});
 });
 
+
+describe("ProcessingCard shimmer", () => {
+	// A turn mid-stream: blockHandlers pushes a thinking block that stays streaming until it ends,
+	// and a tool call that stays `running` until its result arrives.
+	const THINKING = { type: "thinking", id: "th1", content: "checking", isStreaming: true };
+	const RUNNING = { type: "tool_call", id: "c1", tool_name: "list_documents", input: { doctype: "Item" }, status: "running" };
+
+	const card = (props) =>
+		mount(ProcessingCard, {
+			props: { blocks: [THINKING, RUNNING], isStreaming: true, isExpanded: false, messageIndex: 0, ...props },
+		});
+	const moving = (wrapper) => ({
+		header: wrapper.find(".processing-summary .is-active").exists(),
+		step: wrapper.find(".timeline-label .is-active").exists(),
+		thinking: wrapper.find(".thinking-summary .is-active").exists(),
+	});
+
+	it("moves the header while the card is collapsed", () => {
+		expect(moving(card())).toEqual({ header: true, step: false, thinking: false });
+	});
+
+	it("moves the rows instead of the header once they are on screen", () => {
+		expect(moving(card({ isExpanded: true }))).toEqual({ header: false, step: true, thinking: true });
+	});
+
+	it("moves the header of an open card that has no rows to show", () => {
+		const wrapper = card({ isExpanded: true, blocks: [{ ...RUNNING, tool_name: "get_skill", isInternal: true }] });
+		expect(moving(wrapper).header).toBe(true);
+	});
+
+	it("keeps everything still while the turn waits on the person", () => {
+		const still = { header: false, step: false, thinking: false };
+		expect(moving(card({ isStreaming: false, waitingOn: "approval" }))).toEqual(still);
+		expect(moving(card({ isStreaming: false, waitingOn: "approval", isExpanded: true }))).toEqual(still);
+	});
+});
