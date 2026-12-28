@@ -1,6 +1,7 @@
 import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 import HelperRows from "./HelperRows.vue";
+import { ensureHljs } from "@/utils/markdown.js";
 
 // The shape helperRows returns.
 const row = (status, extra) => ({
@@ -119,6 +120,17 @@ describe("HelperRows findings", () => {
 		expect(align("th")).toEqual(["left", "left", "center", "right"]);
 		expect(align("td")).toEqual(["left", "left", "center", "right"]);
 		w.element.remove();
+	});
+
+	it("highlights code in a dark box, as the reply does", async () => {
+		// In the app, the block renderer around the card loads highlight.js when it mounts.
+		await ensureHljs();
+		const w = mountRows([row("done", { findings: "```python\nimport frappe\n```" })]);
+		await w.get("button").trigger("click");
+		expect(w.get(".helper-findings pre .hljs-keyword").text()).toBe("import");
+		// The token colours (hljs-theme.css) are pastel: unreadable on a light box.
+		const box = getComputedStyle(w.get(".helper-findings pre").element);
+		expect([box.backgroundColor, box.color]).toEqual(["rgb(30, 41, 59)", "rgb(226, 232, 240)"]);
 	});
 
 	it("renders no image from findings", async () => {

@@ -207,6 +207,16 @@ function timeTaken(row) {
 	font-size: inherit;
 }
 
+/* Code looks as it does in the reply: the token colours are made for a dark box. */
+.helper-findings :deep(pre) {
+	padding: 8px 10px;
+	background-color: #1e293b;
+	border-radius: 0.375rem;
+	color: #e2e8f0;
+	/* A dark scrollbar too, where it takes its own space. */
+	color-scheme: dark;
+}
+
 .helper-findings :deep(> :last-child) {
 	margin-bottom: 0;
 }
