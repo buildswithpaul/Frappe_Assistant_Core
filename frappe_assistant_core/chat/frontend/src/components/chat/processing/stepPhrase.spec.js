@@ -39,6 +39,8 @@ describe("stepPhrase", () => {
 		expect(phrase("document_action", q)).toBe("Submitted Quotation QTN-1");
 		expect(phrase("document_action", { ...q, action: "Cancel" })).toBe("Cancelled Quotation QTN-1");
 		expect(phrase("document_action", { ...q, action: "reopen" })).toBe("Used Document Action");
+		// Only create and update have a dry run, so a stray flag must not hide a real submit.
+		expect(phrase("document_action", { ...q, validate_only: true })).toBe("Submitted Quotation QTN-1");
 	});
 
 	it("searches for whichever search text the call carries", () => {
