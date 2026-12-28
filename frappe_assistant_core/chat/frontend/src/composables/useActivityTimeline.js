@@ -10,9 +10,9 @@ import { isInternalTool } from "@/utils/internalTools";
 import { appliesTo, failureReason, toolDeclined, toolFailed } from "@/utils/toolResult";
 
 // What the words may claim about a call. The row's own status stays as the block has it: the chip
-// reads that.
+// reads that. A declined call never ran, so nothing overrides that.
 function wordingStatus(block, blocks, status, live) {
-	if (block.status !== "running") return status;
+	if (block.status !== "running" || status === "declined") return status;
 	const awaitsCard = blocks.some((b) => b.type === "interaction" && b.id === block.id && b.status === "pending");
 	if (awaitsCard) return "waiting";
 	return live ? status : "stopped";

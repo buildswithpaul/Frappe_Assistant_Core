@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildTimelineRows, toolDurationMs } from "./useActivityTimeline";
+import { buildTimelineRows, toolDurationMs, toolRowFrom } from "./useActivityTimeline";
 import { deriveArtifacts } from "@/utils/contextArtifacts";
 
 describe("buildTimelineRows", () => {
@@ -224,6 +224,14 @@ describe("buildTimelineRows wording of a step that has not finished", () => {
 		const [row] = buildTimelineRows([script, card]);
 		expect(row.label).toBe("Run Script");
 		expect(row.status).toBe("running");
+	});
+
+	it("never says a declined call ran, even while its block still reads running", () => {
+		// Reject marks the card at once; a Stop or dropped resume leaves the block `running`.
+		const card = { type: "interaction", id: "s1", status: "rejected", decision: { resolution: "rejected" } };
+		const row = toolRowFrom(running(), [running(), card], false);
+		expect(row.label).toBe("List Documents");
+		expect(row.status).toBe("declined");
 	});
 
 	it("carries the stopped wording into the rail's rows", () => {
