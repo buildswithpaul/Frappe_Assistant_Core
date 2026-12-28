@@ -38,7 +38,6 @@ export function createStreamManager({
 	messages,
 	streamingMessage,
 	error,
-	lastActivityTime,
 	socketConnected,
 	socketError,
 	currentSessionId,
@@ -129,7 +128,6 @@ export function createStreamManager({
 			connectionVisible.value = false;
 			graceRaisedDot = false;
 		}
-		lastActivityTime.value = Date.now();
 
 		if (error.value && error.value.includes("No response received")) {
 			error.value = null;
