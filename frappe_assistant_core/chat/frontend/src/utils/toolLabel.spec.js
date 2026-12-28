@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 
-import { fieldLabel, humanToolName, plainDescription, titleWord, toolVerb } from "./toolLabel";
-import { formatToolName } from "@/components/chat/processingSummary";
+import { fieldLabel, formatToolName, humanToolName, plainDescription, titleWord, toolVerb } from "./toolLabel";
 
 describe("titleWord", () => {
 	it("capitalises words and keeps acronyms upper case", () => {
@@ -10,7 +9,7 @@ describe("titleWord", () => {
 		]);
 	});
 
-	it("is what the processing summary uses", () => {
+	it("is what a tool's title-cased name uses", () => {
 		expect(formatToolName("get_crm_activity")).toBe("Get CRM Activity");
 	});
 });

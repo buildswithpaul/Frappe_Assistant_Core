@@ -3,7 +3,7 @@
 		<button class="timeline-line" @click="expanded = !expanded" :aria-expanded="expanded">
 			<StatusChip :status="status" />
 			<span class="timeline-label"
-				>{{ row.labelPrefix }}<strong v-if="row.hasTarget">{{ row.target }}</strong></span
+				>{{ row.labelPrefix }}<strong v-if="row.hasTarget">{{ row.target }}</strong>{{ row.labelSuffix }}</span
 			>
 			<span v-if="meta" class="timeline-meta">{{ meta }}</span>
 			<svg
@@ -79,6 +79,8 @@ const meta = computed(() => (status.value === "success" ? stepMeta(props.row.blo
 
 .timeline-label {
 	flex: 1;
+	min-width: 0;
+	overflow-wrap: anywhere;
 	line-height: 1.35;
 }
 
