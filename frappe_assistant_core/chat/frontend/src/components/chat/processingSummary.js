@@ -2,10 +2,11 @@
  * Pure summary-text logic for ProcessingCard's status line. Kept side-effect
  * free so the live/completed phrasing can be unit tested without mounting the
  * component. Mirrors the live SSE block shape produced by blockHandlers.js.
- * A single step is worded as its row is (toolRowFrom).
+ * A single step is worded as its row is (toolRowFrom); delegated work as its helpers did
+ * (describeDelegation).
  *
  * `blocks` is one card's steps. `turnBlocks` is the whole turn's: a pending or batched approval card
- * renders outside the processing card, so a call's own card is looked up there.
+ * renders outside the processing card, so a call's own card is looked up there, as is the plan.
  */
 
 import { toolRowFrom } from "@/composables/useActivityTimeline";
@@ -16,9 +17,7 @@ import { awaitsCard, failureReason, toolDeclined, toolFailed } from "@/utils/too
 
 const SUMMARY_REASON_MAX = 80;
 
-function delegateBlocks(list) {
-	return list.filter((b) => b.type === "tool_call" && b.tool_name === "delegate");
-}
+export const isDelegate = (b) => b.type === "tool_call" && b.tool_name === "delegate";
 
 // " (1 failed: why)", " (2 declined)" or " (1 failed, 1 declined)": a step the person turned down is
 // not a failure, so the two are counted apart and only a failure carries a reason.
@@ -58,7 +57,9 @@ export function isActiveCard(blocks, isStreaming, turnBlocks = blocks) {
 function liveSummary(list, live, open, turnBlocks) {
 	if (!isActiveCard(list, true, turnBlocks)) return "";
 	const running = currentCall(list, turnBlocks);
-	if (running?.tool_name === "delegate") return __("Delegating subtask…");
+	if (running?.tool_name === "delegate") {
+		return describeDelegation(list.filter(isDelegate), turnBlocks, live).text;
+	}
 	if (open) return __("Working");
 	const lastBlock = list[list.length - 1];
 	if (lastBlock.type === "thinking" && lastBlock.isStreaming) return __("Thinking...");
@@ -67,9 +68,9 @@ function liveSummary(list, live, open, turnBlocks) {
 }
 
 // The header for a turn where only internal tools ran, if any.
-function internalSummary(list, internal, live) {
-	const delegated = delegateBlocks(internal);
-	if (delegated.length > 0) return describeDelegation(delegated, live).text;
+function internalSummary(list, internal, live, turnBlocks) {
+	const delegated = internal.filter(isDelegate);
+	if (delegated.length > 0) return describeDelegation(delegated, turnBlocks, live).text;
 	// Thinking outranks the internal-prep labels below it. A gpt-5.x turn
 	// with Thinking on typically emits thinking + one internal get_skill,
 	// which used to collapse to "Loaded skill documentation" and hid the
@@ -93,24 +94,28 @@ export function processingSummary(blocks, isStreaming, live = isStreaming, open 
 
 	const toolBlocks = list.filter((b) => b.type === "tool_call");
 	const ext = toolBlocks.filter((b) => !isInternalTool(b));
-	if (ext.length === 0) return internalSummary(list, toolBlocks, live);
+	if (ext.length === 0) return internalSummary(list, toolBlocks, live, turnBlocks);
 
 	const declined = ext.filter((b) => toolDeclined(b, turnBlocks));
 	const failed = ext.filter((b) => !declined.includes(b) && toolFailed(b));
 	const steps =
 		ext.length === 1 ? toolRowFrom(ext[0], turnBlocks, live).label : __("{0} steps", [ext.length]);
-	return `${steps}${outcomeSuffix(failed, declined)}`;
+	const own = `${steps}${outcomeSuffix(failed, declined)}`;
+	const delegated = toolBlocks.filter(isDelegate);
+	return delegated.length ? `${describeDelegation(delegated, turnBlocks, live).text} · ${own}` : own;
 }
 
 /**
- * The header icon's state once the card is not active: "error" when a tool
- * really failed (not when the person declined it), "stopped" when the turn ended with a tool still running, else the
- * delegation's own state (describeDelegation), or "complete".
+ * The header icon's state once the card is not active: "error" when a tool really failed (not
+ * when the person declined it), "stopped" when the turn ended with a tool still running, else the
+ * delegation's own state (describeDelegation), or "complete". A `delegate` call's own status is
+ * not read here: its helpers' outcome is, so the icon agrees with the text.
  */
 export function processingStatus(blocks, isStreaming, live = isStreaming, turnBlocks = blocks) {
 	const toolBlocks = (blocks || []).filter((b) => b.type === "tool_call");
-	if (toolBlocks.some((b) => toolFailed(b) && !toolDeclined(b, turnBlocks))) return "error";
-	if (!live && toolBlocks.some((b) => b.status === "running")) return "stopped";
-	const delegated = delegateBlocks(toolBlocks);
-	return delegated.length ? describeDelegation(delegated, live).status : "complete";
+	const steps = toolBlocks.filter((b) => !isDelegate(b));
+	if (steps.some((b) => toolFailed(b) && !toolDeclined(b, turnBlocks))) return "error";
+	if (!live && steps.some((b) => b.status === "running")) return "stopped";
+	const delegated = toolBlocks.filter(isDelegate);
+	return delegated.length ? describeDelegation(delegated, turnBlocks, live).status : "complete";
 }

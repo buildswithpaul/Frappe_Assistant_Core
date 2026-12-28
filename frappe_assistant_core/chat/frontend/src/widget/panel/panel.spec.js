@@ -220,6 +220,19 @@ describe("widget panel", () => {
 		});
 	});
 
+	it("hands the chat the helpers' live labels", async () => {
+		const w = mount(WidgetPanel, { global: { stubs } });
+		const chatStore = useChatStore();
+		// The stream handlers build this shape: a streaming assistant message, and task_activity
+		// fills taskActivity by task id.
+		chatStore.messages = [{ role: "assistant", isStreaming: true, blocks: [] }];
+		chatStore.handleTaskActivity({ task_id: "a", label: "Reading Sales Invoice list…" });
+		await nextTick();
+		expect(w.getComponent({ name: "ChatInterface" }).props("taskActivity")).toEqual({
+			a: "Reading Sales Invoice list…",
+		});
+	});
+
 	it("shows the latest turn's plan above the composer, with its helpers' live labels", async () => {
 		const w = mount(WidgetPanel, { global: { stubs } });
 		expect(w.find(".wps").exists()).toBe(false);

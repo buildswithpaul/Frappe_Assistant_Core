@@ -39,6 +39,7 @@
 				:is-resuming="isResuming"
 				:busy-retrying="!!message.busyRetrying"
 				:message-id="message.message_id || null"
+				:task-activity="taskActivity"
 				@toggle-block="(msgIdx, blockId) => $emit('toggleBlock', msgIdx, blockId)"
 				@approve="(blockId, responses) => $emit('approve', blockId, responses)"
 				@reject="(blockId, responses) => $emit('reject', blockId, responses)"
@@ -158,6 +159,11 @@ const props = defineProps({
 	canRetry: {
 		type: Boolean,
 		default: false,
+	},
+	// Latest live label per running task id, for the helpers' rows.
+	taskActivity: {
+		type: Object,
+		default: () => ({}),
 	},
 });
 

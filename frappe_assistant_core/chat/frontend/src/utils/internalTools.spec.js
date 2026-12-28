@@ -28,6 +28,7 @@ describe("isInternalTool", () => {
 			{ type: "tool_call", id: "d1", tool_name: "delegate", isInternal: false, status: "success" },
 			{ type: "tool_call", id: "t1", tool_name: "list_documents", isInternal: false, status: "success" },
 		];
-		expect(processingSummary(blocks, false)).toBe(processingSummary([blocks[1]], false));
+		// The helpers are worded on their own; the step text beside them counts only the tool.
+		expect(processingSummary(blocks, false)).toBe(`Used helpers · ${processingSummary([blocks[1]], false)}`);
 	});
 });

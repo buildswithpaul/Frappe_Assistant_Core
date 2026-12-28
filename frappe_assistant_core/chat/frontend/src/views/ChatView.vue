@@ -94,6 +94,7 @@
 						:is-loading="isLoading"
 						:is-streaming="isStreaming"
 						:is-resuming="chatStore.isSubmittingInterrupts"
+						:task-activity="chatStore.taskActivity"
 						@registration-complete="handleRegistrationComplete"
 						@user-connected="handleUserConnected"
 						@feature-tour-complete="handleFeatureTourComplete"

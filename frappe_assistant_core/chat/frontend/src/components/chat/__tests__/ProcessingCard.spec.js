@@ -214,3 +214,68 @@ describe("ProcessingCard shimmer", () => {
 		expect(moving(card({ isStreaming: false, waitingOn: "approval", isExpanded: true }))).toEqual(still);
 	});
 });
+
+describe("ProcessingCard helper rows", () => {
+	const DELEGATE = {
+		type: "tool_call",
+		id: "d1",
+		tool_name: "delegate",
+		isInternal: true,
+		status: "running",
+		input: { tasks: [{ task_id: "t-1" }, { task_id: "t-2" }, { task_id: "t-3" }] },
+		result: null,
+	};
+	// The plan block as AR sends it while the call runs.
+	const PLAN = {
+		type: "plan",
+		id: "p1",
+		tasks: [
+			{ id: "t-1", title: "Invoices", status: "done", helper: true },
+			{ id: "t-2", title: "Orders", status: "running", helper: true },
+			{ id: "t-3", title: "Stock", status: "pending" },
+		],
+	};
+
+	// Mounted with no Pinia: the card and its rows read no store.
+	it("shows one row for each helper under a chevron", () => {
+		const wrapper = mount(ProcessingCard, {
+			props: {
+				blocks: [QUOTE, DELEGATE],
+				turnBlocks: [QUOTE, DELEGATE, PLAN],
+				isExpanded: true,
+				isStreaming: true,
+				messageIndex: 0,
+				taskActivity: { "t-2": "Reading Sales Order list…" },
+			},
+		});
+
+		expect(wrapper.find(".processing-chevron").exists()).toBe(true);
+		expect(wrapper.findAll(".helper-title").map((n) => n.text())).toEqual(["Invoices", "Orders", "Stock"]);
+		expect(wrapper.findAll(".helper-note").map((n) => n.text())).toEqual([
+			"Reading Sales Order list…",
+			"Waiting to start",
+		]);
+		// One entry for the helpers, where the delegate call sits.
+		expect(wrapper.findAll(".processing-stream > *")).toHaveLength(2);
+		expect(wrapper.find(".processing-stream > :last-child .helper-title").exists()).toBe(true);
+	});
+
+	it("holds every delegate call of the card in one list", () => {
+		const again = { ...DELEGATE, id: "d2", input: { tasks: [{ task_id: "t-4" }] } };
+		const wrapper = mount(ProcessingCard, {
+			props: { blocks: [DELEGATE, QUOTE, again], isExpanded: true, isStreaming: true, messageIndex: 0 },
+		});
+
+		expect(wrapper.findAll(".helper-rows")).toHaveLength(1);
+		expect(wrapper.findAll(".helper-title")).toHaveLength(4);
+		expect(wrapper.find(".processing-stream > :first-child .helper-title").exists()).toBe(true);
+	});
+
+	it("has no helper list when the call names no task", () => {
+		const wrapper = mountCard([{ ...DELEGATE, input: {} }]);
+
+		expect(wrapper.find(".processing-card-header").exists()).toBe(true);
+		expect(wrapper.find(".processing-chevron").exists()).toBe(false);
+		expect(wrapper.find(".helper-rows").exists()).toBe(false);
+	});
+});

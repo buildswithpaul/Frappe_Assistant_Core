@@ -28,12 +28,12 @@ const noneRan = TASKS.map((t) => `## ${t.task_id} — not run: no open plan task
 
 describe("processingSummary for delegation", () => {
 	it("counts the subtasks of a call, not the calls", () => {
-		expect(processingSummary([delegate({ result: allDone })], false)).toBe("Delegated 4 subtasks");
+		expect(processingSummary([delegate({ result: allDone })], false)).toBe("4 helpers finished");
 	});
 
 	it("reads tasks sent as a JSON string", () => {
 		const block = delegate({ input: { tasks: JSON.stringify(TASKS) }, result: allDone });
-		expect(processingSummary([block], false)).toBe("Delegated 4 subtasks");
+		expect(processingSummary([block], false)).toBe("4 helpers finished");
 	});
 
 	it("says how many ran when some did not", () => {
@@ -43,34 +43,35 @@ describe("processingSummary for delegation", () => {
 			"## t-3 · Task t-3 — failed: Timed out. Handle it yourself.",
 			"## t-4 · Task t-4 — skipped: Stopped. Handle it yourself.",
 		].join("\n\n");
-		expect(processingSummary([delegate({ result })], false)).toBe("Delegated 2 of 4 subtasks");
+		expect(processingSummary([delegate({ result })], false)).toBe("2 of 4 helpers finished");
 	});
 
 	it("does not claim delegation when the call ran no subtask", () => {
-		expect(processingSummary([delegate({ result: noneRan })], false)).toBe("Delegated 0 of 4 subtasks");
+		expect(processingSummary([delegate({ result: noneRan })], false)).toBe("No helper finished");
 		expect(processingStatus([delegate({ result: noneRan })], false)).toBe("error");
 	});
 
 	it("reads the Strands list form of a result", () => {
 		const block = delegate({ result: [{ text: noneRan }] });
-		expect(processingSummary([block], false)).toBe("Delegated 0 of 4 subtasks");
+		expect(processingSummary([block], false)).toBe("No helper finished");
 	});
 
-	it("says delegation stopped when the turn ended with it still running", () => {
+	it("says the helpers stopped when the turn ended with it still running", () => {
 		const block = delegate({ status: "running", result: null });
-		expect(processingSummary([block], false)).toBe("Delegation stopped");
+		expect(processingSummary([block], false)).toBe("Helpers stopped");
 		expect(processingStatus([block], false)).toBe("stopped");
 	});
 
 	it("keeps a delegate on a paused turn in flight, not stopped", () => {
 		const block = delegate({ status: "running", result: null });
-		expect(processingStatus([block], false, true)).not.toBe("stopped");
+		expect(processingSummary([block], false, true)).toBe("Helpers working");
+		expect(processingStatus([block], false, true)).toBe("running");
 	});
 
 	// No result text yet (a hydrated block whose result was not kept): the
 	// count is known, the outcome is not, so no checkmark.
 	it("stays neutral about a call whose result it has not got", () => {
-		expect(processingSummary([delegate({ result: null })], false)).toBe("Delegated 4 subtasks");
+		expect(processingSummary([delegate({ result: null })], false)).toBe("Handed to 4 helpers");
 		expect(processingStatus([delegate({ result: null })], false)).toBe("neutral");
 	});
 });
@@ -86,24 +87,24 @@ const TASKS_NOT_A_LIST =
 	'"instructions": "<full description>"} objects.';
 
 describe("processingSummary for delegate calls AR turned away", () => {
-	it("counts a concurrent call AR refused as none run", () => {
+	it("adds nothing for a concurrent call AR refused", () => {
 		const blocks = [
 			delegate({ result: allDone }),
 			delegate({ id: "d2", result: BATCH_ALREADY_RUNNING }),
 		];
-		expect(processingSummary(blocks, false)).toBe("Delegated 4 of 8 subtasks");
-		expect(processingStatus(blocks, false)).toBe("error");
+		expect(processingSummary(blocks, false)).toBe("4 helpers finished");
+		expect(processingStatus(blocks, false)).toBe("complete");
 	});
 
 	it("counts a call with nothing to delegate as none run", () => {
 		const block = delegate({ result: "Nothing to delegate." });
-		expect(processingSummary([block], false)).toBe("Delegated 0 of 4 subtasks");
+		expect(processingSummary([block], false)).toBe("No helper finished");
 		expect(processingStatus([block], false)).toBe("error");
 	});
 
 	it("does not invent a subtask for tasks it cannot read", () => {
 		const block = delegate({ input: { tasks: "not json" }, result: TASKS_NOT_A_LIST });
-		expect(processingSummary([block], false)).toBe("Delegated no subtasks");
+		expect(processingSummary([block], false)).toBe("No helper ran");
 		expect(processingStatus([block], false)).toBe("error");
 	});
 
@@ -113,9 +114,41 @@ describe("processingSummary for delegate calls AR turned away", () => {
 		const listCut = delegate({ result: { _truncated: true, preview: "[{\"text\": \"## t-1", _note: "full result available on reload" } });
 		const textCut = delegate({ result: `${section("t-1", "done")}\n\n…[truncated — full result available on reload]` });
 		for (const block of [listCut, textCut]) {
-			expect(processingSummary([block], false)).toBe("Delegated 4 subtasks");
+			expect(processingSummary([block], false)).toBe("Handed to 4 helpers");
 			expect(processingStatus([block], false)).toBe("neutral");
 		}
+	});
+});
+
+// The plan block sits in the turn's blocks, not in the card's.
+describe("delegation read with the turn's plan", () => {
+	const two = { tasks: TASKS.slice(0, 2) };
+	const helper = (id, status) => ({ id, title: `Task ${id}`, status, note: null, helper: true });
+	const turn = (block, ...rows) => [block, { type: "plan", id: "p1", tasks: rows }];
+
+	it("counts finished helpers in the live header", () => {
+		const block = delegate({ status: "running", input: two, result: null });
+		const blocks = turn(block, helper("t-1", "done"), helper("t-2", "running"));
+		expect(processingSummary([block], true, true, true, blocks)).toBe("Helpers working · 1 of 2 done");
+	});
+
+	// streamManager.finalizeRunningBlocks marks a timed out call "error": the icon follows the
+	// same reading as the text, not the call's own status.
+	it.each([
+		["done", "2 helpers finished", "complete"],
+		["running", "Handed to 2 helpers", "neutral"],
+	])("agrees in text and icon on an errored call with a %s helper", (second, text, status) => {
+		const block = delegate({ status: "error", input: two, result: { message: "Timed out waiting for a response." } });
+		const blocks = turn(block, helper("t-1", "done"), helper("t-2", second));
+		expect(processingSummary([block], false, false, false, blocks)).toBe(text);
+		expect(processingStatus([block], false, false, blocks)).toBe(status);
+	});
+
+	it("still reports a failed tool beside finished helpers", () => {
+		const tool = { type: "tool_call", id: "t9", tool_name: "create_document", status: "error", result: { error: "Name taken" } };
+		const blocks = [delegate({ result: allDone }), tool];
+		expect(processingSummary(blocks, false)).toBe("4 helpers finished · Create Document (1 failed: Name taken)");
+		expect(processingStatus(blocks, false)).toBe("error");
 	});
 });
 
@@ -131,6 +164,13 @@ describe("ProcessingCard header for delegation", () => {
 
 	it("shows a stopped icon for a delegate the turn left running", () => {
 		expect(header([delegate({ status: "running", result: null })]).classes()).toContain("status-stopped");
+	});
+
+	it("shows a waiting clock for a delegate on a paused turn", () => {
+		const card = mount(ProcessingCard, {
+			props: { blocks: [delegate({ status: "running", result: null })], waitingOn: "approval", messageIndex: 0 },
+		});
+		expect(card.find(".processing-status-icon").classes()).toContain("status-waiting");
 	});
 
 	it("shows a stopped icon for any tool the ended turn left running", () => {

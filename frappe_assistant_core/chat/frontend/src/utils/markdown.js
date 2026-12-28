@@ -136,6 +136,48 @@ export function renderNotificationMarkdown(content) {
 	return DOMPurify.sanitize(marked.parse(content), { FORBID_TAGS: ["img"] });
 }
 
+// Only what markdown itself writes: our table wrapper, and the spans highlight.js adds to code.
+const FINDINGS = {
+	ALLOWED_TAGS: [
+		...["p", "br", "strong", "em", "del", "code", "pre", "span", "div", "blockquote", "hr", "a"],
+		...["ul", "ol", "li", "h1", "h2", "h3", "h4", "h5", "h6"],
+		...["table", "thead", "tbody", "tr", "th", "td"],
+	],
+	ALLOWED_ATTR: ["href", "class", "align", "start"],
+	ALLOW_DATA_ATTR: false,
+	ALLOW_ARIA_ATTR: false,
+};
+
+// The classes the renderer writes itself: the table wrapper and cells, and highlight.js's own, whose
+// dotted scopes end in underscores (function_, inherited__).
+const RENDERER_CLASS = /^(?:md-(?:table-scroll|nowrap|num)|hljs(?:-[\w-]+)?|language-[\w+#.-]+|[a-z]+_+)$/;
+
+// Any other class would borrow the app's styling: a link laid over the whole window.
+function keepRendererClasses(node) {
+	const written = node.getAttribute?.("class");
+	if (written === null || written === undefined) return;
+	const kept = written.split(/\s+/).filter((name) => RENDERER_CLASS.test(name));
+	if (kept.length) node.setAttribute("class", kept.join(" "));
+	else node.removeAttribute("class");
+}
+
+/**
+ * Sanitized HTML for what a helper found, shown in the chat card. The text is model output that
+ * quotes records other people can write, so nothing in it may load anything, restyle the page or
+ * ask for input: an allowlist, as forbidding <img> alone leaves posters, url() and the like. The
+ * class hook is installed for this call only: DOMPurify is shared.
+ */
+export function renderFindingsMarkdown(content) {
+	configure();
+	const html = marked.parse(content);
+	DOMPurify.addHook("afterSanitizeAttributes", keepRendererClasses);
+	try {
+		return DOMPurify.sanitize(html, FINDINGS);
+	} finally {
+		DOMPurify.removeHook("afterSanitizeAttributes", keepRendererClasses);
+	}
+}
+
 // A connector description is static prose on the Connections page: nothing
 // in it may restyle the page, overlay it, or ask the user for input.
 const CONNECTOR_DESCRIPTION = {

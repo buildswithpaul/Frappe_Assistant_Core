@@ -59,6 +59,7 @@
 		:messages="messages"
 		:is-streaming="isStreaming"
 		:is-resuming="isResuming"
+		:task-activity="taskActivity"
 		@toggle-block="(mi, bi) => $emit('toggle-block', mi, bi)"
 		@approve="(blockId, responses) => $emit('approve', blockId, responses)"
 		@reject="(blockId, responses) => $emit('reject', blockId, responses)"
@@ -110,6 +111,7 @@ defineProps({
 	isLoading: { type: Boolean, default: false },
 	isStreaming: { type: Boolean, default: false },
 	isResuming: { type: Boolean, default: false },
+	taskActivity: { type: Object, default: () => ({}) },
 });
 
 defineEmits([

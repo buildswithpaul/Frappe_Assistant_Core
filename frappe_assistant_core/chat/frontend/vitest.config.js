@@ -10,8 +10,8 @@ export default defineConfig({
 		environment: "jsdom",
 		globals: true,
 		// Vitest blanks every stylesheet by default, including ?raw imports; MockupFrame inlines the
-		// kit, and PageView's spec reads the page box's containment from its computed style.
-		css: { include: [/mockup_kit\.css/, /PageView\.vue/] },
+		// kit, and PageView's and HelperRows' specs read computed styles.
+		css: { include: [/mockup_kit\.css/, /PageView\.vue/, /HelperRows\.vue/] },
 		include: ["src/**/*.spec.js"],
 		// frappe-ui ships untranspiled source with extensionless imports, which Node's own loader
 		// cannot resolve; inlining runs it through Vite like the app build does.
