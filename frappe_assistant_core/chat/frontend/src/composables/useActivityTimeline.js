@@ -12,13 +12,23 @@ import { appliesTo, awaitsCard, cardOf, failureReason, toolDeclined, toolFailed 
 // A card in one of these states never got an answer here that would run its call.
 const UNANSWERED_CARD_STATUSES = new Set(["expired", "resolved_elsewhere"]);
 
-// What the words may claim about a call. The row's own status stays as the block has it: the chip
-// reads that. A call declined, or never allowed, did not run, so nothing overrides that.
+// What the words may claim about a call; the row's own status stays as the block has it. A call
+// declined, or never allowed, did not run, so nothing overrides that.
 function wordingStatus(block, blocks, status, live) {
 	if (block.status !== "running" || status === "declined") return status;
 	if (awaitsCard(block, blocks)) return "waiting";
 	if (UNANSWERED_CARD_STATUSES.has(cardOf(block, blocks)?.status)) return "declined";
 	return live ? status : "stopped";
+}
+
+/**
+ * What a row's icon may claim: `row.status`, except that a call still marked `running` is "waiting"
+ * while its card is unanswered, and "stopped" once the turn has ended.
+ */
+export function rowIconStatus(row, live) {
+	if (row.status !== "running") return row.status;
+	if (row.waiting) return "waiting";
+	return live ? "running" : "stopped";
 }
 
 /**

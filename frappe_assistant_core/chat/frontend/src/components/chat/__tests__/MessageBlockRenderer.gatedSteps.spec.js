@@ -87,3 +87,59 @@ describe("MessageBlockRenderer while a card arrives on a streaming turn", () => 
 		expect(header(wrapper).text()).toBe("Looking up Item");
 	});
 });
+
+describe("MessageBlockRenderer status icon of a step held at a card", () => {
+	const READ = call("b", "list_documents", { doctype: "Item" });
+	const GATED = [call("a", "send_email"), pendingCard("a", "send_email")];
+	const chips = (wrapper) => wrapper.findAll(".status-chip");
+
+	async function openCard(blocks, isStreaming) {
+		const wrapper = render(blocks, isStreaming);
+		// A streaming turn's card is already open.
+		if (!isStreaming) await header(wrapper).trigger("click");
+		return wrapper;
+	}
+
+	function expectWaiting(chip) {
+		expect(chip.classes()).toContain("chip-waiting");
+		expect(chip.find(".chip-spinner").exists()).toBe(false);
+		expect(chip.find("circle + path").attributes("d")).toBe("M12 7v5l3 2");
+		expect(chip.attributes("role")).toBe("img");
+		expect(chip.attributes("aria-label")).toBe("Waiting");
+	}
+
+	it.each([
+		["paused", false],
+		["still streaming", true],
+	])("shows a still waiting icon while the turn is %s", async (_, isStreaming) => {
+		const wrapper = await openCard(GATED, isStreaming);
+
+		expect(chips(wrapper)).toHaveLength(1);
+		expectWaiting(chips(wrapper)[0]);
+	});
+
+	it("keeps the spinner on the parallel call that needs no approval", async () => {
+		const wrapper = await openCard([READ, ...GATED], true);
+		const [read, gated] = chips(wrapper);
+
+		expect(read.find(".chip-spinner").exists()).toBe(true);
+		expect(read.attributes("aria-label")).toBeUndefined();
+		expectWaiting(gated);
+	});
+
+	it("brings the spinner back once the approved step runs", async () => {
+		const wrapper = await openCard(GATED, false);
+		expectWaiting(chips(wrapper)[0]);
+
+		// Approving resolves the card (resolveInteraction) and the resume streams into the same message.
+		await wrapper.setProps({
+			blocks: [GATED[0], { ...GATED[1], status: "approved" }],
+			isStreaming: true,
+		});
+		const chip = chips(wrapper)[0];
+
+		expect(chip.classes()).toContain("chip-running");
+		expect(chip.find(".chip-spinner").exists()).toBe(true);
+		expect(chip.attributes("aria-label")).toBeUndefined();
+	});
+});

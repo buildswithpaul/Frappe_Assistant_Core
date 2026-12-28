@@ -1,5 +1,5 @@
 <template>
-	<span class="status-chip" :class="`chip-${status}`">
+	<span class="status-chip" :class="`chip-${status}`" v-bind="labelling">
 		<svg
 			v-if="status === 'running'"
 			class="chip-spinner"
@@ -20,6 +20,11 @@
 				stroke-width="3"
 				stroke-linecap="round"
 			/>
+		</svg>
+		<!-- The clock the card header shows while it waits -->
+		<svg v-else-if="status === 'waiting'" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+			<circle cx="12" cy="12" r="9" stroke-width="3" />
+			<path stroke-linecap="round" stroke-width="3" d="M12 7v5l3 2" />
 		</svg>
 		<svg
 			v-else-if="status === 'error'"
@@ -55,10 +60,16 @@
 </template>
 
 <script setup>
-defineProps({
-	// "running" | "success" | "error" | "declined" | "stopped" | "cancelled"
+import { computed } from "vue";
+import { __ } from "@/utils/i18n";
+
+const props = defineProps({
+	// "running" | "waiting" | "success" | "error" | "declined" | "stopped" | "cancelled"
 	status: { type: String, required: true },
 });
+
+// The waiting icon is named: nothing else on a row says that the step has not started.
+const labelling = computed(() => (props.status === "waiting" ? { role: "img", "aria-label": __("Waiting") } : {}));
 </script>
 
 <style scoped>
@@ -82,6 +93,11 @@ defineProps({
 .chip-running {
 	background: color-mix(in srgb, var(--ql-warning) 16%, transparent);
 	color: var(--ql-warning);
+}
+
+.chip-waiting {
+	background: color-mix(in srgb, var(--ql-gold, #c9a227) 16%, transparent);
+	color: var(--ql-gold, #c9a227);
 }
 
 .chip-stopped,
