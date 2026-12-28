@@ -144,6 +144,17 @@ class TestLiveTurnModule(BaseAssistantTest):
         stored = live_turn.get(self.sid)["blocks"][-1]["result"]
         self.assertLess(len(str(stored)), 200_000)
 
+    def test_helper_findings_are_kept_whole_like_the_emitted_event(self):
+        builder = BlockBuilder()
+        live = live_turn.bind(self.sid, builder)
+        findings = [{"text": "f" * 20_000}]
+        builder.add_tool_call_start("toolu_1", "delegate", {})
+        builder.add_tool_call_result("toolu_1", findings)
+        event = {"event": "tool_call_result", "tool_id": "toolu_1"}
+        live.stamp(event)
+        live.record(event)
+        self.assertEqual(live_turn.get(self.sid)["blocks"][-1]["result"], findings)
+
     def test_a_terminal_event_deletes_the_entry(self):
         for terminal in sorted(live_turn.TERMINAL_EVENTS):
             with self.subTest(terminal=terminal):

@@ -2,6 +2,7 @@ import json
 import unittest
 
 from frappe_assistant_core.chat.api.block_builder import (
+    MAX_EMIT_HELPER_RESULT_CHARS,
     MAX_EMIT_RESULT_CHARS,
     truncate_result_for_emit,
 )
@@ -56,3 +57,19 @@ class TestTruncateResultForEmit(unittest.TestCase):
         self.assertEqual(truncate_result_for_emit(42), 42)
         self.assertIsNone(truncate_result_for_emit(None))
         self.assertIs(truncate_result_for_emit(True), True)
+
+    def test_a_helper_result_over_the_general_limit_is_sent_whole(self):
+        result = [{"text": "f" * (MAX_EMIT_RESULT_CHARS * 3)}]
+        self.assertIs(truncate_result_for_emit(result, "delegate"), result)
+        self.assertTrue(truncate_result_for_emit(result, "list_documents")["_truncated"])
+
+    def test_a_helper_result_is_counted_in_characters_not_escapes(self):
+        # Hindi findings: each character is six once escaped.
+        result = [{"text": "क" * (MAX_EMIT_HELPER_RESULT_CHARS // 2)}]
+        self.assertIs(truncate_result_for_emit(result, "delegate"), result)
+
+    def test_a_helper_result_over_its_own_limit_is_still_previewed(self):
+        result = [{"text": "f" * MAX_EMIT_HELPER_RESULT_CHARS}]
+        out = truncate_result_for_emit(result, "delegate")
+        self.assertTrue(out["_truncated"])
+        self.assertLess(len(out["preview"]), len(result[0]["text"]))
