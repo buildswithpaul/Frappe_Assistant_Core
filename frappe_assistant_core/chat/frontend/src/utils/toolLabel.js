@@ -11,6 +11,17 @@ export function titleWord(word) {
 	return word.charAt(0).toUpperCase() + word.slice(1);
 }
 
+/** A tool's name as a title, for a tool with no wording of its own: "send_email" → "Send Email". */
+export function formatToolName(name) {
+	if (!name) return "Tool";
+	return name
+		.replace(/_/g, " ")
+		.replace(/([a-z])([A-Z])/g, "$1 $2")
+		.split(" ")
+		.map(titleWord)
+		.join(" ");
+}
+
 /** A fieldname as a form would label it: "default_currency" → "Default currency", "calendarId" → "Calendar ID". */
 export function fieldLabel(name) {
 	const words = String(name ?? "")

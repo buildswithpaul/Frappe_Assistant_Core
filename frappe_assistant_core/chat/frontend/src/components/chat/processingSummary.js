@@ -6,21 +6,11 @@
 
 import { isInternalTool } from "@/utils/internalTools";
 import { describeDelegation } from "./delegationOutcome";
-import { titleWord } from "@/utils/toolLabel";
+import { formatToolName } from "@/utils/toolLabel";
 import { __ } from "@/utils/i18n";
 import { failureReason, toolDeclined, toolFailed } from "@/utils/toolResult";
 
 const SUMMARY_REASON_MAX = 80;
-
-export function formatToolName(name) {
-	if (!name) return "Tool";
-	return name
-		.replace(/_/g, " ")
-		.replace(/([a-z])([A-Z])/g, "$1 $2")
-		.split(" ")
-		.map(titleWord)
-		.join(" ");
-}
 
 function delegateBlocks(list) {
 	return list.filter((b) => b.type === "tool_call" && b.tool_name === "delegate");

@@ -1,83 +1,21 @@
 /**
  * Builds plain-language activity-timeline rows from a turn's tool_call blocks.
- * Each row = one external tool call, phrased as *what the AI did* rather than
- * "Used <Tool> ›" (spec §3.2). Pure + side-effect free so it can be unit
- * tested and reused. Internal tools (isInternalTool) are skipped — they're
- * plumbing, not user-facing actions.
+ * Each row = one external tool call, worded by stepPhrase. Pure + side-effect
+ * free so it can be unit tested and reused. Internal tools (isInternalTool) are
+ * skipped — they're plumbing, not user-facing actions.
  */
 
+import { stepPhrase } from "@/components/chat/processing/stepPhrase";
 import { isInternalTool } from "@/utils/internalTools";
-import { __ } from "@/utils/i18n";
-import { baseToolName } from "@/utils/toolNames";
-import { appliesTo, failureReason, isDryRun, toolDeclined, toolFailed, toolResult } from "@/utils/toolResult";
+import { appliesTo, failureReason, toolDeclined, toolFailed } from "@/utils/toolResult";
 
-// Friendly verb + object phrasing per known MCP tool. Falls back to a
-// humanized tool name. `target` is pulled from the tool input when present
-// and rendered emphasized in the row.
-const TOOL_PHRASING = {
-	search_link: { verb: "Searched", noun: "records" },
-	search_documents: { verb: "Searched", noun: "documents" },
-	list_documents: { verb: "Listed", noun: "records" },
-	get_document: { verb: "Read", noun: "record" },
-	get_doctype_info: { verb: "Read", noun: "doctype" },
-	get_import_schema: { verb: "Read", noun: "import fields" },
-	set_column_mapping: { verb: "Saved", noun: "column mapping" },
-	run_database_query: { verb: "Queried", noun: "the database" },
-	create_document: { verb: "Prepared", noun: "new record" },
-	update_document: { verb: "Prepared", noun: "update" },
-	document_action: { verb: "Prepared", noun: "submission" },
-	generate_report: { verb: "Generated", noun: "report" },
-	run_script: { verb: "Ran", noun: "a script" },
-};
-
-// Literal strings, so each verb is a translatable key of its own.
-const DONE_VERBS = {
-	create_document: () => __("Created"),
-	update_document: () => __("Updated"),
-};
-const DOCUMENT_ACTION_VERBS = {
-	submit: () => __("Submitted"),
-	cancel: () => __("Cancelled"),
-	amend: () => __("Amended"),
-};
-
-// Once a write has succeeded the row says what was done, not what was prepared.
-function donePhrasing(block) {
-	const doctype = block.input?.doctype || "record";
-	const tool = baseToolName(block.tool_name);
-	if (tool === "document_action") {
-		const verb = DOCUMENT_ACTION_VERBS[String(block.input?.action || "submit").trim().toLowerCase()];
-		return verb ? { verb: verb(), noun: doctype } : null;
-	}
-	if ((tool === "create_document" || tool === "update_document") && isDryRun(block)) {
-		return { verb: __("Checked"), noun: doctype };
-	}
-	const verb = DONE_VERBS[tool];
-	return verb ? { verb: verb(), noun: doctype } : null;
-}
-
-function humanizeToolName(name) {
-	if (!name) return "Tool";
-	return name
-		.replace(/_/g, " ")
-		.replace(/([a-z])([A-Z])/g, "$1 $2")
-		.split(" ")
-		.map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-		.join(" ");
-}
-
-// Best-effort "what was touched" extracted from the tool input.
-function extractTarget(block) {
-	const input = block.input || {};
-	return (
-		input.doctype ||
-		input.document_type ||
-		input.txt ||
-		input.search_term ||
-		input.name ||
-		input.docname ||
-		null
-	);
+// What the words may claim about a call. The row's own status stays as the block has it: the chip
+// reads that.
+function wordingStatus(block, blocks, status, live) {
+	if (block.status !== "running") return status;
+	const awaitsCard = blocks.some((b) => b.type === "interaction" && b.id === block.id && b.status === "pending");
+	if (awaitsCard) return "waiting";
+	return live ? status : "stopped";
 }
 
 /**
@@ -86,45 +24,40 @@ function extractTarget(block) {
  * the turn's chronology, instead of hoisting every row into a second list.
  *
  * `blocks` is the turn's blocks: a tool the person declined is matched to its card there and
- * reads "declined", not "error".
+ * reads "declined", not "error". `live` is false once the turn has ended, so a call left
+ * `running` is not worded as in flight.
  *
- * `labelPrefix` is `label` minus the target, so a renderer can emphasize the
- * touched record (spec §3.2) without parsing the flat string back apart.
+ * `labelPrefix`, `target` and `labelSuffix` are `label` in parts, so a renderer can emphasize
+ * the touched record (spec §3.2) without parsing the flat string back apart.
  */
-export function toolRowFrom(block, blocks = []) {
+export function toolRowFrom(block, blocks = [], live = true) {
 	if (!block || block.type !== "tool_call") return null;
 	if (isInternalTool(block)) return null;
 
 	const declined = toolDeclined(block, blocks);
-	const succeeded = block.status === "success" && !toolFailed(block) && !declined;
-	const done = succeeded ? donePhrasing(block) : null;
-	const phrasing = done || TOOL_PHRASING[baseToolName(block.tool_name)];
-	const target = done
-		? toolResult(block).name || block.input?.name || block.input?.docname || null
-		: extractTarget(block);
-	const base = phrasing
-		? `${phrasing.verb} ${phrasing.noun}`
-		: humanizeToolName(block.tool_name);
+	// "running" | "success" | "error" | "declined" | "cancelled"
+	const status = declined ? "declined" : toolFailed(block) ? "error" : block.status;
+	const phrase = stepPhrase(block, { status: wordingStatus(block, blocks, status, live) });
 
 	return {
 		id: block.id,
-		// "running" | "success" | "error" | "declined" | "cancelled"
-		status: declined ? "declined" : toolFailed(block) ? "error" : block.status,
-		label: target ? `${base} → ${target}` : base,
-		labelPrefix: target ? `${base} → ` : base,
-		target,
+		status,
+		label: phrase.text,
+		labelPrefix: phrase.prefix,
+		target: phrase.target,
+		labelSuffix: phrase.suffix,
 		toolName: block.tool_name,
 		reason: declined ? "" : failureReason(block),
 		appliesTo: appliesTo(block),
-		hasTarget: Boolean(target),
+		hasTarget: phrase.target !== null,
 		block, // raw block for the expandable I/O drawer
 	};
 }
 
-export function buildTimelineRows(blocks) {
+export function buildTimelineRows(blocks, live = true) {
 	const rows = [];
 	for (const block of blocks || []) {
-		const row = toolRowFrom(block, blocks);
+		const row = toolRowFrom(block, blocks, live);
 		if (row) rows.push(row);
 	}
 	return rows;

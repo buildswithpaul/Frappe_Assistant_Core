@@ -47,9 +47,9 @@ describe("ProcessingCard chronology", () => {
 			);
 
 		expect(sequence).toEqual([
-			"Created Quotation → QTN-0001",
+			"Created Quotation QTN-0001",
 			"thinking",
-			"Submitted Quotation → QTN-0001",
+			"Submitted Quotation QTN-0001",
 		]);
 	});
 
@@ -91,8 +91,16 @@ describe("ProcessingCard tool rows", () => {
 		const wrapper = mountCard([QUOTE]);
 
 		const label = wrapper.find(".timeline-label");
-		expect(label.find("strong").text()).toBe("QTN-0001");
-		expect(label.text()).toBe("Created Quotation → QTN-0001");
+		expect(label.find("strong").text()).toBe("Quotation QTN-0001");
+		expect(label.text()).toBe("Created Quotation QTN-0001");
+	});
+
+	it("keeps the words that follow the emphasised part", () => {
+		const search = { type: "tool_call", id: "q1", tool_name: "search", input: { query: "chairs" }, status: "success" };
+
+		const label = mountCard([search]).find(".timeline-label");
+		expect(label.find("strong").text()).toBe("chairs");
+		expect(label.text()).toBe("Searched for “chairs”");
 	});
 
 	it("opens a step onto the call's details", async () => {
@@ -123,6 +131,7 @@ describe("ProcessingCard on a turn that has ended", () => {
 
 		expect(row.classes()).toContain("timeline-stopped");
 		expect(row.find(".chip-spinner").exists()).toBe(false);
+		expect(row.find(".timeline-label").text()).toBe("Looked up Sales Invoice");
 	});
 
 	it("keeps the spinner while the turn is still streaming", () => {
@@ -131,6 +140,7 @@ describe("ProcessingCard on a turn that has ended", () => {
 		});
 
 		expect(wrapper.find(".timeline-row .chip-spinner").exists()).toBe(true);
+		expect(wrapper.find(".timeline-label").text()).toBe("Looking up Sales Invoice");
 	});
 });
 

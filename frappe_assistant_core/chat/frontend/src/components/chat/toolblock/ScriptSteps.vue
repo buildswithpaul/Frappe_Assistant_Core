@@ -3,7 +3,7 @@
 		<li v-for="row in rows" :key="row.id" class="script-step">
 			<button type="button" class="step-line" :aria-expanded="open.has(row.id)" @click="toggle(row.id)">
 				<StatusChip :status="row.status" />
-				<span class="step-label">{{ row.labelPrefix }}<strong v-if="row.hasTarget">{{ row.target }}</strong></span>
+				<span class="step-label">{{ row.labelPrefix }}<strong v-if="row.hasTarget">{{ row.target }}</strong>{{ row.labelSuffix }}</span>
 				<span v-if="row.meta" class="step-meta">{{ row.meta }}</span>
 				<svg class="step-chevron" :class="{ 'chevron-open': open.has(row.id) }" viewBox="0 0 24 24" fill="none" stroke="currentColor">
 					<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
@@ -84,6 +84,7 @@ function toggle(id) {
 .step-label {
 	flex: 1;
 	min-width: 0;
+	overflow-wrap: anywhere;
 	line-height: 1.35;
 }
 .step-label strong {

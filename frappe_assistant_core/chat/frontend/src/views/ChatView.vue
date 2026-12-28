@@ -517,8 +517,6 @@ const activeAssistantMessage = computed(() => {
 	return null;
 });
 
-const activeArtifacts = computed(() => deriveArtifacts(activeAssistantMessage.value?.blocks));
-
 // Drives whether the rail still presents work as in flight. A hydrated message
 // carries no isStreaming flag, so a reloaded conversation reads as finished.
 const activeTurnIsLive = computed(() => Boolean(activeAssistantMessage.value?.isStreaming));
@@ -527,6 +525,13 @@ const activeTurnStopped = computed(() => isStoppedTurn(activeAssistantMessage.va
 // already resolved, but the message streams again only once the resume lands).
 const activeTurnPaused = computed(
 	() => isPausedTurn(activeAssistantMessage.value?.blocks) || chatStore.isSubmittingInterrupts
+);
+
+// `live` as ContextRail gives it to its timeline, so a row's words agree with its chip.
+const activeArtifacts = computed(() =>
+	deriveArtifacts(activeAssistantMessage.value?.blocks, {
+		live: activeTurnIsLive.value || activeTurnPaused.value,
+	})
 );
 
 // A conversation that worked on an import keeps its Import card on the rail (#34416)

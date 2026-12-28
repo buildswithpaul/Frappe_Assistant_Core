@@ -5,8 +5,9 @@ import ProcessingToolRow from "./ProcessingToolRow.vue";
 const row = (appliesTo) => ({
 	id: "w1",
 	status: "success",
-	labelPrefix: "Created Custom Field → ",
-	target: "Customer-po",
+	labelPrefix: "Created ",
+	target: "Custom Field Customer-po",
+	labelSuffix: "",
 	hasTarget: true,
 	reason: "",
 	appliesTo,
@@ -32,8 +33,9 @@ describe("ProcessingToolRow summary", () => {
 	const listRow = (data, extra = {}) => ({
 		id: "r1",
 		status: "success",
-		labelPrefix: "Listed records → ",
+		labelPrefix: "Looked up ",
 		target: "Customer",
+		labelSuffix: "",
 		hasTarget: true,
 		reason: "",
 		appliesTo: null,
@@ -82,7 +84,7 @@ describe("ProcessingToolRow summary", () => {
 				{ tool_name: "list_documents", input: { doctype: "Customer" }, status: "success" },
 			],
 		};
-		const row = { id: "s1", status: "success", labelPrefix: "Ran a script", target: null, hasTarget: false, reason: "", appliesTo: null, block };
+		const row = { id: "s1", status: "success", labelPrefix: "Ran a script", target: null, labelSuffix: "", hasTarget: false, reason: "", appliesTo: null, block };
 
 		expect(mount(ProcessingToolRow, { props: { row } }).find(".timeline-meta").text()).toBe("2 steps · 256ms");
 	});

@@ -64,9 +64,9 @@ describe("ToolDetails", () => {
 
 		expect(wrapper.findAll(".details-tab").map((button) => button.text())).toEqual(["What it did", "Code", "Output"]);
 		expect(wrapper.findAll(".step-label").map((label) => label.text())).toEqual([
-			"Listed records → Customer",
-			"Read record → Customer",
-			"Read record → Supplier",
+			"Looked up Customer",
+			"Read Customer CUST-9",
+			"Read Supplier S-1",
 		]);
 		expect(wrapper.findAll(".step-meta").map((meta) => meta.text())).toEqual(["40 found · 31ms"]);
 		expect(wrapper.find(".step-reason").text()).toBe("Customer CUST-9 not found");
@@ -75,6 +75,14 @@ describe("ToolDetails", () => {
 			"chip-error",
 			"chip-stopped",
 		]);
+	});
+
+	it("keeps the words that follow a step's emphasised part", () => {
+		const steps = [{ tool_name: "search", input: { query: "chairs" }, status: "success" }];
+		const label = mount(ToolDetails, { props: { block: { ...SCRIPT, steps } } }).find(".step-label");
+
+		expect(label.find("strong").text()).toBe("chairs");
+		expect(label.text()).toBe("Searched for “chairs”");
 	});
 
 	it("opens a step onto what it asked for and a preview of what came back", async () => {

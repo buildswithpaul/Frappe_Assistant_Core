@@ -85,9 +85,10 @@ function cardTitle(block, kind) {
 /**
  * Derive the rail content for a single assistant turn.
  * @param {Array} blocks
+ * @param {{live?: boolean}} [turn] `live` is false once the turn has ended: not streaming or paused.
  * @returns {{approval: object|null, plan: object|null, records: Array, charts: Array, documents: Array, activity: Array, hasArtifacts: boolean}}
  */
-export function deriveArtifacts(blocks) {
+export function deriveArtifacts(blocks, { live = true } = {}) {
 	const safe = Array.isArray(blocks) ? blocks : [];
 
 	// 1) Pending approval (mirrors the in-thread interaction card).
@@ -185,7 +186,7 @@ export function deriveArtifacts(blocks) {
 		}
 	}
 
-	const activity = buildTimelineRows(safe);
+	const activity = buildTimelineRows(safe, live);
 
 	const hasArtifacts =
 		Boolean(approval) ||
