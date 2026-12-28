@@ -32,6 +32,16 @@ PENDING_CARD = {
 }
 
 
+# The helpers had returned when the turn paused to ask the person something.
+RUNNING_CALL = {
+    "type": "tool_call",
+    "id": "toolu_1",
+    "tool_name": "delegate",
+    "input": {"tasks": [{"task_id": "t1"}]},
+    "status": "running",
+}
+
+
 def _delegation(message_id: str) -> list[dict]:
     """The turn hands a task to a helper and gets its findings back."""
     call = {"tool_id": "toolu_1", "tool_name": "delegate"}
@@ -55,8 +65,9 @@ class TestHelperResultsReachTheCard(BaseAssistantTest):
         frappe.set_user("Administrator")
         super().tearDown()
 
-    def _sent_result(self, relay_loop, **kwargs):
-        emitted = run_relay_loop(relay_loop, _delegation("msg-1"), self.sid, self.user, **kwargs)
+    def _sent_result(self, relay_loop, events=None, **kwargs):
+        events = events or _delegation("msg-1")
+        emitted = run_relay_loop(relay_loop, events, self.sid, self.user, **kwargs)
         (sent,) = [p for p in emitted if p["event"] == "tool_call_result"]
         return sent["result"]
 
@@ -71,7 +82,8 @@ class TestHelperResultsReachTheCard(BaseAssistantTest):
 
         self.assertEqual(result, FINDINGS)
 
-    def test_the_resume_loop_sends_the_findings_whole(self):
+    def _resume(self, *saved_blocks, events=None):
+        """Answer the card of a paused turn whose saved row holds ``saved_blocks``."""
         frappe.get_doc(
             {
                 "doctype": "FAC Chat Message",
@@ -80,14 +92,26 @@ class TestHelperResultsReachTheCard(BaseAssistantTest):
                 "user": self.user,
                 "role": "assistant",
                 "content": "I will create the ToDo once you approve.",
-                "blocks": json.dumps([PENDING_CARD]),
+                "blocks": json.dumps([*saved_blocks, PENDING_CARD]),
             }
         ).insert(ignore_permissions=True)
 
-        result = self._sent_result(
+        return self._sent_result(
             relay._relay_ar_interrupt_resume,
+            events=events,
             interrupt_response=[{"interruptId": "int-1", "response": "approve"}],
             message_id="msg-1",
         )
 
-        self.assertEqual(result, FINDINGS)
+    def test_the_resume_loop_sends_the_findings_whole(self):
+        self.assertEqual(self._resume(), FINDINGS)
+
+    def test_findings_that_arrive_on_a_resume_without_a_tool_name_are_sent_whole(self):
+        # A resumed stream sends the result of a call made before the pause, with no name.
+        events = [
+            event("stream_start", message_id="msg-1", resumed=True, zero_retention=False),
+            event("tool_call_result", tool_id="toolu_1", tool_name=None, result=FINDINGS, status="success"),
+            event("stream_complete", full_response="One is overdue.", credits_used=1, model="m"),
+        ]
+
+        self.assertEqual(self._resume(RUNNING_CALL, events=events), FINDINGS)
