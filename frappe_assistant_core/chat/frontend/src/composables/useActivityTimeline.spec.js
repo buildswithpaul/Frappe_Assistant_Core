@@ -234,6 +234,23 @@ describe("buildTimelineRows wording of a step that has not finished", () => {
 		expect(row.status).toBe("declined");
 	});
 
+	// A pause that times out, or is answered in another tab, changes only the card: the gated
+	// call's block stays `running`.
+	it("never says a call ran when its approval expired", () => {
+		const script = running({ tool_name: "run_script", input: {} });
+		const card = { type: "interaction", id: "s1", status: "expired" };
+		const row = toolRowFrom(script, [script, card], false);
+		expect(row.label).toBe("Run Script");
+		expect(row.status).toBe("running");
+	});
+
+	it("never says a call ran when its card was resolved elsewhere", () => {
+		const card = { type: "interaction", id: "s1", status: "resolved_elsewhere" };
+		const row = toolRowFrom(running(), [running(), card], false);
+		expect(row.label).toBe("List Documents");
+		expect(row.status).toBe("running");
+	});
+
 	it("carries the stopped wording into the rail's rows", () => {
 		expect(deriveArtifacts([running()], { live: false }).activity[0].label).toBe("Looked up Item");
 		expect(deriveArtifacts([running()]).activity[0].label).toBe("Looking up Item");
