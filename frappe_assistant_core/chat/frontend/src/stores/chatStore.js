@@ -93,9 +93,6 @@ export const useChatStore = defineStore("chat", () => {
 	const socketConnected = ref(true); // Optimistically true
 	const socketError = ref(null);
 
-	// Activity time tracking (for UI indicators like ProcessingIndicator)
-	const lastActivityTime = ref(Date.now());
-
 	// Auto mode: tracks the model selected when using model_id="auto"
 
 	// Archived conversations
@@ -207,7 +204,6 @@ export const useChatStore = defineStore("chat", () => {
 		messages,
 		streamingMessage,
 		error,
-		lastActivityTime,
 		socketConnected,
 		socketError,
 		activeThinkingBlockId,
@@ -1356,7 +1352,6 @@ export const useChatStore = defineStore("chat", () => {
 		socketConnected,
 		socketError,
 		connectionVisible: stream.connectionVisible,
-		lastActivityTime,
 		// Getters
 		currentSession,
 		sortedSessions,

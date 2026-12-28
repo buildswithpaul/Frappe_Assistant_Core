@@ -23,6 +23,7 @@ function mountRenderer(isStreaming) {
 			messageIndex: 0,
 			isStreaming,
 		},
+		global: { stubs: { ProcessingIndicator: true } },
 	});
 }
 

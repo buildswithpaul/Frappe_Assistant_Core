@@ -148,9 +148,10 @@
 			<span class="streaming-dot"></span>
 		</div>
 
-		<!-- Processing indicator when waiting between blocks -->
+		<!-- What is happening between blocks. Mounted for the whole stream so its live region persists -->
 		<ProcessingIndicator
-			v-if="showProcessingIndicator"
+			v-if="isStreaming"
+			:visible="showProcessingIndicator"
 			:blocks="blocks"
 			:busy-retrying="busyRetrying"
 		/>

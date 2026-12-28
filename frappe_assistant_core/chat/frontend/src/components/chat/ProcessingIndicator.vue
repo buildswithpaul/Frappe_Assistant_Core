@@ -1,132 +1,88 @@
 <template>
-	<div class="processing-indicator">
+	<div :class="{ 'processing-indicator': visible }">
 		<div class="processing-status">
-			<span class="processing-dot"></span>
-			<span class="processing-text">{{ statusMessage }}</span>
+			<span v-if="visible" class="processing-dot"></span>
+			<!-- Always in the DOM, so a screen reader hears each new line -->
+			<span class="processing-text" aria-live="polite">{{ shownLine }}</span>
+			<span v-if="seconds >= SECONDS_FROM" class="processing-seconds" aria-hidden="true">
+				{{ __("{0}s", [seconds]) }}
+			</span>
 		</div>
 
-		<!-- Tip/Quote shown after delay -->
 		<transition name="fade">
-			<div v-if="showTip" class="processing-tip">
-				{{ currentTip }}
+			<div v-if="tip" class="processing-tip">
+				{{ tip }}
 			</div>
 		</transition>
 	</div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, watch } from "vue";
-import { storeToRefs } from "pinia";
+import { computed, onUnmounted, ref, watch } from "vue";
 import { useChatStore } from "@/stores/chatStore";
 import { __ } from "@/utils/i18n";
+import { waitingLine, waitingTip } from "./processing/waitingLine";
+
+// Seconds into one line before the count, then the tip, appear.
+const SECONDS_FROM = 3;
+const TIP_FROM = 10;
 
 const props = defineProps({
 	blocks: {
 		type: Array,
 		default: () => [],
 	},
-	lastBlockType: {
-		type: String,
-		default: null,
-	},
 	busyRetrying: {
 		type: Boolean,
 		default: false,
 	},
+	// False while something else shows progress: only the empty live region stays.
+	visible: {
+		type: Boolean,
+		default: true,
+	},
 });
 
 const chatStore = useChatStore();
-const { lastActivityTime } = storeToRefs(chatStore);
 
-// Tips and quotes collection
-const tips = [
-	"Tip: Use Shift+Enter for multi-line messages",
-	"Tip: You can attach files for context-aware assistance",
-	"Tip: Click on thinking or tool blocks to see details",
-	"Tip: Use the Stop button to cancel a long-running request",
-	'"The best way to predict the future is to create it." — Alan Kay',
-	'"Simplicity is the ultimate sophistication." — Leonardo da Vinci',
-	'"First, solve the problem. Then, write the code." — John Johnson',
-	'"Any fool can write code that a computer can understand. Good programmers write code that humans can understand." — Martin Fowler',
-];
+// A message queued during the turn has not been sent, so its files are not being read.
+const fileCount = computed(
+	() => chatStore.messages.findLast((m) => m.role === "user" && !m.queued)?.files?.length ?? 0
+);
 
-// Time tracking
-const elapsedSeconds = ref(0);
-const currentTipIndex = ref(Math.floor(Math.random() * tips.length));
-let elapsedTimer = null;
-let tipRotationTimer = null;
+const shownLine = computed(() =>
+	props.visible
+		? waitingLine({ blocks: props.blocks, fileCount: fileCount.value, busyRetrying: props.busyRetrying })
+		: ""
+);
 
-// Contextual status message based on last block type
-const statusMessage = computed(() => {
-	if (props.busyRetrying) {
-		return __("FAC Cloud is busy, retrying…");
-	}
+const seconds = ref(0);
+const tip = ref("");
+let timer = null;
 
-	if (!props.blocks || props.blocks.length === 0) {
-		return "Processing your request...";
-	}
-
-	const lastBlock = props.blocks[props.blocks.length - 1];
-
-	if (lastBlock.type === "thinking" && !lastBlock.isStreaming) {
-		return "Analyzing results...";
-	}
-
-	if (lastBlock.type === "tool_call") {
-		if (lastBlock.status === "success") {
-			return "Preparing response...";
-		}
-		if (lastBlock.status === "error") {
-			return "Handling error...";
-		}
-		if (lastBlock.status === "cancelled") {
-			return "Processing...";
-		}
-	}
-
-	return "Working on it...";
-});
-
-// Show tip after 5 seconds
-const showTip = computed(() => elapsedSeconds.value >= 5);
-
-// Current tip
-const currentTip = computed(() => tips[currentTipIndex.value]);
-
-// Start elapsed time tracking
-function startElapsedTimer() {
-	elapsedTimer = setInterval(() => {
-		const now = Date.now();
-		const lastActivity = lastActivityTime.value || now;
-		elapsedSeconds.value = Math.floor((now - lastActivity) / 1000);
-	}, 1000);
+// The tip is chosen once, when it is first due.
+function tick(since) {
+	seconds.value = Math.floor((Date.now() - since) / 1000);
+	if (tip.value || seconds.value < TIP_FROM) return;
+	const touch = window.matchMedia?.("(pointer: coarse)").matches;
+	tip.value = waitingTip(props.blocks, Math.random() * 100, { touch });
 }
 
-// Rotate tips every 8 seconds
-function startTipRotation() {
-	tipRotationTimer = setInterval(() => {
-		currentTipIndex.value = (currentTipIndex.value + 1) % tips.length;
-	}, 8000);
-}
+// A new line, or hiding it, starts the seconds and tip over.
+watch(
+	shownLine,
+	(line) => {
+		clearInterval(timer);
+		seconds.value = 0;
+		tip.value = "";
+		if (!line) return;
+		const since = Date.now();
+		timer = setInterval(() => tick(since), 1000);
+	},
+	{ immediate: true }
+);
 
-// Reset elapsed time when activity happens
-watch(lastActivityTime, () => {
-	elapsedSeconds.value = 0;
-});
-
-onMounted(() => {
-	startElapsedTimer();
-	startTipRotation();
-});
-
-onUnmounted(() => {
-	if (elapsedTimer) {
-		clearInterval(elapsedTimer);
-	}
-	if (tipRotationTimer) {
-		clearInterval(tipRotationTimer);
-	}
-});
+onUnmounted(() => clearInterval(timer));
 </script>
 
 <style scoped>
@@ -157,6 +113,12 @@ onUnmounted(() => {
 	font-style: italic;
 }
 
+.processing-seconds {
+	font-size: 0.75rem;
+	color: var(--ql-text-muted);
+	font-variant-numeric: tabular-nums;
+}
+
 .processing-tip {
 	font-size: 0.8125rem;
 	color: var(--ql-text-muted);
@@ -178,14 +140,12 @@ onUnmounted(() => {
 	}
 }
 
-/* Fade transition for tips */
-.fade-enter-active,
-.fade-leave-active {
+/* The tip fades in; it goes at once when the line changes. */
+.fade-enter-active {
 	transition: opacity 0.3s ease;
 }
 
-.fade-enter-from,
-.fade-leave-to {
+.fade-enter-from {
 	opacity: 0;
 }
 </style>
