@@ -48,6 +48,7 @@ class MarketplaceInstallCase(MarketplaceSyncCase):
         blocklist=None,
         skill_body=None,
         template=None,
+        arguments=None,
     ) -> dict[str, bytes]:
         """The fixture repo with this test's ids and the given changes, as a host would serve it."""
         files = load_fixture()
@@ -84,6 +85,8 @@ class MarketplaceInstallCase(MarketplaceSyncCase):
             prompt["prompt_id"] = self.prompt_id
             if template:
                 prompt["template_content"] = template
+            if arguments:
+                prompt["arguments"] = arguments
             files[PROMPT_PATH] = json.dumps(prompt).encode()
         if blocklist is not None:
             files["blocklist.json"] = json.dumps({"entries": blocklist}).encode()
@@ -182,6 +185,21 @@ class TestMarketplaceInstall(MarketplaceInstallCase):
         prompt = self.prompt()
         self.assertEqual(prompt.rendering_engine, "Jinja2")
         self.assertEqual((prompt.arguments[0].argument_type, prompt.arguments[0].is_required), ("string", 0))
+
+    def test_install_keeps_a_dropdowns_choices(self):
+        choice = {
+            "argument_name": "user",
+            "argument_type": "select",
+            "description": "Whose todos",
+            "allowed_values": "Mine,Everyone",
+        }
+        self.install(files=self.pack_files(arguments=[choice]))
+        name = frappe.db.get_value("Prompt Template", {"prompt_id": self.prompt_id})
+        prompt = frappe.get_doc("Prompt Template", name)
+        self.assertEqual(prompt.arguments[0].allowed_values, "Mine,Everyone")
+        listed = PromptTemplateManager().get_prompt_for_mcp(prompt)
+        self.assertEqual(listed["arguments"][0]["enum"], ["Mine", "Everyone"])
+        self.assertEqual(content_hash("Prompt Template", prompt.as_dict()), prompt.content_hash)
 
     def test_preview_install_describes_pack(self):
         pack = self.synced_pack()

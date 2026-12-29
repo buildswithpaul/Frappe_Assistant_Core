@@ -23,7 +23,14 @@ CONTENT_FIELDS: dict[str, list[str]] = {
     "Prompt Template": ["title", "description", "template_content", "rendering_engine", "arguments"],
 }
 
-ARGUMENT_KEYS = ("argument_name", "argument_type", "is_required", "description", "default_value")
+ARGUMENT_KEYS = (
+    "argument_name",
+    "argument_type",
+    "is_required",
+    "description",
+    "default_value",
+    "allowed_values",
+)
 
 
 def _normalise_arguments(arguments: list | None) -> list[dict]:
@@ -32,6 +39,9 @@ def _normalise_arguments(arguments: list | None) -> list[dict]:
     for row in rows:
         # A Check column stores 0 for a missing or false value and 1 for true.
         row["is_required"] = cint(row["is_required"])
+        # Hashed only when set, so a record installed without it keeps its hash.
+        if not row["allowed_values"]:
+            del row["allowed_values"]
     return rows
 
 

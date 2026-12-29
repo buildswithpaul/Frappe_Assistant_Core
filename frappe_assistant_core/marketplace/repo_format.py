@@ -184,7 +184,7 @@ def _parse_prompt(files: dict[str, bytes], path: str) -> PromptSpec:
         if not isinstance(arguments, list) or not all(isinstance(row, dict) for row in arguments):
             raise RepoFormatError(_("{0}: arguments must be a list of objects").format(path))
         for row in arguments:
-            _require_strings(row, ("argument_name", "argument_type", "description"), path)
+            _require_strings(row, ("argument_name", "argument_type", "description", "allowed_values"), path)
         fields["arguments"] = [_with_defaults(row, ARGUMENT_DEFAULTS) for row in arguments]
     prompt_id = fields.pop("prompt_id", None) or splitext(basename(path))[0]
     return PromptSpec(prompt_id=prompt_id, fields=_with_defaults(fields, PROMPT_DEFAULTS), source_path=path)
