@@ -227,6 +227,15 @@ class TestMarketplaceFormat(BaseAssistantTest):
         self.assertNotEqual(forward, backward)
         self.assertEqual(forward, with_noise)
 
+    def test_an_argument_without_choices_keeps_the_hash_of_earlier_releases(self):
+        argument = {"argument_name": "a", "argument_type": "string", "is_required": 1}
+        # The digest FAC 3.4 wrote on installed records, which carried no allowed_values.
+        earlier = "31737967c60f48c4fe1226e458bc2106c21e921017f4f04045a1c3191b36903f"
+        for unset in ({}, {"allowed_values": None}, {"allowed_values": ""}):
+            with self.subTest(unset=unset):
+                values = {"title": "T", "template_content": "x", "arguments": [{**argument, **unset}]}
+                self.assertEqual(content_hash("Prompt Template", values), earlier)
+
     def test_widens(self):
         old = manifest_with()
         added_field = copy.deepcopy(old)
@@ -347,7 +356,9 @@ class TestMarketplaceFormat(BaseAssistantTest):
 
     def test_malformed_prompt_is_a_pack_problem(self):
         path = "packs/ops-basics/prompts/summarise-todos.json"
-        for change in ({"arguments": "user"}, {"arguments": ["user"]}, {"title": 5}):
+        choice_list = [{"argument_name": "user", "argument_type": "select", "allowed_values": ["a", "b"]}]
+        changes = ({"arguments": "user"}, {"arguments": ["user"]}, {"title": 5}, {"arguments": choice_list})
+        for change in changes:
             with self.subTest(change=change):
                 files = load_fixture()
                 files[path] = json.dumps({**json.loads(files[path]), **change}).encode()
