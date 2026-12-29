@@ -81,7 +81,6 @@ All client packages should:
 All packages should provide access to the same core tool set:
 
 #### 📊 **Data Analysis Tools**
-- `execute_python_code` - Custom Python execution
 - `analyze_frappe_data` - Statistical analysis
 - `query_and_analyze` - SQL queries with analysis
 - `create_visualization` - Interactive charts

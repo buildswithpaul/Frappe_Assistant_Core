@@ -39,7 +39,7 @@ class TestAnalysisTools(BaseAssistantTest):
         tool_names = [tool["name"] for tool in tools]
 
         # Check for analysis tools (these might be in data science plugin)
-        expected_tools = ["run_python_code", "run_database_query"]
+        expected_tools = ["run_database_query"]
         found_tools = [tool for tool in expected_tools if tool in tool_names]
 
         # Analysis tools may not be available if data science plugin is disabled
@@ -64,37 +64,7 @@ class TestAnalysisTools(BaseAssistantTest):
         except Exception as e:
             self.assertIsInstance(e, (ValueError, KeyError, AttributeError))
 
-    def test_execute_python_code_basic(self):
-        """Test basic Python code execution"""
-        if not self.registry.has_tool("run_python_code"):
-            self.skipTest("run_python_code tool not available")
-
-        # Simple, safe code
-        arguments = {"code": "result = 2 + 2"}
-
-        try:
-            result = self.registry.execute_tool("run_python_code", arguments)
-            self.assertIsInstance(result, dict)
-        except Exception:
-            # May fail due to permissions or plugin not enabled
-            pass
-
     # All other tests as placeholders since these tools may not be available
-    def test_execute_python_code_error_handling(self):
-        self.skipTest("Python code error handling test placeholder")
-
-    def test_execute_python_code_permissions(self):
-        self.skipTest("Python code permissions test placeholder")
-
-    def test_execute_python_code_security_restrictions(self):
-        self.skipTest("Python security test placeholder")
-
-    def test_execute_python_code_with_data_query(self):
-        self.skipTest("Python with query test placeholder")
-
-    def test_execute_python_code_with_pandas(self):
-        self.skipTest("Python pandas test placeholder")
-
     def test_create_visualization_basic(self):
         self.skipTest("Visualization basic test placeholder")
 

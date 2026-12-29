@@ -166,7 +166,7 @@ class QueryAndAnalyse(BaseTool):
 
     def _get_description(self) -> str:
         """Get tool description"""
-        return """Execute complex SQL queries with joins and perform data analysis. Restricted to SELECT statements only. Requires System Manager role for security. Results are NOT filtered by User Permissions — when the answer should reflect what the user may see, use run_python_code or list_documents instead. Provides query validation, optimization suggestions, and statistical analysis of results."""
+        return """Execute complex SQL queries with joins and perform data analysis. Restricted to SELECT statements only. Requires System Manager role for security. Results are NOT filtered by User Permissions — when the answer should reflect what the user may see, use list_documents instead. Provides query validation, optimization suggestions, and statistical analysis of results."""
 
     def execute(self, arguments: Dict[str, Any]) -> Dict[str, Any]:
         """Execute query and analyze results"""

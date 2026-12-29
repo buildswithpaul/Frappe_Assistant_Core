@@ -7,7 +7,7 @@ description: "Use when asked what a data migration brought in, for a migration o
 > them, use Flow's own: `list_documents` and `get_document` are `read_records`; `create_document` is
 > `create`; `update_document` is `update`; `delete_document` is `delete`; `get_doctype_info` is
 > `describe`; `generate_report` is `run_report`; `document_action` and `run_workflow` are
-> `run_action`; `run_python_code` and `run_database_query` are `execute`. FAC's import tools are
+> `run_action`; `run_database_query` is `execute`. FAC's import tools are
 > `frappe_assistant_core__<name>`; without them, hand the work to the `frappe_assistant_core/FAC` agent with `subagent`,
 > and continue it by its `subagent_id`; if you can't, tell the user to open a chat with that agent.
 > `get_skill("<name>-usage")` is `load_skill("frappe_assistant_core/migrate-data", file="tools/<name>-usage.md")`,
@@ -79,6 +79,6 @@ with:
   `orientation`: "landscape".
 - `content`: the report's `message`, exactly as it came (the report run with `document: 1`). It is
   already the whole report, every row and number, with the sign-off block. Don't rewrite, shorten
-  or reformat it, and never rebuild it with run_python_code.
+  or reformat it, and never rebuild it yourself.
 
 Share the `download_link` exactly as `generate_document` returns it.

@@ -167,27 +167,6 @@ class TestFieldLevelReadAccess(BaseAssistantTest):
         self.assertFalse(result.get("success"), result)
         self.assertIn("You do not have permission to query the field description", result.get("error", ""))
 
-    def test_run_python_code_refuses_a_filter_on_a_hidden_field(self):
-        from frappe_assistant_core.utils import sandbox_frappe
-        from frappe_assistant_core.utils.tool_api import FrappeAssistantAPI
-
-        hidden = {"description": ["like", f"%{SECRET}%"]}
-        self.as_user()
-        for call in (
-            lambda: sandbox_frappe.count("ToDo", hidden),
-            lambda: sandbox_frappe.exists("ToDo", hidden),
-            lambda: sandbox_frappe.get_value("ToDo", hidden, "name"),
-            lambda: sandbox_frappe.get_list("ToDo", filters=hidden, fields=["name"]),
-            lambda: sandbox_frappe.get_all("ToDo", or_filters=hidden, fields=["name"]),
-        ):
-            with self.assertRaises(frappe.PermissionError):
-                call()
-        result = FrappeAssistantAPI(USER).get_documents("ToDo", filters=hidden, fields=["name"])
-        self.assertFalse(result["success"], result)
-
-        self.as_user(READER)
-        self.assertEqual(sandbox_frappe.count("ToDo", hidden), 1)
-
     def test_global_search_snippet_leaves_out_a_hidden_field(self):
         self.as_user()
         result = self.indexed_hit("Open")
@@ -393,49 +372,6 @@ class TestFieldLevelReadAccess(BaseAssistantTest):
             self.assertEqual(result.get("error_type"), "field_not_readable", result)
             self.assertIn("description", result["error"])
 
-    # Second review of PR #412. A name the user types must resolve to a field exactly, or it is
-    # refused: MariaDB reads DESCRIPTION as description, and Frappe 15 passes ifnull(...) through.
-
-    def test_run_python_code_refuses_a_name_that_only_resembles_a_hidden_field(self):
-        from frappe_assistant_core.utils import sandbox_frappe
-
-        like = ["like", f"%{SECRET}%"]
-        self.as_user()
-        for kwargs in (
-            {"filters": [["DESCRIPTION", *like]]},
-            {"filters": {"Description": like}},
-            {"filters": [["ifnull(description, '')", *like]]},
-            {"filters": [["ToDo", "DESCRIPTION", *like]]},
-            {"or_filters": [["DESCRIPTION", *like]]},
-            {"order_by": "DESCRIPTION desc"},
-            {"order_by": "ifnull(description, '') desc"},
-            {"group_by": "DESCRIPTION"},
-        ):
-            with self.subTest(kwargs=kwargs), self.assertRaises(frappe.PermissionError):
-                sandbox_frappe.get_list("ToDo", fields=["name"], **kwargs)
-        with self.assertRaises(frappe.PermissionError):
-            sandbox_frappe.count("ToDo", [["DESCRIPTION", *like]])
-
-    def test_run_python_code_refuses_an_expression_or_alias_over_a_hidden_field(self):
-        # Frappe 15 keeps an expression such as max(description)*1 in the SELECT, and an alias that
-        # matches a column in another case lets MariaDB sort by that column.
-        from frappe_assistant_core.utils import sandbox_frappe
-
-        self.as_user()
-        for kwargs in (
-            {"fields": ["name", "max(description)*1 as d"]},
-            {"fields": ["name", "description as DESCRIPTION"], "order_by": "DESCRIPTION desc"},
-            {"fields": ["name", "count(name) as DESCRIPTION"], "order_by": "DESCRIPTION desc"},
-            {"fields": ["name", {"MAX": "description", "as": "d"}]},
-        ):
-            with self.subTest(kwargs=kwargs), self.assertRaises(frappe.PermissionError):
-                sandbox_frappe.get_list("ToDo", **kwargs)
-        with self.assertRaises(frappe.PermissionError):
-            sandbox_frappe.get_value("ToDo", self.todo.name, "max(description)*1")
-
-        self.as_user(READER)
-        self.assertIn(SECRET, sandbox_frappe.get_value("ToDo", self.todo.name, "max(description) as d"))
-
     def test_a_child_field_needs_a_parent_that_holds_the_table(self):
         from frappe_assistant_core.utils.permissions import field_reader
 
@@ -445,79 +381,6 @@ class TestFieldLevelReadAccess(BaseAssistantTest):
         for parenttype in ("Contact Phone", "ToDo", "No Such DocType", None):
             with self.subTest(parenttype=parenttype):
                 self.assertFalse(field_reader(child, parenttype=parenttype)("phone"))
-
-    def test_run_python_code_still_takes_fields_sorts_and_aliases_it_may_use(self):
-        from frappe_assistant_core.utils import sandbox_frappe
-
-        self.as_user()
-        rows = sandbox_frappe.get_list(
-            "ToDo",
-            fields=["status", "count(name) as total"],
-            filters=[["ToDo", "status", "=", "Open"], ["allocated_to", "=", USER]],
-            group_by="status",
-            order_by="total desc",
-        )
-        self.assertEqual([(row["status"], row["total"]) for row in rows], [("Open", 1)])
-        rows = sandbox_frappe.get_list(
-            "ToDo",
-            filters={"name": self.todo.name},
-            fields=["name"],
-            order_by="`tabToDo`.modified desc, creation",
-        )
-        self.assertEqual([row["name"] for row in rows], [self.todo.name])
-
-    def test_run_python_code_takes_aliases_and_expressions_over_readable_fields(self):
-        # Sandbox code that worked before the fail-closed check must keep working: grouping by an
-        # alias, and Frappe 15's ifnull(...) filter key on a field the user may read.
-        from frappe_assistant_core.utils import sandbox_frappe
-        from frappe_assistant_core.utils.permissions import hidden_query_fields
-
-        self.as_user()
-        fields = ["date(creation) as day", "count(name) as n", {"COUNT": "*", "as": "c"}, "count(*) as k"]
-        self.assertEqual(
-            hidden_query_fields("ToDo", group_by="day", aliases={"day", "n", "c", "k"}, fields=fields), []
-        )
-        self.assertEqual(hidden_query_fields("ToDo", filters=[["ifnull(status, '')", "=", "Open"]]), [])
-        # The same forms over a hidden field, or an alias that names a column, stay refused.
-        self.assertEqual(
-            hidden_query_fields("ToDo", group_by="DESCRIPTION", aliases={"DESCRIPTION"}), ["DESCRIPTION"]
-        )
-        hidden_ifnull = "ifnull(description, '')"
-        self.assertEqual(
-            hidden_query_fields("ToDo", filters=[[hidden_ifnull, "like", "%a%"]]), [hidden_ifnull]
-        )
-
-        if int(frappe.__version__.split(".")[0]) < 16:  # Frappe 16 refuses these SQL forms itself
-            rows = sandbox_frappe.get_list(
-                "ToDo", fields=["date(creation) as day", "count(name) as n"], group_by="day"
-            )
-            self.assertTrue(rows)
-            rows = sandbox_frappe.get_list(
-                "ToDo", filters=[["ifnull(status, '')", "=", "Open"]], fields=["name"]
-            )
-            self.assertIn(self.todo.name, [row["name"] for row in rows])
-
-    def test_run_python_code_queries_a_child_table_through_its_parent(self):
-        from frappe_assistant_core.utils import sandbox_frappe
-
-        phone = "+1 650 390 0390"
-        contact = frappe.get_doc(
-            {"doctype": "Contact", "first_name": "FAC 412", "phone_nos": [{"phone": phone}]}
-        ).insert(ignore_permissions=True)
-        self.as_user(READER)
-        rows = sandbox_frappe.get_all(
-            "Contact Phone", filters={"phone": phone}, fields=["parent"], parent_doctype="Contact"
-        )
-        self.assertIn(contact.name, [row["parent"] for row in rows])
-
-        # A child field above the levels the parent grants stays refused, and with no parent
-        # named only the child's level-0 fields may be used.
-        self.as_user("Administrator")
-        self.raise_permlevel("Contact Phone", "phone")
-        self.as_user(READER)
-        for kwargs in ({"parent_doctype": "Contact"}, {}):
-            with self.subTest(kwargs=kwargs), self.assertRaises(frappe.PermissionError):
-                sandbox_frappe.get_all("Contact Phone", filters={"phone": phone}, fields=["parent"], **kwargs)
 
     def test_link_search_does_not_match_or_show_a_hidden_search_field(self):
         # ToDo's search_fields include description: Frappe matches the text against it and shows
@@ -589,6 +452,9 @@ class TestFieldLevelReadAccess(BaseAssistantTest):
         self.raise_permlevel("ToDo", "description", permlevel=2)
         self.as_user("Administrator")
         check_query_fields("ToDo", "System Manager", filters={"description": "x"})
+
+    # Second review of PR #412. A name the user types must resolve to a field exactly, or it is
+    # refused: MariaDB reads DESCRIPTION as description, and Frappe 15 passes ifnull(...) through.
 
     def test_dashboard_chart_refuses_a_name_that_only_resembles_a_hidden_field(self):
         from frappe_assistant_core.plugins.visualization.tools.create_dashboard_chart import (
