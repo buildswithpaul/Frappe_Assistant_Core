@@ -165,8 +165,8 @@ watch(view, () => {
 	}
 }
 
-/* The title, view switch and period picker do not fit one line of a phone. */
-@media (max-width: 520px) {
+/* The title, view switch and period picker do not fit one line of a phone or a narrow window. */
+@media (max-width: 600px) {
 	.top-bar {
 		height: auto;
 		min-height: var(--ql-topbar-height, 56px);

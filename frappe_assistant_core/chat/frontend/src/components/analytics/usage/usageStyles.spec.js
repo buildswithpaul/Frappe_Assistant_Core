@@ -45,7 +45,11 @@ describe("usage bars", () => {
 		expect(token("highContrast", "--ql-track")).toBe(token("highContrast", "--ql-subtle"));
 		expect(token("highContrast", "--ql-track-edge")).toBe("#000000");
 
-		for (const [file, selector] of [["ShareBar.vue", ".share-rest"], ["PlanMeter.vue", ".meter-rest"]]) {
+		for (const [file, selector] of [
+			["ShareBar.vue", ".share-rest"],
+			["PlanMeter.vue", ".meter-rest"],
+			["AllowanceCard.vue", ".allowance-bar"],
+		]) {
 			expect(background(rule(file, selector))).toBe("var(--ql-track)");
 		}
 		// A share bar's track has no left edge: there it continues from the last segment.
@@ -53,6 +57,30 @@ describe("usage bars", () => {
 			expect(rule("ShareBar.vue", ".share-rest")).toContain(`${side} var(--ql-track-edge)`);
 		}
 		expect(rule("PlanMeter.vue", ".meter-rest")).toContain("inset 0 0 0 1px var(--ql-track-edge)");
+		expect(rule("AllowanceCard.vue", ".allowance-bar")).toContain("inset 0 0 0 1px var(--ql-track-edge)");
+	});
+
+	// App.vue repeats data-theme on the app's root, so a dark theme there overrides the tokens that
+	// usePreferences' .high-contrast sets on <html>.
+	it("keeps a track's outline when high contrast is over the dark theme", () => {
+		const both = rule(TOKENS, '.high-contrast [data-theme="dark"]');
+		expect(both).toContain("--ql-track-edge: var(--ql-edge);");
+	});
+
+	it("fills the chosen switch option solid in high contrast, where a light lift is invisible", () => {
+		const chosen = rule("SegmentedToggle.vue", ".high-contrast .segment.active");
+		expect(background(chosen)).toBe("var(--ql-accent)");
+		expect(chosen).toContain("color: var(--ql-surface);");
+	});
+
+	// Muted text on the details' tint falls well under 4.5:1.
+	it("writes the small text in the open details in the secondary colour", () => {
+		for (const [file, selector] of [
+			["BreakdownBars.vue", ".more-toggle"],
+			["SpenderDetail.vue", ".detail-muted"],
+		]) {
+			expect(rule(file, selector)).toContain("color: var(--ql-text-secondary);");
+		}
 	});
 
 	// An edge on the whole bar would show as ticks in the gaps between its segments.

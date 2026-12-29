@@ -24,6 +24,14 @@ describe("BreakdownBars smaller items", () => {
 		expect(labels(wrapper)).toEqual(["Row 0", "Row 1"]);
 	});
 
+	it("opens them below the row that was clicked, wherever they stood in the list", async () => {
+		const wrapper = list([900, 5, 80, 4]);
+		await toggle(wrapper).trigger("click");
+		const items = wrapper.findAll("li");
+		expect(items.findIndex((li) => li.find('[data-test="smaller-items"]').exists())).toBe(2);
+		expect(labels(wrapper)).toEqual(["Row 0", "Row 2", "Row 1", "Row 3"]);
+	});
+
 	it("leaves a lone small item in the list, and one of exactly 1%", () => {
 		for (const values of [[990, 5], [980, 10, 10]]) {
 			const wrapper = list(values);

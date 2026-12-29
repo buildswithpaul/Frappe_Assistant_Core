@@ -9,7 +9,11 @@
 				{{ headline[0] }}<span class="hero-figure">{{ formatCredits(used) }}</span
 				><span class="hero-caption"
 					>{{ headline[1]
-					}}<span v-if="left !== null" data-test="left"> · {{ __("{0} left", [formatCredits(left)]) }}</span></span
+					}}<template v-if="left !== null"
+						>{{ " " }}<span class="hero-left" data-test="left"
+							>· {{ __("{0} left", [formatCredits(left)]) }}</span
+						></template
+					></span
 				>
 			</p>
 			<PlanMeter :window="counted" :limit="limit" :flow-connected="flowConnected" />
@@ -197,6 +201,10 @@ const banner = computed(() => {
 	line-height: 1.1;
 	color: var(--ql-text);
 	font-variant-numeric: tabular-nums;
+}
+
+.hero-left {
+	white-space: nowrap;
 }
 
 .hero-forecast {
