@@ -182,15 +182,16 @@ const atLimit = computed(() => {
 	margin-bottom: 1rem;
 }
 
-/* As many columns as fit, sharing the whole width; a narrow card stacks them. */
+/* Columns while they fit. One that wraps takes the whole line, and a narrow card stacks them. */
 .detail-columns {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
-	align-items: start;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
 	gap: 1.25rem 2.5rem;
 }
 
 .detail-section {
+	flex: 1 1 16rem;
 	min-width: 0;
 }
 

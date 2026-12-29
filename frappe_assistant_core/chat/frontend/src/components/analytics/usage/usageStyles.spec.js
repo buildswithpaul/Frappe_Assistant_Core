@@ -133,6 +133,12 @@ describe("usage bars", () => {
 		}
 	});
 
+	// Three sections in a two-column grid would leave half of the second line blank.
+	it("lets a detail section that wraps fill its line", () => {
+		expect(rule("SpenderDetail.vue", ".detail-columns")).toContain("flex-wrap: wrap;");
+		expect(rule("SpenderDetail.vue", ".detail-section")).toContain("flex: 1 1 16rem;");
+	});
+
 	it("prints the credit cards' figures in the page's own font", () => {
 		for (const file of ["ExtraCreditsCard.vue", "AllowanceCard.vue"]) {
 			expect(rule(file, ".card-value")).not.toContain("font-family");
