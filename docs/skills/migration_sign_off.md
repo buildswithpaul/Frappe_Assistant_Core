@@ -62,6 +62,6 @@ with:
   `orientation`: "landscape".
 - `content`: the report's `message`, exactly as it came (the report run with `document: 1`). It is
   already the whole report, every row and number, with the sign-off block. Don't rewrite, shorten
-  or reformat it, and never rebuild it with run_python_code.
+  or reformat it, and never rebuild it yourself.
 
 Share the `download_link` exactly as `generate_document` returns it.

@@ -8,7 +8,7 @@ A report of a few thousand rows filled the model's context; the agent could
 not even tell it had been given everything. Runs a real Query Report.
 """
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import frappe
 
@@ -21,7 +21,6 @@ from frappe_assistant_core.plugins.core.tools.report_tools import (
 )
 from frappe_assistant_core.tests.base_test import BaseAssistantTest
 from frappe_assistant_core.tests.report_fixtures import make_todo_query_report
-from frappe_assistant_core.utils.tool_api import FrappeAssistantAPI
 
 ROWS = 7
 
@@ -72,17 +71,6 @@ class TestGenerateReportRowCap(BaseAssistantTest):
         self.assertEqual(_clamp_max_rows(0), 1)
         self.assertEqual(_clamp_max_rows("abc"), DEFAULT_MAX_ROWS)
         self.assertEqual(_clamp_max_rows(None), DEFAULT_MAX_ROWS)
-
-    def test_sandbox_generate_report_asks_for_the_cap(self):
-        # The sandbox's tools.generate_report builds its helper via _ensure_report_tools;
-        # the stand-in replaces that helper so only the arguments are observed.
-        tools = FrappeAssistantAPI("Administrator")
-        tools._report_tools = MagicMock()
-
-        tools.generate_report("Any Report", {"a": 1})
-
-        kwargs = tools._report_tools.execute_report.call_args.kwargs
-        self.assertEqual(kwargs["max_rows"], MAX_ROWS_CAP)
 
     def test_total_count_sits_beside_the_rows(self):
         capped = ReportTools.execute_report(self.report, max_rows=3)

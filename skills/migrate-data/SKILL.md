@@ -7,7 +7,7 @@ description: "Use when the user wants to migrate data into ERPNext or import a f
 > them, use Flow's own: `list_documents` and `get_document` are `read_records`; `create_document` is
 > `create`; `update_document` is `update`; `delete_document` is `delete`; `get_doctype_info` is
 > `describe`; `generate_report` is `run_report`; `document_action` and `run_workflow` are
-> `run_action`; `run_python_code` and `run_database_query` are `execute`. FAC's import tools are
+> `run_action`; `run_database_query` is `execute`. FAC's import tools are
 > `frappe_assistant_core__<name>`; without them, hand the work to the `frappe_assistant_core/FAC` agent with `subagent`,
 > and continue it by its `subagent_id`; if you can't, tell the user to open a chat with that agent.
 > `get_skill("<name>-usage")` is `load_skill("frappe_assistant_core/migrate-data", file="tools/<name>-usage.md")`,
@@ -181,7 +181,7 @@ import tool yourself, in this conversation, one step after another.
   `create_document` or `update_document` instead: emails are not muted there, and a migration of
   500 customers must not email 500 customers.
 - **Reading the whole file.** Never read a migration file in full, page through its rows, or paste
-  rows into the chat or a tool call. Not with `extract_file_content`, `run_python_code` or
+  rows into the chat or a tool call. Not with `extract_file_content` or
   `get_document` either. The import tools read the file on the site and give you a summary:
   columns, row count, up to 10 sample rows, and grouped failures with row numbers. Work from those.
 - **Dropping a column.** A column goes to "Don't Import" only when the user says so. A column you
