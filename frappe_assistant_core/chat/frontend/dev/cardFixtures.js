@@ -14,6 +14,7 @@ import BrowserToolConfirm from "@/widget/panel/BrowserToolConfirm.vue";
 import { planBlock } from "@/components/chat/interactions/buildPlan.testdata";
 import {
 	CALENDAR_CREATE_EVENT,
+	DELETE_EVENT_TARGET,
 	DELETE_INVOICE,
 	GMAIL_SEND_FULL,
 	LIVE,
@@ -31,6 +32,12 @@ const withIcon = (block, icon) => ({
 	interrupts: block.interrupts.map((i) => ({ ...i, reason: { ...i.reason, app_icon: `${LOGO_HOST}/${icon}` } })),
 });
 const connected = (app, tool, input, icon) => pending(withIcon(appBlock(app, tool, input), icon));
+
+// A delete_event with the event AR read of it on the reason.
+const deleteRead = (target) => {
+	const block = connected("Calendar", "delete_event", { eventId: "e1", calendarId: "primary" }, "gmail.svg");
+	return { ...block, interrupts: block.interrupts.map((i) => ({ ...i, reason: { ...i.reason, target } })) };
+};
 
 const r2Write = (id, title) =>
 	pending({
@@ -93,7 +100,9 @@ export const cardFixtures = [
 	approval("gmail-update-draft", "ApprovalCard: Gmail update_draft", connected("Gmail", "update_draft", LIVE.updateDraft, "gmail.svg")),
 	approval("gmail-forward", "ApprovalCard: Gmail forward with a note", connected("Gmail", "forward", LIVE.forward, "gmail.svg")),
 	approval("cal-update", "ApprovalCard: Calendar update_event (padded)", connected("Calendar", "update_event", LIVE.updateEvent, "gmail.svg")),
-	approval("cal-delete", "ApprovalCard: Calendar delete_event", connected("Calendar", "delete_event", LIVE.deleteEvent, "gmail.svg")),
+	approval("cal-delete", "ApprovalCard: Calendar delete_event, event not read", connected("Calendar", "delete_event", LIVE.deleteEvent, "gmail.svg")),
+	approval("cal-delete-read", "ApprovalCard: Calendar delete_event", deleteRead(DELETE_EVENT_TARGET)),
+	approval("cal-delete-series", "ApprovalCard: Calendar delete_event, a series with guests", deleteRead({ ...DELETE_EVENT_TARGET, summary: "Weekly design review with the whole operations team", guests: true, recurring: true })),
 	approval("docs-update", "ApprovalCard: Docs update_doc", connected("Docs", "update_doc", LIVE.updateDoc, "gmail.svg")),
 	approval("sheets-update", "ApprovalCard: Sheets update_spreadsheet", connected("Sheets", "update_spreadsheet", LIVE.updateSpreadsheet, "gmail.svg")),
 	approval("slides-update", "ApprovalCard: Slides update_presentation", connected("Slides", "update_presentation", LIVE.updatePresentation, "gmail.svg")),

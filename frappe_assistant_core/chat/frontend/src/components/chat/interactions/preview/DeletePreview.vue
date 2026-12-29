@@ -1,10 +1,10 @@
 <template>
 	<div class="delete-preview" data-test="delete-preview">
-		<div v-if="identifier || details.length" class="record-tile">
+		<div v-if="identifier || lines.length" class="record-tile">
 			<span class="record-sheet" aria-hidden="true"></span>
 			<div class="record-text">
 				<del v-if="identifier" class="record-id" data-test="delete-identifier">{{ identifier }}</del>
-				<div v-if="details.length" class="record-details">{{ details.join(" · ") }}</div>
+				<div v-if="lines.length" class="record-details">{{ lines.join(" · ") }}</div>
 			</div>
 		</div>
 		<p class="delete-consequence" :class="{ 'is-trash': trash }" data-test="delete-consequence">
@@ -21,17 +21,24 @@
 </template>
 
 <script setup>
-// The record or item a delete removes, struck through, from deleteTile(block, record).
+// The record or item a delete removes, struck through, from deleteTile(block, record) or a
+// connected app's presenter.
+import { computed } from "vue";
 import { __ } from "@/utils/i18n";
+import { eventWhen } from "./eventView";
 
 defineOptions({ name: "DeletePreview" });
 
-defineProps({
+const props = defineProps({
 	identifier: { type: String, default: "" },
 	details: { type: Array, default: () => [] },
 	// A trash tool's item can be restored, so the line says where it goes instead.
 	trash: { type: Boolean, default: false },
+	// The calendar event being deleted, as AR read it: its date and time lead the details.
+	event: { type: Object, default: null },
 });
+
+const lines = computed(() => [props.event && eventWhen(props.event), ...props.details].filter(Boolean));
 </script>
 
 <style scoped>

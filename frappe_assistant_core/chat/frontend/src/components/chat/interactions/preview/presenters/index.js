@@ -16,5 +16,10 @@ export function appPresentation(block) {
 	const tool = String(reasonField(block, "app_tool") || "").toLowerCase();
 	if (!Object.hasOwn(PRESENTERS, tool)) return null;
 	const input = isObject(block.input) ? block.input : {};
-	return PRESENTERS[tool](input, { app: reasonField(block, "app") || "", tool });
+	const target = reasonField(block, "target");
+	return PRESENTERS[tool](input, {
+		app: reasonField(block, "app") || "",
+		tool,
+		target: isObject(target) ? target : null,
+	});
 }

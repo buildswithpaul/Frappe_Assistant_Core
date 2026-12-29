@@ -69,6 +69,15 @@ export const CALENDAR_CREATE_EVENT = {
 export const DELETE_INVOICE = { doctype: "Sales Invoice", name: "ACC-SINV-2026-00412" };
 export const UPDATE_TODO = { doctype: "ToDo", name: "TD-1", data: { status: "Closed", priority: "Low" } };
 
+// What AR reads of the event a delete_event names (app_call_target.py): reason.target.
+export const DELETE_EVENT_TARGET = {
+	summary: "Dentist",
+	start: { dateTime: "2026-12-30T09:30:00Z", timeZone: "Asia/Kolkata" },
+	end: { dateTime: "2026-12-30T10:00:00Z", timeZone: "Asia/Kolkata" },
+	guests: false,
+	recurring: false,
+};
+
 // What chat/api/record_preview.py returns for those two records.
 export const INVOICE_RECORD = {
 	doctype_label: "Sales Invoice",
