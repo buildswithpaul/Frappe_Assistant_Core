@@ -219,7 +219,7 @@ class PromptTemplateManager:
         arguments = self._apply_defaults(prompt_doc, arguments)
 
         if engine == "Jinja2":
-            return self._render_jinja(template_content, arguments)
+            return self._render_jinja(template_content, self._typed_booleans(prompt_doc, arguments))
         elif engine == "Format String":
             return self._render_format_string(template_content, arguments)
         else:  # Raw
@@ -284,6 +284,14 @@ class PromptTemplateManager:
             if arg_def.argument_name not in result and arg_def.default_value:
                 result[arg_def.argument_name] = arg_def.default_value
         return result
+
+    def _typed_booleans(self, prompt_doc, arguments: Dict[str, Any]) -> Dict[str, Any]:
+        """Boolean arguments arrive as text, and Jinja reads the text "false" as true."""
+        booleans = {arg.argument_name for arg in prompt_doc.arguments if arg.argument_type == "boolean"}
+        return {
+            name: str(value).lower() in ("true", "1") if name in booleans else value
+            for name, value in arguments.items()
+        }
 
     def _render_jinja(self, template: str, arguments: Dict[str, Any]) -> str:
         """Render using Jinja2."""
