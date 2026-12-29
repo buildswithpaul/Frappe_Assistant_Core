@@ -2,7 +2,8 @@
  * Google Calendar's update_event and delete_event as a card says them. Shapes from the Calendar MCP
  * tool definitions: update_event {eventId, calendarId, summary, description, startTime, availability,
  * notificationLevel, addedAttendees, ...} where "fields that are not set will not be updated", and
- * delete_event {eventId, calendarId, notificationLevel}.
+ * delete_event {eventId, calendarId, notificationLevel}; what it deletes is read by AR
+ * (app_call_target.py) and sent as the reason's `target`.
  *
  * AR's call arrives padded with every schema key ("", false, [], availability AVAILABILITY_UNSPECIFIED,
  * visibility "default"); those set nothing, so only the fields with a real value are changes.
@@ -58,12 +59,15 @@ function isGoogleCalendarId(domain) {
 }
 
 // Who hears of the change. A delete that leaves the level unset notifies every guest, so it says so;
-// an update says only what the call sets.
-function notifyLine(level, deleting = false) {
+// an update says only what the call sets. `guests` is false for an event known to have none, and null
+// when the card can't tell, so a delete then speaks of "any" guests.
+function notifyLine(level, { deleting = false, guests = null } = {}) {
+	if (guests === false) return null;
 	if (level === "NONE") return __("Guests won't be notified");
 	if (level === "EXTERNAL_ONLY") return __("Only guests outside your organisation are notified");
 	const unset = level === undefined || level === null || level === "" || isUnsetEnum("notificationLevel", level);
-	return level === "ALL" || (deleting && unset) ? __("Guests will be notified") : null;
+	if (level !== "ALL" && !(deleting && unset)) return null;
+	return deleting && guests !== true ? __("Any guests will be notified") : __("Guests will be notified");
 }
 
 const labelOf = (field) => (Object.hasOwn(LABELS, field) ? LABELS[field]() : fieldLabel(field));
@@ -102,9 +106,9 @@ export function eventChanges(input) {
 	return rows;
 }
 
-function facts(input, deleting = false) {
+function facts(input, audience) {
 	const calendar = calendarName(input.calendarId);
-	const notify = notifyLine(input.notificationLevel, deleting);
+	const notify = notifyLine(input.notificationLevel, audience);
 	return [
 		calendar && changeRow("calendarId", __("Calendar"), calendar, true),
 		notify && changeRow("notificationLevel", __("Guests"), notify, true),
@@ -116,13 +120,16 @@ const updateEvent = (input, { app }) => ({
 	body: rowsBody([...eventChanges(input), ...facts(input)]),
 });
 
-// The event id is what the call deletes, so it is the struck name (deleteTile's rule).
-function deleteEvent(input) {
+// The struck name is the event as AR read it from the app with the call's own ids (`target`). Unread,
+// it is the event id, which is what the call deletes (deleteTile's rule).
+function deleteEvent(input, { target }) {
 	const label = [input.summary, input.title].find(hasText);
-	const details = [label && describedAs(label), ...facts(input, true).map((row) => row.after)].filter(Boolean);
+	const said = facts(input, { deleting: true, guests: target?.guests });
+	const details = [label && describedAs(label), ...said.map((row) => row.after)].filter(Boolean);
+	const identifier = target ? target.summary || __("(No title)") : input.eventId;
 	return {
 		frame: { title: __("Delete an event from your calendar") },
-		body: { component: "delete", props: { identifier: input.eventId, details, trash: false } },
+		body: { component: "delete", props: { identifier, details, trash: false, event: target } },
 	};
 }
 

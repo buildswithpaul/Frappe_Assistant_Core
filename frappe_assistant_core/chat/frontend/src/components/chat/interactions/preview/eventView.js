@@ -13,6 +13,9 @@ import { __ } from "@/utils/i18n";
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 const WALL_TIME = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?)?$/;
 const TIME = { hour: "numeric", minute: "2-digit" };
+// The day beside a date tile, and the whole date where the line stands alone.
+const WEEKDAY = { weekday: "short" };
+const FULL_DATE = { weekday: "short", month: "short", day: "numeric", year: "numeric" };
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const hasText = (value) => typeof value === "string" && value.trim() !== "";
@@ -85,11 +88,12 @@ function lastAllDayDate(endText) {
 	return last.toISOString().slice(0, 10);
 }
 
-function whenLine(start, end, allDay, zone, locale) {
+function whenLine(start, end, allDay, zone, locale, dated) {
 	const format = (options) => new Intl.DateTimeFormat(locale, { ...options, timeZone: zone });
-	const weekday = format({ weekday: "short" }).format(start);
+	const weekday = format(dated ? FULL_DATE : WEEKDAY).format(start);
 	if (allDay) {
-		const range = end && end > start ? format({ month: "short", day: "numeric" }).formatRange(start, end) : "";
+		const span = { month: "short", day: "numeric", ...(dated && { year: "numeric" }) };
+		const range = end && end > start ? format(span).formatRange(start, end) : "";
 		// One day keeps its weekday; a span names its days instead.
 		const sameDay = !range || format({ dateStyle: "short" }).format(start) === format({ dateStyle: "short" }).format(end);
 		return `${sameDay ? weekday : range} · ${__("All day")}`;
@@ -107,9 +111,10 @@ function whenLine(start, end, allDay, zone, locale) {
 /**
  * `{title, tile, when, location, guests}` for an event input. `tile` is `{month, day}`, or null
  * when the start can't be read, and `when` is then the start as given. `zone` is the user's own
- * zone and `locale` the reader's; both default to the browser's.
+ * zone and `locale` the reader's; both default to the browser's. `dated` puts the whole date in
+ * `when`, for a card with no date tile.
  */
-export function eventView(input, { zone: userZone, locale } = {}) {
+export function eventView(input, { zone: userZone, locale, dated = false } = {}) {
 	const source = isObject(input) ? input : {};
 	const start = endpoint(source, "start");
 	const end = endpoint(source, "end");
@@ -128,6 +133,12 @@ export function eventView(input, { zone: userZone, locale } = {}) {
 	const format = (options) => new Intl.DateTimeFormat(locale, { ...options, timeZone: zone }).format(startAt);
 	view.tile = { month: format({ month: "short" }), day: format({ day: "numeric" }) };
 	const endAt = allDay ? toInstant(lastAllDayDate(end.text), zone) : toInstant(end.text, zone);
-	view.when = whenLine(startAt, endAt, allDay, zone, locale);
+	view.when = whenLine(startAt, endAt, allDay, zone, locale, dated);
 	return view;
+}
+
+/** When an event AR read from the app happens, with its date; a series says it goes whole. */
+export function eventWhen(event) {
+	const { when } = eventView(event, { dated: true });
+	return event.recurring ? __("Every event in this repeating series, from {0}", [when]) : when;
 }

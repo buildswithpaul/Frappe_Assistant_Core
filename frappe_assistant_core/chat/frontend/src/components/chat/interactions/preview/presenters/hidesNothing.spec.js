@@ -313,7 +313,7 @@ describe("4. whether guests are told", () => {
 		expect(rows(update)).toContain("Guests: Guests will be notified");
 		for (const level of [undefined, "NOTIFICATION_LEVEL_UNSPECIFIED", "ALL"]) {
 			const wrapper = await card("Calendar", "delete_event", { eventId: "e1", calendarId: "primary", notificationLevel: level });
-			expect(wrapper.find(".record-details").text()).toBe("Your main calendar · Guests will be notified");
+			expect(wrapper.find(".record-details").text()).toBe("Your main calendar · Any guests will be notified");
 		}
 	});
 });
