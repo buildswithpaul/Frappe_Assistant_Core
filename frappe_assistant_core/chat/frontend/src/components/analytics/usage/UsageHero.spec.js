@@ -60,7 +60,8 @@ describe("UsageHero", () => {
 			["Background: 100 credits", 2],
 			["Not itemised: 500 credits", 10],
 		]);
-		expect(wrapper.get('[data-test="legend-left"]').text()).toContain("3,000");
+		expect(wrapper.get(".hero-headline").text()).toContain("of 5,000 plan credits used · 3,000 left");
+		expect(legend(wrapper)).not.toContain("Left");
 	});
 
 	it("keeps a connected Flow in the legend at zero", () => {
@@ -68,6 +69,18 @@ describe("UsageHero", () => {
 		const wrapper = hero(win(), { flowConnected: true });
 		expect(legend(wrapper)).toEqual(["Chat", "Flow", "Not itemised"]);
 		expect(segments(wrapper).map(([title]) => title)).not.toContain("Flow: 0 credits");
+	});
+
+	it("keeps extra credits and member limits in the plan card's bottom rows", () => {
+		const wrapper = hero(win(), { creditBalance: 4000, membersAtLimit: 2 });
+		expect(wrapper.find(".hero-card .extra-card.inline").exists()).toBe(true);
+		expect(wrapper.find('.hero-card [data-test="members-at-limit"].inline').exists()).toBe(true);
+		expect(wrapper.find(".hero-side").exists()).toBe(false);
+	});
+
+	it("shows its warning as a soft notice", () => {
+		const banner = hero(win({ used: 5000 })).get('[data-test="banner"]');
+		expect(banner.classes()).toContain("ql-notice-danger");
 	});
 
 	it("warns when the pace runs the plan out, naming what covers the rest", () => {
@@ -122,7 +135,7 @@ describe("UsageHero", () => {
 		expect(banner({ creditBalance: 0 })).toBe(`${lead} Add credits to carry on.`);
 		expect(banner({})).toBe(lead);
 		expect(wrapper({}).text()).not.toContain("On pace");
-		expect(wrapper({}).find('[data-test="legend-left"]').exists()).toBe(false);
+		expect(wrapper({}).find('[data-test="left"]').exists()).toBe(false);
 	});
 
 	it("counts a single extra credit in the singular", () => {
@@ -163,7 +176,7 @@ describe("UsageHero", () => {
 		expect(text).not.toContain(" of ");
 		expect(text).not.toContain("On pace");
 		expect(wrapper.find('[data-test="banner"]').exists()).toBe(false);
-		expect(wrapper.find('[data-test="legend-left"]').exists()).toBe(false);
+		expect(wrapper.find('[data-test="left"]').exists()).toBe(false);
 		// The bar is split over what was used: 1300 of 1400 is Chat.
 		expect(segments(wrapper)[0]).toEqual(["Chat: 1,300 credits", 92.86]);
 	});
@@ -230,7 +243,7 @@ describe("UsageHero", () => {
 		for (const absent of ["days left", "Since", "On pace", "plan credits used", "Not itemised"])
 			expect(text).not.toContain(absent);
 		expect(wrapper.find('[data-test="banner"]').exists()).toBe(false);
-		expect(wrapper.find('[data-test="legend-left"]').exists()).toBe(false);
+		expect(wrapper.find('[data-test="left"]').exists()).toBe(false);
 		expect(legend(wrapper)).toEqual(["Chat"]);
 		expect(text).toContain("4,000");
 		expect(text).toContain("2 members at their limit");

@@ -36,8 +36,8 @@ const hasRest = computed(
 .share-bar {
 	display: flex;
 	gap: 2px;
-	height: 8px;
-	border-radius: 4px;
+	height: 6px;
+	border-radius: 3px;
 	overflow: hidden;
 }
 
@@ -46,17 +46,17 @@ const hasRest = computed(
 .share-rest {
 	flex: 1 1 0;
 	margin-left: -2px;
-	border-radius: 0 4px 4px 0;
-	background: var(--ql-subtle);
+	border-radius: 0 3px 3px 0;
+	background: var(--ql-track);
 	box-shadow:
-		inset 0 1px var(--ql-edge),
-		inset 0 -1px var(--ql-edge),
-		inset -1px 0 var(--ql-edge);
+		inset 0 1px var(--ql-track-edge),
+		inset 0 -1px var(--ql-track-edge),
+		inset -1px 0 var(--ql-track-edge);
 }
 
 .share-rest:first-child {
 	margin-left: 0;
-	border-radius: 4px;
-	box-shadow: inset 0 0 0 1px var(--ql-edge);
+	border-radius: 3px;
+	box-shadow: inset 0 0 0 1px var(--ql-track-edge);
 }
 </style>

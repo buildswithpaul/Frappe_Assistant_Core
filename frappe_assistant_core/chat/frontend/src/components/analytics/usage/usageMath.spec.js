@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
 	GROUPS,
+	creditsLeft,
 	cycleDates,
 	dailySeries,
 	forecast,
@@ -38,6 +39,14 @@ describe("forecast", () => {
 			win({ start: "2026-10-14" }),
 		])
 			expect(forecast(w, NOW)).toBeNull();
+	});
+});
+
+describe("creditsLeft", () => {
+	it("is what the plan still holds, and nothing without a limit or once it is used up", () => {
+		expect(creditsLeft(win({ used: 1400 }), 5000)).toBe(3600);
+		expect(creditsLeft(win({ used: 5000 }), 5000)).toBeNull();
+		expect(creditsLeft(win(), null)).toBeNull();
 	});
 });
 

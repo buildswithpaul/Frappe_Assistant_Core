@@ -1,5 +1,5 @@
 <template>
-	<div class="extra-card">
+	<div class="extra-card" :class="{ inline }">
 		<div class="card-label">{{ __("Extra credits") }}</div>
 		<div class="card-value">{{ hasBalance ? formatCredits(balance) : "\u2014" }}</div>
 		<div class="card-sub">{{ __("Used automatically once the monthly allowance runs out. They carry over.") }}</div>
@@ -17,6 +17,8 @@ import { formatCredits } from "./usageHelpers";
 const props = defineProps({
 	// Boot data carries no balance; an unknown balance reads "—", never "0".
 	balance: { type: Number, default: null },
+	// A row at the foot of the plan card, not a card of its own.
+	inline: { type: Boolean, default: false },
 });
 
 const hasBalance = computed(() => props.balance !== null && props.balance !== undefined);
@@ -46,7 +48,6 @@ const emit = defineEmits(["buy-credits"]);
 	font-weight: 700;
 	color: var(--ql-text);
 	line-height: 1.2;
-	font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
 	font-variant-numeric: tabular-nums;
 }
 
@@ -71,5 +72,40 @@ const emit = defineEmits(["buy-credits"]);
 .buy-btn:hover {
 	border-color: var(--ql-accent);
 	color: var(--ql-accent);
+}
+
+.extra-card.inline {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.375rem 0.75rem;
+	margin-top: 1rem;
+	padding: 0.875rem 0 0;
+	background: none;
+	border: none;
+	border-top: 1px solid var(--ql-border);
+	border-radius: 0;
+}
+
+.inline .card-label {
+	margin: 0;
+	font-size: 0.875rem;
+	font-weight: 400;
+	color: var(--ql-text-secondary);
+	text-transform: none;
+	letter-spacing: normal;
+}
+
+.inline .card-value {
+	font-size: 0.9375rem;
+}
+
+.inline .card-sub {
+	flex: 1 1 14rem;
+	margin: 0;
+}
+
+.inline .buy-btn {
+	margin: 0;
 }
 </style>

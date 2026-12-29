@@ -277,7 +277,7 @@ describe("SpendTable selection", () => {
 	});
 });
 
-describe("SpendTable detail panel", () => {
+describe("SpendTable details", () => {
 	const RUNS = [
 		{ agent: "frappe_assistant_core/FAC", runs: 214 },
 		{ agent: "Follow-ups", runs: 1 },
@@ -287,10 +287,11 @@ describe("SpendTable detail panel", () => {
 	const links = (wrapper) => panel(wrapper).findAll("a").map((a) => [a.text(), a.attributes("href")]);
 
 	it("breaks a person down by what for and by model", () => {
-		const text = panel(only(ravi())).text();
-		expect(text).toContain("Ravi Iyer");
-		expect(text).toContain("700");
-		expect(text).toContain("credits this cycle");
+		const wrapper = only(ravi());
+		// The row above already names them and gives their total.
+		expect(wrapper.find('[data-test="detail-caption"]').exists()).toBe(false);
+		const text = panel(wrapper).text();
+		expect(text).not.toContain("Ravi Iyer");
 		expect(text).toContain("What it was for");
 		expect(text).toContain("Chat");
 		expect(text).toContain("Choosing a model");
@@ -301,29 +302,26 @@ describe("SpendTable detail panel", () => {
 	});
 
 	const caption = (wrapper) => panel(wrapper).get('[data-test="detail-caption"]').text();
-
-	it("says the panel's figure covers every group while a chip is on", async () => {
-		const wrapper = only(ravi());
-		expect(caption(wrapper)).toBe("credits this cycle");
+	const filteredCaption = async (wrapper) => {
 		await chip(wrapper, "Chat").trigger("click");
+		return caption(wrapper);
+	};
+
+	it("states the whole credits under a chip, where the row shows only part", async () => {
+		const wrapper = only(ravi());
+		expect(await filteredCaption(wrapper)).toBe("credits this cycle, across all groups");
 		expect(rows(wrapper)[0].text()).toContain("500");
 		expect(panel(wrapper).get('[data-test="detail-total"]').text()).toBe("700");
-		expect(caption(wrapper)).toBe("credits this cycle, across all groups");
 	});
 
 	it("says the same of the previous month", async () => {
 		const wrapper = only(ravi(), { previous: true });
-		expect(caption(wrapper)).toBe("credits in the previous month");
-		await chip(wrapper, "Chat").trigger("click");
-		expect(caption(wrapper)).toBe("credits in the previous month, across all groups");
+		expect(await filteredCaption(wrapper)).toBe("credits in the previous month, across all groups");
 	});
 
 	it("counts one credit in the singular", async () => {
-		const one = () => only(spender("person", { chat: 1.2 }, { user_id: "a@example.com" }));
-		expect(caption(one())).toBe("credit this cycle");
-		const filtered = one();
-		await chip(filtered, "Chat").trigger("click");
-		expect(caption(filtered)).toBe("credit this cycle, across all groups");
+		const one = only(spender("person", { chat: 1.2 }, { user_id: "a@example.com" }));
+		expect(await filteredCaption(one)).toBe("credit this cycle, across all groups");
 	});
 
 	it("lists their three costliest conversations and opens one", async () => {
@@ -382,7 +380,6 @@ describe("SpendTable detail panel", () => {
 		expect(panel(only(ravi())).text()).not.toContain("monthly limit");
 		const last = only(ravi(), { previous: true, membersAtLimitIds: ["ravi@example.com"] });
 		expect(panel(last).text()).not.toContain("monthly limit");
-		expect(panel(last).text()).toContain("credits in the previous month");
 	});
 
 	it("breaks Flow down by model and by agent runs", () => {
@@ -447,26 +444,35 @@ describe("SpendTable Flow offer", () => {
 	});
 });
 
-describe("SpendTable on a phone", () => {
+describe("SpendTable details under the row", () => {
 	const desktop = window.innerWidth;
 	afterEach(() => (window.innerWidth = desktop));
 
 	const headings = (wrapper) => wrapper.findAll("thead th").map((th) => th.text());
 
-	it("puts the panel beside the table on a wide screen", async () => {
+	it("opens the details under the selected row on a wide screen, across every column", async () => {
 		const wrapper = table(mixed());
 		await flushPromises();
 		expect(headings(wrapper)).toEqual(["Spender", "This cycle", "Share", "Credits"]);
-		expect(wrapper.find('[data-test="side"] [data-test="detail"]').exists()).toBe(true);
-		expect(wrapper.find('[data-test="detail-row"]').exists()).toBe(false);
+		expect(wrapper.find('[data-test="side"]').exists()).toBe(false);
+		await select(wrapper, "Ravi Iyer");
+		const order = wrapper.findAll("tbody tr");
+		const chosen = order.findIndex((tr) => tr.text().startsWith("Ravi Iyer"));
+		expect(order[chosen + 1].attributes("data-test")).toBe("detail-row");
+		expect(order[chosen + 1].get("td").attributes("colspan")).toBe("4");
+		expect(wrapper.findAll('[data-test="detail"]')).toHaveLength(1);
+		expect(order[chosen + 1].findAll(".detail-columns > .detail-section h3").map((h) => h.text())).toEqual([
+			"What it was for",
+			"By model",
+			"Most expensive conversations",
+		]);
 	});
 
-	it("puts it under the selected row and drops the two wide columns", async () => {
+	it("does the same on a phone, without the two wide columns", async () => {
 		window.innerWidth = 390;
 		const wrapper = table(mixed());
 		await flushPromises();
 		expect(headings(wrapper)).toEqual(["Spender", "Credits"]);
-		expect(wrapper.find('[data-test="side"]').exists()).toBe(false);
 		await select(wrapper, "Ravi Iyer");
 		const order = wrapper.findAll("tbody tr");
 		const chosen = order.findIndex((tr) => tr.text().startsWith("Ravi Iyer"));
@@ -475,19 +481,23 @@ describe("SpendTable on a phone", () => {
 		expect(order[chosen + 1].text()).toContain("What it was for");
 		expect(wrapper.findAll('[data-test="detail"]')).toHaveLength(1);
 	});
+});
 
-	it("states the whole credits under a row that a chip shows only part of", async () => {
-		window.innerWidth = 390;
-		const wrapper = table(win({ used: 700, spenders: [ravi()] }));
-		await flushPromises();
-		expect(wrapper.find('[data-test="detail-total"]').exists()).toBe(false);
-		await chip(wrapper, "Chat").trigger("click");
-		expect(rows(wrapper)[0].text()).toContain("500");
-		expect(panel(wrapper).get('[data-test="detail-total"]').text()).toBe("700");
-		expect(panel(wrapper).get('[data-test="detail-caption"]').text()).toBe(
-			"credits this cycle, across all groups",
-		);
-		expect(panel(wrapper).find("h2").exists()).toBe(false);
+describe("SpendTable people who share a name", () => {
+	const sam = (user_id, group, credits) =>
+		spender("person", { [group]: credits }, { user_id, full_name: "Sam Roy" });
+	const emails = (wrapper) => wrapper.findAll('[data-test="row-email"]').map((el) => el.text());
+	const twins = () =>
+		win({ used: 2000, spenders: [sam("sam@example.com", "chat", 800), sam("s.roy@example.com", "background", 400), ravi(), flow()] });
+
+	it("shows each one's email under the name, and nobody else's", () => {
+		expect(emails(table(twins()))).toEqual(["sam@example.com", "s.roy@example.com"]);
+	});
+
+	it("still does when a chip leaves only one of them", async () => {
+		const wrapper = table(twins());
+		await chip(wrapper, "Background").trigger("click");
+		expect(emails(wrapper)).toEqual(["s.roy@example.com"]);
 	});
 });
 

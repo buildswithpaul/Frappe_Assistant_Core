@@ -63,6 +63,7 @@ describe("MyCreditsBand", () => {
 	it("says what to do at the limit and offers no Buy button", () => {
 		seed({ mine: personal(2000) });
 		const wrapper = mount(MyCreditsBand, withRouter());
+		expect(wrapper.get('[data-test="at-limit"]').classes()).toContain("ql-notice-danger");
 		const notice = wrapper.get('[data-test="at-limit"]').text();
 		expect(notice).toContain("Ask a workspace admin");
 		expect(notice).toContain("resets on Nov 5, 2026");
@@ -117,7 +118,9 @@ describe("MyCreditsBand", () => {
 
 		it("says so when the shared pool is spent and no extra credits remain", () => {
 			seed({ quota: { ...spent, credit_balance: 0 } });
-			const text = mount(MyCreditsBand, withRouter()).get('[data-test="workspace-out"]').text();
+			const out = mount(MyCreditsBand, withRouter()).get('[data-test="workspace-out"]');
+			expect(out.classes()).toContain("ql-notice-danger");
+			const text = out.text();
 			expect(text).toContain("Your workspace has used this month's credits.");
 			expect(text).toContain("They reset on Nov 5, 2026.");
 			expect(text).toContain("Ask a workspace admin to add more.");

@@ -6,7 +6,7 @@
 				v-for="part in segments"
 				:key="part.key"
 				class="meter-part"
-				:class="{ 'ql-hatched': part.key === 'gap' }"
+				:class="{ 'ql-unitemised': part.key === 'gap' }"
 				:style="{ width: `${part.width * 100}%`, ...fill(part) }"
 				:title="title(part)"
 				data-test="segment"
@@ -17,7 +17,7 @@
 			<li v-for="part in parts" :key="part.key" class="legend-item">
 				<span
 					class="swatch"
-					:class="{ 'ql-hatched': part.key === 'gap' }"
+					:class="{ 'ql-unitemised': part.key === 'gap' }"
 					:style="fill(part)"
 					aria-hidden="true"
 				></span>
@@ -28,10 +28,6 @@
 				</template>
 				<b v-else>{{ percent(part) }}</b>
 			</li>
-			<li v-if="left !== null" class="legend-item" data-test="legend-left">
-				<span>{{ __("Left") }}</span>
-				<b>{{ formatCredits(left) }}</b>
-			</li>
 		</ul>
 	</div>
 </template>
@@ -40,7 +36,7 @@
 import { computed } from "vue";
 import { __ } from "@/utils/i18n";
 import { formatCredits } from "./usageHelpers";
-import { headlineCredits, meterParts, reconcile } from "./usageMath";
+import { creditsLeft, meterParts, reconcile } from "./usageMath";
 
 const props = defineProps({
 	window: { type: Object, required: true },
@@ -56,12 +52,10 @@ const segments = computed(() => parts.value.filter((part) => part.width > 0));
 // Rows the counter does not include cannot be given in credits beside it, only as shares.
 const showCredits = computed(() => reconcile(props.window).kind !== "over");
 
-const left = computed(() => {
-	const used = headlineCredits(props.window);
-	return props.limit !== null && used < props.limit ? props.limit - used : null;
-});
+// The unused track is drawn while the plan has credits left.
+const left = computed(() => creditsLeft(props.window, props.limit));
 
-// "Not itemised" is no group: it takes the stylesheet's .ql-hatched instead of a colour.
+// "Not itemised" is no group: it takes the stylesheet's .ql-unitemised instead of a colour.
 const fill = (part) => (part.token ? { backgroundColor: `var(${part.token})` } : {});
 // Credits too few to round to 1% must not read as none.
 const percent = (part) => {
@@ -78,9 +72,9 @@ const title = (part) =>
 /* The gaps show the card's surface, so the unused track is an element of its own. */
 .meter {
 	display: flex;
-	gap: 2px;
-	height: 28px;
-	border-radius: var(--ql-radius-sm);
+	gap: 1px;
+	height: 12px;
+	border-radius: 6px;
 	overflow: hidden;
 }
 
@@ -90,9 +84,13 @@ const title = (part) =>
 
 .meter-rest {
 	flex: 1 1 0;
-	border-radius: var(--ql-radius-sm);
-	background: var(--ql-subtle);
-	box-shadow: inset 0 0 0 1px var(--ql-edge);
+	border-radius: 0 6px 6px 0;
+	background: var(--ql-track);
+	box-shadow: inset 0 0 0 1px var(--ql-track-edge);
+}
+
+.meter-rest:first-child {
+	border-radius: 6px;
 }
 
 .legend {

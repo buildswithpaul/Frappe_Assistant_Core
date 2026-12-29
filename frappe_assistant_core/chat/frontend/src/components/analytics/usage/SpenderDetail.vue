@@ -1,47 +1,48 @@
 <template>
 	<div class="spender-detail" data-test="detail">
-		<h2 v-if="name" class="detail-name">{{ name }}</h2>
-		<!-- Under a chip the row shows only part, so the whole is stated on a phone too. -->
-		<template v-if="name || filtered">
+		<!-- Under a chip the row shows only part, so the whole is stated here. -->
+		<template v-if="filtered">
 			<p class="detail-total" data-test="detail-total">{{ formatCredits(spender.credits) }}</p>
-			<p class="detail-muted" data-test="detail-caption">{{ totalCaption }}</p>
+			<p class="detail-muted detail-caption" data-test="detail-caption">{{ totalCaption }}</p>
 		</template>
 
-		<template v-for="section in sections" :key="section.id">
-			<h3 class="detail-heading">
-				{{ section.title }} <span v-if="section.hint" class="detail-muted">{{ section.hint }}</span>
-			</h3>
-			<p v-if="!section.rows.length" class="detail-muted">{{ section.empty }}</p>
-			<BreakdownBars v-else :rows="section.rows" :token="section.token" />
-		</template>
+		<div class="detail-columns">
+			<div v-for="section in sections" :key="section.id" class="detail-section">
+				<h3 class="detail-heading">
+					{{ section.title }} <span v-if="section.hint" class="detail-muted">{{ section.hint }}</span>
+				</h3>
+				<p v-if="!section.rows.length" class="detail-muted">{{ section.empty }}</p>
+				<BreakdownBars v-else :rows="section.rows" :token="section.token" :format="section.format" />
+			</div>
 
-		<template v-if="spender.kind === 'person'">
-			<h3 class="detail-heading">{{ __("Most expensive conversations") }}</h3>
-			<p v-if="conversationsNote" class="detail-muted">{{ conversationsNote }}</p>
-			<ul v-else class="detail-list">
-				<li
-					v-for="conversation in conversations.slice(0, TOP_CONVERSATIONS)"
-					:key="conversation.conversation_id"
-					class="detail-conversation"
-				>
-					<button
-						type="button"
-						class="conversation-link"
-						data-test="conversation"
-						@click="emit('select-conversation', conversation.conversation_id)"
+			<div v-if="spender.kind === 'person'" class="detail-section">
+				<h3 class="detail-heading">{{ __("Most expensive conversations") }}</h3>
+				<p v-if="conversationsNote" class="detail-muted">{{ conversationsNote }}</p>
+				<ul v-else class="detail-list">
+					<li
+						v-for="conversation in conversations.slice(0, TOP_CONVERSATIONS)"
+						:key="conversation.conversation_id"
+						class="detail-conversation"
 					>
-						{{ conversation.title }}
-					</button>
-					<b class="detail-value">{{ formatCredits(conversation.total_credits) }}</b>
-				</li>
-			</ul>
-			<p v-if="atLimit" class="detail-footer">
-				{{ __("At their monthly limit.") }}
-				<router-link class="detail-link" to="/settings/users">{{ __("Raise it") }}</router-link>
-			</p>
-		</template>
+						<button
+							type="button"
+							class="conversation-link"
+							data-test="conversation"
+							@click="emit('select-conversation', conversation.conversation_id)"
+						>
+							{{ conversation.title }}
+						</button>
+						<b class="detail-value">{{ formatCredits(conversation.total_credits) }}</b>
+					</li>
+				</ul>
+				<p v-if="atLimit" class="detail-footer">
+					{{ __("At their monthly limit.") }}
+					<router-link class="detail-link" to="/settings/users">{{ __("Raise it") }}</router-link>
+				</p>
+			</div>
+		</div>
 
-		<template v-else-if="spender.kind === 'flow'">
+		<template v-if="spender.kind === 'flow'">
 			<p class="detail-footer detail-muted">
 				{{
 					__("From Flow's records on this site. FAC Cloud bills Flow to the site, not to an agent or a person.")
@@ -61,7 +62,7 @@
 </template>
 
 <script setup>
-/** What one spender's credits went on. A person's panel also has their costliest conversations. */
+/** What one spender's credits went on. A person's details also have their costliest conversations. */
 import { computed } from "vue";
 import { sourceLabel } from "@/components/analytics/sourceLabel";
 import { __ } from "@/utils/i18n";
@@ -77,8 +78,6 @@ const APP_PREFIX = /^[a-z0-9_]+\//;
 
 const props = defineProps({
 	spender: { type: Object, required: true },
-	// Given where the panel stands apart from the spender's row, to head it with their total.
-	name: { type: String, default: null },
 	// A chip is on, so the row shows only the spender's credits in that group.
 	filtered: { type: Boolean, default: false },
 	// Last month's window.
@@ -96,31 +95,25 @@ const emit = defineEmits(["select-conversation"]);
 
 const barSection = (id, title, token, rows, extra = {}) => ({ id, title, token, rows, ...extra });
 
+const runText = (count) => (count === 1 ? __("1 run") : __("{0} runs", [count.toLocaleString()]));
 const runRows = (runs) =>
 	runs.map(({ agent, runs: count }) => ({
 		key: agent,
 		value: count,
 		label: agent.replace(APP_PREFIX, ""),
-		text: count === 1 ? __("1 run") : __("{0} runs", [count.toLocaleString()]),
+		text: runText(count),
 	}));
 
-// Each is a whole sentence for the translator, one credit and many.
-function captionFor(previous, filtered, one) {
-	if (previous && filtered) {
+// Under a chip only. Each is a whole sentence for the translator, one credit and many.
+const totalCaption = computed(() => {
+	const one = Math.round(props.spender.credits) === 1;
+	if (props.previous) {
 		return one
 			? __("credit in the previous month, across all groups")
 			: __("credits in the previous month, across all groups");
 	}
-	if (previous) return one ? __("credit in the previous month") : __("credits in the previous month");
-	if (filtered) {
-		return one ? __("credit this cycle, across all groups") : __("credits this cycle, across all groups");
-	}
-	return one ? __("credit this cycle") : __("credits this cycle");
-}
-
-const totalCaption = computed(() =>
-	captionFor(props.previous, props.filtered, Math.round(props.spender.credits) === 1),
-);
+	return one ? __("credit this cycle, across all groups") : __("credits this cycle, across all groups");
+});
 
 // What stands in for the list, so nothing is called empty while it loads or after it fails.
 const conversationsNote = computed(() => {
@@ -150,6 +143,7 @@ const sections = computed(() => {
 			barSection("runs", __("Runs by agent"), GROUP_META.background.token, runs, {
 				hint: __("(runs, not credits)"),
 				empty: noRunsNote(),
+				format: runText,
 			}),
 		);
 	}
@@ -170,13 +164,6 @@ const atLimit = computed(() => {
 	font-weight: 400;
 }
 
-.detail-name {
-	margin: 0 0 0.25rem;
-	font-size: 0.875rem;
-	font-weight: 700;
-	overflow-wrap: anywhere;
-}
-
 .detail-total {
 	margin: 0;
 	font-size: 1.75rem;
@@ -191,15 +178,26 @@ const atLimit = computed(() => {
 	color: var(--ql-text-muted);
 }
 
-.detail-heading {
-	margin: 1.125rem 0 0.5rem;
-	font-size: 0.8125rem;
-	font-weight: 700;
+.detail-caption {
+	margin-bottom: 1rem;
 }
 
-/* The first heading needs no space above it where there is no name over it. */
-.detail-heading:first-child {
-	margin-top: 0;
+/* As many columns as fit, sharing the whole width; a narrow card stacks them. */
+.detail-columns {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+	align-items: start;
+	gap: 1.25rem 2.5rem;
+}
+
+.detail-section {
+	min-width: 0;
+}
+
+.detail-heading {
+	margin: 0 0 0.5rem;
+	font-size: 0.8125rem;
+	font-weight: 700;
 }
 
 .detail-list {

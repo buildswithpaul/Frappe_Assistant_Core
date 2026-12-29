@@ -569,7 +569,9 @@ describe("WorkspaceUsage", () => {
 			await flushPromises();
 			expect(table(wrapper).element).toBe(spend);
 			expect(spend.style.display).toBe("");
-			expect(wrapper.get('[data-test="side"] h2').text()).toBe("Bina Shah");
+			const order = wrapper.findAll(".spend-table tbody tr");
+			const open = order.findIndex((tr) => tr.attributes("data-test") === "detail-row");
+			expect(order[open - 1].text()).toContain("Bina Shah");
 		});
 	});
 });

@@ -72,7 +72,6 @@ const toneClass = computed(() => {
 	font-weight: 700;
 	color: var(--ql-text);
 	line-height: 1.2;
-	font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
 	font-variant-numeric: tabular-nums;
 }
 

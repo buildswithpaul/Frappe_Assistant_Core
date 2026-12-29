@@ -94,6 +94,12 @@ describe("AnalyticsView", () => {
 		expect(wrapper.find(".workspace-usage").exists()).toBe(true);
 	});
 
+	it("styles both header switches like the table's own", async () => {
+		const { wrapper } = await mountAt("/analytics", { isAdmin: true });
+		expect(wrapper.find(".usage-view-switch.segmented").exists()).toBe(true);
+		expect(wrapper.find(".period-selector.segmented").exists()).toBe(true);
+	});
+
 	it("offers this cycle and the previous month to both views", async () => {
 		const { wrapper } = await mountAt("/analytics", { isAdmin: true });
 		const buttons = wrapper.findAll(".period-selector button");

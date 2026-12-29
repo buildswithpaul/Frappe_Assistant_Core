@@ -16,7 +16,19 @@ function rule(file, selector) {
 }
 const background = (declarations) => declarations.match(/\bbackground: ([^;]+);/)[1];
 
-const EDGE = "box-shadow: inset 0 0 0 1px var(--ql-edge);";
+const TOKENS = "../../../styles/quiet-ledger.css";
+const THEMES = {
+	light: ":root {",
+	dark: '[data-theme="dark"] {',
+	highContrast: '[data-theme="high-contrast"] {',
+};
+/** A theme's value for a token, from that theme's block. */
+function token(theme, name) {
+	const source = readFileSync(resolve(DIR, TOKENS), "utf8");
+	const start = source.indexOf(THEMES[theme]);
+	const block = source.slice(start, source.indexOf("\n}", start));
+	return block.match(new RegExp(`\\n\\s*${name}: ([^;]+);`))?.[1];
+}
 
 describe("usage bars", () => {
 	it("lays a breakdown list out as one grid, so its tracks are the same length", () => {
@@ -24,12 +36,23 @@ describe("usage bars", () => {
 		expect(rule("BreakdownBars.vue", ".bar-row")).toContain("grid-template-columns: subgrid;");
 	});
 
-	it("gives every unused track an edge", () => {
+	it("draws an unused track softly, with an outline only in high contrast", () => {
+		for (const theme of ["light", "dark"]) {
+			expect(token(theme, "--ql-track")).toBe(token(theme, "--ql-border"));
+			expect(token(theme, "--ql-track-edge")).toBe("transparent");
+		}
+		// The high contrast border is black, so a track of that colour would read as a full bar.
+		expect(token("highContrast", "--ql-track")).toBe(token("highContrast", "--ql-subtle"));
+		expect(token("highContrast", "--ql-track-edge")).toBe("#000000");
+
+		for (const [file, selector] of [["ShareBar.vue", ".share-rest"], ["PlanMeter.vue", ".meter-rest"]]) {
+			expect(background(rule(file, selector))).toBe("var(--ql-track)");
+		}
 		// A share bar's track has no left edge: there it continues from the last segment.
 		for (const side of ["inset 0 1px", "inset 0 -1px", "inset -1px 0"]) {
-			expect(rule("ShareBar.vue", ".share-rest")).toContain(`${side} var(--ql-edge)`);
+			expect(rule("ShareBar.vue", ".share-rest")).toContain(`${side} var(--ql-track-edge)`);
 		}
-		expect(rule("PlanMeter.vue", ".meter-rest")).toContain(EDGE);
+		expect(rule("PlanMeter.vue", ".meter-rest")).toContain("inset 0 0 0 1px var(--ql-track-edge)");
 	});
 
 	// An edge on the whole bar would show as ticks in the gaps between its segments.
@@ -46,7 +69,7 @@ describe("usage bars", () => {
 	// Set apart from its track, a segment under a pixel wide reads as a stray tick.
 	it("joins a share bar's unused part to its last segment", () => {
 		expect(rule("ShareBar.vue", ".share-rest")).toContain("margin-left: -2px;");
-		expect(rule("ShareBar.vue", ".share-rest")).toContain("border-radius: 0 4px 4px 0;");
+		expect(rule("ShareBar.vue", ".share-rest")).toContain("border-radius: 0 3px 3px 0;");
 	});
 
 	// A 0 is real: voice usage was once recorded without credits.
@@ -56,13 +79,36 @@ describe("usage bars", () => {
 			expect(bar.find(".share-segment").exists()).toBe(false);
 			expect(bar.find(".share-rest:first-child").exists()).toBe(true);
 		}
-		expect(rule("ShareBar.vue", ".share-rest:first-child")).toContain(EDGE);
+		expect(rule("ShareBar.vue", ".share-rest:first-child")).toContain("inset 0 0 0 1px var(--ql-track-edge)");
 	});
 
-	it("does not paint the phone's detail cell the colour of the track", () => {
-		expect(background(rule("SpendTable.vue", ".detail-row td"))).not.toBe(
-			background(rule("ShareBar.vue", ".share-rest")),
-		);
+	it("shades what no record breaks down, and stripes it in high contrast", () => {
+		expect(rule(TOKENS, ".ql-unitemised")).not.toContain("gradient");
+		const stripes = rule(TOKENS, ".high-contrast .ql-unitemised");
+		expect(stripes).toContain("repeating-linear-gradient");
+		// Its two colours must differ there, where the muted greys are all close to black.
+		expect(stripes).toContain("var(--ql-surface)");
+		expect(stripes).toContain("var(--ql-text)");
+	});
+
+	// The meter clips its corners, which would cut the unused track's outline off with them.
+	it("rounds the meter's unused track with the meter", () => {
+		expect(rule("PlanMeter.vue", ".meter-rest")).toContain("border-radius: 0 6px 6px 0;");
+		expect(rule("PlanMeter.vue", ".meter-rest:first-child")).toContain("border-radius: 6px;");
+	});
+
+	it("does not paint the open details the colour of the track", () => {
+		expect(background(rule("SpendTable.vue", ".spend-table .detail-row td"))).toBe("var(--ql-subtle)");
+		// High contrast gives both one colour and tells them apart by the track's edge.
+		for (const theme of ["light", "dark"]) {
+			expect(token(theme, "--ql-subtle")).not.toBe(token(theme, "--ql-track"));
+		}
+	});
+
+	it("prints the credit cards' figures in the page's own font", () => {
+		for (const file of ["ExtraCreditsCard.vue", "AllowanceCard.vue"]) {
+			expect(rule(file, ".card-value")).not.toContain("font-family");
+		}
 	});
 });
 
