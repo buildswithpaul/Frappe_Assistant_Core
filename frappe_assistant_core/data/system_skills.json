@@ -268,16 +268,6 @@
     "content_file": "generate_report.md"
   },
   {
-    "skill_id": "run-python-code-usage",
-    "title": "How to Use run_python_code",
-    "description": "Sandboxed Python execution — actual available libraries, date handling pitfalls, tools API, security restrictions",
-    "skill_type": "Tool Usage",
-    "linked_tool": "run_python_code",
-    "status": "Published",
-    "visibility": "Public",
-    "content_file": "run_python_code.md"
-  },
-  {
     "skill_id": "run-workflow-usage",
     "title": "How to Use run_workflow",
     "description": "Executing workflow actions — Submit, Approve, Reject, Cancel — with proper state transitions",

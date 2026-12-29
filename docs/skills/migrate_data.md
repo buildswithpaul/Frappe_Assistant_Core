@@ -164,7 +164,7 @@ import tool yourself, in this conversation, one step after another.
   `create_document` or `update_document` instead: emails are not muted there, and a migration of
   500 customers must not email 500 customers.
 - **Reading the whole file.** Never read a migration file in full, page through its rows, or paste
-  rows into the chat or a tool call. Not with `extract_file_content`, `run_python_code` or
+  rows into the chat or a tool call. Not with `extract_file_content` or
   `get_document` either. The import tools read the file on the site and give you a summary:
   columns, row count, up to 10 sample rows, and grouped failures with row numbers. Work from those.
 - **Dropping a column.** A column goes to "Don't Import" only when the user says so. A column you

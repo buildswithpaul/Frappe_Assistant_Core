@@ -42,8 +42,6 @@ PERM_TYPE_CATEGORIES = {
 # Tools that are always categorized as privileged (hardcoded list)
 # These tools have elevated access - can delete data, execute code, or run queries
 PRIVILEGED_TOOLS = {
-    "execute_python_code",
-    "run_python_code",
     "query_and_analyze",
     "run_database_query",
     "delete_document",
