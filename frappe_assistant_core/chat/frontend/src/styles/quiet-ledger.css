@@ -284,6 +284,12 @@ body {
   }
 }
 
+/* App.vue repeats data-theme on the app's root, so a dark theme there overrides the high contrast
+   tokens that <html> sets. A track still needs its outline. */
+.high-contrast [data-theme="dark"] {
+  --ql-track-edge: var(--ql-edge);
+}
+
 /* Usage credits no record accounts for: a plain grey, as they belong to no --ql-chart-* group. */
 .ql-unitemised {
   background: color-mix(in srgb, var(--ql-text-muted) 38%, var(--ql-surface));

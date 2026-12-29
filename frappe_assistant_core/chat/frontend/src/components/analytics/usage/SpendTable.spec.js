@@ -1,5 +1,5 @@
 import { flushPromises, mount } from "@vue/test-utils";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import ConversationList from "@/components/analytics/ConversationList.vue";
 import SpendTable from "./SpendTable.vue";
@@ -124,7 +124,7 @@ describe("SpendTable rows", () => {
 	it("can be selected from the keyboard", () => {
 		const button = rows(table(mixed()))[0].get("button");
 		expect(button.attributes("type")).toBe("button");
-		expect(button.attributes("aria-pressed")).toBe("true");
+		expect(button.attributes("aria-expanded")).toBe("true");
 	});
 });
 
@@ -397,6 +397,16 @@ describe("SpendTable details", () => {
 		expect(links(wrapper)).toContainEqual(["Open Flow settings", "/connections/flow/setup"]);
 	});
 
+	it("writes grouped agents' runs as runs, never as a bare figure like credits", () => {
+		const flowRuns = [
+			{ agent: "FAC", runs: 214 },
+			{ agent: "Migration", runs: 1 },
+			{ agent: "Reorder", runs: 1 },
+		];
+		const wrapper = only(flow(), { flowRuns });
+		expect(panel(wrapper).get('[data-test="smaller-total"]').text()).toBe("2 runs");
+	});
+
 	it("tells loading, none in the period and a failed load of runs apart", () => {
 		const loading = panel(only(flow())).text();
 		expect(loading).toContain("Loading runs...");
@@ -480,6 +490,23 @@ describe("SpendTable details under the row", () => {
 		expect(order[chosen + 1].get("td").attributes("colspan")).toBe("2");
 		expect(order[chosen + 1].text()).toContain("What it was for");
 		expect(wrapper.findAll('[data-test="detail"]')).toHaveLength(1);
+	});
+});
+
+describe("SpendTable row choice", () => {
+	it("keeps the chosen row in its place when the details above it close", async () => {
+		const wrapper = table(mixed());
+		await flushPromises();
+		const chosen = rows(wrapper).find((row) => row.text().includes("API keys"));
+		// jsdom lays nothing out: these stand for the browser's answers before and after the change.
+		const scroller = wrapper.element.parentElement ?? wrapper.element;
+		scroller.style.overflowY = "auto";
+		scroller.scrollBy = vi.fn();
+		const tops = [400, 150];
+		chosen.element.getBoundingClientRect = () => ({ top: tops.shift() ?? 150 });
+		await chosen.trigger("click");
+		await flushPromises();
+		expect(scroller.scrollBy).toHaveBeenCalledWith(0, -250);
 	});
 });
 

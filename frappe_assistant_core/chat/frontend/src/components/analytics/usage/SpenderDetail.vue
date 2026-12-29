@@ -175,7 +175,7 @@ const atLimit = computed(() => {
 	margin: 0;
 	font-size: 0.8125rem;
 	font-weight: 400;
-	color: var(--ql-text-muted);
+	color: var(--ql-text-secondary);
 }
 
 .detail-caption {

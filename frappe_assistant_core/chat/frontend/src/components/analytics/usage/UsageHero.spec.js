@@ -62,6 +62,8 @@ describe("UsageHero", () => {
 		]);
 		expect(wrapper.get(".hero-headline").text()).toContain("of 5,000 plan credits used · 3,000 left");
 		expect(legend(wrapper)).not.toContain("Left");
+		// The dot goes to the next line with its figure, never stays behind on its own.
+		expect(wrapper.get('[data-test="left"]').classes()).toContain("hero-left");
 	});
 
 	it("keeps a connected Flow in the legend at zero", () => {

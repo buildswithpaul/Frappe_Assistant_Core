@@ -51,7 +51,7 @@
 					<tr
 						:class="{ 'spend-row': row.spender, selected: isSelected(row) }"
 						data-test="row"
-						@click="row.spender && (chosenKey = row.key)"
+						@click="row.spender && choose(row.key, $event.currentTarget)"
 					>
 						<th scope="row" class="cell-name">
 							<div class="name-line">
@@ -67,7 +67,7 @@
 										v-if="row.spender"
 										type="button"
 										class="row-name"
-										:aria-pressed="isSelected(row)"
+										:aria-expanded="isSelected(row)"
 										data-test="row-name"
 									>
 										{{ row.name }}
@@ -134,6 +134,7 @@ import ConversationList from "@/components/analytics/ConversationList.vue";
 import { formatResetDate } from "@/components/spotlight/spotlightRules";
 import { useIsMobile } from "@/composables/useIsMobile";
 import { __, MARK, splitAround } from "@/utils/i18n";
+import { keepInPlace } from "@/utils/keepInPlace";
 import { formatModelId } from "@/utils/modelLabel";
 import ShareBar from "./ShareBar.vue";
 import Sparkline from "./Sparkline.vue";
@@ -238,6 +239,8 @@ const selected = computed(
 	() => spenders.value.find((row) => row.key === chosenKey.value) ?? spenders.value[0] ?? null,
 );
 const isSelected = (row) => Boolean(row.spender) && row.key === selected.value?.key;
+// The details open above the chosen row close, which would pull it from under the pointer.
+const choose = (key, row) => keepInPlace(row, () => (chosenKey.value = key));
 
 const selectedPersonId = computed(() => selected.value?.spender.user_id ?? null);
 // The parent loads their conversations, again for another window.

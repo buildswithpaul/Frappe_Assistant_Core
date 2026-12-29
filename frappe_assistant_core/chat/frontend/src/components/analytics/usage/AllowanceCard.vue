@@ -84,7 +84,8 @@ const toneClass = computed(() => {
 .allowance-bar {
 	height: 6px;
 	border-radius: 999px;
-	background: var(--ql-border);
+	background: var(--ql-track);
+	box-shadow: inset 0 0 0 1px var(--ql-track-edge);
 	overflow: hidden;
 	margin-top: 0.75rem;
 }
