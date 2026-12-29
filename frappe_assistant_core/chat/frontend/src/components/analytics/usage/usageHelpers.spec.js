@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { countMembersAtLimit, membersAtLimitLabel, monthAllowance } from "./usageHelpers";
+import { countMembersAtLimit, membersAtLimitLabel, monthAllowance, namesakeIds } from "./usageHelpers";
 
 describe("monthAllowance", () => {
 	afterEach(() => vi.useRealTimers());
@@ -71,5 +71,28 @@ describe("membersAtLimitLabel", () => {
 	});
 	it("is hidden when the page has more behind it and none are at their limit", () => {
 		expect(membersAtLimitLabel({ users: [{ monthly_credit_limit: 0 }], pagination: { has_more: true } })).toBeNull();
+	});
+});
+
+describe("namesakeIds", () => {
+	const member = (full_name, user_id, kind = "person") => ({ kind, full_name, user_id });
+
+	it("finds people who share a name, however it is typed", () => {
+		const spenders = [
+			member("Sam Roy", "sam@example.com"),
+			member(" sam roy", "s.roy@example.com"),
+			member("Asha Rao", "asha@example.com"),
+		];
+		expect([...namesakeIds(spenders)]).toEqual(["sam@example.com", "s.roy@example.com"]);
+	});
+
+	it("counts only people with a name", () => {
+		const spenders = [
+			member("Sam Roy", "sam@example.com"),
+			member("Sam Roy", null, "flow"),
+			member(undefined, "a@example.com"),
+			member("", "b@example.com"),
+		];
+		expect(namesakeIds(spenders).size).toBe(0);
 	});
 });

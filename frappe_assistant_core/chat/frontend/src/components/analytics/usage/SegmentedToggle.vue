@@ -16,7 +16,7 @@
 </template>
 
 <script setup>
-/** A small switch between the ways a usage card can show its figures. */
+/** A small switch between the ways the usage page can show its figures. */
 defineProps({
 	// The chosen option's value.
 	modelValue: { type: String, required: true },
@@ -42,6 +42,7 @@ const emit = defineEmits(["update:modelValue"]);
 	font: inherit;
 	font-size: 0.8125rem;
 	font-weight: 600;
+	white-space: nowrap;
 	color: var(--ql-text-secondary);
 	cursor: pointer;
 	padding: 0.25rem 0.75rem;
@@ -53,5 +54,14 @@ const emit = defineEmits(["update:modelValue"]);
 .segment.active {
 	color: var(--ql-accent);
 	background: var(--ql-surface);
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+/* The two switches in the top bar then share a phone's line. */
+@media (max-width: 520px) {
+	.segment {
+		padding-left: 0.5rem;
+		padding-right: 0.5rem;
+	}
 }
 </style>

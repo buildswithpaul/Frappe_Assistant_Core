@@ -1,67 +1,67 @@
 <template>
 	<section class="spend">
-		<div class="spend-card">
-			<SpendToolbar
-				v-model:view="view"
-				:chips="chips"
-				:filter="groupFilter"
-				@update:filter="filter = $event"
-			/>
+		<SpendToolbar
+			v-model:view="view"
+			:chips="chips"
+			:filter="groupFilter"
+			@update:filter="filter = $event"
+		/>
 
-			<!-- Every chat this site keeps: neither a chip nor the selected person narrows it. -->
-			<template v-if="view === 'conversation'">
-				<!-- With no rows, the list would claim the period has no conversations. -->
-				<ConversationList
-					v-if="!conversationsFailed || conversations.length"
-					:conversations="conversations"
-					:is-admin="true"
-					:loading="conversationsLoading"
-					:has-more="hasMore && !conversationsFailed"
-					:total-credits="0"
-					@select="emit('select-conversation', $event)"
-					@load-more="emit('load-more')"
-				/>
-				<p v-if="conversationsFailed" class="spend-note">
-					{{ __("Couldn't load conversations.") }}
-					<button
-						type="button"
-						class="spend-retry"
-						data-test="retry-conversations"
-						@click="emit('retry-conversations')"
+		<!-- Every chat this site keeps: neither a chip nor the selected person narrows it. -->
+		<template v-if="view === 'conversation'">
+			<!-- With no rows, the list would claim the period has no conversations. -->
+			<ConversationList
+				v-if="!conversationsFailed || conversations.length"
+				:conversations="conversations"
+				:is-admin="true"
+				:loading="conversationsLoading"
+				:has-more="hasMore && !conversationsFailed"
+				:total-credits="0"
+				@select="emit('select-conversation', $event)"
+				@load-more="emit('load-more')"
+			/>
+			<p v-if="conversationsFailed" class="spend-note">
+				{{ __("Couldn't load conversations.") }}
+				<button
+					type="button"
+					class="spend-retry"
+					data-test="retry-conversations"
+					@click="emit('retry-conversations')"
+				>
+					{{ __("Retry") }}
+				</button>
+			</p>
+		</template>
+		<p v-else-if="emptyText" class="spend-empty">{{ emptyText }}</p>
+		<table v-else class="spend-table">
+			<thead>
+				<tr>
+					<th scope="col" class="col-name">
+						{{ view === "spender" ? __("Spender") : __("Model") }}
+					</th>
+					<th v-if="showSpark" scope="col" class="col-spark">
+						{{ previous ? __("Previous month") : __("This cycle") }}
+					</th>
+					<th v-if="!isMobile" scope="col">{{ __("Share") }}</th>
+					<th scope="col" class="col-credits">{{ __("Credits") }}</th>
+				</tr>
+			</thead>
+			<tbody>
+				<template v-for="row in rows" :key="row.key">
+					<tr
+						:class="{ 'spend-row': row.spender, selected: isSelected(row) }"
+						data-test="row"
+						@click="row.spender && (chosenKey = row.key)"
 					>
-						{{ __("Retry") }}
-					</button>
-				</p>
-			</template>
-			<p v-else-if="emptyText" class="spend-empty">{{ emptyText }}</p>
-			<table v-else class="spend-table">
-				<thead>
-					<tr>
-						<th scope="col" class="col-name">
-							{{ view === "spender" ? __("Spender") : __("Model") }}
-						</th>
-						<th v-if="showSpark" scope="col" class="col-spark">
-							{{ previous ? __("Previous month") : __("This cycle") }}
-						</th>
-						<th v-if="!isMobile" scope="col">{{ __("Share") }}</th>
-						<th scope="col" class="col-credits">{{ __("Credits") }}</th>
-					</tr>
-				</thead>
-				<tbody>
-					<template v-for="row in rows" :key="row.key">
-						<tr
-							:class="{ 'spend-row': row.spender, selected: isSelected(row) }"
-							data-test="row"
-							@click="row.spender && (chosenKey = row.key)"
-						>
-							<th scope="row" class="cell-name">
-								<div class="name-line">
-									<span
-										v-if="row.token"
-										class="dot"
-										:style="{ backgroundColor: `var(${row.token})` }"
-										aria-hidden="true"
-									></span>
+						<th scope="row" class="cell-name">
+							<div class="name-line">
+								<span
+									v-if="row.token"
+									class="dot"
+									:style="{ backgroundColor: `var(${row.token})` }"
+									aria-hidden="true"
+								></span>
+								<div class="name-block">
 									<!-- The row takes the click; the button lets the keyboard reach it. -->
 									<button
 										v-if="row.spender"
@@ -73,65 +73,58 @@
 										{{ row.name }}
 									</button>
 									<span v-else data-test="row-name">{{ row.name }}</span>
+									<span v-if="row.email" class="row-email" data-test="row-email">{{ row.email }}</span>
 								</div>
-							</th>
-							<td v-if="showSpark"><Sparkline :values="row.series" :token="row.token" /></td>
-							<td v-if="!isMobile"><ShareBar :segments="row.segments" :max="shareMax" /></td>
-							<td class="col-credits"><b>{{ formatCredits(row.credits) }}</b></td>
-						</tr>
-						<tr v-if="isMobile && isSelected(row)" class="detail-row" data-test="detail-row">
-							<td :colspan="columns">
-								<SpenderDetail
-									v-bind="detail"
-									@select-conversation="emit('select-conversation', $event)"
-								/>
-							</td>
-						</tr>
-					</template>
-					<tr v-if="gap">
-						<th scope="row" class="cell-name">
-							<div class="name-line">
-								<span class="dot ql-hatched" aria-hidden="true"></span>
-								{{ __("Not itemised") }}
 							</div>
 						</th>
-						<td :colspan="columns - 1" class="col-credits">{{ formatCredits(gap) }}</td>
+						<td v-if="showSpark"><Sparkline :values="row.series" :token="row.token" /></td>
+						<td v-if="!isMobile"><ShareBar :segments="row.segments" :max="shareMax" /></td>
+						<td class="col-credits"><b>{{ formatCredits(row.credits) }}</b></td>
 					</tr>
-				</tbody>
-				<tfoot>
-					<tr data-test="total">
-						<th scope="row" :colspan="columns - 1">{{ totalLabel }}</th>
-						<td class="col-credits">{{ formatCredits(total) }}</td>
+					<tr v-if="isSelected(row)" class="detail-row" data-test="detail-row">
+						<td :colspan="columns">
+							<SpenderDetail
+								v-bind="detail"
+								@select-conversation="emit('select-conversation', $event)"
+							/>
+						</td>
 					</tr>
-				</tfoot>
-			</table>
+				</template>
+				<tr v-if="gap">
+					<th scope="row" class="cell-name">
+						<div class="name-line">
+							<span class="dot ql-unitemised" aria-hidden="true"></span>
+							{{ __("Not itemised") }}
+						</div>
+					</th>
+					<td :colspan="columns - 1" class="col-credits">{{ formatCredits(gap) }}</td>
+				</tr>
+			</tbody>
+			<tfoot>
+				<tr data-test="total">
+					<th scope="row" :colspan="columns - 1">{{ totalLabel }}</th>
+					<td class="col-credits">{{ formatCredits(total) }}</td>
+				</tr>
+			</tfoot>
+		</table>
 
-			<p v-if="gap && view !== 'conversation'" class="spend-note">
-				{{
-					__("Not itemised: credits your plan was charged that FAC Cloud's usage records don't break down.")
-				}}
-			</p>
-			<p v-if="isOver && !emptyText && view !== 'conversation'" class="spend-note">
-				{{
-					__("Includes usage the plan's counter does not, such as usage from before an upgrade or a late payment.")
-				}}
-			</p>
-			<p v-if="flowState?.flow && !flowState.using_fac_cloud" class="spend-note" data-test="flow-offer">
-				{{ flowOffer[0]
-				}}<router-link class="spend-link" :to="{ name: 'connections-flow' }">{{
-					__("Connect it")
-				}}</router-link
-				>{{ flowOffer[1] }}
-			</p>
-		</div>
-
-		<aside v-if="view === 'spender' && !isMobile && selected" class="spend-side" data-test="side">
-			<SpenderDetail
-				v-bind="detail"
-				:name="selected.name"
-				@select-conversation="emit('select-conversation', $event)"
-			/>
-		</aside>
+		<p v-if="gap && view !== 'conversation'" class="spend-note">
+			{{
+				__("Not itemised: credits your plan was charged that FAC Cloud's usage records don't break down.")
+			}}
+		</p>
+		<p v-if="isOver && !emptyText && view !== 'conversation'" class="spend-note">
+			{{
+				__("Includes usage the plan's counter does not, such as usage from before an upgrade or a late payment.")
+			}}
+		</p>
+		<p v-if="flowState?.flow && !flowState.using_fac_cloud" class="spend-note" data-test="flow-offer">
+			{{ flowOffer[0]
+			}}<router-link class="spend-link" :to="{ name: 'connections-flow' }">{{
+				__("Connect it")
+			}}</router-link
+			>{{ flowOffer[1] }}
+		</p>
 	</section>
 </template>
 
@@ -146,7 +139,7 @@ import ShareBar from "./ShareBar.vue";
 import Sparkline from "./Sparkline.vue";
 import SpenderDetail from "./SpenderDetail.vue";
 import SpendToolbar from "./SpendToolbar.vue";
-import { formatCredits, noCreditsText } from "./usageHelpers";
+import { formatCredits, namesakeIds, noCreditsText } from "./usageHelpers";
 import {
 	dailySeries,
 	GROUP_META,
@@ -215,10 +208,14 @@ const segment = ([group, value]) => ({
 	title: __("{0}: {1} credits", [GROUP_META[group].label(), formatCredits(value)]),
 });
 
+// Taken from the whole window, so a chip that hides one namesake still tells the other apart.
+const namesakes = computed(() => namesakeIds(props.window.spenders));
+
 const spenders = computed(() =>
 	spenderRows(props.window.spenders, chipFilter.value).map((row) => ({
 		...row,
 		name: spenderName(row.spender),
+		email: namesakes.value.has(row.spender.user_id) ? row.spender.user_id : null,
 		token: GROUP_META[Object.keys(row.parts)[0]].token,
 		segments: Object.entries(row.parts).map(segment),
 		series: dailySeries(row.spender, props.window, chipFilter.value),
@@ -304,17 +301,8 @@ const flowOffer = splitAround(
 </script>
 
 <style scoped>
-/* The panel drops below the table once it would be narrower than its basis. */
 .spend {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: flex-start;
-	gap: 1rem;
 	margin-bottom: 1.5rem;
-}
-
-.spend-card,
-.spend-side {
 	min-width: 0;
 	background: var(--ql-surface);
 	border: 1px solid var(--ql-border);
@@ -322,16 +310,8 @@ const flowOffer = splitAround(
 	padding: 1.25rem;
 }
 
-.spend-card {
-	flex: 2 1 28rem;
-}
-
-.spend-side {
-	flex: 1 1 17rem;
-}
-
 /* The conversations sit in this card, not in one of their own. */
-.spend-card :deep(.conversation-list-card) {
+.spend :deep(.conversation-list-card) {
 	border: none;
 	border-radius: 0;
 }
@@ -406,6 +386,17 @@ const flowOffer = splitAround(
 	gap: 0.5rem;
 }
 
+.name-block {
+	min-width: 0;
+}
+
+.row-email {
+	display: block;
+	font-size: 0.75rem;
+	font-weight: 400;
+	color: var(--ql-text-muted);
+}
+
 .row-name {
 	min-width: 0;
 	padding: 0;
@@ -418,9 +409,9 @@ const flowOffer = splitAround(
 	cursor: pointer;
 }
 
-/* Not --ql-subtle, which is the colour of the bars' tracks. */
-.detail-row td {
-	background: var(--ql-bg);
+.spend-table .detail-row td {
+	padding: 1rem 1.25rem 1.25rem;
+	background: var(--ql-subtle);
 }
 
 .dot {
@@ -453,7 +444,7 @@ const flowOffer = splitAround(
 }
 
 @media (max-width: 520px) {
-	.spend-card {
+	.spend {
 		padding: 0.875rem;
 	}
 
@@ -469,6 +460,10 @@ const flowOffer = splitAround(
 	.spend-table td {
 		padding-left: 0.375rem;
 		padding-right: 0.375rem;
+	}
+
+	.spend-table .detail-row td {
+		padding: 0.875rem 0.75rem;
 	}
 }
 </style>

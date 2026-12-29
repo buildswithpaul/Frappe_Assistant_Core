@@ -2,14 +2,14 @@
 	<div class="my-credits-band">
 		<AllowanceCard v-bind="allowance" :label="label" :note="scope.isPersonal ? '' : __('Shared by your workspace')" />
 		<p v-if="scope.stale" class="stale-note" data-test="stale-note">{{ __("May be out of date") }}</p>
-		<p v-if="block" class="notice" role="status" data-test="at-limit">
+		<p v-if="block" class="notice ql-notice-danger" role="status" data-test="at-limit">
 			{{ atLimitIntro }}
 			<router-link v-if="isAdmin" class="notice-link" to="/settings/users" data-test="change-limit">
 				{{ __("You can change it under Settings, Users.") }}
 			</router-link>
 			<template v-else>{{ __("Ask a workspace admin to raise it.") }}</template>
 		</p>
-		<p v-if="workspaceOut" class="notice" role="status" data-test="workspace-out">
+		<p v-if="workspaceOut" class="notice ql-notice-danger" role="status" data-test="workspace-out">
 			{{ workspaceOutText }}
 			<router-link v-if="isAdmin" class="notice-link" to="/analytics?buy=1" data-test="buy-more">
 				{{ __("Buy more credits.") }}
@@ -87,10 +87,6 @@ const workspaceOutText = computed(() =>
 	margin: 0;
 	padding: 0.75rem 1rem;
 	font-size: 0.8rem;
-	color: var(--ql-danger);
-	background: var(--ql-surface);
-	border: 1px solid var(--ql-danger);
-	border-radius: 0.75rem;
 }
 
 .notice-link {

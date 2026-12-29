@@ -21,7 +21,7 @@ export function monthAllowance(quota) {
 	};
 }
 
-/** How many of a member's costliest conversations the spend table's panel lists. */
+/** How many of a member's costliest conversations their details list. */
 export const TOP_CONVERSATIONS = 3;
 
 /** Members who have used their whole personal monthly limit (rows from users.list). */
@@ -71,4 +71,14 @@ export function noCreditsText(window, { previous = false, group = null } = {}) {
 	return group
 		? __("No {0} credits used between {1} and {2}", [group, start, end])
 		: __("No credits used between {0} and {1}", [start, end]);
+}
+
+/** The ids of people who share a name with another, so that a list can tell them apart. */
+export function namesakeIds(spenders) {
+	const idsByName = new Map();
+	for (const { kind, full_name, user_id } of spenders) {
+		const name = kind === "person" && full_name?.trim().toLowerCase();
+		if (name) idsByName.set(name, [...(idsByName.get(name) ?? []), user_id]);
+	}
+	return new Set([...idsByName.values()].filter((ids) => ids.length > 1).flat());
 }

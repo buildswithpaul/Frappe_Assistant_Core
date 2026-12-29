@@ -1,24 +1,23 @@
 <template>
 	<section class="usage-hero">
-		<p v-if="banner" class="hero-banner" role="status" data-test="banner">
+		<p v-if="banner" class="hero-banner ql-notice-danger" role="status" data-test="banner">
 			<span>{{ banner[0] }}</span> <span v-if="banner[1]">{{ banner[1] }}</span>
 		</p>
-		<div class="hero-columns">
-			<div class="hero-card">
-				<p class="hero-period">{{ periodText }}</p>
-				<p class="hero-headline">
-					{{ headline[0] }}<span class="hero-figure">{{ formatCredits(used) }}</span
-					><span class="hero-caption">{{ headline[1] }}</span>
-				</p>
-				<PlanMeter :window="counted" :limit="limit" :flow-connected="flowConnected" />
-				<p v-if="pace" class="hero-forecast">
-					{{ paceText[0] }}<b>{{ formatCredits(pace.projected) }}</b>{{ paceText[1] }}
-				</p>
-			</div>
-			<div class="hero-side">
-				<ExtraCreditsCard :balance="creditBalance" @buy-credits="emit('buy-credits')" />
-				<MemberLimitsCard :members-at-limit="membersAtLimit" />
-			</div>
+		<div class="hero-card">
+			<p class="hero-period">{{ periodText }}</p>
+			<p class="hero-headline">
+				{{ headline[0] }}<span class="hero-figure">{{ formatCredits(used) }}</span
+				><span class="hero-caption"
+					>{{ headline[1]
+					}}<span v-if="left !== null" data-test="left"> · {{ __("{0} left", [formatCredits(left)]) }}</span></span
+				>
+			</p>
+			<PlanMeter :window="counted" :limit="limit" :flow-connected="flowConnected" />
+			<p v-if="pace" class="hero-forecast">
+				{{ paceText[0] }}<b>{{ formatCredits(pace.projected) }}</b>{{ paceText[1] }}
+			</p>
+			<ExtraCreditsCard inline :balance="creditBalance" @buy-credits="emit('buy-credits')" />
+			<MemberLimitsCard inline :members-at-limit="membersAtLimit" />
 		</div>
 	</section>
 </template>
@@ -31,7 +30,7 @@ import ExtraCreditsCard from "./ExtraCreditsCard.vue";
 import MemberLimitsCard from "./MemberLimitsCard.vue";
 import PlanMeter from "./PlanMeter.vue";
 import { formatCredits } from "./usageHelpers";
-import { cycleDates, forecast, headlineCredits } from "./usageMath";
+import { creditsLeft, cycleDates, forecast, headlineCredits } from "./usageMath";
 
 const props = defineProps({
 	window: { type: Object, required: true },
@@ -55,6 +54,7 @@ const limit = computed(() => {
 	const { used, quota } = counted.value;
 	return used !== undefined && quota > 0 ? quota : null;
 });
+const left = computed(() => creditsLeft(counted.value, limit.value));
 const dates = computed(() => (props.previous ? null : cycleDates(props.window, new Date())));
 const pace = computed(() => (props.previous ? null : forecast(props.window, new Date())));
 
@@ -169,34 +169,14 @@ const banner = computed(() => {
 	padding: 0.75rem 1rem;
 	font-size: 0.875rem;
 	font-weight: 600;
-	color: var(--ql-danger);
-	background: var(--ql-surface);
-	border: 1px solid var(--ql-danger);
-	border-radius: 0.75rem;
-}
-
-/* The side cards drop below the plan card once it would be narrower than its basis. */
-.hero-columns {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 1rem;
 }
 
 .hero-card {
-	flex: 2 1 26rem;
 	min-width: 0;
 	background: var(--ql-surface);
 	border: 1px solid var(--ql-border);
 	border-radius: 0.75rem;
 	padding: 1.25rem;
-}
-
-.hero-side {
-	flex: 1 1 15rem;
-	min-width: 0;
-	display: flex;
-	flex-direction: column;
-	gap: 1rem;
 }
 
 .hero-period {

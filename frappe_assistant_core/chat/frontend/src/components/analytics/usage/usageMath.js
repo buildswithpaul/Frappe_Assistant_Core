@@ -106,6 +106,12 @@ export function reconcile(window) {
 /** What the period used: the plan's counter, or the rows' total when there is no counter. */
 export const headlineCredits = (window) => window.used ?? groupTotals(window.spenders).total;
 
+/** The plan credits still unused; null without a plan limit, and once it is used up. */
+export function creditsLeft(window, limit) {
+	const used = headlineCredits(window);
+	return limit !== null && used < limit ? limit - used : null;
+}
+
 /**
  * The plan bar's parts in legend order: each group with credits (Flow also when connected), then
  * the credits no row accounts for. `share` is of what the spend table totals; `width` is of the bar,

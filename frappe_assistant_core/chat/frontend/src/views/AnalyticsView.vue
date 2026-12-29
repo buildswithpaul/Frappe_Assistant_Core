@@ -33,19 +33,7 @@
 					</div>
 					<div class="top-bar-actions" v-if="!drilling">
 						<UsageViewSwitch v-if="userStore.isAdmin" :model-value="view" @update:model-value="setView" />
-						<div class="period-selector" role="group" :aria-label="__('Period')">
-							<button
-								v-for="option in periods"
-								:key="option.value"
-								type="button"
-								class="period-btn"
-								:class="{ active: period === option.value }"
-								:aria-pressed="period === option.value"
-								@click="period = option.value"
-							>
-								{{ option.label }}
-							</button>
-						</div>
+						<SegmentedToggle v-model="period" class="period-selector" :options="periods" :label="__('Period')" />
 					</div>
 				</div>
 			</header>
@@ -65,6 +53,7 @@ import { useRoute, useRouter } from "vue-router";
 import NavigationSidebar from "@/components/layout/NavigationSidebar.vue";
 import WorkspaceUsage from "@/components/analytics/usage/WorkspaceUsage.vue";
 import MyUsage from "@/components/analytics/usage/MyUsage.vue";
+import SegmentedToggle from "@/components/analytics/usage/SegmentedToggle.vue";
 import UsageViewSwitch from "@/components/analytics/usage/UsageViewSwitch.vue";
 import { resolveUsageView } from "@/components/analytics/usage/usageView";
 import { useUserStore } from "@/stores/userStore";
@@ -161,36 +150,6 @@ watch(view, () => {
 .top-bar-actions {
 	display: flex;
 	gap: 0.5rem;
-}
-
-.period-selector {
-	display: flex;
-	background: var(--ql-bg);
-	border: 1px solid var(--ql-border);
-	border-radius: 0.5rem;
-	overflow: hidden;
-}
-
-.period-btn {
-	white-space: nowrap;
-	padding: 0.375rem 0.75rem;
-	font-size: 0.8rem;
-	font-weight: 600;
-	color: var(--ql-text-secondary);
-	background: transparent;
-	border: none;
-	cursor: pointer;
-	transition: all 0.15s ease;
-}
-
-.period-btn:hover {
-	color: var(--ql-text);
-	background: var(--ql-subtle);
-}
-
-.period-btn.active {
-	color: white;
-	background: var(--ql-accent);
 }
 
 /* Analytics Content */

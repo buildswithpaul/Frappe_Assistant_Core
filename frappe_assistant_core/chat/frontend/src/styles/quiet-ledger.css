@@ -13,6 +13,10 @@
   --ql-border: #ECE9E3;
   --ql-border-hover: #DEDAD2;
 
+  /* The unused part of a bar. Its edge shows only in high contrast. */
+  --ql-track: #ECE9E3;
+  --ql-track-edge: transparent;
+
   /* Graph edges on the agent-builder canvas. NOT --ql-border: that is a
      hairline for panel dividers and sits at 1.16:1 on --ql-bg, which made
      every connector invisible. A line you must trace across a canvas needs
@@ -127,6 +131,9 @@
   --ql-border: #2E2C22;
   --ql-border-hover: #3A382C;
 
+  --ql-track: #2E2C22;
+  --ql-track-edge: transparent;
+
   --ql-edge: #8A857C;
 
   /* Still light (see :root), only softened so it doesn't glare on ink. */
@@ -180,6 +187,10 @@
   --ql-subtle: #F2F2F2;
   --ql-border: #000000;
   --ql-border-hover: #000000;
+
+  /* Not the border's black, or an empty track would read as a full bar. */
+  --ql-track: #F2F2F2;
+  --ql-track-edge: #000000;
 
   --ql-edge: #000000;
 
@@ -273,13 +284,28 @@ body {
   }
 }
 
-/* Usage credits no record accounts for: hatched, as they belong to no --ql-chart-* group. */
-.ql-hatched {
+/* Usage credits no record accounts for: a plain grey, as they belong to no --ql-chart-* group. */
+.ql-unitemised {
+  background: color-mix(in srgb, var(--ql-text-muted) 38%, var(--ql-surface));
+}
+.high-contrast .ql-unitemised {
   background: repeating-linear-gradient(
     45deg,
-    var(--ql-border-hover) 0 4px,
-    var(--ql-text-muted) 4px 6px
+    var(--ql-surface) 0 2px,
+    var(--ql-text) 2px 4px
   );
+}
+
+/* A warning that stands in the page: a tint and a side mark, outlined in high contrast. */
+.ql-notice-danger {
+  color: var(--ql-danger);
+  background: color-mix(in srgb, var(--ql-danger) 7%, var(--ql-surface));
+  border: 0 solid var(--ql-danger);
+  border-left-width: 3px;
+  border-radius: var(--ql-radius-sm);
+}
+.high-contrast .ql-notice-danger {
+  border-width: 1px 1px 1px 3px;
 }
 
 /* Jump-to-message flash (Ledger Index) */
