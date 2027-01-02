@@ -677,7 +677,7 @@ def update_pack(installed: str, by_scheduler: bool = False, confirmed_commit: st
     target = _json(row.metadata)
     reason = (
         _("This pack is already up to date.")
-        if row.commit == doc.installed_commit
+        if row.commit == doc.installed_commit or not sync.is_newer(row.version, doc.installed_version)
         else _refusal(doc.repo, doc.pack_id, row.commit, target, row.invalid_reason)
     )
     return _move_to(doc, target, row.commit, reason, by_scheduler, None if by_scheduler else confirmed_commit)
