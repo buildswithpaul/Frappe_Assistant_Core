@@ -147,6 +147,25 @@ class TestMarketplaceSync(MarketplaceSyncCase):
         sync_repo(repo)
         self.assertEqual(self.installed_status(installed), "Update available")
 
+    def test_only_a_newer_version_is_an_update(self):
+        self.serve(repo_files(version="1.9.0"))
+        repo = self.make_repo()
+        installed = self.install_directly(repo, version="1.9.0")
+        sync_repo(repo)
+        self.serve(repo_files(version="1.10.0"), commit="c2")
+        sync_repo(repo)
+        self.assertEqual(self.installed_status(installed), "Update available")  # compared as numbers
+        self.serve(repo_files(version="1.8.0"), commit="c3")
+        sync_repo(repo)
+        self.assertEqual(self.installed_status(installed), "Installed")
+
+    def test_a_version_that_cannot_be_compared_makes_the_pack_invalid(self):
+        self.serve(repo_files(version="spring release"))
+        repo = self.make_repo()
+        sync_repo(repo)
+        reason = frappe.db.get_value("FAC Marketplace Pack", {"repo": repo}, "invalid_reason")
+        self.assertIn("spring release", reason)
+
     def test_sync_marks_incompatible_pack(self):
         self.serve(repo_files(min_fac="99.0.0"))
         repo = self.make_repo()

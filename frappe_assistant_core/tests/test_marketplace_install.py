@@ -675,6 +675,33 @@ class TestMarketplaceAutoUpdate(MarketplaceInstallCase):
         install.auto_update_all()
         self.assertEqual(frappe.db.get_value(INSTALLED, installed, "installed_commit"), "c1")
 
+    def moved_back_after_update(self) -> str:
+        """Installed at 1.1.0, then the repo's highest tag points at content still marked 1.0.0."""
+        installed = self.installed_with_update(1, script="console.log('v2');")
+        install.auto_update_all()
+        self.resync(self.pack_files(version="1.0.0"), commit="c3")
+        return installed
+
+    def assert_still_on_the_newer_version(self, installed: str) -> None:
+        record = frappe.get_doc(INSTALLED, installed)
+        self.assertEqual((record.installed_commit, record.installed_version), ("c2", "1.1.0"))
+        self.assertEqual(self.page().script, "console.log('v2');")
+
+    def test_auto_update_never_installs_an_older_version(self):
+        installed = self.moved_back_after_update()
+        self.assertEqual(self.status(installed), "Installed")
+        install.auto_update_all()
+        self.assert_still_on_the_newer_version(installed)
+
+    def test_a_status_left_from_before_cannot_install_an_older_version(self):
+        installed = self.moved_back_after_update()
+        # A site marked it under the old rule, and keeps the mark until a sync reaches the host.
+        frappe.db.set_value(INSTALLED, installed, "status", "Update available")
+        install.auto_update_all()
+        with self.assertRaises(frappe.ValidationError):
+            install.update_pack(installed)
+        self.assert_still_on_the_newer_version(installed)
+
     def test_sync_all_runs_auto_update_after_syncing(self):
         with (
             patch("frappe_assistant_core.marketplace.sync.sync_repo", autospec=True),

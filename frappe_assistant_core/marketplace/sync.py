@@ -82,13 +82,29 @@ def _incompatibility(min_fac_version: str | None) -> str | None:
     return None
 
 
+def _unreadable_version(version: str) -> str | None:
+    try:
+        Version(version)
+    except InvalidVersion:
+        return _("The pack's version ({0}) is not a valid version.").format(version)
+    return None
+
+
+def is_newer(version: str | None, installed: str | None) -> bool:
+    """Whether `version` is later than `installed`; one that cannot be read is not."""
+    try:
+        return Version(str(version)) > Version(str(installed))
+    except InvalidVersion:
+        return False
+
+
 def _invalid_reason(pack: PackSpec) -> str | None:
     if pack.problems:
         return "; ".join(pack.problems)
     denied = sorted({name for page in pack.pages for name in denied_in(page.manifest)})
     if denied:
         return _("A page asks for doctypes that no pack may touch: {0}.").format(", ".join(denied))
-    return _incompatibility(pack.min_fac_version)
+    return _unreadable_version(pack.version) or _incompatibility(pack.min_fac_version)
 
 
 def _metadata(pack: PackSpec) -> dict:
@@ -123,7 +139,8 @@ def _installed_status(
 ) -> str:
     if _incompatibility(min_fac_version):
         return "Incompatible"
-    if commit != installed_commit and version != installed_version:
+    # Only forward: a tag can point back at older content, and going back is what rollback is for.
+    if commit != installed_commit and is_newer(version, installed_version):
         return "Update available"
     return "Installed"
 
