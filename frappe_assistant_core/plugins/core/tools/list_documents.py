@@ -84,26 +84,69 @@ def filters_reference_docstatus(filters: Any) -> bool:
     return False
 
 
+def is_bare_value_list(value: Any) -> bool:
+    """A plain list of values, not Frappe's [operator, value] pair."""
+    if not isinstance(value, (list, tuple)) or not value:
+        return False
+
+    first = value[0]
+    return not (isinstance(first, str) and first.lower() in FILTER_OPERATORS)
+
+
+def normalize_docstatus_condition(condition: Any) -> Any:
+    """List-style condition whose docstatus operand is a bare list, as an `in` condition.
+
+    expand_child_table_filters turns a dict filter into a list of conditions, so
+    {"docstatus": [0, 1]} arrives here as ["docstatus", "=", [0, 1]]. Frappe renders
+    the list operand literally (`docstatus`=[0,1]) unless the operator is `in`.
+    """
+    if not isinstance(condition, (list, tuple)) or not condition:
+        return condition
+
+    if len(condition) == 2:
+        fieldname, operator, value = condition[0], "=", condition[1]
+    elif len(condition) == 3:
+        fieldname, operator, value = condition
+    elif len(condition) == 4:
+        fieldname, operator, value = condition[1], condition[2], condition[3]
+    else:
+        return condition
+
+    if fieldname != "docstatus" or operator != "=" or not is_bare_value_list(value):
+        return condition
+
+    if len(condition) == 4:
+        return [condition[0], fieldname, "in", list(value)]
+    return [fieldname, "in", list(value)]
+
+
 def normalize_docstatus_filter(filters: Any) -> Any:
     """Accept a bare list of docstatus values, e.g. [0, 1], as an `in` filter.
 
     Frappe reads a list filter value as [operator, value], so an explicit
-    {"docstatus": [0, 1]} would otherwise be parsed as the operator "0".
+    {"docstatus": [0, 1]} would otherwise be parsed as the operator "0". A dict
+    with a child-table key is expanded to a list of conditions first, where the
+    same bare list arrives as ["docstatus", "=", [0, 1]]; both forms are normalized.
     """
-    if not isinstance(filters, dict):
-        return filters
+    if isinstance(filters, dict):
+        value = filters.get("docstatus")
+        if not is_bare_value_list(value):
+            return filters
 
-    value = filters.get("docstatus")
-    if not isinstance(value, (list, tuple)) or not value:
-        return filters
+        normalized = dict(filters)
+        normalized["docstatus"] = ["in", list(value)]
+        return normalized
 
-    first = value[0]
-    if isinstance(first, str) and first.lower() in FILTER_OPERATORS:
-        return filters
+    if isinstance(filters, (list, tuple)):
+        if filters and isinstance(filters[0], str):
+            return normalize_docstatus_condition(filters)
 
-    normalized = dict(filters)
-    normalized["docstatus"] = ["in", list(value)]
-    return normalized
+        normalized = [normalize_docstatus_condition(condition) for condition in filters]
+        if all(before is after for before, after in zip(filters, normalized)):
+            return filters
+        return normalized
+
+    return filters
 
 
 def child_table_doctypes(doctype: str) -> Dict[str, str]:
