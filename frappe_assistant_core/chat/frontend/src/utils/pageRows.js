@@ -204,7 +204,7 @@ export function rows(host, options) {
 				toggle.type = "button";
 				toggle.setAttribute("aria-expanded", "false");
 				toggle.addEventListener("click", () => onToggle(entry));
-				leadCell.prepend(toggle);
+				leadCell.append(toggle);
 				entry.toggle = toggle;
 			}
 			return entry;
