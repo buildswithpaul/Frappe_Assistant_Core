@@ -75,7 +75,10 @@ class TestFacCloudInFlow(FrappeTestCase):
 
     def only_fac_cloud_models(self):
         """A site whose only chat models are FAC Cloud's."""
-        frappe.db.set_value("Flow Model", {"provider": ["!=", self.provider]}, "enabled", 0)
+        # Picked with get_all, whose filter also takes a model with no provider (set_value's
+        # update does not). Another test may have committed one.
+        others = frappe.get_all("Flow Model", filters={"provider": ["!=", self.provider]}, pluck="name")
+        frappe.db.set_value("Flow Model", {"name": ["in", others]}, "enabled", 0)
 
     def our_models(self):
         """FAC Cloud's model names in Flow, which stores them as <provider>/<model>."""
