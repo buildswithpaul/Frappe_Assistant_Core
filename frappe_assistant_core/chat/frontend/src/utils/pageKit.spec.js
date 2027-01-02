@@ -115,6 +115,15 @@ describe("the mockup kit", () => {
 		expect(narrow).toMatch(/\.mk-row-lead,\s*\.mk-row-strip\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/);
 	});
 
+	it("on a narrow block, gives the header's lead label its own line so column labels stay over values", () => {
+		const narrow = KIT.slice(KIT.indexOf("@container (max-width: 640px)"), KIT.indexOf("@media print"));
+		expect(narrow).toMatch(/\.mk-row\s*>\s*\.mk-row-sub:first-child\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/);
+	});
+
+	it("lets a row's title shrink, so a long one never pushes the toggle into the next column", () => {
+		expect(KIT).toMatch(/\n\.mk-row-lead\s*>\s*div\s*\{[^}]*min-width:\s*0/);
+	});
+
 	it("gives a rows block its parent's width, so its container query never collapses it in a flex row or an inline-block", () => {
 		// container-type: inline-size drops the content's width; a page script may put the block in a flex row.
 		expect(KIT).toMatch(/\n\.mk-rows\s*\{[^}]*width:\s*100%/);

@@ -300,6 +300,14 @@ describe("rows", () => {
 		expect(el.querySelector(".mk-rows-search").closest(".mk-rows-scroll")).toBeNull();
 	});
 
+	it("puts the toggle after the title, so titles line up with rows that have none", () => {
+		const { el } = make({ expand: () => Promise.resolve([]) });
+		const [expandable, plain] = el.querySelectorAll(".mk-row-group .mk-row-lead");
+		expect(expandable.lastElementChild.className).toBe("mk-row-toggle");
+		expect(expandable.firstElementChild.textContent).toContain("SO-1 Acme");
+		expect(plain.firstElementChild.textContent).toContain("SO-2 Beta");
+	});
+
 	it("has no toggle without expandable rows or an expand option", () => {
 		const { el } = make();
 		expect(el.querySelectorAll(".mk-row-toggle")).toHaveLength(0);

@@ -471,6 +471,11 @@ button.mk-tile {
 	min-width: 0;
 }
 
+/* The title block may shrink, so a long title is cut short and the toggle stays in the cell. */
+.mk-row-lead > div {
+	min-width: 0;
+}
+
 .mk-row-title {
 	font-weight: 500;
 	overflow: hidden;
@@ -484,14 +489,24 @@ button.mk-tile {
 	font-size: 12px;
 }
 
+/* After the title, so titles line up with rows that do not open. */
 .mk-row-toggle {
 	flex: none;
+	white-space: nowrap;
 	padding: 0 4px;
 	border: 0;
 	background: none;
 	color: var(--mk-text-muted);
 	font: inherit;
 	cursor: pointer;
+}
+
+.mk-row-toggle::after {
+	content: " \25B8";
+}
+
+.mk-row-toggle[aria-expanded="true"]::after {
+	content: " \25BE";
 }
 
 .mk-row-lines {
@@ -542,6 +557,11 @@ button.mk-tile {
 
 		.mk-row-lead,
 		.mk-row-strip {
+			grid-column: 1 / -1;
+		}
+
+		/* The header's lead label too, so the column labels stay over their values. */
+		.mk-row > .mk-row-sub:first-child {
 			grid-column: 1 / -1;
 		}
 	}
